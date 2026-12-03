@@ -11,7 +11,7 @@
    · Mobile first; everything respects safe areas. */
 
 :root {
-  --bg: #030303;
+  --bg: #030308;
   --ink: #f5efe2;
   --ink-2: rgba(245, 239, 226, .62);
   --ink-3: rgba(245, 239, 226, .36);
@@ -26,6 +26,11 @@
   --sab: env(safe-area-inset-bottom, 0px);
   --pad: 24px;
   --ease: cubic-bezier(.16, .84, .24, 1);
+  /* Motion: three curves, used everywhere. `--ease` arrives and settles (long
+     tail); `--ease-io` is for anything that travels from one place to another;
+     `--spring` lands with one small overshoot. */
+  --ease-io: cubic-bezier(.66, 0, .2, 1);
+  --spring: linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1);
   --u: 88px; /* one 3D design unit in CSS px; set from JS */
 }
 
@@ -64,16 +69,28 @@ svg { flex: none; }
     radial-gradient(50% 35% at 25% 70%, rgba(150, 90, 20, .08), transparent 70%),
     var(--bg);
 }
-#stage { z-index: 1; pointer-events: none; opacity: 0; transition: opacity .9s ease; }
+#stage { z-index: 1; pointer-events: none; opacity: 0; transition: opacity .9s var(--ease); }
 #stage.on { opacity: 1; }
+/* Grain over everything, like one more pass through the lens. */
+#grain {
+  position: fixed; inset: 0; z-index: 80; pointer-events: none;
+  background-size: 192px 192px; opacity: .16;
+  animation: grain .72s steps(1) infinite;
+}
+@keyframes grain {
+  0% { background-position: 0 0; } 17% { background-position: -61px 37px; } 33% { background-position: 43px -79px; }
+  50% { background-position: -17px -53px; } 67% { background-position: 71px 23px; } 83% { background-position: -89px -11px; }
+}
+@media (prefers-reduced-motion: reduce) { #grain { animation: none; } }
+body.spatial #grain { display: none; }
 #app { position: fixed; inset: 0; z-index: 2; }
 
 .view {
   position: absolute; inset: 0;
   opacity: 0; visibility: hidden;
-  transition: opacity .55s ease, visibility 0s linear .55s;
+  transition: opacity .5s var(--ease-io), visibility 0s linear .5s;
 }
-.view.on { opacity: 1; visibility: visible; transition: opacity .55s ease; }
+.view.on { opacity: 1; visibility: visible; transition: opacity .7s var(--ease); }
 
 /* ------------------------------------------------------- shared type pieces */
 
@@ -102,7 +119,7 @@ svg { flex: none; }
 @keyframes up { from { transform: translateY(112%); } to { transform: none; } }
 @keyframes stamp { from { opacity: 0; transform: scale(1.5); filter: blur(14px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes cell { from { opacity: 0; transform: scaleX(.2); } to { opacity: 1; transform: none; } }
-@keyframes thump { 0% { transform: scale(1); } 30% { transform: scale(1.06); } 100% { transform: scale(1); } }
+@keyframes thump { from { transform: scale(.955); } to { transform: none; } }
 @keyframes pulse { from { transform: scale(.5); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
 @keyframes pop { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -150,7 +167,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 #story.held .reel-chrome { opacity: .2; }
 .ticks { position: absolute; top: calc(var(--sat) + 14px); left: calc(var(--pad) - 4px); display: flex; }
 .tick { position: relative; width: 12px; height: 38px; display: grid; place-items: center; cursor: pointer; }
-.tick i { position: relative; display: block; width: 3px; height: 18px; border-radius: 2px; background: rgba(245, 239, 226, .2); transform: skewX(-22deg); overflow: hidden; transition: height .25s var(--ease), background .25s; }
+.tick i { position: relative; display: block; width: 3px; height: 18px; border-radius: 2px; background: rgba(245, 239, 226, .2); transform: skewX(-22deg); overflow: hidden; transition: height .5s var(--spring), background .3s var(--ease); }
 .tick b { position: absolute; inset: 0; background: var(--gold); transform-origin: 50% 100%; transform: scaleY(0); }
 .tick.now i { height: 24px; }
 .reel-actions { position: absolute; top: calc(var(--sat) + 11px); right: 12px; display: flex; align-items: center; }
@@ -168,6 +185,10 @@ body.no-3d .slash-it { bottom: 46vh; }
   text-shadow: 0 1px 30px rgba(0, 0, 0, .8);
 }
 .slide.on { display: block; }
+/* A chapter does not blink off: its words lift away while the stage dips. */
+.slide.out { display: block; pointer-events: none; animation: leave .34s cubic-bezier(.5, 0, .9, .4) both; }
+.slide.out * { animation-play-state: paused !important; }
+@keyframes leave { to { opacity: 0; transform: translate3d(0, -10px, 0); filter: blur(8px); } }
 
 /* Anchors. Each chapter picks its own corners. */
 .tl, .bl, .bc, .mid { position: absolute; left: var(--pad); right: var(--pad); }
@@ -197,13 +218,15 @@ body.no-3d .slash-it { bottom: 46vh; }
 }
 .setup-line { font: 400 clamp(32px, 9.6cqw, 56px)/1.04 var(--display); letter-spacing: -.015em; text-wrap: balance; }
 .setup-sub { margin-top: 14px; font: 400 clamp(14px, 3.9cqw, 16.5px)/1.4 var(--sans); color: var(--ink-2); }
-.slide.on.has-setup .setup { animation: setup var(--lead, 2500ms) ease both; }
+.slide.on.has-setup .setup { animation: setup var(--lead, 2500ms) linear both; }
+/* In on the long tail, held, and out on a short run-up: the same two moves every piece of type makes. */
 @keyframes setup {
-  0% { opacity: 0; transform: translate3d(0, calc(-50% + 16px), 0); filter: blur(10px); }
-  16% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; }
-  80% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; }
-  100% { opacity: 0; transform: translate3d(0, calc(-50% - 12px), 0); filter: blur(8px); }
+  0% { opacity: 0; transform: translate3d(0, calc(-50% + 18px), 0); filter: blur(10px); animation-timing-function: cubic-bezier(.16, .84, .24, 1); }
+  26% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; }
+  84% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; animation-timing-function: cubic-bezier(.5, 0, .9, .4); }
+  100% { opacity: 0; transform: translate3d(0, calc(-50% - 10px), 0); filter: blur(8px); }
 }
+.slide.on.has-setup .setup-sub { animation: rise .9s var(--ease) .28s both; }
 /* While it holds, nothing pinned to the stage shows either. */
 .slide.pre .pin, .slide.pre .tags, .slide.pre .cue, .slide.pre .clip { opacity: 0 !important; }
 
@@ -222,7 +245,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 
 /* 03 issued */
 .s-issued .mega { font-size: min(40cqw, 20vh); }   /* never taller than the space above the tower */
-.s-issued.landed .mega { animation: thump .5s var(--ease); }
+.s-issued.landed .mega { animation: thump .7s var(--spring); }
 
 /* 04 vendors — a ranked column */
 .s-vendors .mega { font-size: 24cqw; }
@@ -244,7 +267,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .tags { position: absolute; inset: 0; }
 .tag { position: absolute; left: 0; top: 0; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; will-change: transform; }
 .tag b { font: 500 11.5px/1 var(--mono); letter-spacing: .06em; color: var(--ink-2); }
-.tag span { font: 400 clamp(19px, 5.4cqw, 26px)/1 var(--display); letter-spacing: -.01em; transition: font-size .4s var(--ease), color .3s; }
+.tag span { font: 400 clamp(19px, 5.4cqw, 26px)/1 var(--display); letter-spacing: -.01em; transition: font-size .6s var(--ease), color .4s var(--ease); }
 .tag.top { flex-direction: column-reverse; align-items: flex-start; gap: 8px; }
 .tag.top span { font-size: 25cqw; line-height: .82; letter-spacing: -.025em; color: var(--gold); }
 .tag.top b { font-size: 13px; color: var(--gold); }
@@ -265,7 +288,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .s-map .mega { font-size: 34cqw; }
 .far { flex: none; padding-bottom: .6em; text-align: right; font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
 .far li { display: flex; justify-content: flex-end; gap: 12px; padding: 5px 0; }
-.far li { transition: color .25s; }
+.far li { transition: color .35s var(--ease); }
 .far li:first-child, .far li.on { color: var(--gold); }
 .far:has(.on) li:not(.on) { color: var(--ink-3); }
 .far b { font-weight: 500; color: inherit; opacity: .7; min-width: 5.6em; }
@@ -282,6 +305,12 @@ body.no-3d .slash-it { bottom: 46vh; }
 .s-standing .line { margin-top: 18px; font-size: clamp(19px, 5.4cqw, 30px); }
 .chip { font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gold); margin-top: 16px !important; }
 .chip::before { content: "/"; margin-right: .65em; opacity: .6; }
+.chip.rank { transition: opacity .3s ease; }
+.slide.probing .chip.rank { opacity: 0 !important; }
+.bc .chip { text-align: center; }
+
+/* field — where they stand */
+.s-field .mega { font-size: 27cqw; font-variant-numeric: lining-nums; }
 
 /* twin */
 .s-twin .mega { font-size: 30cqw; }
@@ -385,9 +414,26 @@ body.no-3d .slash-it { bottom: 46vh; }
 .s-index .cc { aspect-ratio: auto; min-height: 0; padding: 9px 11px 8px; }
 .s-index .eyebrow, .s-index .actions { flex: none; }
 .slide.on .cc { animation: rise .8s var(--ease) both; animation-delay: calc(150ms + var(--i) * 55ms); }
-.s-index .actions { display: flex; align-items: baseline; gap: 26px; pointer-events: auto; animation: rise .9s var(--ease) .9s both; }
+.s-index .actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 26px; pointer-events: auto; animation: rise .9s var(--ease) .9s both; }
 .s-index .actions .link { font-size: clamp(24px, 7cqw, 38px); }
-#story.at-index::before { background: rgba(3, 3, 3, .55); }
+#story.no3d.at-index::before { background: rgba(3, 3, 3, .55); }
+
+/* With the stage up, the last screen is the cases themselves: the grid steps
+   aside and the words sit under whichever case is in the middle. */
+#story:not(.no3d) .s-index .cc-grid { display: none; }
+#story.no3d .s-index .pick { display: none; }
+#story:not(.no3d) .s-index .idx { display: block; }
+.s-index .pick { position: absolute; left: 0; right: 0; bottom: 64px; text-align: center; }
+.s-index .pick > * + * { margin-top: 10px; }
+.s-index .pick .mega { font-size: 22cqw; line-height: .9; }
+.pk-open { pointer-events: auto; cursor: pointer; padding: 4px 0; transition: transform .5s var(--spring); }
+.pk-open:active { transform: scale(.96); }
+.pk-r.none { visibility: hidden; }
+.pk-cue { font: 500 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); transition: opacity .6s ease; animation: rise 1s var(--ease) 2.4s both; }
+.s-index.touched .pk-cue { opacity: 0 !important; }
+#story:not(.no3d) .s-index .actions { position: absolute; left: 0; right: 0; bottom: 0; justify-content: center; gap: 4px 20px; }
+#story:not(.no3d) .s-index .actions .link { font-size: clamp(20px, 5.9cqw, 30px); }
+#story:not(.no3d) .s-index .idx > .eyebrow { text-align: center; }
 
 /* ------------------------------------------------------------------- party */
 /* Slashed Party: a question, a row of cards, numbers that count up. */

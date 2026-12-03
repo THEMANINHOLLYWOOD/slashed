@@ -22,6 +22,9 @@ const kicker = (c) => `<p class="eyebrow r" style="--d:120">${esc(c.kicker)}</p>
 const small = (c, d = 1500, cls = 'r') =>
   (c.small.length ? `<p class="note ${cls}" style="--d:${d}">${c.small.map((s) => `<span>${esc(s)}</span>`).join(' ')}</p>` : '');
 const noteHtml = (list) => list.map((s) => `<span>${esc(s)}</span>`).join(' ');
+// Where the figure ranks, when it ranks at all: one short gold line under the rest.
+const rankTag = (c, d = 1900, cls = 'r') => (c.rank ? `<p class="chip rank ${cls}" style="--d:${d}">${esc(c.rank.text)}</p>` : '');
+const topFmt = (v) => `Top ${Math.max(1, Math.round(v))}%`;
 /** What a chapter says when nothing on stage is being touched. */
 const base = (c) => ({
   kicker: c.kicker, line: c.line, note: noteHtml(c.small),
@@ -79,7 +82,7 @@ const VIEW = {
   // 01 — bottom-left, under the current of cards.
   volume: {
     shot: () => ['stream', {}], dur: 8.5, mood: 0.2,
-    html: (c) => `<div class="bl">${kicker(c)}${figure(c)}<p class="line r" style="--d:800">${esc(c.line)}</p>${small(c)}</div>`,
+    html: (c) => `<div class="bl">${kicker(c)}${figure(c)}<p class="line r" style="--d:800">${esc(c.line)}</p>${small(c)}${rankTag(c, 2100)}</div>`,
     enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2000, delay: 450 }),
     // Touch a card: it is a month, and the figure becomes that month's.
     focus(el, d, c, Y, ui) {
@@ -98,7 +101,7 @@ const VIEW = {
     html: (c) => `
       <div class="tl">${kicker(c)}</div>
       <div class="pin"><span class="mega" data-count data-final="${esc(c.big)}">${esc(c.fmt(0))}</span></div>
-      <div class="bl"><p class="line late">${esc(c.line)}</p>${small(c, 500, 'late')}</div>`,
+      <div class="bl"><p class="line late">${esc(c.line)}</p>${small(c, 500, 'late')}${rankTag(c, 900, 'late')}</div>`,
     enter: (el, ctx, c) => ctx.follow(el.querySelector('[data-count]'), c.value, c.fmt, { dur: 2600, delay: 1500 }),
     track(el, S, st) {
       if (!st.anchor) return;
@@ -127,7 +130,7 @@ const VIEW = {
     dur: (c, Y, S) => 5.3 + (S && S.state.build ? S.state.build : 4.5), mood: 0.07,
     html: (c) => `
       <div class="tl">${kicker(c)}${figure(c, 'data-fit data-max="46"')}</div>
-      <div class="bl narrow"><p class="line late">${esc(c.line)}</p>${small(c, 500, 'late')}</div>`,
+      <div class="bl narrow"><p class="line late">${esc(c.line)}</p>${small(c, 500, 'late')}${rankTag(c, 900, 'late')}</div>`,
     enter: (el, ctx, c) => ctx.follow(el.querySelector('[data-count]'), c.value, c.fmt, { dur: 5200, delay: 1900 }),
     // Run a hand up the tower: the figure is the card under it.
     focus(el, d, c, Y, ui) {
@@ -240,6 +243,7 @@ const VIEW = {
           <ol class="far">${c.far.map((f, i) => `<li class="r" data-name="${esc(f.name)}" style="--d:${3000 + i * 140}"><span>${esc(f.name)}</span><b>${num(f.miles)} mi</b></li>`).join('')}</ol>
         </div>
         <p class="line r" style="--d:2400">${esc(c.line)}</p>
+        ${rankTag(c, 3300)}
       </div>`,
     enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 1900, delay: 1900, easing: ease.outCubic }),
     // Point at a landing: the figure becomes the distance.
@@ -257,7 +261,7 @@ const VIEW = {
       <p class="segs r" style="--d:1500">
         ${Y.agents.api ? `<button data-act="seg" data-seg="1">${num(Y.agents.api)} API</button>` : ''}
         ${Y.agents.mcp ? `<button data-act="seg" data-seg="2">${num(Y.agents.mcp)} MCP</button>` : ''}
-      </p></div>`,
+      </p>${rankTag(c, 2100)}</div>`,
     enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2600, delay: 400, easing: ease.outCubic }),
     // Press a count: the wall shows only those calls and the figure follows.
     seg(el, kind, c, Y, ui, S) {
@@ -277,7 +281,7 @@ const VIEW = {
     html: (c) => `
       <div class="tl">${kicker(c)}</div>
       <div class="pin centre"><span class="mega" data-count data-final="${esc(c.big)}">0</span><span class="unit">hrs</span></div>
-      <div class="bl"><p class="line r" style="--d:2600">${esc(c.line)}</p>${small(c, 3000)}</div>`,
+      <div class="bl"><p class="line r" style="--d:2600">${esc(c.line)}</p>${small(c, 3000)}${rankTag(c, 3400)}</div>`,
     enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2200, delay: 2500, easing: ease.outCubic }),
     track: trackCentre,
     // Point at a week: the figure counts to the hours spent in it.
@@ -302,6 +306,27 @@ const VIEW = {
       if (!d || !d.poke) return;
       const lines = [...typeFacts(Y, c.type), c.line];
       ui.say(el, { line: lines[(d.poke - 1) % lines.length] });
+    },
+  },
+
+  // Field — where they stand. A sealed pouch on stage; each time what is inside it
+  // changes, the label, the figure and the line change with it.
+  field: {
+    shot: (c) => ['sealed', { symbols: c.feats.map((f) => f.symbol) }],
+    dur: (c) => 3.5 + (c.feats.length - 1) * 3.4 + 3.2, mood: 0.12,
+    html: (c) => `<div class="bc">${kicker(c)}
+      <div class="fitbox r" style="--d:300"><span class="mega" data-fit data-max="27" data-final="Top 50%">Top 50%</span></div>
+      <p class="line r" style="--d:800">${esc(c.line)}</p></div>`,
+    enter(el, ctx, c) {
+      // Back to the first one (the reel may be passing through a second time), counting down into place.
+      const m = el.querySelector('.mega');
+      ctx.say(el, { kicker: c.kicker, line: c.line });
+      ctx.count(m, 1, { fmt: (p) => topFmt(50 - (50 - c.pct) * p), dur: 1900, delay: 350, onDone: () => { m.dataset.value = c.pct; } });
+    },
+    focus(el, d, c, Y, ui) {
+      if (!d || d.feat == null) return;
+      const f = c.feats[d.feat % c.feats.length];
+      ui.say(el, { kicker: f.kicker, count: { to: f.pct, fmt: topFmt }, line: f.line });
     },
   },
 
@@ -344,7 +369,7 @@ const VIEW = {
   // 10 — centred under the card; the words leave before the last frame.
   returned: {
     shot: () => ['returned', {}], dur: 10.4, mood: 0.2,
-    html: (c) => `<div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="30"')}<p class="line r" style="--d:800">${esc(c.line)}</p>${small(c, 1300)}</div>`,
+    html: (c) => `<div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="30"')}<p class="line r" style="--d:800">${esc(c.line)}</p>${small(c, 1300)}${rankTag(c, 1800)}</div>`,
     enter(el, ctx, c) {
       ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2600, delay: 600 });
       ctx.after(5900, () => el.classList.add('held'));
@@ -452,6 +477,7 @@ export class Story {
       else if (a === 'share') this.cb.onShare(this.type);
       else if (a === 'explore') this.cb.onExplore();
       else if (a === 'party') this.cb.onParty && this.cb.onParty();
+      else if (a === 'journey') this.cb.onStory && this.cb.onStory();
       else if (a === 'tick') this.go(Number(b.dataset.i));
       else if (a === 'seg') {
         const c = this.chapter, kind = Number(b.dataset.seg);
@@ -488,10 +514,18 @@ export class Story {
    */
   focus(d) {
     const c = this.chapter;
+    if (this.active && this.atIndex && d) {
+      // On the last screen the stage says which case is in the middle, and which one was opened.
+      if (d.centre != null) this.showPick(d.centre);
+      else if (d.open != null) this.go(d.open);
+      return;
+    }
     if (!this.active || !c) return;
     if (!d && !this.focused) return;                        // nothing was being touched: nothing to put back
     this.focused = !!d;
-    this.hold = d && (d.sticky || d.poke == null && d.face == null) ? (d.sticky ? 60 : 12) : 0;
+    this.hold = d && (d.sticky || d.poke == null && d.face == null && d.feat == null) ? (d.sticky ? 60 : 12) : 0;
+    // A rank line is about the year's figure: it steps back while the figure is something else.
+    this.slidesEl.children[this.i].classList.toggle('probing', !!d && d.feat == null && d.poke == null && d.face == null);
     const v = VIEW[c.id];
     if (v.focus) v.focus(this.slidesEl.children[this.i], d, c, this.Y, this.ui());
   }
@@ -511,15 +545,17 @@ export class Story {
    * (for values that follow the hand). `count` runs the figure to a number.
    */
   say(el, w, { quiet = false } = {}) {
+    let beat = 0;
     const set = (sel, html, flip = true) => {
       const n = el.querySelector(sel);
       if (!n || html == null || n.dataset.now === html) return null;
+      if (n.dataset.now == null && n.innerHTML === html) { n.dataset.now = html; return null; }   // already says so
       n.dataset.now = html;
-      n.innerHTML = html;
-      if (flip) { n.classList.remove('flip'); void n.offsetWidth; n.classList.add('flip'); }
+      if (flip) this.swap(n, html, 45 * beat++); else n.innerHTML = html;
       return n;
     };
     set('.eyebrow', w.kicker == null ? null : esc(w.kicker));
+    if (w.big != null && !w.count) beat++;                          // the figure goes second
     set('.line', w.line == null ? null : esc(w.line));
     set('.note', w.note);
     set('.unit', w.unit == null ? null : esc(w.unit), false);
@@ -533,8 +569,62 @@ export class Story {
         this.tweens.push({ el: m, to: 1, fmt: (p) => fmt(from + (to - from) * p), dur: 0.7, wait: 0, easing: ease.inOutCubic, t: 0, done: false, last: null });
         m.dataset.value = to;
         m.dataset.now = '';
-      } else if (set('.mega', digitize(text), !quiet)) m.dataset.value = '';
+      } else if (m.dataset.now !== digitize(text)) {
+        m.dataset.now = digitize(text);
+        if (quiet) m.innerHTML = digitize(text); else this.swap(m, digitize(text), 45);
+        m.dataset.value = '';
+      }
     }
+  }
+
+  /**
+   * Replace a piece of type without a pop: what is there slips up and out, and
+   * only then do the new words settle in. If more words arrive while it is on
+   * its way out, it comes back with the latest.
+   */
+  swap(n, html, delay = 0) {
+    if (this.reduced || !n.animate) { n.innerHTML = html; return; }
+    n._next = html;
+    if (n._out) return;
+    n._out = n.animate(
+      [{ opacity: 1, transform: 'none', filter: 'none' }, { opacity: 0, transform: 'translate3d(0,-7px,0)', filter: 'blur(5px)' }],
+      { duration: 150, delay, easing: 'cubic-bezier(.5,0,.9,.4)', fill: 'both' });
+    n._out.onfinish = () => {
+      n.innerHTML = n._next;
+      const out = n._out;
+      n._out = null;
+      n.animate(
+        [{ opacity: 0, transform: 'translate3d(0,10px,0)', filter: 'blur(7px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
+        { duration: 520, easing: 'cubic-bezier(.16,.84,.24,1)', fill: 'forwards' });
+      out.cancel();
+    };
+  }
+
+  /** The last screen: the words under the case in the middle. */
+  showPick(k) {
+    const el = this.slidesEl.lastElementChild, c = this.list[k];
+    if (!el || !c) return;
+    if (this.pickAt != null && this.pickAt !== k) el.classList.add('touched');   // they have found the swipe: drop the hint
+    this.pickAt = k;
+    const rank = c.rank ? c.rank.text : c.chip || '';
+    let beat = 0;
+    const put = (n, html) => {
+      if (n.dataset.now === html) return;
+      const first = n.dataset.now == null;
+      n.dataset.now = html;
+      if (first) n.innerHTML = html; else this.swap(n, html, 45 * beat++);
+    };
+    put(el.querySelector('.pk-k'), `${String(k + 1).padStart(2, '0')} · ${esc(c.kicker)}`);
+    const m = el.querySelector('.pk-open .mega');
+    m.dataset.final = c.big;
+    put(m, digitize(c.big));
+    const r = el.querySelector('.pk-r');
+    r.classList.toggle('none', !rank);
+    put(r, esc(rank));
+    const b = el.querySelector('.pk-open');
+    b.dataset.id = c.id;
+    b.setAttribute('aria-label', `Open ${c.kicker}`);
+    this.fit(el);
   }
 
   /** A word about whatever the pointer is over, beside the pointer. */
@@ -609,20 +699,29 @@ export class Story {
         <div class="idx">
           <p class="eyebrow">Slashed ${Y.year}</p>
           ${chapterCards(this.list)}
+          <div class="pick">
+            <p class="eyebrow pk-k"></p>
+            <div class="fitbox"><button class="pk-open" data-act="chapter" data-id=""><span class="mega" data-fit data-max="24"></span></button></div>
+            <p class="chip pk-r"></p>
+            <p class="pk-cue">Swipe. Tap a card to open it.</p>
+          </div>
           <div class="actions">
             <button class="link gold" data-act="party">Party</button>
+            <button class="link" data-act="journey">Story</button>
             <button class="link" data-act="share">Share</button>
             <button class="link" data-act="explore">Overview</button>
           </div>
         </div>
       </article>`;
     this.i = -1;
+    this.pickAt = null;
     const start = at ? this.list.findIndex((c) => c.id === at) : 0;
     this.go(Math.max(0, start));
   }
 
   close() {
     this.active = false;
+    if (this.leaving) { this.leaving.el.classList.remove('out'); this.leaving = null; }
     this.clear();
     this.want = null;
     this.probe(null);
@@ -709,9 +808,16 @@ export class Story {
     this.clear();
     this.probe(null);
     const els = this.slidesEl.children;
-    if (this.i >= 0 && els[this.i]) {
-      els[this.i].classList.remove('on', 'landed', 'held');
-      els[this.i].setAttribute('aria-hidden', 'true');
+    if (this.i >= 0 && els[this.i] && this.i !== i) {
+      const old = els[this.i];
+      old.classList.remove('on', 'landed', 'held', 'probing');
+      old.setAttribute('aria-hidden', 'true');
+      // It leaves in the time the stage takes to dip, rather than being switched off.
+      if (!this.reduced) {
+        if (this.leaving) this.leaving.el.classList.remove('out');
+        old.classList.add('out');
+        this.leaving = { el: old, t: 0.36 };                 // cleared by the reel's own clock (see tick)
+      }
     }
     this.i = i;
     this.elapsed = 0;
@@ -720,7 +826,8 @@ export class Story {
     const next = this.list[i];
     this.lead = next && next.setup ? LEAD : 0;
     const el = els[i];
-    el.classList.remove('landed', 'held');
+    if (this.leaving && this.leaving.el === el) this.leaving = null;
+    el.classList.remove('landed', 'held', 'out', 'probing');
     el.classList.toggle('pre', this.lead > 0);
     el.style.setProperty('--lead', `${this.lead * 1000}ms`);
     if (this.lead) this.waits.push({ t: this.lead, fn: () => el.classList.remove('pre'), fired: false });
@@ -733,10 +840,15 @@ export class Story {
     this.paintTicks();
 
     if (!c) {
-      // The index: the card stays up behind it, out of focus.
-      this.setShot(['returned', { still: true }]);
+      // The index: every chapter as a card in a case, on an arc. It opens on the type, which is who they are.
+      const at = this.pickAt ?? Math.max(0, this.list.findIndex((x) => x.id === 'standing'));
+      this.setShot(['cases', {
+        year: this.Y.year, at,
+        items: this.list.map((x) => ({ id: x.id, kicker: x.kicker, big: x.big, rank: x.rank ? x.rank.text : x.chip || null })),
+      }]);
+      this.showPick(at);
       this.fit(el);                                          // tells the grid how many rows it has
-      this.cb.onMood && this.cb.onMood(0.1);
+      this.cb.onMood && this.cb.onMood(0.05);
       this.caption = null;
       return;
     }
@@ -775,6 +887,7 @@ export class Story {
 
   tick(dt) {
     if (!this.active) return;
+    if (this.leaving && (this.leaving.t -= dt) <= 0) { this.leaving.el.classList.remove('out'); this.leaving = null; }
     this.advance(dt);
     const c = this.chapter;
     if (!c) return;

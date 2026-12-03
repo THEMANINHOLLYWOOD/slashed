@@ -4,7 +4,7 @@
 //     const { audit } = await import('/dev/audit.js'); console.table(await audit());
 //
 // It walks every chapter of the reel (each year, each type), every state a
-// touch can put a chapter in, the index, the party (three players and six), the
+// touch can put a chapter in, the index, the party (three players and six), Story, the
 // overview and the opening, and checks every piece of visible text against the
 // edges of the screen and against any box that clips it. Nothing is drawn while
 // it runs (the stage is stepped, not rendered), so it takes a few seconds.
@@ -26,16 +26,23 @@ export async function audit() {
     for (let i = 0; i < n; i++) {
       stage.frames = -1e9;
       stage.update(1 / 30);
-      if (S.state.view === 'story') story.tick(1 / 30); else if (S.state.view === 'party') party.tick(1 / 30);
+      if (S.state.view === 'story') story.tick(1 / 30);
+      else if (S.state.view === 'party') party.tick(1 / 30);
+      else if (S.state.view === 'journey') S.journey.tick(1 / 30);
     }
   };
   // Reveals are CSS animations on the browser's own clock, which we are not
   // waiting for: jump every one of them to its end state before measuring.
+  // (A message, not a timer: timers are throttled to one a second when the tab is not in front.)
+  const beat = () => new Promise((r) => { const c = new MessageChannel(); c.port1.onmessage = () => r(); c.port2.postMessage(0); });
   const settle = async () => {
-    await new Promise((r) => setTimeout(r, 20));
+    await beat();
     for (const a of document.getAnimations()) { try { a.finish(); } catch (_) { /* an endless one: leave it */ } }
-    await new Promise((r) => setTimeout(r, 20));
+    await beat();
   };
+  // Words that change are swapped at once here, not eased out and in.
+  const reduced = story.reduced;
+  story.reduced = true;
 
   function check(where, root, { vertical = true, skip = '' } = {}) {
     const W = innerWidth, H = innerHeight;
@@ -82,6 +89,7 @@ export async function audit() {
     hours: (Y) => [0, 25, 51].map((w) => ({ idx: w, value: Y.weeks[w] })),
     map: (Y) => Y.countries.map((c) => ({ place: c })),
     standing: () => [1, 2, 3, 4, 5].map((n) => ({ poke: n })),
+    field: () => [1, 2, 3, 0].map((k) => ({ feat: k })),
     twin: () => [1, 2, 3].map((n) => ({ poke: n })),
     returned: () => [{ face: 1 }, { face: 2 }],
   };
@@ -104,6 +112,8 @@ export async function audit() {
     }
     story.go(story.list.length);
     await look(`${tag} index`);
+    // Each case in turn, as the stage would report it.
+    for (let k = 0; k < story.list.length; k++) { stage.emit('focus', { centre: k }); await look(`${tag} index, case ${story.list[k].id}`); }
   }
 
   const year0 = S.state.year;
@@ -142,6 +152,22 @@ export async function audit() {
   await play('party of 6');
   if (kept === null) localStorage.removeItem(key); else localStorage.setItem(key, kept);
 
+  // Story: ride to every stop in each year and read its caption once the figure has counted.
+  const J = S.journey, JR = document.getElementById('journey');
+  if (J && hub.cb.onStory) {
+    for (const y of [2026, 2025, 2024]) {
+      hub.cb.onYear(y);
+      hub.cb.onStory();
+      run(40);
+      for (let i = 0; i < J.n; i++) {
+        J.go(i, 0.2);
+        run(90); await settle(); check(`story ${y} ${J.stops[i].id}`, JR);
+      }
+      run(200); await settle(); check(`story ${y} end of the line`, JR);
+    }
+    hub.cb.onYear(year0);
+  }
+
   // The overview scrolls, so only sideways overflow counts there.
   story.cb.onExplore();
   await settle(); check('overview', document.getElementById('hub'), { vertical: false, skip: '.months, .menu' });
@@ -157,6 +183,7 @@ export async function audit() {
   document.getElementById('intro').classList.remove('cut', 'named');
 
   quiet.remove();
+  story.reduced = reduced;
   stage.draw = draw;
   return [...out];
 }

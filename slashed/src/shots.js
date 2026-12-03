@@ -12,6 +12,9 @@ import { usdShort, hourShort, pct } from './util.js';
 import { pack } from './pack.js';
 import { globe } from './globe.js';
 import { type } from './types.js';
+import { sealed } from './sealed.js';
+import { cases } from './cases.js';
+import { rails } from './rails.js';
 
 const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
@@ -910,4 +913,4 @@ const returned = {
   exit(S) { if (S.coins) S.coins.visible = false; if (S.spark) S.spark.intensity = 0; },
 };
 
-export const SHOTS = { pack, stream, calendar, tower, months, ribbon, dial, globe, agents, type, twins, returned, podium };
+export const SHOTS = { pack, stream, calendar, tower, months, ribbon, dial, globe, agents, type, twins, returned, podium, sealed, cases, rails };

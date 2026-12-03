@@ -12,6 +12,7 @@ import { Lava } from './lava.js';
 import { Story } from './story.js';
 import { Hub } from './hub.js';
 import { Party, decodePlayer, addJoined } from './party.js';
+import { Journey } from './journey.js';
 import { openShare } from './share.js';
 import { fontsReady } from './util.js';
 
@@ -25,16 +26,35 @@ const state = {
   view: 'intro',
 };
 
-// The lava is an ember now, not a lamp: just enough warmth that black isn't flat.
+// The lamp behind everything: nested shells of ember and cobalt in deep indigo.
+// It is a glow in a dark room, so each view only lets a little of it through.
 const MOODS = {
-  intro: { focus: [0, 0.1], spread: [0.8, 0.9], size: 0.9, gain: 0.16 },
-  story: { focus: [0, 0.05], spread: [1.0, 1.2], size: 0.9, gain: 0.14 },
-  hub: { focus: [0.2, 0.36], spread: [0.75, 0.42], size: 1.3, gain: 0.3 },
-  party: { focus: [0, 0.1], spread: [1.0, 1.1], size: 0.95, gain: 0.14 },
+  intro: { focus: [0, 0.06], spread: [0.42, 0.4], size: 1.0, gain: 0.4 },
+  story: { focus: [0, 0.05], spread: [1.0, 1.2], size: 0.9, gain: 0.3 },
+  hub: { focus: [0.2, 0.36], spread: [0.75, 0.42], size: 1.3, gain: 0.62 },
+  party: { focus: [0, 0.1], spread: [1.0, 1.1], size: 0.95, gain: 0.34 },
+  journey: { focus: [0, 0.3], spread: [1.1, 0.6], size: 1.1, gain: 0.26 },
 };
 
-const lava = new Lava($('#lava'), { maxPx: 480, grain: 0.035 });
+const lava = new Lava($('#lava'), { maxPx: 480, grain: 0.07 });
 lava.mood(MOODS.intro, true);
+
+// Film grain over the whole page: one small tile of light and dark specks,
+// shifted a few times a second (see #grain in styles.css).
+{
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const g = c.getContext('2d');
+  const im = g.createImageData(256, 256);
+  for (let i = 0; i < im.data.length; i += 4) {
+    const v = Math.random(), a = Math.random();
+    im.data[i] = im.data[i + 1] = im.data[i + 2] = v < 0.42 ? 0 : 255;
+    im.data[i + 3] = a * a * 235;
+  }
+  g.putImageData(im, 0, 0);
+  const el = $('#grain');
+  if (el) el.style.backgroundImage = `url(${c.toDataURL('image/png')})`;
+}
 
 const stageEl = $('#stage');
 const intro = $('#intro');
@@ -49,11 +69,15 @@ const story = new Story($('#story'), {
   onClose: () => (state.spatial ? leaveSpace() : showHub()),
   onExplore: () => showHub(),
   onShare: (type) => share(type),
-  onMood: (gain) => lava.mood({ ...MOODS.story, gain }),
+  onMood: (gain) => lava.mood({ ...MOODS.story, gain: 0.12 + gain * 1.9 }),
   onParty: () => showParty(),
+  onStory: () => showJourney(),
 });
 
 const party = new Party($('#party'), { onClose: () => showHub() });
+
+// Story: the year as a ride down a paper line (src/journey.js, shot `rails`).
+const journey = new Journey($('#journey'), { onClose: () => showHub() });
 
 const hub = new Hub($('#hub'), {
   onPlay: () => startReel(),
@@ -61,6 +85,7 @@ const hub = new Hub($('#hub'), {
   onType: (id) => startReel({ at: 'standing', type: id }),
   onShare: () => share(),
   onParty: () => showParty(),
+  onStory: () => showJourney(),
   onIntro: () => show('intro'),
   onSpace: () => enterSpace(),
   space: () => (xr.mode
@@ -80,11 +105,12 @@ function setYear(y) {
 function show(view) {
   state.view = view;
   document.body.dataset.view = view;
-  for (const v of ['intro', 'story', 'hub', 'party']) $('#' + v).classList.toggle('on', v === view);
+  for (const v of ['intro', 'story', 'hub', 'party', 'journey']) $('#' + v).classList.toggle('on', v === view);
   lava.mood(MOODS[view]);
   stageEl.classList.toggle('on', !!stage && view !== 'hub');
   if (view !== 'story') story.close();
   if (view !== 'party') party.close();
+  if (view !== 'journey') journey.close();
   if (view === 'intro') {
     intro.classList.remove('cut', 'named');
     if (stage) stage.go('pack', { year: state.year });
@@ -99,6 +125,11 @@ function startReel(opts = {}) {
 function showParty() {
   show('party');
   party.open(getYear(state.year));
+}
+
+function showJourney() {
+  show('journey');
+  journey.open(getYear(state.year));
 }
 
 function showHub() {
@@ -225,9 +256,10 @@ Promise.all([import('./scene.js'), import('./types.js'), fontsReady()])
     stage.on('opened', () => { if (state.view === 'intro') startReel(); });
     story.attach(stage);
     party.attach(stage);
+    journey.attach(stage);
     stageEl.classList.toggle('on', state.view !== 'hub');
     if (state.view === 'intro') stage.go('pack', { year: state.year });
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, lava, state, xr };
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, lava, state, xr };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {
@@ -255,6 +287,7 @@ function frame(now) {
     }
     if (state.view === 'story') story.tick(dt);
     else if (state.view === 'party') party.tick(dt);
+    else if (state.view === 'journey') journey.tick(dt);
     else if (state.view === 'hub') hub.tick(t, dt);
   }
   requestAnimationFrame(frame);
@@ -263,7 +296,7 @@ requestAnimationFrame(frame);
 
 detectXR();
 
-// Deep links: ?view=hub | reel | space | party, ?at=<chapter id>, ?type=<type id>, ?join=<a player's link>
+// Deep links: ?view=hub | reel | space | party | story, ?at=<chapter id>, ?type=<type id>, ?join=<a player's link>
 if (params.get('join')) {
   // Someone sent their party link: seat them, then tidy the address bar.
   const guest = decodePlayer(params.get('join'));
@@ -273,5 +306,6 @@ if (params.get('join')) {
   history.replaceState(null, '', url);
   showParty();
 } else if (params.get('view') === 'party') showParty();
+else if (params.get('view') === 'story') showJourney();
 else if (params.get('view') === 'hub') showHub();
 else if (params.get('view') === 'reel' || params.get('at')) startReel({ at: params.get('at') });

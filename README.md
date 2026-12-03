@@ -1,10 +1,11 @@
 # Slashed
 
 A year-in-review for Slash. You slash a sealed pack open, your card comes out
-with your name on it, and a reel of up to thirteen chapters plays on a dark 3D
-stage built around Slash's real card. It ends on an index of the chapters, and
-there is an overview page, a share poster, and Slashed Party: your year
-against other people's, played as a short game.
+with your name on it, and a reel of up to fourteen chapters plays on a dark 3D
+stage built around Slash's real card. Each figure says where it puts you among
+everyone else on Slash. It ends on a shelf of cards in clear cases, one per
+chapter, to pick from. There is also an overview page, a share poster, and
+Slashed Party: your year against other people's, played as a short game.
 
 The version before the party, the setup sentences and the three newer chapters
 is kept, untouched, in `slashed/classic/` (http://localhost:4173/classic/).
@@ -35,7 +36,9 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
 - **Everything on stage can be touched.** Hover or drag to play with it, tap it
   for its own reaction (see the table below). A tap that lands on nothing moves
   the reel on.
-- **The last screen** is an index: one small card per chapter.
+- **The last screen** is a shelf: one Slash card per chapter, each sealed in a
+  clear case with a printed label (chapter, figure, and its rank). Swipe along
+  it; tap the middle one to open that chapter.
 
 ## The chapters
 
@@ -64,6 +67,21 @@ Three more chapters sit between Agents and the end:
 | Time on Slash | The same dial, with a bar for each of the 52 weeks | Point at a week: the figure counts to the hours spent in it |
 | Your Slashed twin | Two cards moving as mirror images | The business most like yours, by place and size only. Tap: both flip, and one more thing you share appears |
 | A thank you | A clip from a person | Plays `assets/thanks.mp4` (set per account in `data.js`, `account.contact`) and moves on when it ends. With no file it shows a placeholder |
+
+One more sits after Your type:
+
+| Chapter | On stage | Touch it |
+| --- | --- | --- |
+| Against the field | A gold symbol vacuum-sealed in a crinkled clear pouch, turning. It starts as the account's vertical (a bag for e-commerce, a megaphone for marketing, brackets for software, a plane for travel) and turns into each thing they ranked highest for: a card, a bolt, a pin, a flame, a coin, a clock | Tap for the next one. The words follow: "Top 4%", then what it is for |
+
+**How they rank.** `PROFILE[year].ranks` in `data.js` holds, per figure, the
+account's percentile across all of Slash and inside its own vertical.
+`rankOf()` in `chapters.js` picks the better one that is honest to show: the
+vertical when it has at least 50 businesses, and nothing at all outside the top
+quarter. Volume, biggest day, cards, countries, agents, hours and returned each
+carry that line under the figure ("Top 2% in e-commerce"). Try `?year=2024`:
+no ranks are inside the top quarter, so none are shown and the chapter drops
+out.
 
 **How a chapter is told.** Each one opens with a single sentence alone on screen
 ("You issued a few cards. We stacked them."), then the figure arrives. Figures
@@ -99,16 +117,32 @@ made-up businesses (`friends()` in `data.js`) fill the seats. A live, shared
 room where everyone sees the same round at once needs a small backend: a room
 id, a roster, and each account's five numbers.
 
+## Story
+
+From the overview or the reel's last screen. The year as a train ride through a
+papercraft set: a paper train on a single line, with a pop-up stop for each
+part of the year, folded up out of the ground as the train reaches it.
+Departure (cards issued), Volume, Biggest day, Main street (vendors), Airfield
+(countries), The works (agents), Peak hour, Terminus (what came back). Stops
+drop out by the same rules as chapters do.
+
+The train moves on by itself after a few seconds at each stop. Tap the right
+side to go on and the left to go back, drag to pull the line under the train,
+or tap a slash at the top to ride straight to that stop. Each stop has one
+caption: a label, a figure that counts up, one line. Code: `src/journey.js`
+(the ride and its words), `src/rails.js` (the set, shot `rails`), `journey.css`.
+
 ## Links
 
 | URL | Opens |
 | --- | --- |
 | `/` | The pack, then the reel |
 | `/?view=reel` | Straight into the reel |
-| `/?at=issued` | The reel, at one chapter (`volume` `spike` `issued` `vendors` `mix` `clock` `map` `agents` `hours` `standing` `twin` `thanks` `returned`) |
+| `/?at=issued` | The reel, at one chapter (`volume` `spike` `issued` `vendors` `mix` `clock` `map` `agents` `hours` `standing` `field` `twin` `thanks` `returned`) |
 | `/?type=rocket` | Preview another type (`globetrotter` `admachine` `saas` `nightshift` `rocket` `operator`) |
 | `/?view=hub` | The overview |
 | `/?view=party` | Slashed Party |
+| `/?view=story` | Story: the year by train |
 | `/classic/` | The previous version |
 | `/?view=space` | Spatial look-around preview |
 | `/?year=2025` | A different year (2024–2026) |
@@ -126,6 +160,14 @@ id, a roster, and each account's five numbers.
   line of detail. Several figures are pinned to the thing they describe.
 - **No two chapters share a layout.**
 - **One accent.** Ink on black; gold only for the thing that matters.
+- **The room has a lamp.** Behind everything, nested shells of ember and
+  cobalt drift in indigo-black (`lava.js`), let through a little per view, with
+  film grain over the whole page.
+- **Nothing pops.** Three curves do all the moving: `--ease` arrives and
+  settles with a long tail, `--ease-io` travels between two places, `--spring`
+  lands with one small overshoot. Words leave before the next ones arrive, a
+  group arrives a few hundredths of a second apart, and a figure that changes
+  counts or cross-fades. Cuts dip through black on eased curves.
 
 ### Fonts
 
@@ -153,7 +195,11 @@ the model changes (a different name, a new design):
 It takes about a minute and a half and never saves the `.blend`. The number,
 expiry and CVV on the back are the model's own placeholders (all zeros).
 
-The foil pack is not from an asset: it is modelled and printed in `src/pack.js`.
+The pack is not from an asset: it is modelled and printed in `src/pack.js`, a
+clear crinkled sleeve with crimped ends and a printed band. The slash is held
+for an instant, the film curls back from the cut, the top piece tumbles away
+and the card comes out and turns to show the name. The same clear plastic
+(`src/plastic.js`) makes the sealed pouch and the cases on the last screen.
 
 ## Sharing
 
@@ -171,6 +217,7 @@ slashed/
   index.html
   styles.css        tokens, the pack screen, the reel, the chapter cards
   hub.css           the overview page and the share sheet
+  journey.css       Story: the caption, the progress slashes, the way out
   assets/card/      baked card maps: color.png, normal.png, orm.png
   classic/          the previous version, kept as it was
   dev/audit.js      sweep for text that runs off screen or is cut off
@@ -183,11 +230,16 @@ slashed/
     scene.js        the stage: light, haze, floor, cards, camera, cuts, input
     shots.js        one shot per chapter
     pack.js         the opening: the pack and the slash
+    plastic.js      clear film and hard plastic, crinkle map, slab, sparks
+    sealed.js       the vacuum-sealed pouch and its symbols
+    cases.js        the last screen: cards in clear cases
+    journey.js      Story: where the train is, and what each stop says
+    rails.js        Story: the paper line, the train and the pop-up stops
     globe.js        the globe
     types.js        the type chapter: the type engraved on the card
     kit.js          the card geometry and small 3D helpers
     post.js         cinematic pass: depth of field, bloom, streaks, grain, tilt-shift
-    lava.js         the dim ember behind everything
+    lava.js         the lamp behind everything: ember and cobalt shells
     hub.js          the overview page
     share.js        the share poster and sheet
     spatial.js      360° sky + floating captions for spatial mode
@@ -197,7 +249,7 @@ slashed/
 ## Checking that nothing runs off screen
 
 `slashed/dev/audit.js` walks every chapter (all three years, all six types),
-every state a touch can put a chapter in, the index, the party with three and
+every state a touch can put a chapter in, every case on the last screen, the party with three and
 with six players, the overview and the opening, and reports any text that
 leaves the screen or is cut off by its box. Open the app with `?debug=1` and
 run in the console:
@@ -206,7 +258,7 @@ run in the console:
 const { audit } = await import('/dev/audit.js'); console.table(await audit());
 ```
 
-Run it at each window size you care about; it takes about 15 seconds. A phone
+Run it at each window size you care about; it takes about 5 seconds. A phone
 held sideways gets a "turn your phone upright" screen instead of the reel.
 
 ## Performance
@@ -232,6 +284,7 @@ headset.
 ## Data
 
 Everything in `data.js` is generated from a seed so the numbers are stable and
-add up. The returned object follows the spec's "data to pull" list; a value
+add up. That includes the vertical and every percentile rank: they are written
+by hand per demo year, not measured. The returned object follows the spec's "data to pull" list; a value
 that does not exist is `null` and its line or chapter drops out. To wire up
 real data, replace `build()` and keep the shape.

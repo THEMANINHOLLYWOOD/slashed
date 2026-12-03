@@ -1,9 +1,11 @@
-// Gold lava lamp. A single full-screen fragment shader on raw WebGL (no
-// library), rendered at low internal resolution and upscaled by CSS: the
-// blobs are soft, so a phone only shades ~100k pixels per frame.
+// The lamp behind everything. A single full-screen fragment shader on raw
+// WebGL (no library), rendered at low internal resolution and upscaled by CSS:
+// the shapes are soft, so a phone only shades ~100k pixels per frame.
 //
-// The look: metaballs drifting through smoke, graded black → bronze → gold,
-// with a heavy vignette so it stays dark and moody rather than cheerful.
+// The look: wax drifting through deep indigo, but drawn as nested shells of
+// light rather than solid blobs — ember orange inside cobalt inside violet,
+// with a thin white seam wherever two shells meet. The shells breathe outward
+// slowly. A heavy vignette keeps it a glow in a dark room, never a wallpaper.
 
 const VERT = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }';
 
@@ -40,8 +42,8 @@ void main(){
   vec2 p = (uv - .5) * vec2(asp, 1.);
   float t = uTime * .05 + uSeed * 10.;
 
-  // A gentle warp so the blobs wobble like wax instead of being perfect circles.
-  vec2 w = p + .1 * vec2(fbm(p * 1.5 + vec2(t, 0.)) - .5, fbm(p * 1.5 + vec2(4.7, -t)) - .5);
+  // A gentle warp so the wax wobbles instead of being perfect circles.
+  vec2 w = p + .09 * vec2(fbm(p * 1.4 + vec2(t, 0.)) - .5, fbm(p * 1.4 + vec2(4.7, -t)) - .5);
 
   float f = 0.;
   for (int i = 0; i < 7; i++) {
@@ -54,25 +56,45 @@ void main(){
     f += r * r / (dot(d, d) + .002);
   }
 
-  float glow = smoothstep(.1, .95, f);                    // light spilling off the wax
-  float edge = smoothstep(.88, 1.06, f);                  // the wax silhouette
-  float depth = smoothstep(1., 3.4, f);                   // hotter toward the middle
-  float smoke = fbm(p * 2.4 + vec2(1.7, t * 1.2));
+  // Shells: equal steps in log space, so they nest evenly from the far glow
+  // to the core, and drift outward a little as time passes. Each one is a
+  // soft dome of light: colour slides from cobalt to ember and back, and a
+  // pale seam glows where one turns into the next.
+  float s = log(max(f, .0008));
+  float band = s * 1.2 - t * .8;
+  float k = .5 + .5 * cos(band * 3.14159265);             // 0 = cobalt shell, 1 = ember shell
+  float seam = exp(-pow((k - .5) / .11, 2.));             // where two shells meet
 
-  vec3 col = vec3(.022, .018, .014);
-  col += vec3(.44, .21, .03) * glow * glow * glow * .5;
-  vec3 wax = mix(vec3(.40, .21, .03), vec3(.98, .70, .20), depth);
-  wax += vec3(1., .9, .6) * smoothstep(3., 8., f) * .22;
-  wax *= mix(.72, 1.1, smoke);
-  col = mix(col, wax, edge);
-  col *= mix(.7, 1.1, smoke);
+  float halo = smoothstep(.02, .7, f);                    // light spilling into the room
+  float body = smoothstep(.16, 1.7, f);                   // the lamp itself, no hard outline
+  float core = smoothstep(1.4, 6., f);
+  float smoke = fbm(p * 2.2 + vec2(1.7, t * 1.2));
 
-  float v = smoothstep(1.2, .2, length(p * vec2(.9, .75)));
-  col *= mix(.28, 1., v);
+  vec3 ink = vec3(.010, .010, .030);
+  vec3 violet = vec3(.14, .09, .44);
+  vec3 cobalt = vec3(.03, .17, .95);
+  vec3 ember = vec3(1., .38, .06);
+  vec3 white = vec3(1., .94, .9);
 
+  vec3 col = ink + violet * halo * halo * .42;
+  vec3 shell = mix(cobalt, ember, k);
+  shell = mix(shell, ember * 1.15, core * .8);            // the middle is always hot…
+  shell += white * core * core * .55;                     // …and whitest at the very centre
+  shell *= mix(.62, 1.1, smoke) * (.55 + .45 * body);
+  col = mix(col, shell, body * body * .95);
+  col += vec3(1., .9, .86) * seam * body * (.5 - .3 * core) * mix(.7, 1.1, smoke);
+  col += vec3(.26, .30, .9) * seam * halo * (1. - body) * .1;   // faint arcs out in the dark
+
+  float v = smoothstep(1.25, .15, length(p * vec2(.9, .75)));
+  col *= mix(.22, 1., v);
+
+  // Dimmed orange turns to mud unless it is kept saturated on the way down.
+  col = max(mix(vec3(dot(col, vec3(.3, .5, .2))), col, 1.0 + .5 * (1. - uGain)), 0.);
   col *= uGain;
-  col += (hash(gl_FragCoord.xy + fract(uTime) * 61.) - .5) * uGrain;
-  gl_FragColor = vec4(col, 1.);
+  // Grain rides on the light: more of it where there is more to see.
+  float lum = dot(col, vec3(.3, .5, .2));
+  col += (hash(gl_FragCoord.xy + fract(uTime) * 61.) - .5) * uGrain * (.5 + 2.4 * lum);
+  gl_FragColor = vec4(max(col, 0.), 1.);
 }`;
 
 const DEFAULT_MOOD = { focus: [0, 0], spread: [1, 1.15], size: 1, gain: 1 };

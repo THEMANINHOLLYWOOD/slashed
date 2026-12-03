@@ -115,6 +115,7 @@ const PROFILE = {
     places: ['ca', 'mx', 'gb', 'ie', 'nl', 'de', 'ae', 'in', 'sg', 'jp', 'au'], crossBorder: 0.27,
     agents: { api: 900, mcp: 304 }, automation: 0.35,
     rank: { overall: 412, pct: 4.2, vPct: 4, vSize: 1940 },
+    ranks: { volume: [6, 4], spike: [9, 8], issued: [0.8, 1], map: [3, 2], agents: [2, 1], hours: [11, 13], streak: [3, 3], returned: [5, 6] },
     cashback: 31400, yield: 16800,
     hours: 312, longest: 6.5,
     twin: { city: 'Austin', region: 'Texas', people: 9, since: 2023 },
@@ -128,6 +129,7 @@ const PROFILE = {
     places: ['ca', 'mx', 'gb', 'nl', 'de', 'in'], crossBorder: 0.1,
     agents: { api: 36, mcp: 0 }, automation: 0.08,
     rank: { overall: 1180, pct: 14, vPct: 9, vSize: 1420 },
+    ranks: { volume: [15, 11], spike: [24, 21], issued: [9, 7], map: [12, 10], agents: [41, 30], hours: [19, 22], streak: [8, 9], returned: [14, 12] },
     cashback: 21050, yield: 9450,
     shift: { ads: 0.07, saas: -0.07 },
     hours: 208, longest: 4.5,
@@ -142,6 +144,7 @@ const PROFILE = {
     places: ['ca', 'gb'], crossBorder: 0.04,
     agents: { api: 0, mcp: 0 }, automation: 0,
     rank: { overall: 4310, pct: 38, vPct: 31, vSize: 1105 },
+    ranks: { volume: [39, 33], spike: [41, 36], issued: [44, 40], map: [60, 58], hours: [48, 45], streak: [70, 66], returned: [37, 30] },
     cashback: 12430, yield: 0,
     hours: 96, longest: 3,
     twin: null,
@@ -296,7 +299,9 @@ function build(year) {
     // agents
     agents, automation: P.automation,
     // standing
-    rank: P.rank, vertical: account.vertical,
+    // `ranks` holds one pair per figure: where it falls across all of Slash, and
+    // inside the business's own vertical (both as "top N percent").
+    rank: P.rank, ranks: P.ranks || {}, vertical: account.vertical,
     // returned
     cashback: P.cashback, yield: P.yield, returned,
     // time on Slash

@@ -52,6 +52,7 @@ export function yearBody(Y, space) {
     </div>
 
     <div class="hub-actions">
+      <button class="cta" data-act="story"><span>Story</span></button>
       <button class="cta gold" data-act="party"><span>Play Slashed Party</span></button>
       <button class="cta" data-act="share"><span>Share your type</span></button>
       <button class="space-link" data-act="space"><b>${esc(space.title)}</b><span>${esc(space.sub)}</span></button>
@@ -164,6 +165,7 @@ export class Hub {
     else if (a === 'intro') this.cb.onIntro();
     else if (a === 'space') this.cb.onSpace();
     else if (a === 'party') this.cb.onParty && this.cb.onParty();
+    else if (a === 'story') this.cb.onStory && this.cb.onStory();
     else if (a === 'year-menu') this.toggleMenu(!this.menuOpen);
     else if (a === 'year-set') this.cb.onYear(Number(b.dataset.y));
     else if (a === 'month') this.setMonth(Number(b.dataset.m));

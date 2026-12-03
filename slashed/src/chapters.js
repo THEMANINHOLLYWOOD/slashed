@@ -1,4 +1,4 @@
-// The ten chapters of the rewind, as words and figures.
+// The chapters of the rewind, as words and figures.
 //
 // One place decides what each chapter says and whether it appears at all, so
 // the reel, the chapter index, the overview and the share poster always agree.
@@ -60,6 +60,55 @@ export function rankChip(Y) {
   return null;
 }
 
+/**
+ * How one figure ranks. There are two fields to compare against — everyone on
+ * Slash, and the businesses in the same vertical — and the one that flatters
+ * more is the one shown. Outside the top quarter there is nothing to say.
+ */
+export function rankOf(Y, key) {
+  const r = Y.ranks && Y.ranks[key];
+  if (!r) return null;
+  const [all, own] = r;
+  const inOwn = !!Y.rank && Y.rank.vSize >= 50 && own != null && own <= all;
+  const p = inOwn ? own : all;
+  if (p == null || p > 25) return null;
+  const n = Math.max(1, Math.round(p));
+  return { pct: n, own: inOwn, text: `Top ${n}% ${inOwn ? `in ${Y.vertical}` : 'on Slash'}` };
+}
+
+// What goes in the sealed pouch for each vertical (see sealed.js for the shapes).
+const VERTICAL_SYMBOL = { 'e-commerce': 'bag', retail: 'bag', marketing: 'megaphone', agency: 'megaphone', software: 'brackets', saas: 'brackets', travel: 'plane', logistics: 'plane' };
+
+/**
+ * Where this business stands, a figure at a time: first against its own
+ * vertical as a whole, then each thing it did that put it in the top quarter.
+ * Every entry names the shape that stands for it.
+ */
+export function fieldFeats(Y) {
+  const out = [];
+  const r = Y.rank, V = Y.vertical;
+  if (r && r.vSize >= 50 && r.vPct <= 25) {
+    const n = Math.max(1, Math.round(r.vPct));
+    out.push({ id: 'field', symbol: VERTICAL_SYMBOL[V] || 'slash', kicker: `In ${V}`, pct: n, line: `${num(r.vSize)} ${V} businesses on Slash. You out-moved ${100 - n}% of them.` });
+  } else if (r && r.pct <= 25) {
+    const n = Math.max(1, Math.round(r.pct));
+    out.push({ id: 'field', symbol: 'slash', kicker: 'On Slash', pct: n, line: `You out-moved ${100 - n}% of every business on Slash.` });
+  }
+  const rest = [];
+  const add = (key, symbol, kicker, stat) => {
+    const k = rankOf(Y, key);
+    if (k) rest.push({ id: key, symbol, kicker, pct: k.pct, line: `${stat} More than ${100 - k.pct}% of ${k.own ? V : 'Slash'}.` });
+  };
+  add('issued', 'card', 'Cards issued', `${num(Y.cards)} cards.`);
+  if (Y.agents.total >= 50) add('agents', 'bolt', 'Agent calls', `${num(Y.agents.total)} calls.`);
+  if (Y.countries.length >= 3) add('map', 'pin', 'Countries', `${Y.countries.length} countries.`);
+  if (Y.streak >= 14) add('streak', 'flame', 'Longest streak', `${Y.streak} days in a row.`);
+  add('returned', 'coin', 'Money back', `${usd(Y.returned)} back.`);
+  if (Y.hoursIn) add('hours', 'clock', 'Time on Slash', `${num(Y.hoursIn)} hours.`);
+  rest.sort((p, q) => p.pct - q.pct);
+  return out.concat(rest).slice(0, 4);
+}
+
 // The sentence that stands alone on screen before each chapter's figure.
 const SETUP = {
   volume: ['Money moved this year.', 'We kept count.'],
@@ -72,6 +121,7 @@ const SETUP = {
   agents: ['You weren’t the only one working.', null],
   hours: ['You spent some time with us.', 'We noticed.'],
   standing: ['All of that makes you a type.', null],
+  field: ['Then we looked at everyone else.', null],
   twin: ['Don’t panic, but there is another you.', 'Financially speaking.'],
   thanks: ['Someone wants to say thanks.', null],
   returned: ['And some of it came back.', null],
@@ -90,6 +140,7 @@ export function chapters(Y, { type = null } = {}) {
     id: 'volume', kicker: 'Volume', big: usdShort(Y.spend), value: Y.spend, fmt: usdShort,
     line: `You moved ${usdShort(Y.spend)} through Slash this year.`,
     small: [`Average month: ${usdShort(Y.avgMonth)}.`, Y.wires ? `Biggest in, ${usdShort(Y.wires.in)}. Biggest out, ${usdShort(Y.wires.out)}.` : null].filter(Boolean),
+    rank: rankOf(Y, 'volume'),
   });
 
   // 02 Spike
@@ -97,6 +148,7 @@ export function chapters(Y, { type = null } = {}) {
     id: 'spike', kicker: 'Biggest day', big: usdShort(Y.spike.amount), value: Y.spike.amount, fmt: usdShort,
     line: `${Y.spike.label}. One day. ${usdShort(Y.spike.amount)}.`,
     small: [`Your biggest single charge was ${usdShort(Y.charge)}.`],
+    rank: rankOf(Y, 'spike'),
   });
 
   // 03 Issued
@@ -105,6 +157,7 @@ export function chapters(Y, { type = null } = {}) {
     id: 'issued', kicker: 'Cards', big: num(n), value: n, fmt: num,
     line: n === 1 ? `One card. ${TIER_LINE[0]}` : `${num(n)} cards. ${TIER_LINE[Y.tier]}`,
     small: [`Your first card went live in ${Y.firstCardMonth}.`, Y.since ? `On Slash since ${Y.since}.` : null].filter(Boolean),
+    rank: rankOf(Y, 'issued'),
   });
 
   // 04 Vendors — the loyal merchant leads, unless it was paid in under 6 months
@@ -147,6 +200,7 @@ export function chapters(Y, { type = null } = {}) {
       line: `Payments in ${Y.countries.length} countries. Farthest was ${num(far.miles)} miles from HQ.`,
       small: [],
       far: Y.countries.slice(0, 3).map((c) => ({ name: c.short || c.name, miles: c.miles })),
+      rank: rankOf(Y, 'map'),
     });
   }
 
@@ -156,6 +210,7 @@ export function chapters(Y, { type = null } = {}) {
       id: 'agents', kicker: 'Agents', big: num(Y.agents.total), value: Y.agents.total, fmt: num,
       line: `Your agents ran ${num(Y.agents.total)} calls. You didn’t.`,
       small: [[Y.agents.api ? `${num(Y.agents.api)} API` : null, Y.agents.mcp ? `${num(Y.agents.mcp)} MCP` : null].filter(Boolean).join('. ') + '.'],
+      rank: rankOf(Y, 'agents'),
     });
   }
 
@@ -166,6 +221,7 @@ export function chapters(Y, { type = null } = {}) {
       id: 'hours', kicker: 'Time on Slash', big: num(Y.hoursIn), value: Y.hoursIn, fmt: num, unit: 'hrs',
       line: days >= 2 ? `${num(Y.hoursIn)} hours inside Slash. That’s ${Math.round(days)} days of your year.` : `${num(Y.hoursIn)} hours inside Slash this year.`,
       small: [`Busiest week: ${Y.weekLabels[Y.peakWeek]}, ${num(Y.weeks[Y.peakWeek])} hours.`],
+      rank: rankOf(Y, 'hours'),
     });
   }
 
@@ -176,6 +232,15 @@ export function chapters(Y, { type = null } = {}) {
     small: [],
     chip: rankChip(Y),
   });
+
+  // How it stacks up: one sealed pouch, and what is in it changes with each thing they did.
+  const feats = fieldFeats(Y);
+  if (feats.length >= 2) {
+    out.push({
+      id: 'field', kicker: feats[0].kicker, big: `Top ${feats[0].pct}%`, pct: feats[0].pct,
+      line: feats[0].line, small: [], feats, rank: { pct: feats[0].pct, text: rankChip(Y) || `Top ${feats[0].pct}%` },
+    });
+  }
 
   // Your twin: the business that moves money most like this one. A place and a size, never a name.
   if (Y.twin) {
@@ -203,6 +268,7 @@ export function chapters(Y, { type = null } = {}) {
     id: 'returned', kicker: Y.yield ? 'Cashback and yield' : 'Cashback', big: usd(Y.returned), value: Y.returned, fmt: usd,
     line: Y.yield ? `${usd(Y.returned)} came back to you.` : `${usd(Y.cashback)} came back. Cashback.`,
     small: Y.yield ? [`Cashback ${usd(Y.cashback)} plus treasury yield ${usd(Y.yield)}.`] : [],
+    rank: rankOf(Y, 'returned'),
   });
 
   for (const c of out) { const su = SETUP[c.id]; if (su) c.setup = su; }

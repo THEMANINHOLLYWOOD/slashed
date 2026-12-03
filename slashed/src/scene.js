@@ -677,10 +677,10 @@ export class CardScene {
 
     // Cuts: down to black, swap the set, back up.
     if (this.pending) {
-      this.fade -= dt / 0.24;
+      this.fade -= dt / 0.3;
       if (this.fade <= 0) { this.fade = 0; this.cut(); }
     } else if (this.fade < 1) {
-      this.fade = Math.min(1, this.fade + dt / (this.shot && this.shot.fadeIn ? this.shot.fadeIn : 0.7));
+      this.fade = Math.min(1, this.fade + dt / (this.shot && this.shot.fadeIn ? this.shot.fadeIn : 0.9));
     }
 
     const kp = damp(2.4, dt);
@@ -713,7 +713,8 @@ export class CardScene {
     const L = this.look, T = this.lens;
     for (const k of Object.keys(LENS)) L[k] += (T[k] - L[k]) * kl;
     L.focus = T.focus;
-    L.fade = this.fade;
+    // The dip is eased at both ends: light leaves slowly, goes quickly, and comes back with a long tail.
+    L.fade = this.pending ? this.fade * this.fade : 1 - Math.pow(1 - this.fade, 3);
     L.time = t;
     this.scene.fog.density = this.spatial ? L.fog * 2.4 : L.fog;
     this.beam.material.uniforms.uTime.value = t;
@@ -738,7 +739,7 @@ export class CardScene {
         fade: L.fade, tilt: L.tilt, tiltY: L.tiltY, tiltBand: L.tiltBand, time: L.time,
       });
     } else {
-      this.renderer.toneMappingExposure = 1.15 * (this.spatial ? 1 : this.fade);
+      this.renderer.toneMappingExposure = 1.15 * (this.spatial ? 1 : this.look.fade);
       this.renderer.setRenderTarget(null);
       this.renderer.render(this.scene, this.camera);
     }

@@ -270,7 +270,7 @@ export class Post {
       tColor: tex(this.rtScene.texture), tBlur: tex(this.rtSoft.texture), tBloom: tex(this.rtU1.texture),
       tStreak: tex(this.rtS2.texture),
       uBloom: { value: 0.55 }, uStreak: { value: 0.4 }, uVignette: { value: 0.8 }, uExposure: { value: 1.0 }, uDof: { value: 1 },
-      uFade: { value: 1 }, uGrain: { value: 0.05 }, uFringe: { value: 0.012 }, uTime: { value: 0 },
+      uFade: { value: 1 }, uGrain: { value: 0.065 }, uFringe: { value: 0.012 }, uTime: { value: 0 },
       ...focus(),
     });
 
