@@ -1,0 +1,237 @@
+# Slashed
+
+A year-in-review for Slash. You slash a sealed pack open, your card comes out
+with your name on it, and a reel of up to thirteen chapters plays on a dark 3D
+stage built around Slash's real card. It ends on an index of the chapters, and
+there is an overview page, a share poster, and Slashed Party: your year
+against other people's, played as a short game.
+
+The version before the party, the setup sentences and the three newer chapters
+is kept, untouched, in `slashed/classic/` (http://localhost:4173/classic/).
+
+Dark first: the room is black, one light comes from above, and what glows is
+the cards. Mobile first.
+
+## Run
+
+```bash
+python3 serve.py
+```
+
+Then open http://localhost:4173. No build step and nothing to install; three.js,
+the web fonts and the globe's land mask load from CDNs, so the machine needs to
+be online.
+
+The server listens on all interfaces, so a phone on the same Wi-Fi can open
+`http://<this-mac's-ip>:4173`.
+
+## Using it
+
+- **The pack.** Draw a quick line across it with a finger or the cursor. It is
+  cut along that line. (Two taps, or Enter, also open it.)
+- **The reel.** Tap the right side to go on, the left to go back, hold to
+  pause. A quick flick down, or Esc, leaves.
+- **The slashes at the top** are the chapters: tap one to jump to it.
+- **Everything on stage can be touched.** Hover or drag to play with it, tap it
+  for its own reaction (see the table below). A tap that lands on nothing moves
+  the reel on.
+- **The last screen** is an index: one small card per chapter.
+
+## The chapters
+
+Copy and rules live in `src/chapters.js`; the shot behind each is in `src/shots.js`.
+
+| # | Chapter | On stage | Touch it, and the words change |
+| - | --- | --- | --- |
+| 1 | Volume | A ribbon of cards crossing the light | Each card is a month: touch one and the figure becomes that month's volume |
+| 2 | Biggest day | A calendar of 365 bars; the figure lands on the tallest | Touch any day: the figure moves onto it and reads that day |
+| 3 | Cards | Every card issued dropped onto one twisting tower | Run a hand up it: the figure is that card's number and the month it was issued. Drag winds it, tap sends a twist |
+| 4 | Top vendors | Twelve cards, one per month; months the vendor was not paid stand back | **Pick a card:** the figure, line and ranked list become that month. Pick it again for the year |
+| 5 | Spend mix | One bar made of a cascade of cards, a run per category | Touch a run: its label becomes the headline, with its share and amount |
+| 6 | Peak hour | A 24-hour dial; the card rests on the busiest hour | Point at an hour: the card goes there and the middle of the dial reads it |
+| 7 | Countries | A globe; arcs to every country; the card flies the longest | Point at a landing: the figure becomes the miles. Drag to turn the globe |
+| 8 | Agents | A wall of requests scrolling by | Press "API" or "MCP": the wall shows only those calls and the figure follows |
+| 9 | Your type | One card, with the type cut into the metal where the Slash wordmark normally is | Tap the card: it flips and says one more fact. Drag to turn it |
+| 10 | Returned | Coins spiralling back into the card, then the wordmark | Tap the card: it flips, and the total splits into cashback, then yield |
+
+While a hand is on something the chapter waits (up to 12 seconds; a picked
+month holds for up to a minute), so nobody is moved on mid-look.
+
+Three more chapters sit between Agents and the end:
+
+| Chapter | On stage | Touch it |
+| --- | --- | --- |
+| Time on Slash | The same dial, with a bar for each of the 52 weeks | Point at a week: the figure counts to the hours spent in it |
+| Your Slashed twin | Two cards moving as mirror images | The business most like yours, by place and size only. Tap: both flip, and one more thing you share appears |
+| A thank you | A clip from a person | Plays `assets/thanks.mp4` (set per account in `data.js`, `account.contact`) and moves on when it ends. With no file it shows a placeholder |
+
+**How a chapter is told.** Each one opens with a single sentence alone on screen
+("You issued a few cards. We stacked them."), then the figure arrives. Figures
+never snap to a new value: they count there.
+
+Chapters drop out when their data does not exist: the clock when no hour stands
+out, the map under 3 countries, agents under 50 calls. Try `?year=2024` (8
+chapters, a 38-card stack) and `?year=2025` (9).
+
+### The six types
+
+Globetrotter, Ad Machine, SaaS Collector, Night Shift, Rocket, Operator. Each
+has a score built from the data (`build()` in `src/data.js`); the highest wins.
+The thresholds there are placeholders: replace them with the real rules table.
+
+The type is engraved on the card at run time (`src/types.js`): the baked
+wordmark is covered with clean metal from beside it and the type's name is sunk
+into the same maps. The share poster uses the same card.
+
+## Slashed Party
+
+From the last screen of the reel or the overview. A lobby shows who is in;
+five rounds each ask a question (who moved the most, issued the most cards,
+sent money furthest, spent longest in Slash, got the most back); you pick a
+player, the numbers count up, the cards rise, the winner lights. Everyone
+leaves with a title and you get a score for your guesses. Code: `src/party.js`,
+shot `podium` in `src/shots.js`.
+
+**Joining is done with links, because there is no server here.** "Invite"
+copies a link that carries your five totals, your type and your name. Whoever
+opens it gets you as a player in their party. Until two people have joined, two
+made-up businesses (`friends()` in `data.js`) fill the seats. A live, shared
+room where everyone sees the same round at once needs a small backend: a room
+id, a roster, and each account's five numbers.
+
+## Links
+
+| URL | Opens |
+| --- | --- |
+| `/` | The pack, then the reel |
+| `/?view=reel` | Straight into the reel |
+| `/?at=issued` | The reel, at one chapter (`volume` `spike` `issued` `vendors` `mix` `clock` `map` `agents` `hours` `standing` `twin` `thanks` `returned`) |
+| `/?type=rocket` | Preview another type (`globetrotter` `admachine` `saas` `nightshift` `rocket` `operator`) |
+| `/?view=hub` | The overview |
+| `/?view=party` | Slashed Party |
+| `/classic/` | The previous version |
+| `/?view=space` | Spatial look-around preview |
+| `/?year=2025` | A different year (2024–2026) |
+| `/?fx=0` | Cinematic pass off |
+| `/?debug=1` | Exposes `window.slashed` for poking at the stage |
+
+## Design rules
+
+- **Dark.** The page gives off almost no light; the cards do. Bloom is kept low
+  enough that a lit card still reads as a card.
+- **Cards never pass through each other.** Every arrangement has clearance
+  built into its geometry, including while it moves; the note above each shot
+  in `shots.js` says how. Chapters cut through black instead of morphing.
+- **The type is the graphic.** One label, one figure, one line, at most one
+  line of detail. Several figures are pinned to the thing they describe.
+- **No two chapters share a layout.**
+- **One accent.** Ink on black; gold only for the thing that matters.
+
+### Fonts
+
+Slash's site sets headlines in **Ivy Presto** (a licensed face) and everything
+else in **Inter**; the dashboard adds **IBM Plex Mono**. Ivy Presto can't be
+shipped here, so **Instrument Serif** stands in. `--display` in `styles.css`
+(and `FONT.display` in `util.js`) lists Ivy Presto first: add its kit `<link>`
+to `index.html` and it takes over everywhere, including the pack and the poster.
+
+## The card
+
+Every card on stage is Slash's real one: a bead-blasted silver CR80 metal card
+with the debossed Slash wordmark, chip, flowing lines and VISA Business on the
+front, and the stripe, number, EXP, CVV, contactless mark, hologram and
+cardholder name (MASON WARNER) on the back.
+
+Nothing on it is drawn by hand. `tools/bake_card.py` opens the Blender asset
+and bakes each face into three maps in `slashed/assets/card/`. To re-bake after
+the model changes (a different name, a new design):
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec "$HOME/Desktop/Slash/Blender_Files/Card/card_asset_v10_maps_d_packed.blend" --python tools/bake_card.py -- slashed/assets/card
+```
+
+It takes about a minute and a half and never saves the `.blend`. The number,
+expiry and CVV on the back are the model's own placeholders (all zeros).
+
+The foil pack is not from an asset: it is modelled and printed in `src/pack.js`.
+
+## Sharing
+
+One poster, in 9:16 and 1:1: the type, the rank (only inside the top quarter),
+cards issued, top category and cashback, with the card and its scene. Merchant
+names and wire amounts never reach it (`posterFacts()` in `chapters.js`).
+
+## Layout
+
+```
+serve.py            static server (no caching)
+tools/
+  bake_card.py      Blender script: bakes the card asset into texture maps
+slashed/
+  index.html
+  styles.css        tokens, the pack screen, the reel, the chapter cards
+  hub.css           the overview page and the share sheet
+  assets/card/      baked card maps: color.png, normal.png, orm.png
+  classic/          the previous version, kept as it was
+  dev/audit.js      sweep for text that runs off screen or is cut off
+  src/
+    main.js         app shell: views, frame loop, WebXR session
+    data.js         seeded demo data, in the shape of the spec's "data to pull"
+    chapters.js     what each chapter says, and whether it appears
+    story.js        the reel: layouts, gestures, the index
+    party.js        Slashed Party: lobby, rounds, awards, invite links
+    scene.js        the stage: light, haze, floor, cards, camera, cuts, input
+    shots.js        one shot per chapter
+    pack.js         the opening: the pack and the slash
+    globe.js        the globe
+    types.js        the type chapter: the type engraved on the card
+    kit.js          the card geometry and small 3D helpers
+    post.js         cinematic pass: depth of field, bloom, streaks, grain, tilt-shift
+    lava.js         the dim ember behind everything
+    hub.js          the overview page
+    share.js        the share poster and sheet
+    spatial.js      360° sky + floating captions for spatial mode
+    util.js         formatting, easing, fonts, icons
+```
+
+## Checking that nothing runs off screen
+
+`slashed/dev/audit.js` walks every chapter (all three years, all six types),
+every state a touch can put a chapter in, the index, the party with three and
+with six players, the overview and the opening, and reports any text that
+leaves the screen or is cut off by its box. Open the app with `?debug=1` and
+run in the console:
+
+```js
+const { audit } = await import('/dev/audit.js'); console.table(await audit());
+```
+
+Run it at each window size you care about; it takes about 15 seconds. A phone
+held sideways gets a "turn your phone upright" screen instead of the reel.
+
+## Performance
+
+Phones (coarse pointers) get a lighter path from the start: fewer cards, a
+smaller shadow map, fewer depth-of-field samples and no lens fringing. On top
+of that the stage sheds quality on its own if a device can't hold the frame
+rate: resolution first, then shadows, then the cinematic pass, then resolution
+again.
+The pass is skipped where float render targets aren't available, and inside a
+headset.
+
+## Real devices
+
+- **Native share sheet and Vision Pro immersion both need HTTPS.** Browsers only
+  expose Web Share and WebXR on secure origins. `localhost` counts; a LAN IP
+  over plain http does not. Over http the Share control falls back to copying
+  or saving the image, and "View in space" falls back to the flat look-around
+  preview. Put the `slashed/` folder on any static host to try the real thing.
+- **Vision Pro:** the overview shows "View in space" when the browser offers an
+  immersive session. Pinch moves to the next chapter; the Digital Crown exits.
+
+## Data
+
+Everything in `data.js` is generated from a seed so the numbers are stable and
+add up. The returned object follows the spec's "data to pull" list; a value
+that does not exist is `null` and its line or chapter drops out. To wire up
+real data, replace `build()` and keep the shape.

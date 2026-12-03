@@ -1,0 +1,277 @@
+// Slashed — app shell. Three views share one screen:
+//   intro  → a sealed pack: slash it open
+//   story  → the reel (3D stage + chapters), ending on an index of them
+//   hub    → the overview, with years and months
+//
+// A very dim lava glow runs behind everything. The 3D stage (three.js) is
+// loaded lazily so first paint never waits on it, and the reel still works as
+// plain type if WebGL or the network is unavailable.
+
+import { YEARS, getYear, account, TYPES } from './data.js';
+import { Lava } from './lava.js';
+import { Story } from './story.js';
+import { Hub } from './hub.js';
+import { Party, decodePlayer, addJoined } from './party.js';
+import { openShare } from './share.js';
+import { fontsReady } from './util.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const params = new URLSearchParams(location.search);
+
+const state = {
+  year: YEARS.includes(Number(params.get('year'))) ? Number(params.get('year')) : YEARS[0],
+  type: TYPES[params.get('type')] ? params.get('type') : null,   // ?type=rocket previews another type
+  view: 'intro',
+};
+
+// The lava is an ember now, not a lamp: just enough warmth that black isn't flat.
+const MOODS = {
+  intro: { focus: [0, 0.1], spread: [0.8, 0.9], size: 0.9, gain: 0.16 },
+  story: { focus: [0, 0.05], spread: [1.0, 1.2], size: 0.9, gain: 0.14 },
+  hub: { focus: [0.2, 0.36], spread: [0.75, 0.42], size: 1.3, gain: 0.3 },
+  party: { focus: [0, 0.1], spread: [1.0, 1.1], size: 0.95, gain: 0.14 },
+};
+
+const lava = new Lava($('#lava'), { maxPx: 480, grain: 0.035 });
+lava.mood(MOODS.intro, true);
+
+const stageEl = $('#stage');
+const intro = $('#intro');
+let stage = null;
+let dressType = null;
+
+// Spatial: a real immersive session where WebXR offers one (Apple Vision Pro,
+// Quest), otherwise a flat look-around preview of the same scene.
+const xr = { mode: null, session: null, last: 0 };
+
+const story = new Story($('#story'), {
+  onClose: () => (state.spatial ? leaveSpace() : showHub()),
+  onExplore: () => showHub(),
+  onShare: (type) => share(type),
+  onMood: (gain) => lava.mood({ ...MOODS.story, gain }),
+  onParty: () => showParty(),
+});
+
+const party = new Party($('#party'), { onClose: () => showHub() });
+
+const hub = new Hub($('#hub'), {
+  onPlay: () => startReel(),
+  onChapter: (id) => startReel({ at: id }),
+  onType: (id) => startReel({ at: 'standing', type: id }),
+  onShare: () => share(),
+  onParty: () => showParty(),
+  onIntro: () => show('intro'),
+  onSpace: () => enterSpace(),
+  space: () => (xr.mode
+    ? { title: 'View in space', sub: 'Step inside your year. Pinch to move through it.' }
+    : { title: 'Spatial preview', sub: 'Look around your year in 360°. Fully immersive on Apple Vision Pro.' }),
+  onYear: (y) => { setYear(y); hub.show(getYear(y)); },
+});
+
+function setYear(y) {
+  state.year = y;
+  $('#intro-year').textContent = y;
+  const url = new URL(location.href);
+  url.searchParams.set('year', y);
+  history.replaceState(null, '', url);
+}
+
+function show(view) {
+  state.view = view;
+  document.body.dataset.view = view;
+  for (const v of ['intro', 'story', 'hub', 'party']) $('#' + v).classList.toggle('on', v === view);
+  lava.mood(MOODS[view]);
+  stageEl.classList.toggle('on', !!stage && view !== 'hub');
+  if (view !== 'story') story.close();
+  if (view !== 'party') party.close();
+  if (view === 'intro') {
+    intro.classList.remove('cut', 'named');
+    if (stage) stage.go('pack', { year: state.year });
+  }
+}
+
+function startReel(opts = {}) {
+  show('story');
+  story.open(getYear(state.year), { type: state.type, ...opts });
+}
+
+function showParty() {
+  show('party');
+  party.open(getYear(state.year));
+}
+
+function showHub() {
+  hub.show(getYear(state.year));
+  show('hub');
+}
+
+function share(type = null) {
+  const Y = getYear(state.year);
+  openShare({
+    Y, type: type || state.type,
+    // The poster's card has the type cut into it, shown nearly face-on so the word reads.
+    card: stage && dressType ? (w, h, t) => stage.snapshot(w, h, { rx: -0.3, ry: 0.42, rz: 0.08, scale: 1.2, dress: dressType(stage, t || Y.type) }) : null,
+  });
+}
+
+// ---- spatial
+async function detectXR() {
+  if (!navigator.xr || !navigator.xr.isSessionSupported) return;
+  // Prefer fully immersive: the lava sky is the environment. Fall back to
+  // passthrough where that is all a device offers.
+  for (const mode of ['immersive-vr', 'immersive-ar']) {
+    try {
+      if (await navigator.xr.isSessionSupported(mode)) {
+        xr.mode = mode;
+        document.body.classList.add('can-xr');
+        hub.refresh();
+        return;
+      }
+    } catch (_) { /* treated as unsupported */ }
+  }
+}
+
+function enterSpace() {
+  if (!stage) return;
+  if (!xr.mode) { enterPreview(); return; }
+  // Must be called directly from the tap: no awaits before requestSession.
+  navigator.xr.requestSession(xr.mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] })
+    .then(async (session) => {
+      xr.session = session;
+      xr.last = 0;
+      await stage.enterSpatial(session, { passthrough: xr.mode === 'immersive-ar' });
+      state.spatial = true;
+      document.body.classList.add('spatial', 'in-xr');
+      // A pinch (or controller trigger) moves to the next chapter.
+      session.addEventListener('select', () => (story.i >= story.count - 1 ? story.go(0) : story.next()));
+      session.addEventListener('end', () => leaveSpace(true), { once: true });
+      stage.renderer.setAnimationLoop(xrFrame);
+      startReel();
+    })
+    .catch((err) => {
+      console.warn('[slashed] immersive session unavailable — using the preview instead.', err);
+      enterPreview();
+    });
+}
+
+async function enterPreview() {
+  await stage.enterSpatial(null);
+  state.spatial = true;
+  document.body.classList.add('spatial');
+  startReel();
+}
+
+function leaveSpace(ended = false) {
+  if (!state.spatial) return;
+  state.spatial = false;
+  const session = xr.session;
+  xr.session = null;
+  if (session) {
+    stage.renderer.setAnimationLoop(null);
+    if (!ended) session.end().catch(() => {});
+  }
+  stage.exitSpatial();
+  document.body.classList.remove('spatial', 'in-xr');
+  showHub();
+}
+
+// While a headset is presenting, it drives the frame loop instead of the window.
+function xrFrame(time) {
+  const dt = xr.last ? Math.min(0.05, (time - xr.last) / 1000) : 0.016;
+  xr.last = time;
+  stage.update(dt);
+  story.tick(dt);
+}
+
+// ---- intro: the pack
+$('#intro-name').textContent = account.first;
+setYear(state.year);
+{
+  // The slash itself is read by the stage (it watches the pointer). Here we
+  // only tell a tap from a stroke, and keep the keyboard working.
+  let down = null;
+  intro.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    down = { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  intro.addEventListener('pointerup', (e) => {
+    if (!down) return;
+    const tap = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 10 && performance.now() - down.t < 450;
+    down = null;
+    if (!tap) return;
+    if (!stage) startReel();                       // no 3D: a tap is all there is
+    else stage.tapAt(e.clientX, e.clientY);
+  });
+  intro.addEventListener('click', (e) => { if (e.target.closest('[data-act="skip"]')) showHub(); });
+  window.addEventListener('keydown', (e) => {
+    if (state.view !== 'intro' || e.target.closest('button')) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (stage && stage.shotName === 'pack') stage.shot.auto(stage); else startReel();
+    }
+  });
+}
+
+// ---- 3D stage (lazy)
+// The pack's print is drawn to a canvas, so the stage waits for the fonts (briefly).
+Promise.all([import('./scene.js'), import('./types.js'), fontsReady()])
+  .then(([{ CardScene }, types]) => {
+    // ?fx=0 turns the cinematic pass off (useful for comparing, or on slow devices).
+    stage = new CardScene(stageEl, { reduced, fx: params.get('fx') !== '0' });
+    dressType = types.dressType;
+    stage.on('slashed', () => intro.classList.add('cut'));
+    stage.on('named', () => intro.classList.add('named'));
+    stage.on('opened', () => { if (state.view === 'intro') startReel(); });
+    story.attach(stage);
+    party.attach(stage);
+    stageEl.classList.toggle('on', state.view !== 'hub');
+    if (state.view === 'intro') stage.go('pack', { year: state.year });
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, lava, state, xr };
+    if (params.get('view') === 'space') enterPreview();
+  })
+  .catch((err) => {
+    console.warn('[slashed] 3D stage unavailable — continuing in 2D.', err);
+    document.body.classList.add('no-3d');
+  });
+
+// Headline type is sized to its line; re-measure once the real fonts arrive.
+fontsReady().then(() => story.fit());
+// …and again whenever a face arrives late (a slow network can beat the wait above).
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => story.fit());
+
+// ---- one loop for everything
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  const t = now / 1000;
+  if (!document.hidden && !xr.session) {
+    if (!state.spatial) lava.render(t, dt); // spatial mode draws its own sky
+    if (stage) {
+      // The stage only listens to the pointer while it is the thing on screen.
+      stage.inputOn = state.view !== 'hub' && !document.querySelector('.sheet-backdrop');
+      if (state.view !== 'hub') stage.update(dt);
+    }
+    if (state.view === 'story') story.tick(dt);
+    else if (state.view === 'party') party.tick(dt);
+    else if (state.view === 'hub') hub.tick(t, dt);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+detectXR();
+
+// Deep links: ?view=hub | reel | space | party, ?at=<chapter id>, ?type=<type id>, ?join=<a player's link>
+if (params.get('join')) {
+  // Someone sent their party link: seat them, then tidy the address bar.
+  const guest = decodePlayer(params.get('join'));
+  if (guest) addJoined(guest);
+  const url = new URL(location.href);
+  url.searchParams.delete('join');
+  history.replaceState(null, '', url);
+  showParty();
+} else if (params.get('view') === 'party') showParty();
+else if (params.get('view') === 'hub') showHub();
+else if (params.get('view') === 'reel' || params.get('at')) startReel({ at: params.get('at') });

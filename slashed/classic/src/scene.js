@@ -1,0 +1,885 @@
+// The 3D stage.
+//
+// Think of it as a small film set in a dark room: one hard light from above
+// with haze in it, a floor that only exists where the light lands, and Slash's
+// real card as the only shiny thing. Each chapter of the rewind is a "shot" —
+// its own arrangement, lens and camera move (see shots.js). Shots never morph
+// into each other; the stage cuts through black, like film.
+//
+// Two rules keep it from looking like a physics demo:
+//   · cards never pass through each other — every arrangement has clearance
+//     built into its geometry, including while things are moving;
+//   · the light comes off the cards — the room stays dark, highlights bloom.
+//
+// Everything is authored in "card heights": the card is 1.586 × 1 units.
+
+import * as THREE from 'three';
+import { Post } from './post.js';
+import { CARD, cardGeometry, TAU, AX, AY, rnd, lerp, clamp, damp, ease, dotTexture, LIGHT_ONLY } from './kit.js';
+import { SHOTS } from './shots.js';
+
+const FOV = 30;
+const TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+const rad = THREE.MathUtils.degToRad;
+
+const v1 = new THREE.Vector3();
+const v2 = new THREE.Vector3();
+const v3 = new THREE.Vector3();
+const q1 = new THREE.Quaternion();
+const m1 = new THREE.Matrix4();
+const c1 = new THREE.Color();
+const sv = new THREE.Vector3();
+
+// The look every shot starts from; a shot's `lens` overrides what it needs.
+const LENS = {
+  range: 3.2, near: 3.2, focus: 0, bloom: 0.5, streak: 0.42, threshold: 0.62, exposure: 0.9,
+  tilt: 0, tiltY: 0.5, tiltBand: 0.12, fog: 0.03, haze: 1, dust: 1, par: 2.2,
+  env: 1,          // how much of the room the metal reflects
+};
+
+// Spatial mode (WebXR / look-around preview): one unit becomes 30 cm and the
+// set stands 3 m in front of the viewer.
+const SPATIAL = { scale: 0.3, origin: [0, 1.35, -3.0], eye: 1.5 };
+
+// ---------------------------------------------------------------- atmosphere
+
+const BEAM_VERT = /* glsl */ `
+varying vec3 vN;
+varying vec3 vV;
+varying vec2 vUv;
+void main(){
+  vUv = uv;
+  vec4 mv = modelViewMatrix * vec4(position, 1.);
+  vN = normalize(normalMatrix * normal);
+  vV = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}`;
+
+// The shaft of light: brightest where you look through the most haze (the
+// middle of the cone), fading at its edges and toward the floor, with slow
+// streaks drifting through it.
+const BEAM_FRAG = /* glsl */ `
+precision highp float;
+varying vec3 vN;
+varying vec3 vV;
+varying vec2 vUv;
+uniform vec3 uColor;
+uniform float uPower;
+uniform float uTime;
+float hash(float n){ return fract(sin(n) * 43758.5453); }
+float noise(float x){ float i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(hash(i), hash(i + 1.), f); }
+void main(){
+  float thick = pow(abs(dot(normalize(vN), normalize(vV))), 2.6);
+  float d = 1. - vUv.y;                                  // 0 at the lamp, 1 at the far end
+  float along = smoothstep(0., .03, d) * pow(clamp(1. - d, 0., 1.), 1.4);
+  float a = vUv.x * 6.2831853;
+  float streak = .62 + .38 * noise(a * 5. + uTime * .16) * noise(a * 13. - uTime * .11 + 4.);
+  gl_FragColor = vec4(max(uColor * thick * along * streak * uPower, 0.), 0.);
+}`;
+
+const DUST_VERT = /* glsl */ `
+attribute float aSeed;
+uniform float uTime;
+uniform float uSize;
+uniform vec3 uKey;      // where the light is
+uniform vec3 uAxis;     // which way it points
+uniform float uCos;     // half-angle of its cone
+varying float vLit;
+void main(){
+  vec3 p = position;
+  p.x += sin(uTime * .21 + aSeed * 40.) * .35;
+  p.y += mod(uTime * (.05 + aSeed * .09) + aSeed * 30., 14.) - 7.;
+  p.z += cos(uTime * .17 + aSeed * 23.) * .35;
+  vec4 wp = modelMatrix * vec4(p, 1.);
+  vec3 d = wp.xyz - uKey;
+  float c = dot(normalize(d), uAxis);
+  // Motes only show where the light catches them.
+  vLit = smoothstep(uCos - .05, uCos + .03, c) * (.55 + .45 * sin(uTime * (1.5 + aSeed * 3.) + aSeed * 90.));
+  vec4 mv = viewMatrix * wp;
+  gl_PointSize = uSize * (.5 + aSeed) / max(.5, -mv.z);
+  gl_Position = projectionMatrix * mv;
+}`;
+
+const DUST_FRAG = /* glsl */ `
+precision highp float;
+uniform sampler2D uMap;
+uniform vec3 uColor;
+uniform float uPower;
+varying float vLit;
+void main(){
+  float a = texture2D(uMap, gl_PointCoord).a;
+  gl_FragColor = vec4(uColor * a * (vLit * uPower + .02 * uPower), 0.);
+}`;
+
+// ---------------------------------------------------------------- stage
+
+export class CardScene {
+  constructor(canvas, opts = {}) {
+    this.canvas = canvas;
+    this.reduced = !!opts.reduced;
+    const coarse = matchMedia('(pointer: coarse)').matches;
+    const mem = navigator.deviceMemory || 8;
+    const N = (this.N = opts.count || (coarse ? (mem <= 4 ? 240 : 340) : 460));
+    // Phones render at up to 2x (1.5x on small-memory devices); more than that costs frames, not sharpness.
+    this.dpr = Math.min(window.devicePixelRatio || 1, coarse && mem <= 4 ? 1.5 : 2);
+    this.listeners = {};
+
+    const r = (this.renderer = new THREE.WebGLRenderer({
+      canvas, alpha: true, antialias: true, powerPreference: 'high-performance',
+    }));
+    r.setClearColor(0x000000, 0);
+    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = 0.9;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.localClippingEnabled = true;
+
+    this.post = null;
+    if (opts.fx !== false) {
+      try { this.post = new Post(r, { lite: coarse, samples: coarse ? 2 : 4 }); } catch (err) { console.info('[slashed] cinematic pass unavailable:', err.message); }
+    }
+    this.look = { ...LENS, fade: 0, time: 0 };
+    this.lens = { ...LENS };
+    this.fade = 0;
+
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.FogExp2(0x030303, LENS.fog);
+    this.camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 120);
+    this.camPos = new THREE.Vector3(0, 0, 14);
+    this.camLook = new THREE.Vector3();
+    this.camDist = 14;
+    this.cam = null;
+    this.par = { x: 0, y: 0 };
+
+    this.env = this.makeEnv();
+    this.scene.environment = this.env;
+
+    this.world = new THREE.Group();
+    this.scene.add(this.world);
+
+    // One hard light from above. Everything else is spill.
+    const key = (this.key = new THREE.SpotLight(0xfff0dc, 260, 0, 0.3, 1, 1.3));
+    key.castShadow = true;
+    key.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
+    key.shadow.bias = -0.0008;
+    key.shadow.normalBias = 0.012;
+    key.shadow.camera.near = 2; key.shadow.camera.far = 60;
+    this.world.add(key, key.target);
+    const rim = (this.rim = new THREE.DirectionalLight(0xffc48c, 0.9));
+    rim.position.set(6, 3, -9);
+    const fill = (this.fill = new THREE.DirectionalLight(0x93a4c4, 0.1));
+    fill.position.set(-6, 1, 8);
+    this.world.add(rim, fill, new THREE.AmbientLight(0x1a1410, 0.2));
+    // A small warm light any shot can borrow. It exists from the start so that
+    // switching it on never forces the shaders to rebuild mid-reel.
+    this.spark = new THREE.PointLight(0xffc27a, 0, 7, 1.5);
+    this.world.add(this.spark);
+
+    // The floor only shows where the light lands on it.
+    this.floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(240, 240),
+      new THREE.MeshStandardMaterial({ color: 0x090909, roughness: 0.6, metalness: 0.0, envMapIntensity: 0.1 }),
+    );
+    this.floor.rotation.x = -Math.PI / 2;
+    this.floor.receiveShadow = true;
+    this.floor.visible = false;
+    this.world.add(this.floor);
+
+    this.makeAir();
+
+    // The card: one slab, three baked maps.
+    const geo = (this.geo = cardGeometry());
+    const aniso = Math.min(8, r.capabilities.getMaxAnisotropy());
+    const loader = new THREE.TextureLoader();
+    const map = (name, srgb) => {
+      const t = loader.load(CARD.maps + name);
+      t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.anisotropy = aniso;
+      return t;
+    };
+    const orm = map('orm.png', false);
+    const face = new THREE.MeshStandardMaterial({
+      map: map('color.png', true),
+      normalMap: map('normal.png', false),
+      // R = cavity shading, G = roughness, B = metalness — all from the asset.
+      aoMap: orm, roughnessMap: orm, metalnessMap: orm,
+      metalness: 1, roughness: 1, envMapIntensity: 0.85,
+    });
+    const edge = new THREE.MeshStandardMaterial({ color: 0xc4c6cb, metalness: 1, roughness: 0.26, envMapIntensity: 0.9 });
+    this.cardMats = [face, edge];
+
+    this.cards = new THREE.InstancedMesh(geo, this.cardMats, N);
+    this.cards.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.cards.frustumCulled = false;
+    this.cards.castShadow = true;
+    this.cards.receiveShadow = true;
+    this.world.add(this.cards);
+    this.P = []; this.Q = [];
+    this.S = new Float32Array(N);       // scale; 0 = not on stage
+    this.G = new Float32Array(N);       // glow: how much extra light the card gives off
+    for (let i = 0; i < N; i++) {
+      this.P.push(new THREE.Vector3());
+      this.Q.push(new THREE.Quaternion());
+      this.cards.setColorAt(i, c1.setRGB(1, 1, 1));
+    }
+    this.cards.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    this.used = 0;
+
+    // The hero: the same card on its own, with room to carry props.
+    this.heroRig = new THREE.Group();
+    this.hero = new THREE.Mesh(geo, this.cardMats);
+    this.hero.castShadow = true;
+    this.hero.receiveShadow = true;
+    this.heroRig.add(this.hero);
+    this.heroRig.visible = false;
+    this.world.add(this.heroRig);
+    // A handle on the hero for the viewer's hand: drag to turn, let go to settle.
+    this.grab = { rx: 0, ry: 0, vx: 0, vy: 0, on: false };
+
+    this.time = 0; this.el = 0;
+    this.shot = null; this.shotName = null; this.pending = null; this.state = {};
+    this.meter = 0;                    // 0…1: how far the current shot's count has got
+    this.avg = 1 / 60; this.frames = 0;
+
+    // Pointer, in normalised device coordinates.
+    this.ptr = { x: 0, y: 0, vx: 0, vy: 0, down: false, on: false, touch: false, t: 0, px: 0, py: 0 };
+    this.ray = new THREE.Ray();
+    this.caster = new THREE.Raycaster();
+    this.inputOn = true;
+
+    // Spatial state
+    this.spatial = false;
+    this.sky = null; this.caption = null; this.capSpec = null;
+    this.yaw = 0; this.yawT = 0; this.pitch = 0; this.pitchT = 0;
+
+    this.bind();
+    this.resize();
+  }
+
+  // ------------------------------------------------------------ events
+
+  on(name, fn) { (this.listeners[name] || (this.listeners[name] = [])).push(fn); }
+  emit(name, data) { (this.listeners[name] || []).forEach((fn) => fn(data)); }
+
+  bind() {
+    const toNdc = (e) => {
+      const r = this.canvas.getBoundingClientRect();
+      const w = r.width || window.innerWidth, h = r.height || window.innerHeight;
+      return [((e.clientX - r.left) / w) * 2 - 1, -(((e.clientY - r.top) / h) * 2 - 1)];
+    };
+    this.onMove = (e) => {
+      if (!this.inputOn) return;
+      const p = this.ptr;
+      const [x, y] = toNdc(e);
+      const now = performance.now();
+      const dt = Math.max(1, now - p.t) / 1000;
+      const dx = x - p.x, dy = y - p.y;
+      if (p.on) { p.vx = lerp(p.vx, dx / dt, 0.5); p.vy = lerp(p.vy, dy / dt, 0.5); }
+      p.x = x; p.y = y; p.px = e.clientX; p.py = e.clientY; p.t = now; p.on = true;
+      p.touch = e.pointerType === 'touch';
+      if (this.spatial) {
+        // In the flat spatial preview, dragging looks around.
+        if (p.down) { this.yawT += dx * 1.2; this.pitchT = clamp(this.pitchT - dy * 0.8, -1.2, 1.2); }
+        return;
+      }
+      if (this.shot && this.shot.move) this.shot.move(this, dx, dy, e);
+      if (p.down && this.shot && this.shot.drag) this.shot.drag(this, dx, dy, e);
+    };
+    this.onDown = (e) => {
+      if (!this.inputOn) return;
+      const p = this.ptr;
+      [p.x, p.y] = toNdc(e);
+      p.px = e.clientX; p.py = e.clientY;
+      p.down = true; p.on = true; p.vx = p.vy = 0; p.t = performance.now();
+      p.touch = e.pointerType === 'touch';
+      this.updateRay();
+      if (!this.spatial && this.shot && this.shot.down) this.shot.down(this, e);
+    };
+    this.onUp = (e) => {
+      const p = this.ptr;
+      if (!p.down) return;
+      p.down = false;
+      if (e.pointerType === 'touch') p.on = false;   // a lifted finger is not hovering
+      if (!this.spatial && this.shot && this.shot.up) this.shot.up(this, e);
+    };
+    this.onLeave = () => { this.ptr.on = false; };
+    window.addEventListener('pointermove', this.onMove, { passive: true });
+    window.addEventListener('pointerdown', this.onDown, { passive: true });
+    window.addEventListener('pointerup', this.onUp, { passive: true });
+    window.addEventListener('pointercancel', this.onUp, { passive: true });
+    document.documentElement.addEventListener('pointerleave', this.onLeave, { passive: true });
+    this.onResize = () => this.resize();
+    window.addEventListener('resize', this.onResize, { passive: true });
+  }
+
+  /** A tap at client coordinates. Returns true when something on stage took it. */
+  tapAt(cx, cy) {
+    if (this.spatial || !this.shot || !this.shot.tap || this.pending) return false;
+    const r = this.canvas.getBoundingClientRect();
+    this.ptr.x = ((cx - r.left) / (r.width || 1)) * 2 - 1;
+    this.ptr.y = -(((cy - r.top) / (r.height || 1)) * 2 - 1);
+    this.updateRay();
+    this.shot.update(this, 0, this.el);          // let the shot see where the tap landed before it answers
+    return !!this.shot.tap(this);
+  }
+
+  updateRay() {
+    this.caster.setFromCamera(this.ptr, this.camera);
+    this.ray.copy(this.caster.ray);
+    this.hotCard = undefined;
+  }
+
+  /** Index of the card under the pointer, or -1. Worked out once per frame. */
+  pickCard() {
+    if (this.hotCard !== undefined) return this.hotCard;
+    let best = -1, bt = Infinity;
+    if (this.ptr.on) {
+      const o = this.ray.origin, d = this.ray.direction;
+      const hw = CARD.w / 2, hh = CARD.h / 2;
+      for (let i = 0; i < this.used; i++) {
+        const s = this.S[i];
+        if (s < 0.05) continue;
+        q1.copy(this.Q[i]).invert();
+        v1.copy(o).sub(this.P[i]).applyQuaternion(q1);
+        v2.copy(d).applyQuaternion(q1);
+        if (Math.abs(v2.z) < 1e-5) continue;
+        const t = -v1.z / v2.z;
+        if (t <= 0 || t >= bt) continue;
+        const x = v1.x + v2.x * t, y = v1.y + v2.y * t;
+        // A little generosity so thin, edge-on cards can still be caught.
+        if (Math.abs(x) <= hw * s + 0.04 && Math.abs(y) <= hh * s + 0.04) { bt = t; best = i; }
+      }
+    }
+    return (this.hotCard = best);
+  }
+
+  /** Where the pointer meets the hero card, in card units; null when it misses. */
+  pickHero(out = v3) {
+    if (!this.heroRig.visible || !this.ptr.on) return null;
+    this.hero.updateWorldMatrix(true, false);
+    m1.copy(this.hero.matrixWorld).invert();
+    v1.copy(this.ray.origin).applyMatrix4(m1);
+    v2.copy(this.ray.direction).transformDirection(m1);
+    if (Math.abs(v2.z) < 1e-5) return null;
+    const t = -v1.z / v2.z;
+    if (t <= 0) return null;
+    out.set(v1.x + v2.x * t, v1.y + v2.y * t, 0);
+    return Math.abs(out.x) <= CARD.w / 2 + 0.05 && Math.abs(out.y) <= CARD.h / 2 + 0.05 ? out : null;
+  }
+
+  /** Where the pointer's ray meets a plane (world space). */
+  rayPlane(normal, constant, out = v3) {
+    const dn = this.ray.direction.dot(normal);
+    if (Math.abs(dn) < 1e-5) return null;
+    const t = -(this.ray.origin.dot(normal) + constant) / dn;
+    return t > 0 ? out.copy(this.ray.direction).multiplyScalar(t).add(this.ray.origin) : null;
+  }
+
+  // ------------------------------------------------------------ set dressing
+
+  /**
+   * What the metal reflects: a black room with a few thin strips of light.
+   * Small bright sources on black give the cards streaks, not an even sheen.
+   */
+  makeEnv() {
+    const pm = new THREE.PMREMGenerator(this.renderer);
+    const s = new THREE.Scene();
+    s.add(new THREE.Mesh(
+      new THREE.SphereGeometry(40, 24, 12),
+      new THREE.MeshBasicMaterial({ color: 0x0b0a09, side: THREE.BackSide }),
+    ));
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    const panel = (hex, k, pos, scale) => {
+      const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) }));
+      m.position.set(...pos); m.scale.set(...scale); s.add(m);
+    };
+    panel(0xfff2e2, 15, [-2, 16, 2], [7, 0.2, 2.2]);     // the overhead strip
+    panel(0xffd9a8, 5, [-16, 3, 4], [0.2, 10, 1.2]);     // a warm sliver, left
+    panel(0xdfe6ff, 3.2, [15, -2, 8], [0.2, 5, 1.2]);    // a cool sliver, right
+    panel(0xffe0b8, 9, [6, 8, -16], [5, 1.2, 0.2]);      // rim, behind
+    panel(0xfff6ea, 2.6, [-5, 2, 18], [5, 2.2, 0.2]);    // what a card facing the lens reflects
+    panel(0xd9a070, 1.1, [3, -14, -2], [9, 0.2, 3]);     // a little warmth from below
+    const tex = pm.fromScene(s, 0.02).texture;
+    pm.dispose();
+    return tex;
+  }
+
+  makeAir() {
+    // The visible shaft.
+    const cone = new THREE.CylinderGeometry(0.02, 1, 1, 56, 1, true);
+    cone.translate(0, -0.5, 0);                       // apex at the origin, opening downward
+    this.beam = new THREE.Mesh(cone, new THREE.ShaderMaterial({
+      vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG,
+      uniforms: { uColor: { value: new THREE.Color(0xffe8c8) }, uPower: { value: 0.22 }, uTime: { value: 0 } },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...LIGHT_ONLY,
+    }));
+    this.beam.frustumCulled = false;
+    this.beam.renderOrder = 4;
+    this.world.add(this.beam);
+
+    // Dust that only exists inside the light.
+    const n = 700;
+    const pos = new Float32Array(n * 3), seed = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = (rnd(i, 91) - 0.5) * 16;
+      pos[i * 3 + 1] = 0;
+      pos[i * 3 + 2] = (rnd(i, 93) - 0.5) * 16;
+      seed[i] = rnd(i, 94);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    this.dust = new THREE.Points(g, new THREE.ShaderMaterial({
+      vertexShader: DUST_VERT, fragmentShader: DUST_FRAG,
+      uniforms: {
+        uMap: { value: dotTexture() }, uColor: { value: new THREE.Color(0xffdcae) }, uPower: { value: 1.6 },
+        uTime: { value: 0 }, uSize: { value: 60 },
+        uKey: { value: new THREE.Vector3() }, uAxis: { value: new THREE.Vector3(0, -1, 0) }, uCos: { value: 0.95 },
+      },
+      transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY,
+    }));
+    this.dust.frustumCulled = false;
+    this.dust.renderOrder = 5;
+    this.world.add(this.dust);
+  }
+
+  /**
+   * Aim the key light. `from` and `at` are points; `angle` is the half-angle of
+   * the cone in degrees; `power` its brightness; `haze` how visible the shaft is.
+   */
+  light({ from = [0, 12, 2], at = [0, 0, 0], angle = 17, power = 260, haze = 1, rim = 0.9, rimFrom = [6, 3, -9], fill = 0.1 } = {}) {
+    this.key.position.fromArray(from);
+    this.key.target.position.fromArray(at);
+    this.key.angle = rad(angle);
+    this.key.intensity = power;
+    this.rim.intensity = rim;
+    this.rim.position.fromArray(rimFrom);
+    this.fill.intensity = fill;
+    this.hazeK = haze;
+    // Fit the shaft to the light.
+    v1.fromArray(at).sub(this.key.position);
+    const len = v1.length() + 6;
+    this.beam.position.copy(this.key.position);
+    this.beam.quaternion.setFromUnitVectors(v2.set(0, -1, 0), v1.normalize());
+    const rEnd = Math.tan(rad(angle) * 0.74) * len;        // the bright core of the cone, not its whole spread
+    this.beam.scale.set(rEnd, len, rEnd);
+    const u = this.dust.material.uniforms;
+    u.uKey.value.copy(this.key.position);
+    u.uAxis.value.copy(v1);
+    u.uCos.value = Math.cos(rad(angle));
+    this.dust.position.fromArray(at);
+  }
+
+  /** Put the floor at height `y`, or take it away with `null`. */
+  floorAt(y) {
+    this.floor.visible = y !== null;
+    if (y !== null) this.floor.position.y = y;
+  }
+
+  // ------------------------------------------------------------ cards
+
+  /** Stand card `i` somewhere. */
+  put(i, x, y, z, q, s = 1) {
+    this.P[i].set(x, y, z);
+    this.Q[i].copy(q);
+    this.S[i] = s;
+  }
+
+  /** How many cards this shot uses; the rest leave the stage. */
+  use(n) {
+    n = Math.min(n, this.N);
+    for (let i = n; i < this.used; i++) { this.S[i] = 0; this.G[i] = 0; }
+    this.used = n;
+    this.cards.count = Math.max(1, n);
+    return n;
+  }
+
+  flush() {
+    const n = this.used;
+    for (let i = 0; i < n; i++) {
+      const s = this.S[i];
+      sv.set(s, s, s);
+      m1.compose(this.P[i], this.Q[i], sv);
+      this.cards.setMatrixAt(i, m1);
+      const g = 1 + this.G[i];
+      this.cards.setColorAt(i, c1.setRGB(g, g * (1 - 0.06 * Math.min(1, this.G[i])), g * (1 - 0.16 * Math.min(1, this.G[i]))));
+    }
+    this.cards.visible = n > 0;
+    this.cards.instanceMatrix.needsUpdate = true;
+    this.cards.instanceColor.needsUpdate = true;
+  }
+
+  /** Bring the hero card on (or take it off). */
+  heroOn(on = true) {
+    this.heroRig.visible = on;
+    if (on) {
+      this.heroRig.position.set(0, 0, 0);
+      this.heroRig.quaternion.identity();
+      this.heroRig.scale.setScalar(1);
+      this.hero.position.set(0, 0, 0);
+      this.hero.quaternion.identity();
+      this.hero.scale.setScalar(1);
+      this.grab.rx = this.grab.ry = this.grab.vx = this.grab.vy = 0;
+    }
+  }
+
+  /**
+   * The hero's response to a hand: while dragged it turns with the pointer;
+   * let go and it swings back with a little overshoot. Returns the offsets.
+   */
+  grabStep(dt, { spring = 26, friction = 5.5, hover = 0.16 } = {}) {
+    const g = this.grab;
+    if (!g.on) {
+      g.vx += -g.rx * spring * dt; g.vy += -g.ry * spring * dt;
+      g.vx *= Math.exp(-friction * dt); g.vy *= Math.exp(-friction * dt);
+      g.rx += g.vx * dt; g.ry += g.vy * dt;
+    }
+    // Hovering leans the card toward the pointer.
+    const hx = this.ptr.on && !this.ptr.touch ? -this.ptr.y * hover : 0;
+    const hy = this.ptr.on && !this.ptr.touch ? this.ptr.x * hover * 1.4 : 0;
+    g.hx = lerp(g.hx || 0, hx, damp(6, dt));
+    g.hy = lerp(g.hy || 0, hy, damp(6, dt));
+    return g;
+  }
+
+  grabDrag(dx, dy) {
+    const g = this.grab;
+    if (!g.on) return;
+    g.ry += dx * 2.4; g.rx -= dy * 1.6;
+    g.vx = -dy * 1.6 * 30; g.vy = dx * 2.4 * 30;
+    g.rx = clamp(g.rx, -1.1, 1.1);
+  }
+
+  // ------------------------------------------------------------ shots
+
+  /** Cut to a shot. The stage dips to black first if something is playing. */
+  go(name, params = {}) {
+    if (!SHOTS[name]) return;
+    this.pending = { name, params };
+    if (!this.shot || this.spatial) this.cut();
+  }
+
+  cut() {
+    const { name, params } = this.pending;
+    this.pending = null;
+    if (this.shot && this.shot.exit) this.shot.exit(this);
+    this.use(0);
+    this.heroOn(false);
+    this.floorAt(null);
+    this.light();
+    this.emit('probe', null);
+    this.emit('focus', null);
+    this.shot = SHOTS[name];
+    this.shotName = name;
+    this.state = {};
+    this.el = 0;
+    this.meter = 0;
+    this.cam = null;
+    this.lens = { ...LENS, ...(this.shot.lens || {}) };
+    this.shot.setup(this, params);
+    // A cut is a cut: the lens does not drift in from the last shot.
+    for (const k of Object.keys(LENS)) this.look[k] = this.lens[k];
+    this.par.x = this.par.y = 0;
+    if (this.caption && this.spatial && this.capSpec) this.caption.set(this.capSpec, this.shot.caption || [0, 0, 0, 1]);
+  }
+
+  /**
+   * Describe a camera move between two framings over `dur` seconds. A framing
+   * is where to look (`at`), from which side (`az`, `el`, in degrees), and the
+   * box of the set that has to fit in frame (`box`: width, height) — so the
+   * same shot composes itself on a phone and on a wide screen. `shift` slides
+   * the subject off-centre, as a fraction of the half-frame.
+   */
+  shoot(a, b = a, dur = 6, easing = ease.out) {
+    this.cam = { a: { ...a }, b: { ...b }, dur, easing, t: 0 };
+    this.camStep(0, true);
+  }
+
+  framing(p) {
+    const c = this.cam;
+    const k = c.easing(clamp(p));
+    const A = c.a, B = c.b;
+    const mix = (key, d, i) => {
+      const x = A[key] ?? d, y = B[key] ?? x;
+      return i === undefined ? lerp(x, y, k) : lerp((A[key] || d)[i], (B[key] || A[key] || d)[i], k);
+    };
+    return {
+      at: [mix('at', [0, 0, 0], 0), mix('at', [0, 0, 0], 1), mix('at', [0, 0, 0], 2)],
+      az: mix('az', 0), el: mix('el', 0), roll: mix('roll', 0),
+      box: [mix('box', [4, 6], 0), mix('box', [4, 6], 1)],
+      shift: [mix('shift', [0, 0], 0), mix('shift', [0, 0], 1)],
+      focus: mix('focus', 0),
+    };
+  }
+
+  /** Turn a framing into a camera position. */
+  place(f, out, parallax = true) {
+    const par = parallax ? this.look.par : 0;
+    const az = rad(f.az + this.par.x * par), el = rad(clamp(f.el - this.par.y * par * 0.6, -85, 85));
+    const dir = v1.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+    const D = Math.max(f.box[1] / (2 * TAN), f.box[0] / (2 * TAN * this.aspect));
+    const right = v2.crossVectors(AY, dir).normalize();
+    const up = v3.crossVectors(dir, right);
+    const half = D * TAN;
+    out.look.fromArray(f.at).addScaledVector(up, -f.shift[1] * half).addScaledVector(right, -f.shift[0] * half * this.aspect);
+    out.pos.copy(out.look).addScaledVector(dir, D);
+    out.dist = D;
+    out.roll = f.roll;
+    return out;
+  }
+
+  camStep(dt, snap = false) {
+    const c = this.cam;
+    if (!c) return;
+    c.t += dt;
+    const f = this.framing(c.dur > 0 ? c.t / c.dur : 1);
+    const o = this.place(f, this.pose || (this.pose = { pos: new THREE.Vector3(), look: new THREE.Vector3(), dist: 10, roll: 0 }));
+    // A breath of handheld drift, so a locked-off frame is never quite still.
+    const t = this.time, w = o.dist * 0.0016;
+    o.pos.x += Math.sin(t * 0.43) * w + Math.sin(t * 0.71 + 2) * w * 0.5;
+    o.pos.y += Math.sin(t * 0.37 + 1) * w + Math.sin(t * 0.83 + 4) * w * 0.4;
+    this.camPos.copy(o.pos);
+    this.camLook.copy(o.look);
+    this.camDist = o.dist;
+    this.camFocus = o.dist + f.focus;
+    this.camRoll = o.roll;
+    if (snap) this.applyCam();
+  }
+
+  applyCam() {
+    this.camera.position.copy(this.camPos);
+    this.camera.lookAt(this.camLook);
+    if (this.camRoll) this.camera.rotateZ(rad(this.camRoll));
+    this.camera.updateMatrixWorld();
+  }
+
+  // ------------------------------------------------------------ frame
+
+  update(dt) {
+    this.time += dt;
+    this.el += dt;
+    const t = this.time;
+
+    // If the device can't hold the frame rate, shed quality before motion:
+    // resolution, then shadows, then the cinematic pass, then resolution again.
+    const now = performance.now();
+    const real = (now - (this.lastT || now)) / 1000;
+    this.lastT = now;
+    if (real > 0 && real < 0.25) { this.avg = this.avg * 0.92 + real * 0.08; this.frames++; }
+    if (this.frames > 50 && this.avg > 1 / 38 && !this.renderer.xr.isPresenting) {
+      this.frames = 0;
+      if (this.dpr > 1.5) this.dpr = 1.5;
+      else if (this.key.castShadow) { this.key.castShadow = false; this.cardMats.forEach((m) => { m.needsUpdate = true; }); this.floor.material.needsUpdate = true; }
+      else if (this.post && this.post.enabled) this.post.enabled = false;
+      else if (this.dpr > 1) this.dpr = 1;
+      this.resize();
+    }
+
+    // Cuts: down to black, swap the set, back up.
+    if (this.pending) {
+      this.fade -= dt / 0.24;
+      if (this.fade <= 0) { this.fade = 0; this.cut(); }
+    } else if (this.fade < 1) {
+      this.fade = Math.min(1, this.fade + dt / (this.shot && this.shot.fadeIn ? this.shot.fadeIn : 0.7));
+    }
+
+    const kp = damp(2.4, dt);
+    const px = this.ptr.on && !this.ptr.touch ? this.ptr.x : 0;
+    const py = this.ptr.on && !this.ptr.touch ? this.ptr.y : 0;
+    this.par.x += (px - this.par.x) * kp;
+    this.par.y += (py - this.par.y) * kp;
+
+    if (this.spatial) {
+      if (!this.renderer.xr.isPresenting) {
+        this.yaw += (this.yawT - this.yaw) * kp * 2;
+        this.pitch += (this.pitchT - this.pitch) * kp * 2;
+        this.camera.position.set(0, SPATIAL.eye, 0);
+        this.camera.rotation.set(this.pitch, -this.yaw, 0, 'YXZ');
+        this.camera.updateMatrixWorld();
+      }
+      if (this.sky.visible) this.sky.userData.bake(this.renderer, t);
+      this.caption.update(dt);
+    } else {
+      this.camStep(dt);
+      this.applyCam();
+    }
+    this.updateRay();
+
+    if (this.shot) this.shot.update(this, dt, this.el);
+    this.flush();
+
+    // Lens and air ease toward what the shot asks for.
+    const kl = damp(2.2, dt);
+    const L = this.look, T = this.lens;
+    for (const k of Object.keys(LENS)) L[k] += (T[k] - L[k]) * kl;
+    L.focus = T.focus;
+    L.fade = this.fade;
+    L.time = t;
+    this.scene.fog.density = this.spatial ? L.fog * 2.4 : L.fog;
+    this.beam.material.uniforms.uTime.value = t;
+    this.beam.material.uniforms.uPower.value = 0.15 * L.haze * (this.hazeK ?? 1);
+    this.dust.material.uniforms.uTime.value = t;
+    this.dust.material.uniforms.uPower.value = 1.7 * L.dust * (this.spatial ? 0.3 : 1);
+    this.dust.material.uniforms.uSize.value = (this.h_ || 800) * this.dpr * 0.085;
+    this.scene.environmentRotation.y = Math.sin(t * 0.06) * 0.35;
+    this.scene.environmentIntensity = L.env;
+
+    this.draw();
+  }
+
+  /** One frame to the canvas: through the cinematic pass when it is available. */
+  draw() {
+    if (this.post && this.post.enabled && !this.spatial) {
+      const L = this.look;
+      this.post.render(this.scene, this.camera, {
+        focus: (this.camFocus || this.camDist) + L.focus, range: L.range, nearRange: L.near,
+        // Bloom is a seasoning: only what is genuinely hot spills, so a lit card still reads as a card.
+        bloom: L.bloom * 0.45, streak: L.streak * 0.3, threshold: L.threshold + 0.38, exposure: L.exposure,
+        fade: L.fade, tilt: L.tilt, tiltY: L.tiltY, tiltBand: L.tiltBand, time: L.time,
+      });
+    } else {
+      this.renderer.toneMappingExposure = 1.15 * (this.spatial ? 1 : this.fade);
+      this.renderer.setRenderTarget(null);
+      this.renderer.render(this.scene, this.camera);
+    }
+  }
+
+  resize() {
+    if (this.renderer.xr.isPresenting) return; // the headset owns the framebuffer
+    const w = this.canvas.clientWidth || window.innerWidth || 390;
+    const h = this.canvas.clientHeight || window.innerHeight || 844;
+    this.w_ = w; this.h_ = h;
+    this.renderer.setPixelRatio(this.dpr);
+    this.renderer.setSize(w, h, false);
+    if (this.post) this.post.setSize(w * this.dpr, h * this.dpr);
+    this.aspect = w / h;
+    this.camera.aspect = this.aspect;
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** A point on the set → CSS pixels, through the live camera. */
+  project(x, y, z, out = {}) {
+    v1.set(x, y, z).project(this.camera);
+    out.x = (v1.x * 0.5 + 0.5) * this.w_;
+    out.y = (-v1.y * 0.5 + 0.5) * this.h_;
+    out.behind = v1.z > 1;
+    return out;
+  }
+
+  // ------------------------------------------------------------ spatial
+
+  /** Text for the floating caption panel (only shown in spatial mode). */
+  setCaption(spec) {
+    this.capSpec = spec;
+    if (this.caption && this.spatial && this.shot) this.caption.set(spec, this.shot.caption || [0, 0, 0, 1]);
+  }
+
+  captionBig(text) {
+    if (this.caption && this.spatial) this.caption.setBig(text);
+  }
+
+  /**
+   * Step inside the set. With an XRSession this is a real immersive session
+   * (Apple Vision Pro, Quest); with `null` it is a flat look-around preview
+   * rendered from where the viewer would be standing.
+   */
+  async enterSpatial(session, { passthrough = false } = {}) {
+    if (!this.sky) {
+      const { createSky, Caption } = await import('./spatial.js');
+      this.sky = createSky();
+      this.scene.add(this.sky);
+      this.caption = new Caption(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
+      this.world.add(this.caption.mesh);
+    }
+    this.flatFov = this.camera.fov;
+    this.spatial = true;
+    this.fade = 1;
+    this.world.scale.setScalar(SPATIAL.scale);
+    this.world.position.fromArray(SPATIAL.origin);
+    this.sky.visible = !passthrough;
+    this.sky.position.set(0, SPATIAL.eye, 0);
+    this.yaw = this.yawT = this.pitch = this.pitchT = 0;
+    if (session) {
+      this.renderer.xr.enabled = true;
+      this.renderer.xr.setReferenceSpaceType('local-floor');
+      await this.renderer.xr.setSession(session);
+    } else {
+      this.camera.fov = 56;
+      this.camera.updateProjectionMatrix();
+    }
+  }
+
+  exitSpatial() {
+    if (!this.spatial) return;
+    this.spatial = false;
+    this.renderer.xr.enabled = false;
+    this.sky.visible = false;
+    this.caption.alpha = 0;
+    this.caption.mesh.visible = false;
+    this.world.position.set(0, 0, 0);
+    this.world.scale.setScalar(1);
+    this.camera.fov = this.flatFov;
+    this.camera.rotation.set(0, 0, 0);
+    this.resize();
+  }
+
+  // ------------------------------------------------------------ stills
+
+  /**
+   * Render the card on its own to a 2D canvas (transparent background) for the
+   * share poster. `dress(rig)` may add props to the card first and returns a
+   * function that removes them again.
+   */
+  snapshot(w, h, { rx = -0.95, ry = 0.0, rz = -0.42, scale = 1.32, dress = null } = {}) {
+    const r = this.renderer;
+    if (r.xr.isPresenting) return null;
+    if (!this.snap) {
+      const sc = new THREE.Scene();
+      sc.environment = this.env;
+      sc.environmentIntensity = 1.5;
+      const cam = new THREE.PerspectiveCamera(26, 1, 0.1, 40);
+      cam.position.set(0, 0, 4.4);
+      const rig = new THREE.Group();
+      rig.add(new THREE.Mesh(this.geo, this.cardMats));
+      const key = new THREE.DirectionalLight(0xfff0dc, 3.2);
+      key.position.set(-2, 5, 4);
+      const rim = new THREE.DirectionalLight(0xffa860, 2);
+      rim.position.set(4, 2, -5);
+      sc.add(rig, key, rim);
+      this.snap = { sc, cam, rig };
+    }
+    const { sc, cam, rig } = this.snap;
+    const undress = dress ? dress(rig) : null;
+    r.setRenderTarget(null);
+    r.setPixelRatio(1);
+    r.setSize(w, h, false);
+    cam.aspect = w / h;
+    cam.updateProjectionMatrix();
+    rig.rotation.set(rx, ry, rz);
+    rig.scale.setScalar(scale);
+    const shadows = r.shadowMap.enabled;
+    r.shadowMap.enabled = false;
+    r.toneMappingExposure = 1.1;
+    r.render(sc, cam);
+    const out = document.createElement('canvas');
+    out.width = w; out.height = h;
+    out.getContext('2d').drawImage(r.domElement, 0, 0);
+    if (undress) undress();
+    // Put the stage back exactly as it was before the next paint.
+    r.shadowMap.enabled = shadows;
+    r.setPixelRatio(this.dpr);
+    r.setSize(this.w_, this.h_, false);
+    this.draw();
+    return out;
+  }
+
+  dispose() {
+    window.removeEventListener('pointermove', this.onMove);
+    window.removeEventListener('pointerdown', this.onDown);
+    window.removeEventListener('pointerup', this.onUp);
+    window.removeEventListener('pointercancel', this.onUp);
+    document.documentElement.removeEventListener('pointerleave', this.onLeave);
+    window.removeEventListener('resize', this.onResize);
+    this.renderer.dispose();
+  }
+}

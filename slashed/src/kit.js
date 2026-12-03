@@ -1,0 +1,112 @@
+// Shared pieces for the 3D stage: the card itself, a few maths helpers, and the
+// tiny builders the shots use for props.
+
+import * as THREE from 'three';
+
+export const TAU = Math.PI * 2;
+export const AX = new THREE.Vector3(1, 0, 0);
+export const AY = new THREE.Vector3(0, 1, 0);
+export const AZ = new THREE.Vector3(0, 0, 1);
+
+export const rnd = (i, k = 0) => { const x = Math.sin(i * 127.1 + k * 311.7 + 1.3) * 43758.5453; return x - Math.floor(x); };
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+export const damp = (rate, dt) => 1 - Math.exp(-rate * dt);
+export const ease = {
+  inOut: (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2),
+  out: (p) => 1 - Math.pow(1 - p, 3),
+  outQuint: (p) => 1 - Math.pow(1 - p, 5),
+  in: (p) => p * p * p,
+  // Overshoots a little, then settles: for things that land.
+  back: (p) => { const c = 1.70158; const q = p - 1; return 1 + (c + 1) * q * q * q + c * q * q; },
+};
+/** 0 → 1 over [t0, t0 + d], clamped. */
+export const span = (t, t0, d) => clamp((t - t0) / d);
+
+// The card is Slash's real one: a bead-blasted silver CR80 metal card. Its
+// faces are maps baked from the Blender asset by tools/bake_card.py (front in
+// the top half of each map, back in the bottom half) and the slab they wrap
+// uses the asset's own measurements, in units of card height.
+export const CARD = {
+  w: 85.6 / 53.98,          // 1.5858
+  h: 1,
+  radius: 3.18 / 53.98,
+  thick: 0.765 / 53.98,     // 0.0142
+  maps: 'assets/card/',
+  // Where things sit on the faces, in card units from the centre (front: +z).
+  wordmark: [-0.55, 0.36],
+  chip: [-0.48, 0.06],
+  name: [0.46, -0.342],     // on the back; appears bottom-left once the card is turned over
+};
+
+export function cardGeometry() {
+  const { w, h, radius: r } = CARD;
+  const b = 0.002;                       // the rolled, polished edge
+  const d = CARD.thick - 2 * b;
+  const x = -w / 2 + b, y = -h / 2 + b, W = w - 2 * b, H = h - 2 * b, rr = r - b;
+  const sh = new THREE.Shape();
+  sh.moveTo(x + rr, y);
+  sh.lineTo(x + W - rr, y);
+  sh.absarc(x + W - rr, y + rr, rr, -Math.PI / 2, 0, false);
+  sh.lineTo(x + W, y + H - rr);
+  sh.absarc(x + W - rr, y + H - rr, rr, 0, Math.PI / 2, false);
+  sh.lineTo(x + rr, y + H);
+  sh.absarc(x + rr, y + H - rr, rr, Math.PI / 2, Math.PI, false);
+  sh.lineTo(x, y + rr);
+  sh.absarc(x + rr, y + rr, rr, Math.PI, Math.PI * 1.5, false);
+  const g = new THREE.ExtrudeGeometry(sh, {
+    depth: d, bevelEnabled: true, bevelThickness: b, bevelSize: b, bevelSegments: 2, curveSegments: 6, steps: 1,
+  });
+  g.translate(0, 0, -d / 2);
+  // Map the two faces onto the baked atlas: front = top half, back = bottom
+  // half (mirrored, so it reads correctly when the card is turned over).
+  const pos = g.attributes.position, uv = g.attributes.uv;
+  const lid = g.groups[0];
+  for (let i = lid.start; i < lid.start + lid.count; i++) {
+    const u = (pos.getX(i) + w / 2) / w;
+    const v = (pos.getY(i) + h / 2) / h;
+    if (pos.getZ(i) > 0) uv.setXY(i, u, 0.5 + v * 0.5);
+    else uv.setXY(i, 1 - u, v * 0.5);
+  }
+  uv.needsUpdate = true;
+  return g;
+}
+
+export function canvas2d(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  return [c, c.getContext('2d')];
+}
+
+/** A soft round sprite, for motes and markers. */
+export function dotTexture(size = 64) {
+  const [c, g] = canvas2d(size, size);
+  const h = size / 2;
+  const gr = g.createRadialGradient(h, h, 0, h, h, h);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.3, 'rgba(255,255,255,.4)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, size, size);
+  return new THREE.CanvasTexture(c);
+}
+
+/** Something that gives off its own light (and so blooms). `k` is brightness in scene units. */
+export function glowMat(hex = 0xffe2b0, k = 2) {
+  return new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), toneMapped: false });
+}
+
+// Haze, dust and glows add light and nothing else: they leave the canvas's
+// alpha alone, so the light lands on top of whatever is behind the stage.
+export const LIGHT_ONLY = {
+  blending: THREE.CustomBlending, blendEquation: THREE.AddEquation,
+  blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+  blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+};
+
+export function disposeTree(obj) {
+  obj.traverse((o) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map && m.map.dispose(); m.dispose(); });
+  });
+}
