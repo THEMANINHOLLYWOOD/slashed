@@ -38,6 +38,37 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Instrument+Serif:ital@0;1&family=Inter:wght@400..800&display=swap">
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" crossorigin>
+  <!-- There is no build step, so the browser finds each module only after reading the one that imports it: four
+       round trips deep for the stage. Naming them here fetches them all at once. Keep the list in step with the
+       imports (loop.js, film.js and spatial.js are left out on purpose: they load when asked for). The card's maps
+       are named too, so they come down while the code is still being read. -->
+  <link rel="modulepreload" href="src/main.js">
+  <link rel="modulepreload" href="src/data.js">
+  <link rel="modulepreload" href="src/dunes.js">
+  <link rel="modulepreload" href="src/blade.js">
+  <link rel="modulepreload" href="src/story.js">
+  <link rel="modulepreload" href="src/hub.js">
+  <link rel="modulepreload" href="src/party.js">
+  <link rel="modulepreload" href="src/journey.js">
+  <link rel="modulepreload" href="src/share.js">
+  <link rel="modulepreload" href="src/util.js">
+  <link rel="modulepreload" href="src/sound.js">
+  <link rel="modulepreload" href="src/chapters.js">
+  <link rel="modulepreload" href="src/score.js">
+  <link rel="modulepreload" href="src/scene.js">
+  <link rel="modulepreload" href="src/types.js">
+  <link rel="modulepreload" href="src/post.js">
+  <link rel="modulepreload" href="src/kit.js">
+  <link rel="modulepreload" href="src/shots.js">
+  <link rel="modulepreload" href="src/pack.js">
+  <link rel="modulepreload" href="src/globe.js">
+  <link rel="modulepreload" href="src/sealed.js">
+  <link rel="modulepreload" href="src/cases.js">
+  <link rel="modulepreload" href="src/rails.js">
+  <link rel="modulepreload" href="src/plastic.js">
+  <link rel="preload" as="image" href="assets/card/color.png" crossorigin>
+  <link rel="preload" as="image" href="assets/card/normal.png" crossorigin>
+  <link rel="preload" as="image" href="assets/card/orm.png" crossorigin>
   <script type="importmap">
     {
       "imports": {

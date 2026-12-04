@@ -381,6 +381,14 @@ again.
 The pass is skipped where float render targets aren't available, and inside a
 headset.
 
+**Loading.** With no build step the browser would find each module only after
+reading the one that imports it (four round trips deep for the stage), so
+`index.html` names them all in `modulepreload` links and they come down
+together, along with the card's three maps. If a module is added or renamed,
+update that list: a missing entry only costs time, a wrong one costs a wasted
+request. The modules behind the share video and the spatial view are left out
+on purpose; they load when someone asks for them.
+
 ## Real devices
 
 - **Native share sheet and Vision Pro immersion both need HTTPS.** Browsers only
