@@ -5,7 +5,7 @@ with your name on it, and a reel of up to fourteen chapters plays on a dark 3D
 stage built around Slash's real card. Each figure says where it puts you among
 everyone else on Slash. It ends on a shelf of cards in clear cases, one per
 chapter, to pick from. There is also an overview page, a share poster with a
-ten-second looping video of it, sound for those who ask for it, and Slashed
+ten-second looping video of it, a score that plays under the whole thing, and Slashed
 Party: your year against other people's, played as a short game.
 
 The version before the party, the setup sentences and the three newer chapters
@@ -45,8 +45,10 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
 - **The last screen** is a shelf: one Slash card per chapter, each sealed in a
   clear case with a printed label (chapter, figure, and its rank). Swipe along
   it; tap the middle one to open that chapter.
-- **Sound** is off until someone taps "Sound off" (top of the pack, the reel,
-  Party and Story). The choice is remembered. See "Sound" below.
+- **Sound** is on. It starts with the first tap, swipe or key (a browser will
+  not play a note before that) and there is no switch on screen. The M key
+  mutes it and brings it back, and that choice is remembered. See "Sound"
+  below.
 
 ## The chapters
 
@@ -266,8 +268,11 @@ are absolute, so change the domain there if the site moves.
 
 ## Sound
 
-Off until asked for, and the asking has to be a tap (`src/sound.js`). It plays
-the loop's instruments live:
+On, with no switch on screen (`src/sound.js`). A browser plays nothing until
+the page has been touched, so it wakes on the first press, lift of a finger or
+key, which is usually the stroke that cuts the pack. M mutes it and brings it
+back; the choice is kept in `localStorage` (`slashed.sound`). It plays the
+loop's instruments live:
 
 - a low D that never stops and one slow chord over it, which changes with the
   chapter. A chapter that opens on a line of its own gets a question first (a
@@ -279,9 +284,11 @@ the loop's instruments live:
 - the type is the one chapter in D major: a rise through its opening line, a
   soft hit, and the third arriving on the piano.
 
-The overview is silent (nothing is playing there, and it shows no switch). The
-share sheet quiets it while open, since the loop has a score of its own. It
-stops when the tab is hidden.
+The overview is silent (nothing is playing there). The share sheet quiets it
+while open, since the loop has a score of its own: opening the Loop tab starts
+that score with the picture, and a tap on the picture stops it and brings it
+back. Someone who has asked their device for less motion gets the first frame
+and a Play control instead. Everything stops when the tab is hidden.
 
 Levels are set by measurement: `dev/sound-check.js` plays a scripted visit
 through an offline context and reports each part (bed about −28 dB RMS, the cut
@@ -397,9 +404,14 @@ on purpose; they load when someone asks for them.
   or saving the image, and "View in space" falls back to the flat look-around
   preview. Put the `slashed/` folder on any static host to try the real thing.
 - **Sound on an iPhone.** A page's sound is normally silenced by the ring
-  switch. When someone turns sound on, the app asks the browser to treat it as
+  switch. As the sound wakes, the app asks the browser to treat it as
   playback (`asPlayback()` in `util.js`), which Safari 16.4 and later should
   honour. This has not been tried on a phone yet.
+- **The first touch on a phone.** A phone's browser unlocks sound when a
+  finger lifts, not when it lands. If the very first touch is the stroke that
+  cuts the pack, the cut has already happened by then: the hit still plays if
+  the finger lifts within a quarter of a second of it, and otherwise the sound
+  comes in with the chord under the name. Also untried on a phone.
 - **Vision Pro:** the overview shows "View in space" when the browser offers an
   immersive session. Pinch moves to the next chapter; the Digital Crown exits.
 

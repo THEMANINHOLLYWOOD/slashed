@@ -92,16 +92,12 @@ const stroke = 'fill="none" stroke="currentColor" stroke-width="2" stroke-lineca
 
 /**
  * On an iPhone, sound made by a page is silenced by the ring switch unless the page says it is playing something
- * (as a video would). Call this when someone has asked for sound. It does nothing where the browser has no say.
+ * (as a video would). Call this as the sound starts. It does nothing where the browser has no say.
  * Not yet tried on a phone.
  */
 export function asPlayback() {
   try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* not ours to set */ }
 }
-
-/** The sound switch. main.js listens for it anywhere on the page and keeps every copy in step. */
-export const soundSwitch = (cls = '') =>
-  `<button class="sound-sw${cls ? ' ' + cls : ''}" data-sound role="switch" aria-checked="false" aria-label="Sound"><span aria-hidden="true">Sound <b>off</b></span></button>`;
 
 export const icon = {
   play: svg('<path d="M7 4.6v14.8a1 1 0 0 0 1.52.86l12.2-7.4a1 1 0 0 0 0-1.72L8.52 3.74A1 1 0 0 0 7 4.6z"/>', 'fill="currentColor"'),

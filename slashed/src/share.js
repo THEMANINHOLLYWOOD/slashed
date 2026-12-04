@@ -324,7 +324,7 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
         <h3>Share</h3>
         <button class="link quiet" data-act="close">Done</button>
       </div>
-      <div class="preview"><img alt="Preview of your share image"><div class="spin"></div><button class="sound" data-act="sound" aria-pressed="false" hidden>Sound off</button></div>
+      <div class="preview"><img alt="Preview of your share image"><div class="spin"></div><button class="sound" data-act="sound" aria-pressed="false" hidden>Play</button></div>
       <div class="seg" role="tablist">${Object.entries(formats).map(([k, f]) => `<button role="tab" data-fmt="${k}" class="${k === state.fmt ? 'on' : ''}" aria-selected="${k === state.fmt}">${f.label}</button>`).join('')}</div>
       <div class="sheet-actions">
         <button class="cta gold" data-act="send"><span>Share</span></button>
@@ -394,7 +394,7 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
   async function showLoop() {
     const mineJob = ++job;
     preview.dataset.fmt = 'loop';
-    soundB.hidden = false;
+    soundB.hidden = !calm;                                    // only someone who asked for less motion gets a Play control
     buttons();
     if (!live.L) {
       preview.classList.add('busy');
@@ -430,14 +430,15 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
       if (!live.on) return;
       live.t0 = performance.now() / 1000 - clock();          // the picture carries on from where the sound was
       live.on = false;
+      if (calm) live.still = true;                            // back to the first frame for someone who asked for less motion
       try { live.gain.gain.setTargetAtTime(0, ac.currentTime, 0.03); live.src.stop(ac.currentTime + 0.25); } catch (_) { /* already stopped */ }
-      soundB.textContent = 'Sound off'; soundB.setAttribute('aria-pressed', 'false');
+      soundB.textContent = 'Play'; soundB.setAttribute('aria-pressed', 'false');
       return;
     }
     soundB.textContent = 'Composing';
     let buf;
     try { buf = await getScore(); } catch (err) { console.warn('[slashed] no score:', err); soundB.textContent = 'No sound here'; return; }
-    if (!isLoop() || !live.L || live.busy || live.on) { if (!live.on) soundB.textContent = 'Sound off'; return; }
+    if (!isLoop() || !live.L || live.busy || live.on) { if (!live.on) soundB.textContent = 'Play'; return; }
     const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
     const g = ac.createGain(); g.gain.value = 0;
     src.connect(g); g.connect(ac.destination);
@@ -447,17 +448,22 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
     live.a0 = ac.currentTime - at;
     g.gain.setTargetAtTime(0.9, ac.currentTime, 0.04);
     live.src = src; live.gain = g; live.on = true;
-    soundB.textContent = 'Sound on'; soundB.setAttribute('aria-pressed', 'true');
+    soundB.textContent = 'Stop'; soundB.setAttribute('aria-pressed', 'true');
+  }
+
+  /** Make and wake the audio. Only works inside a tap. */
+  function wake() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    if (!live.ac) { asPlayback(); live.ac = new AC(); }
+    live.ac.resume();
+    return true;
   }
 
   function toggleSound() {
     if (live.busy) return;
     if (live.on) return sound(false);
-    // The context has to be made and woken inside the tap itself.
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) { soundB.textContent = 'No sound here'; return; }
-    if (!live.ac) { asPlayback(); live.ac = new AC(); }
-    live.ac.resume();
+    if (!wake()) { soundB.textContent = 'No sound here'; return; }
     if (live.still) { live.still = false; live.t0 = performance.now() / 1000; }   // from the first frame
     sound(true);
   }
@@ -466,10 +472,12 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
     if (live.busy || !live.L) return;
     live.busy = true;
     live.ctl = new AbortController();
+    let heard = false;
     buttons();
     try {
       const { film, canFilm } = await import('./film.js');
       if (!(await canFilm())) { note.textContent = 'This browser cannot make the video. Story and Square save as images.'; return; }
+      heard = live.on;
       if (live.on) await sound(false);
       note.textContent = 'Composing the score';
       let score = null;
@@ -491,6 +499,7 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
       live.busy = false; live.ctl = null;
       if (live.L) { live.L.resize(live.scale); live.t0 = performance.now() / 1000; }
       buttons();
+      if (heard && isLoop() && live.L) sound(true);           // the preview's score was stopped for the render
     }
   }
 
@@ -555,22 +564,26 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
 
   wrapEl.addEventListener('click', (e) => {
     if (e.target === wrapEl) return close();
-    const f = e.target.closest('[data-fmt]');
+    const f = e.target.closest('[role="tab"]');              // not '[data-fmt]': the preview carries one too
     const a = e.target.closest('[data-act]');
     if (f) {
       if (f.dataset.fmt === state.fmt) return;
       if (isLoop()) leaveLoop();
       state.fmt = f.dataset.fmt;
       note.textContent = '';
-      wrapEl.querySelectorAll('[data-fmt]').forEach((b) => { b.classList.toggle('on', b === f); b.setAttribute('aria-selected', String(b === f)); });
-      if (isLoop()) showLoop(); else draw();
+      wrapEl.querySelectorAll('[role="tab"]').forEach((b) => { b.classList.toggle('on', b === f); b.setAttribute('aria-selected', String(b === f)); });
+      if (isLoop()) {
+        // The loop plays with its score. This tap is what lets it: the audio has to be woken here, not later.
+        const heard = !calm && wake();
+        showLoop().then(() => { if (heard && isLoop() && !live.on) sound(true); });
+      } else draw();
     } else if (a) {
       if (a.dataset.act === 'close') close();
       else if (a.dataset.act === 'save') save();
       else if (a.dataset.act === 'send') send();
       else if (a.dataset.act === 'sound') toggleSound();
-    } else if (isLoop() && live.L && e.target === live.L.canvas) {
-      toggleSound();                                          // the picture is the bigger button
+    } else if (isLoop() && live.L && preview.contains(e.target)) {
+      toggleSound();                                          // a tap on the picture quiets it, and brings it back (the spinner's layer lies over the canvas, so ask the preview)
     }
   });
 

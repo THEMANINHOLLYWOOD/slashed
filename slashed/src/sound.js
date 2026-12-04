@@ -1,6 +1,8 @@
-// The sound of the app itself. It is off until someone asks for it, and the
-// asking has to be a tap: browsers will not start audio any other way, and
-// nobody wants a tab that speaks first. The choice is remembered.
+// The sound of the app itself. It is on. Browsers will not let a page make a
+// sound before someone has touched it, so it starts with the first tap or key
+// of a visit; whatever that tap sets off (the cut, usually) is heard with it.
+// There is no switch on screen. M mutes it and brings it back, and that is
+// remembered.
 //
 // It plays the instruments of the share loop's score (src/score.js), live:
 //
@@ -55,7 +57,7 @@ export class Sound {
     this.ctx = ctx;
     this.fixed = !!ctx;
     this.store = store;
-    this.want = false;                // what the person chose
+    this.want = true;                 // on, unless M has muted it
     this.live = false;                // whether anything is sounding
     this.where = 'intro';
     this.at = null;                   // the chapter the story is on
@@ -66,48 +68,43 @@ export class Sound {
     this.pending = 0;                 // until when a chapter still has notes waiting
     this.cutDone = false;             // the pack is open: no more clock
     this.ducked = false;
-    this.subs = new Set();
-    if (store) { try { this.want = localStorage.getItem(KEY) === '1'; } catch { /* private mode: nothing kept */ } }
+    if (store) { try { this.want = localStorage.getItem(KEY) !== '0'; } catch { /* private mode: nothing kept */ } }
     if (!this.fixed) {
       document.addEventListener('visibilitychange', () => {
         if (!this.ctx) return;
         if (document.hidden) this.ctx.suspend().catch(() => {});
         else if (this.live) this.ctx.resume().catch(() => {});
       });
-      // Someone who chose sound on an earlier visit gets it back with their first tap or key of this one.
-      if (this.want) {
-        const wake = () => {
-          if (!this.want) return done();
-          this.set(true, { quiet: true });
-          if (this.ctx && this.ctx.state === 'running') done();
-        };
-        const done = () => ['pointerdown', 'pointerup', 'keydown'].forEach((n) => window.removeEventListener(n, wake, true));
-        ['pointerdown', 'pointerup', 'keydown'].forEach((n) => window.addEventListener(n, wake, true));
-      }
+      // The first tap or key of the visit starts it. A finger only counts once it lifts, so on a phone a stroke
+      // that cuts the pack is heard as it ends: the cut is queued on a clock that has not started yet.
+      const wake = () => {
+        if (!this.want) return;
+        this.set(true, { quiet: true });
+        if (this.ctx && this.ctx.state === 'running') done();
+      };
+      const done = () => ['pointerdown', 'pointerup', 'keydown'].forEach((n) => window.removeEventListener(n, wake, true));
+      ['pointerdown', 'pointerup', 'keydown'].forEach((n) => window.addEventListener(n, wake, true));
     }
   }
 
   get on() { return this.want; }
-
-  /** Call `fn(on)` whenever the switch changes (and once now). Returns a way to stop. */
-  watch(fn) { this.subs.add(fn); fn(this.want); return () => this.subs.delete(fn); }
 
   toggle() { return this.set(!this.want); }
 
   /** Turn the sound on or off. Turning it on only works from inside a tap or a key press. */
   set(on, { quiet = false } = {}) {
     on = !!on;
-    const changed = on !== this.want;
     this.want = on;
     if (this.store) { try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* nothing kept */ } }
     if (on) {
-      try { if (!this.A) this.build(); } catch (err) { console.warn('[slashed] no sound here.', err); this.want = false; this.tell(); return false; }
+      try { if (!this.A) this.build(); } catch (err) { console.warn('[slashed] no sound here.', err); this.want = false; return false; }
       const { ctx } = this;
       if (ctx.resume && ctx.state === 'suspended' && !this.fixed) ctx.resume().catch(() => {});
       clearTimeout(this.sleep);
       const t = ctx.currentTime;
       this.master.gain.cancelScheduledValues(t);
-      this.master.gain.setTargetAtTime(this.ducked ? 0 : OUT, t, 0.15);
+      // Waking, nothing is sounding yet, so it can open quickly: a cut queued behind the first tap keeps its attack.
+      this.master.gain.setTargetAtTime(this.ducked ? 0 : OUT, t, this.live ? 0.15 : 0.02);
       if (!this.live) {
         this.live = true;
         this.apply(true);
@@ -127,11 +124,8 @@ export class Sound {
         this.sleep = setTimeout(() => { this.hush(ctx.currentTime, 0.05); ctx.suspend().catch(() => {}); }, 450);
       }
     }
-    if (changed) this.tell();
     return this.want;
   }
-
-  tell() { this.subs.forEach((fn) => fn(this.want)); }
 
   // ------------------------------------------------------------ the engine
 

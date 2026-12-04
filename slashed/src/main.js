@@ -85,7 +85,7 @@ let dressType = null;
 // Quest), otherwise a flat look-around preview of the same scene.
 const xr = { mode: null, session: null, last: 0 };
 
-// Sound: off until asked for (src/sound.js). The views only say what is happening; it decides what that sounds like.
+// Sound: on, from the first tap (src/sound.js). The views only say what is happening; it decides what that sounds like.
 const sfx = new Sound();
 const counting = { onStep: (p) => sfx.step(p), onLand: () => sfx.land() };
 
@@ -105,16 +105,9 @@ const party = new Party($('#party'), { onClose: () => showHub(), onRound: (i) =>
 // Story: the year as a ride down a paper line (src/journey.js, shot `rails`).
 const journey = new Journey($('#journey'), { onClose: () => showHub(), onStop: (i) => sfx.chapter({ i, id: 'journey' }), ...counting });
 
-// One switch, wherever it is drawn: every copy on the page says the same thing.
-sfx.watch((on) => document.querySelectorAll('[data-sound]').forEach((b) => {
-  b.setAttribute('aria-checked', on ? 'true' : 'false');
-  b.querySelector('b').textContent = on ? 'on' : 'off';
-}));
-document.addEventListener('click', (e) => {
-  const b = e.target.closest('[data-sound]');
-  if (!b) return;
-  sfx.toggle();
-  if (e.detail > 0) b.blur();                      // a tap, not a key: Enter and Space go back to the page (they cut the pack)
+// There is no sound switch on screen. M mutes it and brings it back.
+window.addEventListener('keydown', (e) => {
+  if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input, textarea, [contenteditable]')) sfx.toggle();
 });
 
 const hub = new Hub($('#hub'), {

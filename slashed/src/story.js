@@ -11,7 +11,7 @@
 // stage to play with it. Hold to pause. A slash at the top jumps to its
 // chapter. Flick down (or Esc) to leave.
 
-import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, clamp, soundSwitch, FONT } from './util.js';
+import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, clamp, FONT } from './util.js';
 import { chapters, chapterCards, tiltCards, typeFacts } from './chapters.js';
 import { MONTHS_LONG } from './data.js';
 
@@ -411,7 +411,6 @@ export class Story {
       <div class="reel-chrome">
         <nav class="ticks" aria-label="Chapters"></nav>
         <div class="reel-actions">
-          ${soundSwitch()}
           <button class="bare exit-btn" data-act="close">Exit</button>
           <button class="bare share-btn" data-act="share" aria-label="Share your type">${icon.share}</button>
         </div>

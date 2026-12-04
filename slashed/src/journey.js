@@ -9,7 +9,7 @@
 // step through the year) if the stage is unavailable.
 
 import { account, MONTHS, MONTHS_LONG } from './data.js';
-import { usd, usdCompact, num, pct, hourShort, esc, digitize, ease, soundSwitch } from './util.js';
+import { usd, usdCompact, num, pct, hourShort, esc, digitize, ease } from './util.js';
 
 const DWELL = 5.4;            // seconds a stop holds before the train moves on
 const START = -0.55;          // the train rolls in from just up the line
@@ -93,7 +93,6 @@ export class Journey {
     root.innerHTML = `
       <div class="jy">
         <div class="ticks jy-ticks" role="tablist" aria-label="Stops"></div>
-        ${soundSwitch('jy-sound')}
         <button class="bare jy-exit" data-act="close">Exit</button>
         <div class="jy-cap out" aria-live="polite">
           <p class="eyebrow jy-k"></p>

@@ -15,7 +15,7 @@
 // the five rounds, a type and a name. No merchants, no wires, no vendors.
 
 import { friends, asPlayer, TYPES } from './data.js';
-import { usd, usdShort, num, esc, digitize, ease, soundSwitch } from './util.js';
+import { usd, usdShort, num, esc, digitize, ease } from './util.js';
 
 const ROUNDS = [
   { key: 'spend', ask: 'Who moved the most?', fmt: usdShort, award: 'The Heavyweight', why: (v) => `${usdShort(v)} moved` },
@@ -65,7 +65,6 @@ export class Party {
         <header class="party-top">
           <button class="bare" data-act="close">Close</button>
           <span class="party-step" aria-live="polite"></span>
-          ${soundSwitch()}
         </header>
 
         <section class="party-lobby" data-phase="lobby">
