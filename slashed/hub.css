@@ -13,8 +13,9 @@
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: none;
 }
 .hub-scroll::-webkit-scrollbar { display: none; }
+#hub { --hub-w: 620px; }
 .hub-inner {
-  position: relative; z-index: 1; min-height: 100%; max-width: 620px; margin: 0 auto;
+  position: relative; z-index: 1; min-height: 100%; max-width: var(--hub-w); margin: 0 auto;
   padding-bottom: calc(var(--sab) + 150px);
 }
 /* The page is black from the top; the dunes behind barely read through. */
@@ -130,12 +131,13 @@
 /* Bottom of the hub: two words and two glyphs over a fade. No bar. */
 .dock {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 25; pointer-events: none;
-  padding: 54px 12px calc(var(--sab) + 12px) var(--pad);
+  /* Whatever the window, what is in it lines up with the column above. */
+  padding: 54px max(12px, calc((100% - var(--hub-w)) / 2 + 12px)) calc(var(--sab) + 12px) max(var(--pad), calc((100% - var(--hub-w)) / 2 + var(--pad)));
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   background: linear-gradient(180deg, rgba(6, 5, 4, 0), rgba(6, 5, 4, .95) 56%);
 }
 .dock > * { pointer-events: auto; }
-.dock-main { flex: 1; min-width: 0; display: flex; align-items: baseline; text-align: left; max-width: 596px; }
+.dock-main { flex: 1; min-width: 0; display: flex; align-items: baseline; text-align: left; }
 .dock-text { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
 .dock-text b { font: italic 400 26px/1 var(--display); color: var(--gold); white-space: nowrap; }
 .dock-text span { font: 500 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
@@ -182,6 +184,31 @@
   .sheet { margin-bottom: 24px; }
   .hero { aspect-ratio: 1 / .7; }
   .chart { height: 200px; }
+}
+/* A wide screen gets a wide page: the same pieces, set out across it instead of down it. */
+@media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
+  #hub { --hub-w: 1120px; --pad: 40px; }
+  .hub-nav { padding-left: 28px; padding-right: 28px; }
+  .hub-title { padding-top: 6px; }
+  .hub-title h1 { font-size: 104px; }
+  .months { gap: 34px; -webkit-mask-image: none; mask-image: none; }
+  .hero { aspect-ratio: 1 / .4; margin-top: 40px; }
+  .hero h2 { font-size: clamp(120px, 11.5vw, 172px); }
+  .hero-art { inset: -70px calc(var(--pad) * -1) -70px; -webkit-mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%); mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%); }
+  .month-head { padding-top: 96px; }
+  .month-fig { font-size: 132px; }
+  .sec { margin-top: 96px; margin-bottom: 28px; }
+  .hub-cards .cc-grid { grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .chart { height: 260px; }
+  .chart button { font-size: 11px; }
+  .types { display: grid; grid-template-columns: 1.25fr 1fr; column-gap: 72px; row-gap: 10px; align-items: start; }
+  .type.own { grid-row: 1 / span 5; margin-bottom: 0; }
+  .type.own b { font-size: 128px; }
+  .type:not(.own) { grid-column: 2; }
+  .rows { columns: 2; column-gap: 88px; }
+  .row { break-inside: avoid; }
+  .hub-actions { flex-direction: row; gap: 88px; margin-top: 104px; }
+  .fine { margin-top: 88px; }
 }
 @media (hover: hover) {
   .months button:hover { color: var(--ink-2); }

@@ -488,95 +488,107 @@ const ribbon = {
 };
 
 // ---------------------------------------------------------------- 06 clock (and hours)
-// A dial: a bar for every slice of time, the figure in the middle, and the card
-// outside the ring like the hand of a clock. It goes once round, lighting each
-// bar as it passes, then rests on the biggest. Given 24 values it is the day by
-// hour; given 52 it is the year by week.
+// A dial made of cards: one for every slice of time, each lying along its own
+// spoke with the figure in the middle. They come out of the centre edge-on, so
+// at first the ring reads as fine lines. Then one turn runs round it like the
+// hand of a clock: each card rolls once about its spoke and settles open by as
+// much as that slice was busy, and slides out along the spoke by the same
+// measure. Quiet hours stay slivers. The busiest one lies fully open, lit, and
+// steps toward the lens. Given 24 values it is the day by hour; given 52 it is
+// the year by week.
+// Clearance: a card only ever rolls about its own spoke, and at the ring's
+// inner edge the spokes are further apart than a card is wide, so the space one
+// card can sweep never meets its neighbour's. Sliding out only widens the gap,
+// and the card that grows has stepped clear of the ring before it does.
 
-const DIAL = { cy: 1.2, r: 1.22, max: 0.72, orbit: 2.44, s: 0.58 };
+const DIAL = { cy: 1.2, sliver: 1.4, deal: 0.62, wave: [0.9, 1.3, 0.95] };  // wave: how long after the lines it starts, how long it takes to go round, how long one card's roll lasts
 const angleOf = (i, n) => Math.PI / 2 - (TAU * i) / n;
 const slotAt = (a, n) => ((Math.round(((Math.PI / 2 - a) / TAU) * n) % n) + n) % n;
 
 const dial = {
-  lens: { range: 2.6, near: 3, bloom: 0.6, streak: 0.4, fog: 0.022, haze: 0.8, par: 3 },
+  lens: { range: 2.6, near: 3, bloom: 0.3, streak: 0.06, fog: 0.022, haze: 0.8, par: 3 },
   caption: [0, -1.6, 0.4, 0.8],
   setup(S, p) {
-    const st = S.state, B = bars(S);
-    st.B = B; st.vals = p.values; st.peak = p.peak;
-    st.count = p.values.length;
+    const st = S.state;
+    const n = (st.count = S.use(p.values.length));
+    st.vals = p.values; st.peak = p.peak;
     st.max = Math.max(...p.values);
-    st.wide = Math.min(0.075, ((TAU * DIAL.r) / st.count) * 0.44);
-    st.hand = angleOf(0, st.count); st.handV = 0; st.lit = 0;
-    st.flash = new Float32Array(st.count);
-    st.hot = -1;
+    // A year has twice the slices of a day: smaller cards on a wider ring.
+    st.s = n > 30 ? 0.172 : 0.3;
+    st.r0 = Math.max(1.2, (n * st.s * 1.05) / TAU);
+    st.reach = n > 30 ? 0.3 : 0.36;
+    st.out = st.r0 + CARD.w * st.s + st.reach;
+    st.lift = new Float32Array(n);                // how far each card has stepped out of the ring, 0 … 1
+    st.hot = -1; st.rip = null;
     st.anchor = [0, DIAL.cy, 0];
-    B.mesh.visible = true; B.mesh.count = st.count; B.lit.visible = false;
-    S.heroOn();
-    S.heroRig.position.set(0, DIAL.cy, 0);
-    S.hero.scale.setScalar(DIAL.s);
-    S.hero.position.set(DIAL.orbit, 0, 0.05);
-    S.light({ from: [-3, 11, 9], at: [0, DIAL.cy, 0], angle: 17, power: 260, haze: 0.8, rim: 1.3, rimFrom: [6, 3, -8], fill: 0.18 });
-    S.shoot({ at: [0, DIAL.cy, 0], az: 14, el: -4, box: [3.9, 6.6], shift: [0, 0.16] }, { at: [0, DIAL.cy, 0], az: -5, el: 2, box: [4.7, 7.6], shift: [0, 0.17] }, 9, ease.out);   // tall enough that the card clears the top of a wide screen
+    // The sentence that opens the chapter has the screen first: the lines come out from under it as it goes.
+    st.t0 = Math.max(0.1, (p.lead || 0) - 0.5);
+    st.w0 = st.t0 + DIAL.wave[0];
+    st.figAt = st.w0 + DIAL.wave[1] + DIAL.wave[2] - 0.45;       // when the figure in the middle may show
+    st.fig = 0;
+    // The cards are metal: each shows whatever lamp it is turned toward. Round a ring every card leans a
+    // different way, so one lamp lights one side of it. A second, low and opposite, answers for the other.
+    S.light({ from: [-3, 11, 9], at: [0, DIAL.cy, 0], angle: 17, power: 130, haze: 0.8, rim: 1.15, rimFrom: [3.5, -9, 9], fill: 0.14 });
+    // From a little to one side, so the roll reads in depth; then round to face it.
+    S.shoot({ at: [0, DIAL.cy, 0], az: 22, el: -7, box: [4.4, 6.5], shift: [0, 0.16] }, { at: [0, DIAL.cy, 0], az: -5, el: 2, box: [4.7, 7.15], shift: [0, 0.17] }, 10, ease.out);
   },
   update(S, dt, el) {
-    const st = S.state, B = st.B, n = st.count;
-    // Pointing at the dial calls the card round to that bar.
+    const st = S.state, n = st.count, t = S.time;
+    // Pointing at the dial opens the card on that spoke.
     let hot = -1;
     const hit = S.ptr.on ? S.rayPlane(AZ, 0) : null;
     if (hit) {
       const dx = hit.x, dy = hit.y - DIAL.cy, r = Math.hypot(dx, dy);
-      if (r > 0.5 && r < 3.0) hot = slotAt(Math.atan2(dy, dx), n);
+      if (r > st.r0 - 0.3 && r < st.out + 0.35) hot = slotAt(Math.atan2(dy, dx), n);
     }
     if (hot !== st.hot) {
       st.hot = hot;
       S.emit('focus', hot < 0 ? null : { idx: hot, value: st.vals[hot] });
     }
-    const sweep = ease.inOut(span(el, 0.6, 2.4));
-    const settled = sweep >= 1;
-    if (!settled) {
-      st.hand = angleOf(0, n) - sweep * (TAU + (TAU * st.peak) / n);   // once round, then on to the peak
-      st.handV = 0;
-    } else {
-      let target = angleOf(hot >= 0 ? hot : st.peak, n);
-      while (target - st.hand > Math.PI) target -= TAU;               // the short way round
-      while (target - st.hand < -Math.PI) target += TAU;
-      st.handV += (target - st.hand) * 60 * dt;
-      st.handV *= Math.exp(-8 * dt);
-      st.hand += st.handV * dt;
-    }
-    qa.setFromAxisAngle(AZ, st.hand);
-    S.heroRig.quaternion.copy(qa);
-    S.hero.rotation.set(-0.5 + Math.sin(S.time * 0.8) * 0.06, 0.25, st.handV * 0.02);
-    S.heroRig.scale.setScalar(ease.out(span(el, 0.2, 0.8)));
+    const [, round, roll] = DIAL.wave, w0 = st.w0;
+    const settled = ease.inOut(span(el, w0 + round + roll - 0.3, 0.9));      // the hand has been round: the busiest answers
+    st.fig = el > st.figAt ? 1 : 0;
+    if (st.rip) { st.rip.t += dt; if (st.rip.t > 2.2) st.rip = null; }
 
-    const at = slotAt(st.hand, n);
-    st.lit = lerp(st.lit, settled ? 1 : 0, damp(4, dt));
-    for (let h = 0; h < n; h++) {
-      if (h === at) st.flash[h] = 1;
-      st.flash[h] *= Math.exp(-2.4 * dt);
-      const a = angleOf(h, n);
-      const grow = ease.back(span(el, 0.1 + (h / n) * 0.72, 0.5));
-      const len = (0.12 + DIAL.max * (st.vals[h] / st.max)) * grow;
-      qc.setFromAxisAngle(AZ, a - Math.PI / 2);
-      setBar(B, h, Math.cos(a) * DIAL.r, DIAL.cy + Math.sin(a) * DIAL.r, 0, st.wide, len * (h === hot ? 1.18 : 1), st.wide, qc, st.flash[h] * 0.5 + (h === hot ? 0.6 : 0));
-      if (h === st.peak) {
-        B.lit.visible = st.lit > 0.02;
-        B.lit.position.set(Math.cos(a) * DIAL.r, DIAL.cy + Math.sin(a) * DIAL.r, 0);
-        B.lit.quaternion.copy(qc);
-        B.lit.scale.set(st.wide * 1.1, len * 1.002, st.wide * 1.1);
-        B.lit.material.color.setRGB(1, 0.77, 0.3).multiplyScalar(0.3 + 1.6 * st.lit);
+    for (let i = 0; i < n; i++) {
+      const a = angleOf(i, n), k = st.vals[i] / st.max;
+      // Out of the centre, one after the next, clockwise from the top.
+      const deal = ease.outQuint(span(el, st.t0 + (i / n) * DIAL.deal, 0.8));
+      // The turn reaches each card in order; it rolls once and lands open.
+      const at = w0 + (i / n) * round;
+      const w = ease.inOut(span(el, at, roll));
+      const rest = lerp(DIAL.sliver, 0.16, Math.pow(k, 0.85));
+      const after = Math.max(0, el - at - roll);
+      // (It starts one whole turn away from where it will rest, which looks the same as edge-on.)
+      let tilt = rest + (DIAL.sliver + TAU - rest) * (1 - w)
+        + 0.2 * Math.exp(-5.5 * after) * Math.sin(13 * after) * (after > 0 ? 1 : 0)   // it lands, and rocks once
+        + 0.045 * Math.sin(t * 0.9 - i * (TAU / n) * 2) * w;                          // and is never quite still
+      // Stepping out of the ring: the busiest one once the turn is done, or whichever a hand is on.
+      const want = i === hot ? 0.7 : i === st.peak ? (hot >= 0 ? 0.32 : 1) * settled : 0;
+      const L = (st.lift[i] = lerp(st.lift[i], want, damp(i === hot ? 9 : 5, dt)));
+      tilt = lerp(tilt, 0.02 * Math.sin(t * 0.8), Math.min(1, L * 1.5));
+      // A tap sends one more roll round, both ways from where it landed.
+      if (st.rip) {
+        const d = Math.min((i - st.rip.at + n) % n, (st.rip.at - i + n) % n);
+        tilt -= TAU * (1 - ease.inOut(span(st.rip.t, d * (0.9 / n), 0.85)));
       }
+      const r = lerp(st.r0 * 0.3, st.r0 + (CARD.w * st.s) / 2 + st.reach * k * ease.out(span(el, at, roll)) + 0.1 * L, deal);
+      qa.setFromAxisAngle(AZ, a);
+      qb.setFromAxisAngle(AX, tilt);
+      // The fuller the hour, the nearer the lens: the ring has depth, and the slow turn of the camera shows it.
+      const z = 0.3 * k * ease.inOut(span(el, at, roll)) + 0.62 * ease.out(L);
+      S.put(i, Math.cos(a) * r, DIAL.cy + Math.sin(a) * r, z, qa.multiply(qb), st.s * deal * (1 + 0.58 * L * L));
+      // Light: a flare while it rolls, then only what stands out keeps any.
+      const turning = Math.sin(Math.PI * span(el, at, roll));
+      S.G[i] = lerp(S.G[i], Math.max(0.16 * turning * turning, L * 0.42), damp(10, dt));
     }
-    B.mesh.instanceMatrix.needsUpdate = true;
-    B.mesh.instanceColor.needsUpdate = true;
   },
   tap(S) {
     const st = S.state;
     if (st.hot < 0) return false;
-    st.handV -= 30;                                               // flick it round
+    st.rip = { at: st.hot, t: 0 };                                // send a roll round from here
     return true;
   },
-  exit(S) { barsOff(S); S.bars && S.bars.lit.quaternion.identity(); },
 };
 
 // ---------------------------------------------------------------- twin
@@ -773,7 +785,9 @@ const agents = {
     st.speed = 0.16; st.boost = 0; st.scroll = 0; st.filter = 0;
     S.wall.material.uniforms.uFilter.value = 0;
     S.light({ from: [0, 12, 4], at: [0, 0, 0], angle: 10, power: 0, haze: 0, rim: 0, fill: 0 });
-    S.shoot({ at: [0, 0.4, 0], az: 3, el: 1, box: [4.2, 9.2], focus: 0.6 }, { at: [0, 0.3, 0], az: -3, el: 0, box: [3.9, 8.6], focus: 0.6 }, 9, ease.out);
+    // On a wide screen the wall stands to the right of the figure, not behind it.
+    const side = S.aspect > 1.15 ? 0.34 : 0;
+    S.shoot({ at: [0, 0.4, 0], az: 3, el: 1, box: [4.2, 9.2], shift: [side, 0], focus: 0.6 }, { at: [0, 0.3, 0], az: -3, el: 0, box: [3.9, 8.6], shift: [side, 0], focus: 0.6 }, 9, ease.out);
   },
   update(S, dt, el) {
     const st = S.state, u = S.wall.material.uniforms;

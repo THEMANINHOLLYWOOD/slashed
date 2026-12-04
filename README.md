@@ -29,10 +29,14 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
 ## Using it
 
 - **The pack.** Draw a quick line across it with a finger or the cursor. It is
-  cut along that line. (Two taps, or Enter, also open it.)
+  cut along that line. (Two taps, or Enter, also open it.) With a mouse the
+  cursor is a blade of light that leans the way it is moving and leaves a short
+  trail; the dunes behind lift and brighten under it, and the cut sends a
+  ripple out across them.
 - **The reel.** Tap the right side to go on, the left to go back, hold to
   pause. A quick flick down, or Esc, leaves.
-- **The slashes at the top** are the chapters: tap one to jump to it.
+- **The slashes at the top** are the chapters: tap one to jump to it. (Centred
+  on a wide screen, at the left on a phone.)
 - **Everything on stage can be touched.** Hover or drag to play with it, tap it
   for its own reaction (see the table below). A tap that lands on nothing moves
   the reel on.
@@ -51,7 +55,7 @@ Copy and rules live in `src/chapters.js`; the shot behind each is in `src/shots.
 | 3 | Cards | Every card issued dropped onto one twisting tower | Run a hand up it: the figure is that card's number and the month it was issued. Drag winds it, tap sends a twist |
 | 4 | Top vendors | Twelve cards, one per month; months the vendor was not paid stand back | **Pick a card:** the figure, line and ranked list become that month. Pick it again for the year |
 | 5 | Spend mix | One bar made of a cascade of cards, a run per category | Touch a run: its label becomes the headline, with its share and amount |
-| 6 | Peak hour | A 24-hour dial; the card rests on the busiest hour | Point at an hour: the card goes there and the middle of the dial reads it |
+| 6 | Peak hour | A 24-hour dial made of cards: 24 thin lines that each turn out to be a card seen edge-on. A wave runs round, every card rolls once and lands open by as much as its hour was busy; the busiest steps out | Point at an hour: its card steps out and the middle of the dial counts round to it. Tap: one more roll runs round both ways from there |
 | 7 | Countries | A globe; arcs to every country; the card flies the longest | Point at a landing: the figure becomes the miles. Drag to turn the globe |
 | 8 | Agents | A wall of requests scrolling by | Press "API" or "MCP": the wall shows only those calls and the figure follows |
 | 9 | Your type | One card, with the type cut into the metal where the Slash wordmark normally is | Tap the card: it flips and says one more fact. Drag to turn it |
@@ -64,7 +68,7 @@ Three more chapters sit between Agents and the end:
 
 | Chapter | On stage | Touch it |
 | --- | --- | --- |
-| Time on Slash | The same dial, with a bar for each of the 52 weeks | Point at a week: the figure counts to the hours spent in it |
+| Time on Slash | The same dial, with a card for each of the 52 weeks | Point at a week: the figure counts to the hours spent in it |
 | Your Slashed twin | Two cards moving as mirror images | The business most like yours, by place and size only. Tap: both flip, and one more thing you share appears |
 | A thank you | A clip from a person | Plays `assets/thanks.mp4` (set per account in `data.js`, `account.contact`) and moves on when it ends. With no file it shows a placeholder |
 
@@ -162,7 +166,9 @@ caption: a label, a figure that counts up, one line. Code: `src/journey.js`
 - **One accent.** Ink on black; gold only for the thing that matters.
 - **The room is gold dunes at night.** Behind everything, long satin swells
   roll in from a hazy horizon (`dunes.js`): pale at the crests, gold on the lit
-  faces, bronze in the shade, with film grain over the whole page. Each view
+  faces, bronze in the shade, with a little film grain over the whole page.
+  They answer the hand: the swell under the pointer lifts and catches light,
+  and the slash sends two fronts running out from the cut. Each view
   sets the horizon, the light's side and how much of it shows; a darker view
   lights less of the dunes instead of dimming them, because dimmed gold goes
   olive. Nothing on the page is orange or blue: glow, light shafts, the paper
@@ -200,9 +206,12 @@ It takes about a minute and a half and never saves the `.blend`. The number,
 expiry and CVV on the back are the model's own placeholders (all zeros).
 
 The pack is not from an asset: it is modelled and printed in `src/pack.js`, a
-clear crinkled sleeve with crimped ends and a printed band. The slash is held
-for an instant, the film curls back from the cut, the top piece tumbles away
-and the card comes out and turns to show the name. The same clear plastic
+clear crinkled sleeve with crimped ends and a printed band. The cut has an
+order: the blade lands as a line of light (`src/blade.js`, a 2D layer over the
+stage) while the film's cut edge glows and sparks come off it; everything holds
+for about a tenth of a second; then the lens kicks, the top piece is thrown the
+way the hand was going, the rest drops, and the card comes out and turns to
+show the name. The same clear plastic
 (`src/plastic.js`) makes the sealed pouch and the cases on the last screen.
 
 ## Sharing
@@ -234,6 +243,7 @@ slashed/
     scene.js        the stage: light, haze, floor, cards, camera, cuts, input
     shots.js        one shot per chapter
     pack.js         the opening: the pack and the slash
+    blade.js        the blade cursor, its trail, the hint and the cut's line of light
     plastic.js      clear film and hard plastic, crinkle map, slab, sparks
     sealed.js       the vacuum-sealed pouch and its symbols
     cases.js        the last screen: cards in clear cases
@@ -264,6 +274,19 @@ const { audit } = await import('/dev/audit.js'); console.table(await audit());
 
 Run it at each window size you care about; it takes about 5 seconds. A phone
 held sideways gets a "turn your phone upright" screen instead of the reel.
+
+## Phone and desktop
+
+The pack, the reel and the party are one centred column at any size; Story
+fills the window. Every shot frames itself from a box (`S.shoot`): the camera
+backs off until the box fits, whichever of width or height runs out first, so
+a shot needs no second layout. Three shots do adjust for a wide screen, where
+height is what limits: the globe's box is tall enough to keep the whole globe
+in frame, the type chapter's close-up holds the card higher so its chip clears
+the headline, and the agents wall stands beside the figure instead of behind
+it. The overview is the one page with a second layout: from 1000 px wide the
+hero runs across the page, chapter cards go four to a row, and the types and a
+month's merchants sit in two columns.
 
 ## Performance
 

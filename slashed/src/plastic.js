@@ -30,32 +30,44 @@ export function plasticMat({ base = 0.045, edge = 0.4, gloss = 1.2, rough = 0.15
   });
   if (normalMap) m.normalScale.setScalar(normalScale);
   if (clipping) m.clipShadows = true;
-  const u = (m.userData.u = { uBase: { value: base }, uEdge: { value: edge }, uGloss: { value: gloss }, uCurl: { value: 0 }, uCut: { value: new THREE.Vector4(0, 1, 0, 0) } });
+  const u = (m.userData.u = {
+    uBase: { value: base }, uEdge: { value: edge }, uGloss: { value: gloss },
+    uCurl: { value: 0 }, uCut: { value: new THREE.Vector4(0, 1, 0, 0) }, uHot: { value: 0 },
+  });
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
-    // Film on either side of a cut lifts away from it, like lips parting.
+    // Film on either side of a cut lifts away from it, like lips parting, and
+    // not evenly: it is film, so it buckles a little along the way.
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uCurl;\nuniform vec4 uCut;')
+      .replace('#include <common>', '#include <common>\nuniform float uCurl;\nuniform vec4 uCut;\nvarying float vCutD;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         {
           float d = abs(dot(position, uCut.xyz) + uCut.w);
-          transformed.z += sign(position.z) * uCurl * exp(-d * 7.) * .11;
+          vCutD = d;
+          float run = dot(position.xy, vec2(-uCut.y, uCut.x));
+          float buckle = .8 + .2 * sin(run * 15. + position.x * 4.) ;
+          transformed.z += sign(position.z) * uCurl * exp(-d * 7.) * buckle * .11;
         }`);
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uBase;\nuniform float uEdge;\nuniform float uGloss;')
+      .replace('#include <common>', '#include <common>\nuniform float uBase;\nuniform float uEdge;\nuniform float uGloss;\nuniform float uHot;\nvarying float vCutD;')
       .replace('#include <opaque_fragment>', `
         {
-          float fr = pow(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 2.6);
+          float fr = pow(max(1. - abs(dot(normalize(normal), normalize(vViewPosition))), 0.), 2.6);
           // A soft shoulder: film facing the lamp glares, but its creases still show.
           outgoingLight /= 1. + max(max(outgoingLight.r, outgoingLight.g), outgoingLight.b) * .55;
           float lum = max(max(outgoingLight.r, outgoingLight.g), outgoingLight.b);
           float a = clamp(uBase + uEdge * fr + lum * uGloss, 0., 1.);
+          // A fresh cut is hot: a hair of white at the very edge, gold just behind it.
+          float core = uHot * exp(-vCutD * 150.);
+          float glow = uHot * exp(-vCutD * 30.);
+          a = clamp(a + core + glow * .5, 0., 1.);
           outgoingLight /= max(a, .02);        // blending multiplies by a: the reflection lands at full strength
+          outgoingLight += vec3(1., .9, .66) * core * 5. + vec3(1., .66, .2) * glow * 1.6;
           diffuseColor.a = a;
         }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => 'slashed-plastic-2';
+  m.customProgramCacheKey = () => 'slashed-plastic-3';
   return m;
 }
 
@@ -123,17 +135,34 @@ export function slabGeometry(w, h, d, r = 0.06, bevel = 0.012) {
   return g;
 }
 
-/** A burst of sparks: points that fly, fall and cool. Call `fire`, then `step` each frame. */
+/**
+ * What comes off a cut: sparks and flecks of film. A spark is a streak of light
+ * as long as it is fast, thrown ahead of the blade, that drags, falls and cools.
+ * A fleck is a chip of film that tumbles, so it only shows when it catches the
+ * light. Call `fire`, then `step` each frame.
+ */
+const sv = new THREE.Vector3();
+const sw = new THREE.Vector3();
+const st_ = new THREE.Vector3();
+
 export class Sparks {
-  constructor(parent, n = 90, map = null) {
+  constructor(parent, n = 90) {
     this.n = n;
-    this.pos = new Float32Array(n * 3); this.vel = new Float32Array(n * 3);
-    this.col = new Float32Array(n * 3); this.life = new Float32Array(n);
+    this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3);
+    this.life = new Float32Array(n); this.born = new Float32Array(n);
+    this.pos = new Float32Array(n * 12); this.col = new Float32Array(n * 12);
+    const idx = [];
+    for (let i = 0; i < n; i++) { const k = i * 4; idx.push(k, k + 1, k + 2, k + 2, k + 1, k + 3); }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
-    this.points = new THREE.Points(g, new THREE.PointsMaterial({
-      size: 0.05, map, vertexColors: true, transparent: true, depthWrite: false, depthTest: false, sizeAttenuation: true, toneMapped: false, fog: false,
+    g.setIndex(idx);
+    this.points = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, toneMapped: false, fog: false, side: THREE.DoubleSide,
+      // Never hidden, but it does write its depth: the lens focuses on a spark, so it stays a streak
+      // and does not melt into a soft disc the way something with no depth of its own would.
+      depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,
+      // Light only: it lands on top of whatever is behind the stage.
       blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
       blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
     }));
@@ -143,34 +172,75 @@ export class Sparks {
     parent.add(this.points);
   }
 
-  /** Throw the sparks from points along the segment a→b, mostly along `out` (a unit vector). */
-  fire(a, b, out, power = 1) {
+  /**
+   * Throw them from points along the segment a→b. `along` is the way the blade
+   * was travelling, `out` is across the cut, `fwd` is toward the lens (unit vectors).
+   */
+  fire(a, b, along, out, fwd, power = 1) {
     for (let i = 0; i < this.n; i++) {
       const t = rnd(i, 71), j = i * 3;
-      this.pos[j] = a.x + (b.x - a.x) * t; this.pos[j + 1] = a.y + (b.y - a.y) * t; this.pos[j + 2] = a.z + (b.z - a.z) * t;
-      const sgn = i % 2 ? 1 : -1, sp = (0.5 + rnd(i, 72) * 2.4) * power;
+      this.p[j] = a.x + (b.x - a.x) * t; this.p[j + 1] = a.y + (b.y - a.y) * t; this.p[j + 2] = a.z + (b.z - a.z) * t;
+      const fleck = i % 6 === 0;
+      const side = (i % 2 ? 1 : -1) * (0.25 + rnd(i, 72) * 2.1);
+      const run = (fleck ? 0.5 : 1.4 + rnd(i, 76) * rnd(i, 77) * 6.5) * power;   // most are quick, a few are very quick
+      const lift = (rnd(i, 74) - 0.25) * 1.9;
       const ang = rnd(i, 73) * TAU;
-      this.vel[j] = out.x * sgn * sp + Math.cos(ang) * 0.5; this.vel[j + 1] = out.y * sgn * sp + Math.sin(ang) * 0.5 + 0.6; this.vel[j + 2] = out.z * sgn * sp + (rnd(i, 74) - 0.2) * 1.6;
-      this.life[i] = 0.35 + rnd(i, 75) * 0.75;
+      this.v[j] = along.x * run + out.x * side + fwd.x * lift + Math.cos(ang) * 0.4;
+      this.v[j + 1] = along.y * run + out.y * side + fwd.y * lift + Math.sin(ang) * 0.4 + 0.5;
+      this.v[j + 2] = along.z * run + out.z * side + fwd.z * lift;
+      this.life[i] = fleck ? 0.9 + rnd(i, 75) * 0.9 : 0.22 + rnd(i, 75) * rnd(i, 78) * 0.85;
+      this.born[i] = t * 0.012;                               // the blade reaches each one in turn
     }
     this.t = 0;
     this.points.visible = true;
   }
 
-  step(dt) {
+  step(dt, camera) {
     if (!this.points.visible) return;
     this.t += dt;
     let alive = false;
+    const P = this.pos, C = this.col;
     for (let i = 0; i < this.n; i++) {
-      const j = i * 3;
-      this.vel[j + 1] -= 3.4 * dt;
-      const drag = Math.exp(-1.8 * dt);
-      this.vel[j] *= drag; this.vel[j + 1] *= drag; this.vel[j + 2] *= drag;
-      this.pos[j] += this.vel[j] * dt; this.pos[j + 1] += this.vel[j + 1] * dt; this.pos[j + 2] += this.vel[j + 2] * dt;
-      const k = Math.max(0, 1 - this.t / this.life[i]);
-      if (k > 0) alive = true;
-      const hot = k * k * 2.6;
-      this.col[j] = hot; this.col[j + 1] = hot * (0.5 + 0.4 * k); this.col[j + 2] = hot * (0.16 + 0.5 * k * k);
+      const j = i * 3, q = i * 12;
+      const age = this.t - this.born[i];
+      const k = age < 0 ? 0 : Math.max(0, 1 - age / this.life[i]);
+      if (k <= 0) { for (let m = 0; m < 12; m++) C[q + m] = 0; if (age < 0) alive = true; continue; }
+      alive = true;
+      const fleck = i % 6 === 0;
+      this.v[j + 1] -= (fleck ? 1.6 : 3.6) * dt;
+      const drag = Math.exp(-(fleck ? 2.6 : 3.4) * dt);
+      this.v[j] *= drag; this.v[j + 1] *= drag; this.v[j + 2] *= drag;
+      this.p[j] += this.v[j] * dt; this.p[j + 1] += this.v[j + 1] * dt; this.p[j + 2] += this.v[j + 2] * dt;
+
+      // A quad facing the lens: a streak lies along its own motion, a fleck turns on the spot.
+      sv.set(this.v[j], this.v[j + 1], this.v[j + 2]);
+      const speed = sv.length() || 1e-4;
+      st_.set(this.p[j], this.p[j + 1], this.p[j + 2]);
+      sw.copy(camera.position).sub(st_).normalize();
+      let len, wid, hot;
+      if (fleck) {
+        const spin = this.t * (7 + rnd(i, 81) * 9) + rnd(i, 82) * TAU;
+        sv.set(Math.cos(spin), Math.sin(spin), 0).applyQuaternion(camera.quaternion);
+        len = 0.016; wid = 0.006;
+        // It flashes once a turn, when its face finds the lamp.
+        hot = Math.pow(Math.abs(Math.sin(spin * 0.5 + i)), 14) * 5 * Math.min(1, k * 3);
+      } else {
+        sv.multiplyScalar(1 / speed);
+        len = Math.min(0.5, speed * 0.066) + 0.02; wid = 0.0026 + 0.003 * k;      // half its width
+        hot = k * k * 5;
+      }
+      sw.cross(sv).normalize().multiplyScalar(wid);
+      const hx = st_.x, hy = st_.y, hz = st_.z;
+      const tx = hx - sv.x * len, ty = hy - sv.y * len, tz = hz - sv.z * len;
+      P[q] = hx + sw.x; P[q + 1] = hy + sw.y; P[q + 2] = hz + sw.z;
+      P[q + 3] = hx - sw.x; P[q + 4] = hy - sw.y; P[q + 5] = hz - sw.z;
+      P[q + 6] = tx + sw.x * 0.3; P[q + 7] = ty + sw.y * 0.3; P[q + 8] = tz + sw.z * 0.3;
+      P[q + 9] = tx - sw.x * 0.3; P[q + 10] = ty - sw.y * 0.3; P[q + 11] = tz - sw.z * 0.3;
+      // White-hot, then gold, then ember.
+      const r = hot, gg = hot * (0.52 + 0.4 * k), bb = hot * (0.12 + 0.55 * k * k);
+      C[q] = C[q + 3] = r; C[q + 1] = C[q + 4] = gg; C[q + 2] = C[q + 5] = bb;
+      const tail = fleck ? 1 : 0.04;
+      C[q + 6] = C[q + 9] = r * tail; C[q + 7] = C[q + 10] = gg * tail * 0.8; C[q + 8] = C[q + 11] = bb * tail * 0.5;
     }
     this.points.geometry.attributes.position.needsUpdate = true;
     this.points.geometry.attributes.color.needsUpdate = true;

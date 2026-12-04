@@ -49,7 +49,7 @@ function trackCentre(el, S, st) {
   const p = S.project(st.anchor[0], st.anchor[1], st.anchor[2]);
   const off = el.getBoundingClientRect();
   pin.style.transform = `translate3d(${(p.x - off.left - pin.offsetWidth / 2).toFixed(1)}px, ${(p.y - off.top - pin.offsetHeight / 2).toFixed(1)}px, 0)`;
-  pin.style.opacity = S.el > 2.6 ? 1 : 0;                     // once the hand has been round
+  pin.style.opacity = (st.fig ?? (S.el > 2.6 ? 1 : 0)) ? 1 : 0;   // once the hand has been round
 }
 
 // Vendors: the whole block is rebuilt when a month is picked.
@@ -215,13 +215,13 @@ const VIEW = {
 
   // 06 — the hour sits in the middle of the dial.
   clock: {
-    shot: (c, Y) => ['dial', { values: Y.hours, peak: Y.peakHour }], dur: 9.5, mood: 0.14,
+    shot: (c, Y) => ['dial', { values: Y.hours, peak: Y.peakHour, lead: c.setup ? LEAD : 0 }], dur: 9.5, mood: 0.14,
     html: (c, Y) => `
       <div class="tl">${kicker(c)}</div>
       <div class="pin centre"><span class="mega" data-value="${Y.peakHour}">${esc(c.big.replace(/[ap]m$/, ''))}</span><span class="unit">${esc(c.big.slice(-2))}</span></div>
-      <div class="bl"><p class="line r" style="--d:2600">${esc(c.line)}</p>${small(c, 3000)}</div>`,
+      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${small(c, 3400)}</div>`,
     track: trackCentre,
-    // Point at an hour: the card goes there and the middle of the dial counts round to it.
+    // Point at an hour: its card steps out and the middle of the dial counts round to it.
     focus(el, d, c, Y, ui) {
       const h = d ? d.idx : Y.peakHour, at = hourShort(h);
       const unit = el.querySelector('.unit');
@@ -248,6 +248,7 @@ const VIEW = {
     enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 1900, delay: 1900, easing: ease.outCubic }),
     // Point at a landing: the figure becomes the distance.
     focus(el, d, c, Y, ui) {
+      if (d && !d.place) return;
       el.querySelectorAll('.far li').forEach((li) => li.classList.toggle('on', !!d && li.dataset.name === (d.place.short || d.place.name)));
       if (!d) return ui.say(el, base(c));
       ui.say(el, { kicker: `${d.place.city}, ${d.place.short || d.place.name}`, count: { to: d.place.miles, fmt: num }, line: `${num(d.place.miles)} miles from HQ in ${Y.hq.city}.` });
@@ -275,14 +276,14 @@ const VIEW = {
     },
   },
 
-  // Hours — the same dial, turned into a year: a bar for every week.
+  // Hours — the same dial, turned into a year: a card for every week.
   hours: {
-    shot: (c, Y) => ['dial', { values: Y.weeks, peak: Y.peakWeek }], dur: 9.5, mood: 0.14,
+    shot: (c, Y) => ['dial', { values: Y.weeks, peak: Y.peakWeek, lead: c.setup ? LEAD : 0 }], dur: 9.5, mood: 0.14,
     html: (c) => `
       <div class="tl">${kicker(c)}</div>
       <div class="pin centre"><span class="mega" data-count data-final="${esc(c.big)}">0</span><span class="unit">hrs</span></div>
-      <div class="bl"><p class="line r" style="--d:2600">${esc(c.line)}</p>${small(c, 3000)}${rankTag(c, 3400)}</div>`,
-    enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2200, delay: 2500, easing: ease.outCubic }),
+      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${small(c, 3400)}${rankTag(c, 3800)}</div>`,
+    enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2000, delay: 2250, easing: ease.outCubic }),
     track: trackCentre,
     // Point at a week: the figure counts to the hours spent in it.
     focus(el, d, c, Y, ui) {
@@ -521,6 +522,9 @@ export class Story {
       return;
     }
     if (!this.active || !c) return;
+    // Between chapters the stage is still showing the last one for a moment. What a hand
+    // touches there belongs to that chapter, not this one: these words are not about it.
+    if (d && this.stage && this.stage.pending) return;
     if (!d && !this.focused) return;                        // nothing was being touched: nothing to put back
     this.focused = !!d;
     this.hold = d && (d.sticky || d.poke == null && d.face == null && d.feat == null) ? (d.sticky ? 60 : 12) : 0;

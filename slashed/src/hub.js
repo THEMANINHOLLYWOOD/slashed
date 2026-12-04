@@ -135,7 +135,7 @@ export class Hub {
     // each render so we never leak WebGL contexts.
     this.heroCanvas = document.createElement('canvas');
     this.heroCanvas.setAttribute('aria-hidden', 'true');
-    this.heroDunes = new Dunes(this.heroCanvas, { maxPx: 360, grain: 0.03, seed: 3.7 });
+    this.heroDunes = new Dunes(this.heroCanvas, { maxPx: 360, grain: 0.015, seed: 3.7 });
     this.heroDunes.mood({ horizon: 0.74, swell: 1.15, sun: 0.65, gain: 0.72 }, true);
     this.heroVisible = true;
     if ('IntersectionObserver' in window) {

@@ -42,7 +42,7 @@ function background(w, h, seed, focus) {
   g.fillRect(0, 0, w, h);
 
   const gl = document.createElement('canvas');
-  const dunes = new Dunes(gl, { auto: false, preserve: true, grain: 0.02, seed });
+  const dunes = new Dunes(gl, { auto: false, preserve: true, grain: 0.01, seed });
   if (dunes.dead) {
     const cx = w * (0.5 + focus[0]), cy = h * (0.5 - focus[1]);
     const gr = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.5);

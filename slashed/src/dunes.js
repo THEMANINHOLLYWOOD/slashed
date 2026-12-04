@@ -11,6 +11,11 @@
 //
 // Nothing pops: a swell is born flat, on the horizon, in the colour of the haze,
 // and leaves below the bottom edge of the frame.
+//
+// It answers a hand. Wherever the pointer is, the swell under it stands up a
+// little and catches more light, and that follows the hand late, like a wake.
+// And a cut (the pack being slashed) sends one wave of light out from the line
+// of the cut, both ways, through every swell it crosses.
 
 const VERT = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }';
 
@@ -28,6 +33,9 @@ uniform float uSwell;
 uniform float uSun;
 uniform float uSeed;
 uniform float uGrain;
+uniform vec3 uHand;     // where a hand is (x: screen heights from the centre, y: 0 bottom … 1 top) and how much it counts
+uniform vec3 uCutL;     // the line of a cut: unit normal, offset (same space)
+uniform float uCutT;    // seconds since the cut, or < 0
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){
@@ -50,6 +58,19 @@ void main(){
   float y = uv.y;
   float sgn = uSun < 0. ? -1. : 1.;
   float side = (uv.x - .5) * 2. * uSun;                           // -1 far from the light, 1 next to it
+
+  // The same point in even units (screen heights), for anything that has to be round.
+  vec2 P = vec2((uv.x - .5) * asp, uv.y);
+  float xk = asp / max(asp, .95);                                 // d(P.x) / d(x)
+  vec2 hd = P - uHand.xy;
+  float pool = uHand.z * exp(-dot(hd, hd) / .055);                // light gathers round the hand
+  // The cut: one front running out from the line, both ways, widening and fading as it goes.
+  float sd = dot(P, uCutL.xy) + uCutL.z;
+  float run = uCutT * 1.15;
+  float fw = .045 + run * .2;
+  float fo = (abs(sd) - run) / fw;
+  float front = uCutT < 0. ? 0. : exp(-fo * fo) * exp(-uCutT * 1.9) * smoothstep(0., .08, uCutT);
+  float frontDx = front * -2. * fo / fw * sign(sd) * uCutL.x;     // how it leans, left to right
 
   // Gold is a ramp, not one colour: bronze in the shade, amber on the turn,
   // gold in the light, pale at the crest. (One hue dimmed down reads as olive.)
@@ -86,7 +107,13 @@ void main(){
     float t = uTime * .02;
     float xx = x * fq + id * 13.7 + dir * uTime * .009;
     float lean = (hash(vec2(id, 3.7 + uSeed)) - .5) * 1.5;        // each crest runs a little downhill, one way or the other
-    float h = crest(xx, s, t) + lean * x;
+    // The swell the hand is over stands up under it.
+    float oy = (uHand.y - base) / (.07 + amp * .8);
+    float over = exp(-oy * oy);
+    float hw = .13 + .09 * z;
+    float lift = uHand.z * over * .2 * exp(-hd.x * hd.x / (hw * hw));
+    float liftDx = lift * -2. * hd.x / (hw * hw);
+    float h = crest(xx, s, t) + lean * x + lift + front * .16;
     float d = base + amp * (h - .42) * 2. - y;                    // > 0 below the crest
     float air = smoothstep(0., .4, z);                            // how far it has come out of the haze
 
@@ -99,14 +126,16 @@ void main(){
     if (cover <= 0.) continue;
 
     float dn = d / (amp * 1.7 + .035);                            // depth below the crest, in swells
-    float slope = (crest(xx + .14, s, t) - crest(xx - .14, s, t)) / .28 + lean / fq;
+    float slope = (crest(xx + .14, s, t) - crest(xx - .14, s, t)) / .28 + lean / fq + (liftDx + frontDx * .16) * xk / fq;
     // Near the crest the light follows the crest's own slope; further down the
     // face has broad soft shapes of its own, drifting slowly across.
     float body = noise(vec2(xx * .6 + dn * .34 + 3.7, dn * .62 - id * 1.3 + uTime * .008));
     float facing = mix(-slope * sgn * .95, (body - .5) * 2.5, smoothstep(0., 1.1, dn)) + side * .7;
+    facing += pool * 1.25 + front * 1.5;
     float lit = smoothstep(-.62, .66, facing - dark * 1.3);
     // The crest keeps its full brightness in a dark room; it only gets thinner.
-    float rim = exp(-dn * mix(12., 6., uGain)) * smoothstep(-1., .55, -slope * sgn + .25 + side * .4);
+    float rim = exp(-dn * mix(12., 6., uGain)) * smoothstep(-1., .55, -slope * sgn + .25 + side * .4 + pool + front);
+    rim = min(1.25, rim * (1. + pool * .5 + front * .7));
 
     vec3 face = mix(bronze, amber, smoothstep(0., .5, lit));
     face = mix(face, gold, smoothstep(.36, 1., lit));
@@ -133,11 +162,15 @@ const DEFAULT_MOOD = { horizon: 0.7, swell: 1, sun: 0.6, gain: 1 };
 export class Dunes {
   constructor(canvas, opts = {}) {
     this.c = canvas;
-    this.o = { maxPx: 560, grain: 0.045, seed: 0, preserve: false, auto: true, ...opts };
+    this.o = { maxPx: 560, grain: 0.022, seed: 0, preserve: false, auto: true, hand: 1, ...opts };
     this.cur = { ...DEFAULT_MOOD };
     this.tgt = { ...DEFAULT_MOOD };
     this.lean = 0;        // where a hand is, -1 … 1: the light leans that way
     this.leanNow = 0;
+    // The hand itself: where it is (0 … 1 from the top left of the canvas), and the wake that follows it.
+    this.hand = { x: 0.5, y: 0.5, on: false };
+    this.wake = { x: 0.5, y: 0.5, k: 0 };
+    this.cut = { nx: 0, ny: 1, c: 0, t: -1 };
 
     const gl = (this.gl = canvas.getContext('webgl', {
       antialias: false, alpha: false, depth: false, stencil: false,
@@ -165,7 +198,7 @@ export class Dunes {
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       this.u = {};
-      for (const n of ['uRes', 'uTime', 'uGain', 'uHorizon', 'uSwell', 'uSun', 'uSeed', 'uGrain']) {
+      for (const n of ['uRes', 'uTime', 'uGain', 'uHorizon', 'uSwell', 'uSun', 'uSeed', 'uGrain', 'uHand', 'uCutL', 'uCutT']) {
         this.u[n] = gl.getUniformLocation(prog, n);
       }
     } catch (err) {
@@ -207,12 +240,38 @@ export class Dunes {
     if (snap) this.cur = { ...this.tgt };
   }
 
+  /** A hand over the dunes, at (x, y) from the top left of the canvas, each 0 … 1. `on` false lets go. */
+  pointer(x, y, on = true) {
+    const h = this.hand;
+    if (on) {
+      // Arriving from nowhere, the wake starts where the hand is instead of sweeping in.
+      if (!h.on && this.wake.k < 0.02) { this.wake.x = x; this.wake.y = y; }
+      h.x = x; h.y = y;
+    }
+    h.on = on;
+  }
+
+  /** A cut along the line through (x0, y0) and (x1, y1), same units as `pointer`: a wave of light runs out from it. */
+  pulse(x0, y0, x1, y1) {
+    const asp = this.c.width / Math.max(1, this.c.height);
+    const ax = (x0 - 0.5) * asp, ay = 1 - y0, bx = (x1 - 0.5) * asp, by = 1 - y1;
+    let nx = -(by - ay), ny = bx - ax;
+    const len = Math.hypot(nx, ny) || 1;
+    nx /= len; ny /= len;
+    this.cut = { nx, ny, c: -(ax * nx + ay * ny), t: 0 };
+  }
+
   render(t, dt = 0.016) {
     if (this.dead) return;
     const k = 1 - Math.exp(-dt * 1.6);
     const c = this.cur, g = this.tgt;
     for (const key of KEYS) c[key] += (g[key] - c[key]) * k;
     this.leanNow += (this.lean - this.leanNow) * (1 - Math.exp(-dt * 1.1));
+    const h = this.hand, w = this.wake;
+    const kw = 1 - Math.exp(-dt * 4.2);
+    w.x += (h.x - w.x) * kw; w.y += (h.y - w.y) * kw;
+    w.k += ((h.on ? 1 : 0) - w.k) * (1 - Math.exp(-dt * (h.on ? 3.2 : 1.3)));
+    if (this.cut.t >= 0) { this.cut.t += dt; if (this.cut.t > 4) this.cut.t = -1; }
 
     const gl = this.gl, u = this.u;
     gl.uniform2f(u.uRes, this.c.width, this.c.height);
@@ -223,6 +282,10 @@ export class Dunes {
     gl.uniform1f(u.uSun, Math.max(-1, Math.min(1, c.sun + this.leanNow * 0.5)));
     gl.uniform1f(u.uSeed, this.o.seed);
     gl.uniform1f(u.uGrain, this.o.grain);
+    const asp = this.c.width / Math.max(1, this.c.height);
+    gl.uniform3f(u.uHand, (w.x - 0.5) * asp, 1 - w.y, w.k * this.o.hand);
+    gl.uniform3f(u.uCutL, this.cut.nx, this.cut.ny, this.cut.c);
+    gl.uniform1f(u.uCutT, this.cut.t);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

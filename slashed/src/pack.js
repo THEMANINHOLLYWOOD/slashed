@@ -1,8 +1,15 @@
 // The opening: a card sealed in clear film, hanging in the light, and one
 // instruction. Draw a line across it — with a finger or the cursor — and the
-// film is cut along exactly that line: the cut flares, the film parts like
-// lips, the top piece is thrown clear, the rest slides down off the card, and
-// the card that was inside turns over and shows its name.
+// film is cut along exactly that line.
+//
+// How the cut plays, in order:
+//   the blade lands   a line of light crosses the screen (src/blade.js), the cut
+//                     edge of the film goes white-hot, sparks leave ahead of the
+//                     blade, and the top piece slips a little along the cut
+//   one held instant  nothing else moves: the eye gets to see what happened
+//   it lets go        the lens is knocked, the top piece is carried off the way
+//                     the hand was going and the rest drops off the card
+//   the card          jumps, lies down, turns over and shows its name
 //
 // The cut is real geometry: each piece is the whole pouch drawn with a clipping
 // plane, and the plane is the one that contains the stroke and the lens.
@@ -11,17 +18,16 @@
 // card or away from it, so nothing passes through the card on the way out.
 
 import * as THREE from 'three';
-import { CARD, TAU, AX, AY, AZ, lerp, clamp, smooth, damp, ease, span, canvas2d, rnd, dotTexture } from './kit.js';
+import { CARD, TAU, AZ, lerp, smooth, damp, ease, span, canvas2d } from './kit.js';
 import { FONT } from './util.js';
 import { plasticMat, crinkleNormal, Sparks } from './plastic.js';
 
 const PW = 1.34, PH = 2.06;
 const CARD_S = 1.0;
 const NAME_S = 1.9;                       // how big the card is once it is out
+const HOLD = 0.11;                        // the held instant after the blade lands, in seconds
 
 const va = new THREE.Vector3();
-const vb = new THREE.Vector3();
-const vc = new THREE.Vector3();
 const vd = new THREE.Vector3();
 const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
@@ -164,36 +170,10 @@ function build(S) {
     rig.add(g);
     return { g, mesh: P.g, film: P.film, clip, local: new THREE.Plane() };
   });
-  // Two strokes of light: the blade under the pointer, and the cut it leaves.
-  const strokeMat = () => new THREE.MeshBasicMaterial({
-    color: 0xffffff, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false,
-  });
-  const quad = new THREE.PlaneGeometry(1, 1);
-  const blade = new THREE.Mesh(quad, strokeMat());
-  const scar = new THREE.Mesh(quad, strokeMat());
-  blade.renderOrder = scar.renderOrder = 8;
-  blade.visible = scar.visible = false;
-  S.world.add(rig, blade, scar);
-  const sparks = new Sparks(S.world, 110, dotTexture());
-  S.pack = { rig, whole: whole.g, halves, blade, scar, sparks, cg, bg, map, bump, year: null };
+  S.world.add(rig);
+  const sparks = new Sparks(S.world, 132);
+  S.pack = { rig, whole: whole.g, halves, sparks, cg, bg, map, bump, year: null };
   return S.pack;
-}
-
-/** Lay a glowing stroke between two world points, facing the lens. */
-function stroke(S, mesh, a, b, width, power, tint = [1, 0.82, 0.55]) {
-  va.copy(b).sub(a);
-  const len = va.length();
-  if (len < 1e-4) { mesh.visible = false; return; }
-  va.multiplyScalar(1 / len);
-  vb.copy(S.camera.position).sub(a).normalize();
-  vc.crossVectors(vb, va).normalize();                  // across the stroke
-  vb.crossVectors(va, vc);
-  ma.makeBasis(va, vc, vb);
-  mesh.quaternion.setFromRotationMatrix(ma);
-  mesh.position.copy(a).add(b).multiplyScalar(0.5);
-  mesh.scale.set(len, width, 1);
-  mesh.material.color.setRGB(tint[0] * power, tint[1] * power, tint[2] * power);
-  mesh.visible = power > 0.01;
 }
 
 /** A point on the screen (NDC) → the plane the pack hangs in. */
@@ -220,14 +200,13 @@ export const pack = {
     }
     st.K = K;
     st.phase = 'idle';
-    st.trail = []; st.taps = 0; st.cutT = 0; st.done = false;
-    st.hint = 2.6; st.ghost = -1; st.shake = 0;
+    st.trail = []; st.taps = 0; st.cutT = 0; st.cr = 0; st.done = false;
+    st.hint = 2.6; st.shake = 0;
     K.rig.visible = true;
     K.rig.position.set(0, 0.25, 0);
     K.rig.quaternion.identity();
     K.whole.visible = true;
-    K.halves.forEach((h) => { h.mesh.visible = false; h.g.position.set(0, 0, 0); h.g.quaternion.identity(); h.film.userData.u.uCurl.value = 0; });
-    K.blade.visible = K.scar.visible = false;
+    K.halves.forEach((h) => { h.mesh.visible = false; h.g.position.set(0, 0, 0); h.g.quaternion.identity(); h.film.userData.u.uCurl.value = 0; h.film.userData.u.uHot.value = 0; });
     K.sparks.points.visible = false;
     // The card is in there from the first frame, standing on end.
     S.heroOn();
@@ -261,10 +240,13 @@ export const pack = {
     K.whole.visible = false;
     K.halves.forEach((h) => { h.mesh.visible = true; });
     st.phase = 'cut';
-    st.cutT = 0;
+    st.cutT = 0; st.cr = 0;
     st.pose0 = K.rig.quaternion.clone();
     st.scale0 = K.rig.scale.x;
-    // Sparks leave the cut where it crosses the pouch, thrown to either side of it.
+    // The way the hand was going, in the world: the lens is knocked that way, and the sparks fly that way.
+    st.go = B.clone().sub(A).normalize();
+    st.mid = A.clone().add(B).multiplyScalar(0.5);
+    // Sparks leave the cut where it crosses the pouch, thrown ahead of the blade.
     {
       const a = A.clone().applyMatrix4(ma), b = B.clone().applyMatrix4(ma);
       let t0 = 0, t1 = 1;
@@ -273,7 +255,9 @@ export const pack = {
       lim(-d.x, a.x + PW / 2); lim(d.x, PW / 2 - a.x); lim(-d.y, a.y + PH / 2); lim(d.y, PH / 2 - a.y);
       if (t1 > t0) {
         const p0 = a.clone().addScaledVector(d, t0).applyMatrix4(K.rig.matrixWorld), p1 = a.clone().addScaledVector(d, t1).applyMatrix4(K.rig.matrixWorld);
-        K.sparks.fire(p0, p1, st.n.clone().transformDirection(K.rig.matrixWorld), 1);
+        st.mid.copy(p0).add(p1).multiplyScalar(0.5);
+        const fwd = S.camera.position.clone().sub(st.mid).normalize();
+        K.sparks.fire(p0, p1, st.go, st.n.clone().transformDirection(K.rig.matrixWorld), fwd, 1);
       }
     }
     // Follow it out, then go in on the name.
@@ -284,8 +268,8 @@ export const pack = {
       ? { at: [0, 0.32, 0.35], az: 5, el: -3, box: [3.25, 2.1], shift: [0, 0.08] }
       : { at: [nx, ny, 0.35], az: 9, el: -4, box: [2.0, 1.5], shift: [0, 0.1] };
     S.shoot(WIDE, OUT, 1.9, ease.inOut);
-    S.lens.exposure = 1.16;
-    S.emit('slashed');
+    S.look.bloom += 0.22;                                      // on the look itself, so it does not ease in
+    S.emit('slashed', { x0, y0, x1, y1, rect: pack.rect(S), hold: HOLD });
     if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(22);
   },
 
@@ -338,14 +322,20 @@ export const pack = {
     if (inside >= need) { st.trail = []; pack.slash(S, a.x, a.y, b.x, b.y); }
   },
 
+  /** Show the move: a ghost of a blade crosses the pack along the dotted line (drawn by src/blade.js). */
+  hint(S) {
+    const r = pack.rect(S);
+    S.emit('hint', { x0: r.x0 - 0.06, y0: lerp(r.y0, r.y1, 0.4), x1: r.x1 + 0.06, y1: lerp(r.y0, r.y1, 0.7) });
+  },
+
   tap(S) {
     const st = S.state;
     if (st.phase !== 'idle') { if (st.cutT > 1.6) st.skip = true; return true; }
     // A tap is not a slash: the pack shrugs, and shows you the move.
     st.taps++;
     st.shake = 1;
-    st.ghost = 0;
     if (st.taps >= 2 || S.reduced) pack.auto(S);
+    else { pack.hint(S); st.hint = 4.2; }
     return true;
   },
 
@@ -365,64 +355,51 @@ export const pack = {
       S.heroRig.quaternion.copy(K.rig.quaternion);
       S.heroRig.scale.copy(K.rig.scale);
 
-      // The blade: a streak of light that follows a fast hand.
+      // Left alone, it shows the move every few seconds.
       const tr = st.trail;
-      const fresh = tr.length > 1 && performance.now() - tr[tr.length - 1].t < 90;
-      if (fresh) {
-        const a = tr[0], b = tr[tr.length - 1];
-        if (onPackPlane(S, a.x, a.y, va.set(0, 0, 0)) && onPackPlane(S, b.x, b.y, vb.set(0, 0, 0))) {
-          const A = va.clone(), B = vb.clone();
-          stroke(S, K.blade, A, B, 0.02, clamp(A.distanceTo(B) * 2.2, 0, 3.5));
-        }
-      } else if (st.ghost >= 0) {
-        // The hint: a faint stroke that crosses the pack along the dotted line.
-        st.ghost += dt / 0.55;
-        const r = pack.rect(S);
-        const g0 = clamp(st.ghost - 0.35), g1 = clamp(st.ghost);
-        const px = (k) => lerp(r.x0 - 0.06, r.x1 + 0.06, k), py = (k) => lerp(lerp(r.y0, r.y1, 0.4), lerp(r.y0, r.y1, 0.7), k);
-        if (onPackPlane(S, px(g0), py(g0), va.set(0, 0, 0)) && onPackPlane(S, px(g1), py(g1), vb.set(0, 0, 0))) {
-          const A = va.clone(), B = vb.clone();
-          stroke(S, K.blade, A, B, 0.012, 0.9 * Math.sin(clamp(st.ghost / 1.35) * Math.PI));
-        }
-        if (st.ghost > 1.35) { st.ghost = -1; K.blade.visible = false; }
-      } else {
-        K.blade.visible = false;
-        st.hint -= dt;
-        if (st.hint <= 0) { st.hint = 4.2; st.ghost = 0; }
-      }
+      const busy = tr.length > 1 && performance.now() - tr[tr.length - 1].t < 400;
+      st.hint -= busy ? 0 : dt;
+      if (st.hint <= 0) { st.hint = 4.2; pack.hint(S); }
       return;
     }
 
     // ---- cut
-    // The first instant runs slow: the blade has landed, nothing has moved yet.
-    st.cutT += dt * (st.cutT < 0.05 ? 0.22 : 1);
-    const c = st.cutT;
-    K.blade.visible = false;
-    K.sparks.step(dt);
-    stroke(S, K.scar, st.A, st.B, 0.07 * Math.exp(-c * 3.4) + 0.004, 9 * Math.exp(-c * 3.2));
-    S.lens.exposure = lerp(S.lens.exposure, 0.9, damp(4, dt));
+    // The blade has landed. For one held instant nothing lets go; then everything does.
+    st.cr += dt;
+    const held = st.cr < HOLD;
+    const c = (st.cutT = held ? 0.05 * (st.cr / HOLD) : st.cr - HOLD + 0.05);
+    const free = Math.max(0, c - 0.05);                       // seconds since it let go
+    K.sparks.step(dt * (held ? 0.1 : 1), S.camera);
+    // The frame flares the instant the blade lands, and has let go of it before the film starts to move.
+    if (st.cr < 0.6) S.look.exposure = S.lens.exposure + 0.26 * Math.exp(-st.cr * 13);
     // Bare metal facing the lens wants less lamp than film did.
     S.key.intensity = lerp(620, 340, smooth(0.1, 1.3, c));
     S.lens.streak = lerp(0.6, 0.3, smooth(0.3, 1.4, c));
-
-    // The film parts at the cut. The upper piece is thrown clear and falls; the
-    // lower one slides straight down off the card, which stays where it was.
+    // The film parts at the cut. The upper piece slips along it, is carried off
+    // the way the hand was going and falls; the lower one slides straight down
+    // off the card, which stays where it was.
+    const slip = ease.out(span(st.cr, 0, HOLD * 0.55));       // during the held instant: the pieces no longer line up
+    const way = st.along.x >= 0 ? 1 : -1;
     K.halves.forEach((h, k) => {
-      const upper = k === 0, sgn = upper ? 1 : -1;
-      // Nothing moves during the held instant; then the film lets go all at once.
-      const part = ease.outQuint(span(c, 0.05, 0.62));
-      h.film.userData.u.uCurl.value = ease.back(span(c, 0.03, 0.34)) * (1 - 0.5 * smooth(0.5, 1.4, c));
+      const upper = k === 0;
+      // Nothing else moves during the held instant; then the film lets go all at once.
+      const part = ease.outQuint(span(c, 0.05, 0.57));
+      const U = h.film.userData.u;
+      U.uCurl.value = ease.back(span(c, 0.03, 0.34)) * (1 - 0.5 * smooth(0.5, 1.4, c));
+      U.uHot.value = Math.exp(-free * 3.4) * (1 - 0.25 * span(st.cr, 0, HOLD));
       if (upper) {
-        const fly = Math.max(0, c - 0.05);
-        h.g.position.copy(st.n).multiplyScalar(0.34 * part + 1.5 * fly);
-        h.g.position.y -= 3.6 * fly * fly;
-        h.g.position.z += 0.55 * part - 0.9 * fly;
-        // Whichever way the hand went, the top edge tips away from the lens.
-        qa.setFromAxisAngle(st.along, (st.along.x >= 0 ? -1 : 1) * (0.7 * part + 2.3 * fly));
-        qb.setFromAxisAngle(AZ, 0.55 * fly);
+        // Up and off the card first, carried the way the hand went; only then does it start to fall.
+        h.g.position.copy(st.n).multiplyScalar(0.36 * part + 2.5 * free);
+        h.g.position.addScaledVector(st.along, 0.045 * slip + 0.2 * part + 1.5 * free);
+        h.g.position.y -= 2.7 * free * free;
+        h.g.position.z += 0.5 * part - 0.7 * free;
+        // Whichever way the hand went, the top edge tips away from the lens, and the blade's drag turns it.
+        qa.setFromAxisAngle(st.along, -way * (0.3 * part + 2.3 * free));
+        qb.setFromAxisAngle(AZ, way * (0.12 * part + 0.9 * free));
       } else {
         const fall = smooth(0.1, 0.5, c);
         h.g.position.copy(st.n).multiplyScalar(-0.06 * part);
+        h.g.position.addScaledVector(st.along, -0.012 * slip - 0.03 * part);
         h.g.position.y -= 3.9 * c * c * fall;
         h.g.position.z -= 0.06 * part;
         qa.setFromAxisAngle(st.along, 0.12 * part * fall);
@@ -434,6 +411,14 @@ export const pack = {
       h.clip.copy(h.local).applyMatrix4(h.g.matrixWorld);
     });
     if (c > 2.2) K.rig.visible = false;
+
+    // The lens is knocked the way the blade went, and rings back. (This frame only: the stage places it afresh each time.)
+    if (!S.reduced && free > 0 && free < 0.7) {
+      const ring = Math.exp(-free * 8.5) * Math.sin(free * 30);
+      S.camera.position.addScaledVector(st.go, 0.05 * ring);
+      S.camera.rotateZ(-way * 0.006 * ring);
+      S.camera.updateMatrixWorld();
+    }
 
     // The card: a small jump as the film lets go, then it lies down, turns its
     // back to the lens and comes forward, all in one move.
@@ -466,7 +451,6 @@ export const pack = {
     const K = S.pack;
     if (!K) return;
     K.rig.visible = false;
-    K.blade.visible = K.scar.visible = false;
     K.sparks.points.visible = false;
   },
 };

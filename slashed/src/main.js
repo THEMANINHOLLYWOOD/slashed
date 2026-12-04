@@ -9,6 +9,7 @@
 
 import { YEARS, getYear, account, TYPES } from './data.js';
 import { Dunes } from './dunes.js';
+import { Blade } from './blade.js';
 import { Story } from './story.js';
 import { Hub } from './hub.js';
 import { Party, decodePlayer, addJoined } from './party.js';
@@ -37,10 +38,25 @@ const MOODS = {
   journey: { horizon: 0.9, swell: 0.7, sun: 0.6, gain: 0.45 },
 };
 
-const dunes = new Dunes($('#dunes'), { maxPx: 560, grain: 0.07 });
+const dunes = new Dunes($('#dunes'), { maxPx: 560, grain: 0.035 });
 dunes.mood(MOODS.intro, true);
-// The light leans a little toward wherever a hand is.
-addEventListener('pointermove', (e) => { dunes.lean = (e.clientX / innerWidth - 0.5) * 2; }, { passive: true });
+// The dunes answer a hand: the light leans toward it, and the swell under it stands up.
+{
+  const at = (e) => {
+    dunes.lean = (e.clientX / innerWidth - 0.5) * 2;
+    // A finger only counts while it is down; a cursor counts wherever it is.
+    dunes.pointer(e.clientX / innerWidth, e.clientY / innerHeight, e.pointerType !== 'touch' || e.type !== 'pointerup');
+  };
+  addEventListener('pointermove', at, { passive: true });
+  addEventListener('pointerdown', at, { passive: true });
+  const off = (e) => { if (!e.pointerType || e.pointerType === 'touch') dunes.pointer(0, 0, false); };
+  addEventListener('pointerup', off, { passive: true });
+  addEventListener('pointercancel', off, { passive: true });
+  document.documentElement.addEventListener('pointerleave', () => dunes.pointer(0, 0, false), { passive: true });
+}
+
+// While the pack is sealed the pointer is a blade (src/blade.js).
+const blade = new Blade($('#blade'), { reduced });
 
 // Film grain over the whole page: one small tile of light and dark specks,
 // shifted a few times a second (see #grain in styles.css).
@@ -118,6 +134,7 @@ function show(view) {
     intro.classList.remove('cut', 'named');
     if (stage) stage.go('pack', { year: state.year });
   }
+  blade.arm(view === 'intro' && !!stage);
 }
 
 function startReel(opts = {}) {
@@ -254,15 +271,27 @@ Promise.all([import('./scene.js'), import('./types.js'), fontsReady()])
     // ?fx=0 turns the cinematic pass off (useful for comparing, or on slow devices).
     stage = new CardScene(stageEl, { reduced, fx: params.get('fx') !== '0' });
     dressType = types.dressType;
-    stage.on('slashed', () => intro.classList.add('cut'));
+    // The stage speaks in its own units (-1 … 1, up is up); the page is in pixels from the top left.
+    const px = (x) => (x * 0.5 + 0.5) * innerWidth, py = (y) => (0.5 - y * 0.5) * innerHeight;
+    stage.on('slashed', (d) => {
+      intro.classList.add('cut');
+      if (d) {
+        const r = d.rect;
+        blade.cut(px(d.x0), py(d.y0), px(d.x1), py(d.y1), px((r.x0 + r.x1) / 2), py((r.y0 + r.y1) / 2),
+          Math.hypot(px(r.x1) - px(r.x0), py(r.y1) - py(r.y0)) * 0.5 + Math.min(innerWidth, innerHeight) * 0.2, d.hold);
+        if (!reduced) dunes.pulse(d.x0 * 0.5 + 0.5, 0.5 - d.y0 * 0.5, d.x1 * 0.5 + 0.5, 0.5 - d.y1 * 0.5);
+      }
+      blade.arm(false);
+    });
+    stage.on('hint', (d) => blade.hint(px(d.x0), py(d.y0), px(d.x1), py(d.y1)));
     stage.on('named', () => intro.classList.add('named'));
     stage.on('opened', () => { if (state.view === 'intro') startReel(); });
     story.attach(stage);
     party.attach(stage);
     journey.attach(stage);
     stageEl.classList.toggle('on', state.view !== 'hub');
-    if (state.view === 'intro') stage.go('pack', { year: state.year });
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, dunes, state, xr };
+    if (state.view === 'intro') { stage.go('pack', { year: state.year }); blade.arm(true); }
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, dunes, blade, state, xr };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {
@@ -281,17 +310,23 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   const t = now / 1000;
-  if (!document.hidden && !xr.session) {
-    if (!state.spatial) dunes.render(t, dt); // spatial mode draws its own sky
-    if (stage) {
-      // The stage only listens to the pointer while it is the thing on screen.
-      stage.inputOn = state.view !== 'hub' && !document.querySelector('.sheet-backdrop');
-      if (state.view !== 'hub') stage.update(dt);
+  // One bad frame must never be the last one: whatever goes wrong in it, the next is still asked for.
+  try {
+    if (!document.hidden && !xr.session) {
+      if (!state.spatial) dunes.render(t, dt); // spatial mode draws its own sky
+      blade.render(dt);
+      if (stage) {
+        // The stage only listens to the pointer while it is the thing on screen.
+        stage.inputOn = state.view !== 'hub' && !document.querySelector('.sheet-backdrop');
+        if (state.view !== 'hub') stage.update(dt);
+      }
+      if (state.view === 'story') story.tick(dt);
+      else if (state.view === 'party') party.tick(dt);
+      else if (state.view === 'journey') journey.tick(dt);
+      else if (state.view === 'hub') hub.tick(t, dt);
     }
-    if (state.view === 'story') story.tick(dt);
-    else if (state.view === 'party') party.tick(dt);
-    else if (state.view === 'journey') journey.tick(dt);
-    else if (state.view === 'hub') hub.tick(t, dt);
+  } catch (err) {
+    if (!frame.warned) { frame.warned = true; console.error('[slashed] a frame failed:', err); }
   }
   requestAnimationFrame(frame);
 }

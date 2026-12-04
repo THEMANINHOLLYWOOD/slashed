@@ -161,7 +161,8 @@ export const globe = {
     S.heroOn();
     S.heroRig.scale.setScalar(0.3);
     S.light({ from: [-7, 9, 6], at: C, angle: 18, power: 240, haze: 0.5, rim: 0.8, rimFrom: [7, 2, -6], fill: 0.03 });
-    S.shoot({ at: C, az: 8, el: 2, box: [3.9, 4.8], shift: [0, 0.28], focus: -R * 0.8 }, { at: C, az: -4, el: 5, box: [4.7, 5.6], shift: [0, 0.32], focus: -R * 0.8 }, 9, ease.out);
+    // The box is as tall as it is so that on a wide screen, where height is what limits, the whole globe is in frame under the shift.
+    S.shoot({ at: C, az: 8, el: 2, box: [3.9, 7.1], shift: [0, 0.28], focus: -R * 0.8 }, { at: C, az: -4, el: 5, box: [4.7, 8.0], shift: [0, 0.32], focus: -R * 0.8 }, 9, ease.out);
   },
   update(S, dt, el) {
     const st = S.state, K = st.K;

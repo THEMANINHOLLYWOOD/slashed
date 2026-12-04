@@ -75,7 +75,7 @@ svg { flex: none; }
 /* Grain over everything, like one more pass through the lens. */
 #grain {
   position: fixed; inset: 0; z-index: 80; pointer-events: none;
-  background-size: 192px 192px; opacity: .16;
+  background-size: 192px 192px; opacity: .08;
   animation: grain .72s steps(1) infinite;
 }
 @keyframes grain {
@@ -85,6 +85,8 @@ svg { flex: none; }
 @media (prefers-reduced-motion: reduce) { #grain { animation: none; } }
 body.spatial #grain { display: none; }
 #app { position: fixed; inset: 0; z-index: 2; }
+/* The blade: the pointer while the pack is sealed, and the line of the cut (src/blade.js). */
+#blade { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 60; pointer-events: none; }
 
 .view {
   position: absolute; inset: 0;
@@ -128,7 +130,11 @@ body.spatial #grain { display: none; }
 /* ------------------------------------------------------------------- intro */
 /* A pack in the light and two words. Everything else is the 3D stage. */
 
-#intro { touch-action: none; -webkit-user-select: none; user-select: none; cursor: crosshair; }
+#intro { touch-action: none; -webkit-user-select: none; user-select: none; }
+/* Sealed, the pointer is the blade, so the arrow steps aside. Once it is cut, the card is there to be turned. */
+body.blade #intro { cursor: none; }
+#intro.cut { cursor: grab; }
+#intro.cut:active { cursor: grabbing; }
 .slash-it {
   position: absolute; left: 0; right: 0; bottom: calc(var(--sab) + 12.5vh); text-align: center; pointer-events: none;
   font: italic 400 clamp(44px, 13vw, 84px)/1 var(--display); letter-spacing: -.02em;
@@ -524,6 +530,8 @@ body.spatial .exit-btn { display: grid; }
 @media (min-aspect-ratio: 1/1) {
   /* Wide screens: four cards across so the index never outgrows the height. */
   .s-index .cc-grid { --cols: 4; }
+  /* …and the slashes sit on the centre line of the window, over the stage. */
+  .ticks { left: 0; right: 0; justify-content: center; }
 }
 @media (hover: hover) {
   .cta:hover, .link:hover, .orb:hover, .bare:hover, .skip:hover { opacity: .7; }
