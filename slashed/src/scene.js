@@ -15,7 +15,7 @@
 
 import * as THREE from 'three';
 import { Post } from './post.js';
-import { CARD, cardGeometry, TAU, AX, AY, rnd, lerp, clamp, damp, ease, dotTexture, LIGHT_ONLY } from './kit.js';
+import { CARD, cardGeometry, TAU, AX, AY, rnd, lerp, clamp, damp, ease, dotTexture, LIGHT_ONLY, roomEnv } from './kit.js';
 import { SHOTS } from './shots.js';
 
 const FOV = 30;
@@ -381,32 +381,8 @@ export class CardScene {
 
   // ------------------------------------------------------------ set dressing
 
-  /**
-   * What the metal reflects: a black room with a few thin strips of light.
-   * Small bright sources on black give the cards streaks, not an even sheen.
-   */
-  makeEnv() {
-    const pm = new THREE.PMREMGenerator(this.renderer);
-    const s = new THREE.Scene();
-    s.add(new THREE.Mesh(
-      new THREE.SphereGeometry(40, 24, 12),
-      new THREE.MeshBasicMaterial({ color: 0x0b0a09, side: THREE.BackSide }),
-    ));
-    const box = new THREE.BoxGeometry(1, 1, 1);
-    const panel = (hex, k, pos, scale) => {
-      const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) }));
-      m.position.set(...pos); m.scale.set(...scale); s.add(m);
-    };
-    panel(0xfff2e2, 15, [-2, 16, 2], [7, 0.2, 2.2]);     // the overhead strip
-    panel(0xffe2a8, 5, [-16, 3, 4], [0.2, 10, 1.2]);     // a warm sliver, left
-    panel(0xdfe6ff, 3.2, [15, -2, 8], [0.2, 5, 1.2]);    // a cool sliver, right
-    panel(0xffe6b4, 9, [6, 8, -16], [5, 1.2, 0.2]);      // rim, behind
-    panel(0xfff6ea, 2.6, [-5, 2, 18], [5, 2.2, 0.2]);    // what a card facing the lens reflects
-    panel(0xd9b46c, 1.1, [3, -14, -2], [9, 0.2, 3]);     // a little warmth from below
-    const tex = pm.fromScene(s, 0.02).texture;
-    pm.dispose();
-    return tex;
-  }
+  /** What the metal reflects: see `roomEnv` in kit.js. */
+  makeEnv() { return roomEnv(this.renderer); }
 
   makeAir() {
     // The visible shaft.

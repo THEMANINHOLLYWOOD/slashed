@@ -159,10 +159,12 @@ function showHub() {
 
 function share(type = null) {
   const Y = getYear(state.year);
-  openShare({
+  return openShare({
     Y, type: type || state.type,
     // The poster's card has the type cut into it, shown nearly face-on so the word reads.
     card: stage && dressType ? (w, h, t) => stage.snapshot(w, h, { rx: -0.3, ry: 0.42, rz: 0.08, scale: 1.2, dress: dressType(stage, t || Y.type) }) : null,
+    // The ten-second video borrows the stage's card. Without a stage there is no video to offer.
+    loop: stage && dressType ? { stage, dress: (t) => dressType(stage, t || Y.type) } : null,
   });
 }
 
@@ -291,7 +293,7 @@ Promise.all([import('./scene.js'), import('./types.js'), fontsReady()])
     journey.attach(stage);
     stageEl.classList.toggle('on', state.view !== 'hub');
     if (state.view === 'intro') { stage.go('pack', { year: state.year }); blade.arm(true); }
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, dunes, blade, state, xr };
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, dunes, blade, state, xr, share, year: () => getYear(state.year) };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {

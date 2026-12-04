@@ -36,6 +36,7 @@ uniform float uGrain;
 uniform vec3 uHand;     // where a hand is (x: screen heights from the centre, y: 0 bottom … 1 top) and how much it counts
 uniform vec3 uCutL;     // the line of a cut: unit normal, offset (same space)
 uniform float uCutT;    // seconds since the cut, or < 0
+uniform float uLoop;    // 0, or the length of a loop in seconds: after that long the frame is the same frame again
 
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float noise(vec2 p){
@@ -94,19 +95,24 @@ void main(){
   col = mix(col, far, smoothstep(.03, -.012, y - uHorizon));
 
   // Six swells, far to near. Each keeps its own shape (id) while it comes forward (z: 0 → 1).
-  float T = uTime * .045 + 40.;
+  // Looping: one swell's width of travel per loop, and a swell's shape depends only on how far it has come
+  // (never on which swell it is), so each one grows into exactly what the one ahead of it was a loop ago.
+  bool loop = uLoop > 0.;
+  float T = loop ? uTime / uLoop + 40. : uTime * .045 + 40.;
   float fl = floor(T), fr = T - fl;
   for (int k = 0; k < 6; k++) {
     float z = (float(k) + fr) / 6.;
     float id = float(k) - fl;
-    float s = id * 7.31 + uSeed * 3.;
+    float who = float(k) + fr;
+    float s = (loop ? who * 1.15 : id * 7.31) + uSeed * 3.;
     float base = uHorizon - (uHorizon + .44) * pow(z, 1.6);       // bunched at the horizon, wide apart at our feet
     float amp = uSwell * (.004 + .30 * pow(z, 1.15));
     float fq = 1.05 / (.22 + 1.1 * z);                            // near swells are broad
     float dir = mod(id, 2.) < 1. ? 1. : -1.;
-    float t = uTime * .02;
-    float xx = x * fq + id * 13.7 + dir * uTime * .009;
-    float lean = (hash(vec2(id, 3.7 + uSeed)) - .5) * 1.5;        // each crest runs a little downhill, one way or the other
+    float t = loop ? 0. : uTime * .02;
+    float xx = loop ? x * fq + who * .55 : x * fq + id * 13.7 + dir * uTime * .009;
+    float lean = loop ? (noise(vec2(who * .8 + 7.1, 3.7 + uSeed)) - .5) * 1.5
+                      : (hash(vec2(id, 3.7 + uSeed)) - .5) * 1.5;  // each crest runs a little downhill, one way or the other
     // The swell the hand is over stands up under it.
     float oy = (uHand.y - base) / (.07 + amp * .8);
     float over = exp(-oy * oy);
@@ -129,7 +135,7 @@ void main(){
     float slope = (crest(xx + .14, s, t) - crest(xx - .14, s, t)) / .28 + lean / fq + (liftDx + frontDx * .16) * xk / fq;
     // Near the crest the light follows the crest's own slope; further down the
     // face has broad soft shapes of its own, drifting slowly across.
-    float body = noise(vec2(xx * .6 + dn * .34 + 3.7, dn * .62 - id * 1.3 + uTime * .008));
+    float body = noise(vec2(xx * .6 + dn * .34 + 3.7, dn * .62 - (loop ? who * 1.3 : id * 1.3 - uTime * .008)));
     float facing = mix(-slope * sgn * .95, (body - .5) * 2.5, smoothstep(0., 1.1, dn)) + side * .7;
     facing += pool * 1.25 + front * 1.5;
     float lit = smoothstep(-.62, .66, facing - dark * 1.3);
@@ -162,7 +168,7 @@ const DEFAULT_MOOD = { horizon: 0.7, swell: 1, sun: 0.6, gain: 1 };
 export class Dunes {
   constructor(canvas, opts = {}) {
     this.c = canvas;
-    this.o = { maxPx: 560, grain: 0.022, seed: 0, preserve: false, auto: true, hand: 1, ...opts };
+    this.o = { maxPx: 560, grain: 0.022, seed: 0, preserve: false, auto: true, hand: 1, loop: 0, ...opts };
     this.cur = { ...DEFAULT_MOOD };
     this.tgt = { ...DEFAULT_MOOD };
     this.lean = 0;        // where a hand is, -1 … 1: the light leans that way
@@ -198,7 +204,7 @@ export class Dunes {
       gl.enableVertexAttribArray(loc);
       gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
       this.u = {};
-      for (const n of ['uRes', 'uTime', 'uGain', 'uHorizon', 'uSwell', 'uSun', 'uSeed', 'uGrain', 'uHand', 'uCutL', 'uCutT']) {
+      for (const n of ['uRes', 'uTime', 'uGain', 'uHorizon', 'uSwell', 'uSun', 'uSeed', 'uGrain', 'uHand', 'uCutL', 'uCutT', 'uLoop']) {
         this.u[n] = gl.getUniformLocation(prog, n);
       }
     } catch (err) {
@@ -286,6 +292,7 @@ export class Dunes {
     gl.uniform3f(u.uHand, (w.x - 0.5) * asp, 1 - w.y, w.k * this.o.hand);
     gl.uniform3f(u.uCutL, this.cut.nx, this.cut.ny, this.cut.c);
     gl.uniform1f(u.uCutT, this.cut.t);
+    gl.uniform1f(u.uLoop, this.o.loop);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

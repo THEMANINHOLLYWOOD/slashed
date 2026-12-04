@@ -15,13 +15,13 @@ import { posterFacts } from './chapters.js';
 import { Dunes } from './dunes.js';
 
 const SANS = FONT.sans;
-const SERIF = FONT.display;
+export const SERIF = FONT.display;
 const MONO = FONT.mono;
-const BG = '#060504';
+export const BG = '#060504';
 const INK = '#f5efe2';
 const INK2 = 'rgba(245,239,226,.6)';
 const INK3 = 'rgba(245,239,226,.38)';
-const GOLD = '#f0bf52';
+export const GOLD = '#f0bf52';
 
 export const FORMATS = {
   story: { w: 1080, h: 1920, label: 'Story' },
@@ -32,7 +32,7 @@ export const FORMATS = {
 
 // Near-black, dim gold dunes lit from the side the card sits on, heavy vignette.
 const bgCache = new Map();
-function background(w, h, seed, focus) {
+export function background(w, h, seed, focus) {
   const key = `${w}x${h}:${seed}`;
   if (bgCache.has(key)) return bgCache.get(key);
   const out = document.createElement('canvas');
@@ -68,7 +68,7 @@ function background(w, h, seed, focus) {
   return out;
 }
 
-function font(g, weight, size, fam = SANS, style = '') {
+export function font(g, weight, size, fam = SANS, style = '') {
   g.font = `${style ? style + ' ' : ''}${weight} ${Math.round(size)}px ${fam}`;
 }
 
@@ -95,7 +95,7 @@ function trackedWidth(g, text, sp) {
 }
 
 /** "Slashed ’26": the product wordmark, cut by a gold slash. */
-function wordmark(g, x, y, size, year) {
+export function wordmark(g, x, y, size, year) {
   g.save();
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   font(g, 400, size, SERIF);
@@ -140,7 +140,7 @@ function drawCard(g, env, type, cx, cy, w, h) {
 }
 
 /** A small mono label with a leading slash: the house eyebrow. */
-function kicker(g, text, x, y, size) {
+export function kicker(g, text, x, y, size) {
   font(g, 500, size, MONO);
   g.fillStyle = GOLD;
   tracked(g, `/ ${text.toUpperCase()}`, x, y, size * 0.14);
@@ -182,7 +182,7 @@ function setName(g, name, maxW, maxOne, maxTwo) {
  * The text block (eyebrow, type name, rank), bottom-aligned to `bottom`.
  * Returns the y of its top edge so the card can take the space above.
  */
-function typeBlock(g, f, x, bottom, maxW, o) {
+function typeBlock(g, f, x, bottom, maxW, o, out = null) {
   const name = setName(g, f.name, maxW, o.maxOne, o.maxTwo);
   const nameH = (name.lines.length - 1) * name.lh + name.size;
   const chipH = f.chip ? o.chipGap + o.chip : 0;
@@ -192,6 +192,7 @@ function typeBlock(g, f, x, bottom, maxW, o) {
   kicker(g, `My ${f.year} type`, x, top, o.kicker);
 
   const ny = top + o.kicker + o.kickerGap;
+  if (out) Object.assign(out, { x: x - name.size * 0.02, y: ny, h: nameH, lines: name.lines, size: name.size, lh: name.lh });
   g.save();
   font(g, 400, name.size, SERIF, 'italic');
   g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = name.size * 0.16; g.shadowOffsetY = name.size * 0.03;
@@ -216,21 +217,37 @@ function footer(g, W, H, M, f, size, y) {
   tracked(g, site, W - M - trackedWidth(g, site, size * 0.14), y, size * 0.14);
 }
 
+/**
+ * The 9:16 layout in two halves, so the loop (loop.js) can set the same type
+ * over a moving picture. `storyType` draws the wordmark and the type, and
+ * returns where the card goes and where the name was set.
+ */
+export function storyType(g, W, H, f, o = {}) {
+  const M = 84;
+  const wordY = o.wordY ?? 180;                      // the wordmark's baseline
+  wordmark(g, M, wordY, 92, f.year);
+  const rowsY = H - 310;
+  const name = {};
+  const top = typeBlock(g, f, M, o.bottom ?? rowsY - 84, W - M - (o.right ?? M), {
+    maxOne: 300, maxTwo: 214, kicker: 25, kickerGap: 28, chip: 26, chipGap: 30,
+  }, name);
+  const room = top - 70 - (wordY + 70);              // between the wordmark and the eyebrow
+  const ch = Math.max(240, Math.min(790, room));
+  const cw = Math.min(W - 60, ch * 1.3);
+  return { M, rowsY, name, card: { cx: W / 2, cy: wordY + 70 + room / 2, w: cw, h: ch } };
+}
+
+export function storyFacts(g, W, H, f, L, o = {}) {
+  if (o.rows !== false) rows(g, L.M, L.rowsY, W - 2 * L.M, f.rows, 3, { labelSize: 21, valueSize: 62 });
+  footer(g, W, H, L.M, f, 22, H - 84);
+}
+
 const LAYOUT = {
   // 9:16 — wordmark, the card, then the type set as large as the line allows.
   story(g, W, H, f, env) {
-    const M = 84;
-    wordmark(g, M, 180, 92, f.year);
-    const rowsY = H - 310;
-    const top = typeBlock(g, f, M, rowsY - 84, W - 2 * M, {
-      maxOne: 300, maxTwo: 214, kicker: 25, kickerGap: 28, chip: 26, chipGap: 30,
-    });
-    const room = top - 70 - 250;                       // between the wordmark and the eyebrow
-    const ch = Math.max(240, Math.min(790, room));
-    const cw = Math.min(W - 60, ch * 1.3);
-    drawCard(g, env, f.type, W / 2, 250 + room / 2, cw, ch);
-    rows(g, M, rowsY, W - 2 * M, f.rows, 3, { labelSize: 21, valueSize: 62 });
-    footer(g, W, H, M, f, 22, H - 84);
+    const L = storyType(g, W, H, f);
+    drawCard(g, env, f.type, L.card.cx, L.card.cy, L.card.w, L.card.h);
+    storyFacts(g, W, H, f, L);
   },
 
   // 1:1 — the card moves to the top right; the type still owns the frame.
@@ -279,13 +296,25 @@ const toBlob = (canvas) => new Promise((res) => canvas.toBlob(res, 'image/png'))
 
 // ------------------------------------------------------------------ sheet
 
+// The score is the same for everyone, so it is composed once and kept.
+let scoreMade = null;
+const getScore = () => (scoreMade = scoreMade || import('./score.js').then((m) => m.renderScore()).catch((err) => { scoreMade = null; throw err; }));
+
 /**
  * Open the share sheet for the type poster.
- * @param {object} o  { Y, type?: string, card?: (w, h, type) => canvas | null, root?: HTMLElement }
+ * @param {object} o
+ *   Y      the year's data
+ *   type   optional type id (defaults to the year's own)
+ *   card   optional (w, h, type) => canvas | null: the real card, for the stills
+ *   loop   optional { stage, dress?: (type) => (rig) => undo }: with it the sheet offers the ten-second video
  */
-export function openShare({ Y, type = null, card = null, root = document.getElementById('sheet-root') }) {
+export function openShare({ Y, type = null, card = null, loop = null, root = document.getElementById('sheet-root') }) {
   const facts = posterFacts(Y, type);
   const state = { fmt: 'story', blob: null, url: null, file: null };
+  const formats = loop ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
+  // The loop: its player, its clock, and the film once it has been made.
+  const live = { L: null, T: 10, scale: 0.5, raf: 0, t0: 0, a0: 0, ac: null, src: null, gain: null, on: false, still: false, busy: false, ctl: null, blob: null, url: null, file: null };
+  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const wrapEl = document.createElement('div');
   wrapEl.className = 'sheet-backdrop';
@@ -295,8 +324,8 @@ export function openShare({ Y, type = null, card = null, root = document.getElem
         <h3>Share</h3>
         <button class="link quiet" data-act="close">Done</button>
       </div>
-      <div class="preview"><img alt="Preview of your share image"><div class="spin"></div></div>
-      <div class="seg" role="tablist">${Object.entries(FORMATS).map(([k, f]) => `<button role="tab" data-fmt="${k}" class="${k === state.fmt ? 'on' : ''}" aria-selected="${k === state.fmt}">${f.label}</button>`).join('')}</div>
+      <div class="preview"><img alt="Preview of your share image"><div class="spin"></div><button class="sound" data-act="sound" aria-pressed="false" hidden>Sound off</button></div>
+      <div class="seg" role="tablist">${Object.entries(formats).map(([k, f]) => `<button role="tab" data-fmt="${k}" class="${k === state.fmt ? 'on' : ''}" aria-selected="${k === state.fmt}">${f.label}</button>`).join('')}</div>
       <div class="sheet-actions">
         <button class="cta gold" data-act="send"><span>Share</span></button>
         <button class="cta" data-act="save"><span>Save</span></button>
@@ -307,50 +336,198 @@ export function openShare({ Y, type = null, card = null, root = document.getElem
   const img = wrapEl.querySelector('img');
   const preview = wrapEl.querySelector('.preview');
   const note = wrapEl.querySelector('.sheet-note');
+  const sendB = wrapEl.querySelector('[data-act="send"]');
+  const saveB = wrapEl.querySelector('[data-act="save"]');
+  const soundB = wrapEl.querySelector('[data-act="sound"]');
   requestAnimationFrame(() => wrapEl.classList.add('on'));
 
+  const isLoop = () => state.fmt === 'loop';
+  const mine = () => (isLoop() ? live : state);              // whichever file the buttons act on
   const canShareFiles = () => {
-    try { return !!(state.file && navigator.canShare && navigator.canShare({ files: [state.file] })); } catch (_) { return false; }
+    const f = mine().file;
+    try { return !!(f && navigator.canShare && navigator.canShare({ files: [f] })); } catch (_) { return false; }
   };
+
+  function buttons() {
+    const label = sendB.querySelector('span');
+    if (!isLoop()) { label.textContent = canShareFiles() ? 'Share' : 'Copy'; saveB.hidden = false; return; }
+    if (live.busy) { label.textContent = 'Stop'; saveB.hidden = true; }
+    else if (live.file) { label.textContent = canShareFiles() ? 'Share' : 'Save'; saveB.hidden = !canShareFiles(); }
+    else { label.textContent = 'Make video'; saveB.hidden = true; }
+  }
 
   let job = 0;
   async function draw() {
-    const mine = ++job;
+    const mineJob = ++job;
     preview.classList.add('busy');
     preview.dataset.fmt = state.fmt;
     await fontsReady();
     await new Promise((r) => setTimeout(r, 0));
-    if (mine !== job) return;
+    if (mineJob !== job) return;
     const canvas = renderPoster(facts, state.fmt, { card });
     const blob = await toBlob(canvas);
-    if (mine !== job || !blob) return;
+    if (mineJob !== job || !blob) return;
     if (state.url) URL.revokeObjectURL(state.url);
     state.blob = blob;
     state.url = URL.createObjectURL(blob);
     state.file = new File([blob], `slashed-${facts.year}-${facts.type}-${state.fmt}.png`, { type: 'image/png' });
     img.src = state.url;
     preview.classList.remove('busy');
-    wrapEl.querySelector('[data-act="send"] span').textContent = canShareFiles() ? 'Share' : 'Copy';
+    buttons();
   }
 
+  // ---- the loop
+
+  // Where the loop is, in seconds. With the sound on, the sound's clock leads and the picture follows it.
+  const clock = () => (live.on && live.ac ? live.ac.currentTime - live.a0 : performance.now() / 1000 - live.t0);
+
+  function run() {
+    cancelAnimationFrame(live.raf);
+    const step = () => {
+      if (!isLoop() || !live.L) return;
+      if (!live.busy) live.L.draw(live.still ? 0 : clock());
+      live.raf = requestAnimationFrame(step);
+    };
+    live.raf = requestAnimationFrame(step);
+  }
+
+  async function showLoop() {
+    const mineJob = ++job;
+    preview.dataset.fmt = 'loop';
+    soundB.hidden = false;
+    buttons();
+    if (!live.L) {
+      preview.classList.add('busy');
+      await fontsReady();
+      const { Loop, LOOP } = await import('./loop.js');
+      if (mineJob !== job || live.L) return;
+      const h = preview.clientHeight || 480;
+      live.T = LOOP.T;
+      live.scale = Math.max(0.35, Math.min(1, (h * Math.min(2, window.devicePixelRatio || 1)) / LOOP.h));
+      try {
+        live.L = new Loop({ facts, stage: loop.stage, dress: loop.dress ? loop.dress(facts.type) : null, scale: live.scale });
+      } catch (err) {
+        console.warn('[slashed] the loop could not start:', err);
+        preview.classList.remove('busy');
+        note.textContent = 'The video is not available on this device.';
+        return;
+      }
+      live.L.canvas.setAttribute('role', 'img');
+      live.L.canvas.setAttribute('aria-label', `Preview of your ten-second share video: the ${facts.name} card over gold dunes`);
+      preview.insertBefore(live.L.canvas, img);
+      // Someone who has asked for less motion gets the first frame, and the loop when they ask for it.
+      live.still = calm;
+      if (calm) soundB.textContent = 'Play';
+    }
+    preview.classList.remove('busy');
+    live.t0 = performance.now() / 1000;
+    run();
+  }
+
+  async function sound(on) {
+    const ac = live.ac;
+    if (!on) {
+      if (!live.on) return;
+      live.t0 = performance.now() / 1000 - clock();          // the picture carries on from where the sound was
+      live.on = false;
+      try { live.gain.gain.setTargetAtTime(0, ac.currentTime, 0.03); live.src.stop(ac.currentTime + 0.25); } catch (_) { /* already stopped */ }
+      soundB.textContent = 'Sound off'; soundB.setAttribute('aria-pressed', 'false');
+      return;
+    }
+    soundB.textContent = 'Composing';
+    let buf;
+    try { buf = await getScore(); } catch (err) { console.warn('[slashed] no score:', err); soundB.textContent = 'No sound here'; return; }
+    if (!isLoop() || !live.L || live.busy || live.on) { if (!live.on) soundB.textContent = 'Sound off'; return; }
+    const src = ac.createBufferSource(); src.buffer = buf; src.loop = true;
+    const g = ac.createGain(); g.gain.value = 0;
+    src.connect(g); g.connect(ac.destination);
+    live.still = false;
+    const at = ((clock() % live.T) + live.T) % live.T;       // start the sound where the picture is
+    src.start(0, at);
+    live.a0 = ac.currentTime - at;
+    g.gain.setTargetAtTime(0.9, ac.currentTime, 0.04);
+    live.src = src; live.gain = g; live.on = true;
+    soundB.textContent = 'Sound on'; soundB.setAttribute('aria-pressed', 'true');
+  }
+
+  function toggleSound() {
+    if (live.busy) return;
+    if (live.on) return sound(false);
+    // The context has to be made and woken inside the tap itself.
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { soundB.textContent = 'No sound here'; return; }
+    if (!live.ac) live.ac = new AC();
+    live.ac.resume();
+    if (live.still) { live.still = false; live.t0 = performance.now() / 1000; }   // from the first frame
+    sound(true);
+  }
+
+  async function makeFilm() {
+    if (live.busy || !live.L) return;
+    live.busy = true;
+    live.ctl = new AbortController();
+    buttons();
+    try {
+      const { film, canFilm } = await import('./film.js');
+      if (!(await canFilm())) { note.textContent = 'This browser cannot make the video. Story and Square save as images.'; return; }
+      if (live.on) await sound(false);
+      note.textContent = 'Composing the score';
+      let score = null;
+      try { score = await getScore(); } catch (_) { score = null; }
+      live.L.resize(1);
+      const out = await film({
+        loop: live.L, score, signal: live.ctl.signal,
+        onProgress: (p) => { note.textContent = `Rendering ${Math.round(p * 100)}%`; },
+      });
+      if (live.url) URL.revokeObjectURL(live.url);
+      live.blob = out.blob;
+      live.url = URL.createObjectURL(out.blob);
+      live.file = new File([out.blob], `slashed-${facts.year}-${facts.type}-loop.mp4`, { type: 'video/mp4' });
+      note.textContent = out.sound ? 'Your video is ready.' : 'Your video is ready. This browser could not add the sound.';
+    } catch (err) {
+      if (!err || err.name !== 'AbortError') { console.warn('[slashed] the video could not be made:', err); note.textContent = 'The video could not be made on this device.'; }
+      else note.textContent = '';
+    } finally {
+      live.busy = false; live.ctl = null;
+      if (live.L) { live.L.resize(live.scale); live.t0 = performance.now() / 1000; }
+      buttons();
+    }
+  }
+
+  function leaveLoop() {
+    cancelAnimationFrame(live.raf);
+    if (live.ctl) live.ctl.abort();
+    if (live.on) sound(false);
+    soundB.hidden = true;
+  }
+
+  // ---- what the buttons do
+
   function save() {
-    if (!state.url) return;
+    const m = mine();
+    if (!m.url) return;
     const a = document.createElement('a');
-    a.href = state.url; a.download = state.file.name;
+    a.href = m.url; a.download = m.file.name;
     document.body.appendChild(a); a.click(); a.remove();
     note.textContent = 'Saved to your downloads.';
   }
 
   async function send() {
-    if (!state.file) return;
+    if (isLoop()) {
+      if (live.busy) { if (live.ctl) live.ctl.abort(); return; }
+      if (!live.file) return makeFilm();
+    }
+    const m = mine();
+    if (!m.file) return;
     if (canShareFiles()) {
       try {
-        await navigator.share({ files: [state.file], title: `Slashed ${facts.year}`, text: `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}` });
+        await navigator.share({ files: [m.file], title: `Slashed ${facts.year}`, text: `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}` });
       } catch (err) {
         if (err && err.name !== 'AbortError') save();
       }
       return;
     }
+    if (isLoop()) return save();
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': state.blob })]);
       note.textContent = 'Image copied. Paste it anywhere.';
@@ -361,9 +538,16 @@ export function openShare({ Y, type = null, card = null, root = document.getElem
 
   function close() {
     job++;
+    leaveLoop();
     wrapEl.classList.remove('on');
     window.removeEventListener('keydown', onKey);
-    setTimeout(() => { wrapEl.remove(); if (state.url) URL.revokeObjectURL(state.url); }, 320);
+    setTimeout(() => {
+      wrapEl.remove();
+      if (state.url) URL.revokeObjectURL(state.url);
+      if (live.url) URL.revokeObjectURL(live.url);
+      if (live.L) { live.L.destroy(); live.L = null; }
+      if (live.ac) { live.ac.close().catch(() => {}); live.ac = null; }
+    }, 320);
   }
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   window.addEventListener('keydown', onKey);
@@ -373,16 +557,22 @@ export function openShare({ Y, type = null, card = null, root = document.getElem
     const f = e.target.closest('[data-fmt]');
     const a = e.target.closest('[data-act]');
     if (f) {
+      if (f.dataset.fmt === state.fmt) return;
+      if (isLoop()) leaveLoop();
       state.fmt = f.dataset.fmt;
+      note.textContent = '';
       wrapEl.querySelectorAll('[data-fmt]').forEach((b) => { b.classList.toggle('on', b === f); b.setAttribute('aria-selected', String(b === f)); });
-      draw();
+      if (isLoop()) showLoop(); else draw();
     } else if (a) {
       if (a.dataset.act === 'close') close();
       else if (a.dataset.act === 'save') save();
       else if (a.dataset.act === 'send') send();
+      else if (a.dataset.act === 'sound') toggleSound();
+    } else if (isLoop() && live.L && e.target === live.L.canvas) {
+      toggleSound();                                          // the picture is the bigger button
     }
   });
 
   draw();
-  return { close };
+  return { close, live };
 }
