@@ -220,7 +220,7 @@ const calendar = {
         B.lit.visible = rise > 0.02;
         B.lit.position.set(st.x[i], 0, st.z[i]);
         B.lit.scale.set(CAL.w * 1.04, h * 1.001, CAL.d * 1.04);
-        B.lit.material.color.setRGB(1, 0.74, 0.34).multiplyScalar(0.3 + 1.5 * rise);
+        B.lit.material.color.setRGB(1, 0.77, 0.3).multiplyScalar(0.3 + 1.5 * rise);
       }
     }
     B.mesh.instanceMatrix.needsUpdate = true;
@@ -564,7 +564,7 @@ const dial = {
         B.lit.position.set(Math.cos(a) * DIAL.r, DIAL.cy + Math.sin(a) * DIAL.r, 0);
         B.lit.quaternion.copy(qc);
         B.lit.scale.set(st.wide * 1.1, len * 1.002, st.wide * 1.1);
-        B.lit.material.color.setRGB(1, 0.74, 0.34).multiplyScalar(0.3 + 1.6 * st.lit);
+        B.lit.material.color.setRGB(1, 0.77, 0.3).multiplyScalar(0.3 + 1.6 * st.lit);
       }
     }
     B.mesh.instanceMatrix.needsUpdate = true;
@@ -744,7 +744,7 @@ void main(){
   float hot = pow(1. - age, 9.);
   float hover = uHover * exp(-pow((vUv.y - uPtr.y) * 18., 2.));
   float edge = smoothstep(0., .08, vUv.x) * smoothstep(0., .1, vUv.y) * smoothstep(1., .9, vUv.y);
-  vec3 col = mix(vec3(1., .74, .38), vec3(1., .93, .8), hot + hover) * ink * (.34 + 2.6 * hot + 1.6 * hover);
+  vec3 col = mix(vec3(1., .78, .34), vec3(1., .93, .76), hot + hover) * ink * (.34 + 2.6 * hot + 1.6 * hover);
   float f = exp(-pow(vDist * uFog, 2.));
   gl_FragColor = vec4(col * keep * f * edge * uIn, 1.);
 }`;
@@ -822,7 +822,7 @@ function coinMesh(S) {
   g.rotateX(Math.PI / 2);
   const m = new THREE.MeshStandardMaterial({
     color: 0xffc552, metalness: 1, roughness: 0.28, envMapIntensity: 1.6,
-    emissive: new THREE.Color(0xff9a1f), emissiveIntensity: 0.16,
+    emissive: new THREE.Color(0xf2b33a), emissiveIntensity: 0.16,
   });
   S.coins = new THREE.InstancedMesh(g, m, COINS.lanes * COINS.per);
   S.coins.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

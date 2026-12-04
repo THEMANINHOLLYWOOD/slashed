@@ -12,7 +12,7 @@
 
 import { FONT, fontsReady } from './util.js';
 import { posterFacts } from './chapters.js';
-import { Lava } from './lava.js';
+import { Dunes } from './dunes.js';
 
 const SANS = FONT.sans;
 const SERIF = FONT.display;
@@ -30,7 +30,7 @@ export const FORMATS = {
 
 // ------------------------------------------------------------------ drawing
 
-// Near-black, one dim ember behind where the card sits, heavy vignette.
+// Near-black, dim gold dunes lit from the side the card sits on, heavy vignette.
 const bgCache = new Map();
 function background(w, h, seed, focus) {
   const key = `${w}x${h}:${seed}`;
@@ -42,18 +42,18 @@ function background(w, h, seed, focus) {
   g.fillRect(0, 0, w, h);
 
   const gl = document.createElement('canvas');
-  const lava = new Lava(gl, { auto: false, preserve: true, grain: 0.02, seed });
-  if (lava.dead) {
+  const dunes = new Dunes(gl, { auto: false, preserve: true, grain: 0.02, seed });
+  if (dunes.dead) {
     const cx = w * (0.5 + focus[0]), cy = h * (0.5 - focus[1]);
     const gr = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.5);
-    gr.addColorStop(0, 'rgba(120,74,14,.34)'); gr.addColorStop(0.5, 'rgba(60,36,8,.14)'); gr.addColorStop(1, 'rgba(6,5,4,0)');
+    gr.addColorStop(0, 'rgba(120,86,16,.34)'); gr.addColorStop(0.5, 'rgba(60,42,9,.14)'); gr.addColorStop(1, 'rgba(6,5,4,0)');
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
   } else {
-    lava.resize(w, h);
-    lava.mood({ focus, spread: [0.7, 0.55], size: 1.05, gain: 0.25 }, true);
-    lava.render(30 + seed * 9, 0);
+    dunes.resize(w, h);
+    dunes.mood({ horizon: 0.72, swell: 1.05, sun: focus[0] < 0 ? -0.6 : 0.6, gain: 0.34 }, true);
+    dunes.render(30 + seed * 9, 0);
     g.drawImage(gl, 0, 0);
-    lava.destroy();
+    dunes.destroy();
   }
 
   // Vignette: the frame falls off to black well before its edges.

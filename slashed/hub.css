@@ -4,7 +4,7 @@
    (.eyebrow, .cta, .link, .orb, .bare), the keyframes and the chapter cards
    (.cc-grid / .cc). Same house rules here: the type is the graphic, nothing
    gets a box, one gold accent per view. The page is dark; the only light is a
-   dim ember behind the hero that fades out before it reaches an edge. */
+   dune light behind the hero that fades out before it reaches an edge. */
 
 /* --------------------------------------------------------------------- hub */
 
@@ -17,7 +17,7 @@
   position: relative; z-index: 1; min-height: 100%; max-width: 620px; margin: 0 auto;
   padding-bottom: calc(var(--sab) + 150px);
 }
-/* The page is black from the top; the background lava barely reads through. */
+/* The page is black from the top; the dunes behind barely read through. */
 .hub-inner::before {
   content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%);
   z-index: -1; pointer-events: none;
@@ -60,7 +60,7 @@
 .months button:last-child { padding-right: 40px; }
 .months button.on { color: var(--ink); }
 
-/* The hero is words over an ember, not a slab: the art has no edge. */
+/* The hero is words over the dunes, not a slab: the art has no edge. */
 .hero, .month-head { position: relative; isolation: isolate; margin: 26px var(--pad) 0; }
 .hero { display: block; aspect-ratio: 1 / .86; cursor: pointer; }
 .month-head { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 64px 0 8px; }

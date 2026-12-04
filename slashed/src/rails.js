@@ -36,12 +36,15 @@ const HALF = Math.PI / 2;
 const WHEEL = 0.085;
 const WIRE = 0.95;              // where the telegraph wires leave their poles
 
-// Dusk paper: indigo ground, cream and charcoal stock, gold foil, lit orange, a little cobalt.
+// Night paper, all in the gold family: umber ground, cream and charcoal stock,
+// gold foil, gold light, bronze for the far things. (The papers keep the names
+// they were cut under: `orange` and `rust` are golds now, `cobalt` is bronze,
+// `sky` is pale gold, and `night` and `page` are umber.)
 const C = {
-  ground: '#131230', page: '#1c1b41', night: '#232250', cream: '#efe5cf', bone: '#f8f4ea',
-  coal: '#2a2934', slate: '#45445f', gold: '#e6b34a', orange: '#ff7a2b', rust: '#d6541b',
-  cobalt: '#2f55f2', sky: '#7f9bff',
-  lit: '#ff6a1e',               // light seen through a cut window
+  ground: '#150f09', page: '#20170d', night: '#2a1e11', cream: '#efe5cf', bone: '#f8f4ea',
+  coal: '#2b2722', slate: '#544a3c', gold: '#e6b34a', orange: '#ffc23d', rust: '#b47a16',
+  cobalt: '#9a6a17', sky: '#dcb869',
+  lit: '#ffb52e',               // light seen through a cut window
 };
 
 // ---------------------------------------------------------------- paper
@@ -731,7 +734,7 @@ function buildTrain(K) {
     for (let i = 0; i < 4; i++) {
       const x = W * (0.09 + i * 0.22), y = H * 0.26, w = W * 0.16, h = H * 0.3;
       g.fillStyle = C.orange; g.fillRect(x, y, w, h);
-      e.fillStyle = '#ff6a22'; e.fillRect(x, y, w, h);
+      e.fillStyle = '#ffb22a'; e.fillRect(x, y, w, h);
     }
   });
   for (const x of [-0.075, -1.125]) {
@@ -748,7 +751,7 @@ function buildTrain(K) {
   });
   const cab = side(0.42, 0.52, C.coal, (g, e, W, H) => {
     g.fillStyle = C.orange; g.fillRect(W * 0.2, H * 0.14, W * 0.6, H * 0.3);
-    e.fillStyle = '#ff6a22'; e.fillRect(W * 0.2, H * 0.14, W * 0.6, H * 0.3);
+    e.fillStyle = '#ffb22a'; e.fillRect(W * 0.2, H * 0.14, W * 0.6, H * 0.3);
     g.strokeStyle = C.gold; g.lineWidth = W * 0.09; g.lineCap = 'round';
     g.beginPath(); g.moveTo(W * 0.4, H * 0.86); g.lineTo(W * 0.6, H * 0.58); g.stroke();        // the slash
     g.fillStyle = C.gold; g.fillRect(0, H * 0.91, W, H * 0.04);

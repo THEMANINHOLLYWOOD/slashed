@@ -4,12 +4,12 @@
 // body for that month.
 //
 // It follows the house rules: type is the graphic, nothing gets a box, one
-// gold accent. The page is dark; the only light is a dim ember behind the hero.
+// gold accent. The page is dark; the only light is the dunes behind the hero.
 
 import { usd, usdShort, esc, icon } from './util.js';
 import { YEARS, MONTHS, MONTHS_LONG, TYPES, TYPE_IDS, account } from './data.js';
 import { chapters, chapterCards, tiltCards, typeLine } from './chapters.js';
-import { Lava } from './lava.js';
+import { Dunes } from './dunes.js';
 
 const sec = (title, aside = '') =>
   `<h3 class="sec"><span>${title}</span>${aside ? `<i>${aside}</i>` : ''}</h3>`;
@@ -131,12 +131,12 @@ export class Hub {
     this.menu = root.querySelector('.menu');
     this.pill = root.querySelector('.year-pill');
 
-    // One persistent canvas for the ember behind the hero; it is re-parented on
+    // One persistent canvas for the dunes behind the hero; it is re-parented on
     // each render so we never leak WebGL contexts.
     this.heroCanvas = document.createElement('canvas');
     this.heroCanvas.setAttribute('aria-hidden', 'true');
-    this.heroLava = new Lava(this.heroCanvas, { maxPx: 300, grain: 0.03, seed: 3.7 });
-    this.heroLava.mood({ focus: [-0.12, -0.06], spread: [0.8, 0.7], size: 1.25, gain: 0.32 }, true);
+    this.heroDunes = new Dunes(this.heroCanvas, { maxPx: 360, grain: 0.03, seed: 3.7 });
+    this.heroDunes.mood({ horizon: 0.74, swell: 1.15, sun: 0.65, gain: 0.72 }, true);
     this.heroVisible = true;
     if ('IntersectionObserver' in window) {
       this.io = new IntersectionObserver((es) => { this.heroVisible = es[0].isIntersecting; }, { root: this.scroll });
@@ -208,7 +208,7 @@ export class Hub {
     if (art) {
       art.appendChild(this.heroCanvas);
       if (this.io) { this.io.disconnect(); this.io.observe(art); }
-      this.heroLava.resize();
+      this.heroDunes.resize();
     }
 
     const on = this.monthsEl.querySelector('.on');
@@ -221,6 +221,6 @@ export class Hub {
   }
 
   tick(t, dt) {
-    if (this.heroVisible) this.heroLava.render(t * 1.5 + 40, dt);
+    if (this.heroVisible) this.heroDunes.render(t * 1.5 + 40, dt);
   }
 }

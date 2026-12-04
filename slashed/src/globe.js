@@ -81,7 +81,7 @@ function build(S) {
       void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `precision highp float; varying vec3 vN; varying vec3 vV;
       void main(){ float d = abs(dot(normalize(vN), normalize(vV))); float f = pow(1. - d, 4.2) * smoothstep(0., .3, d);
-        gl_FragColor = vec4(vec3(1., .78, .5) * f * .5, 0.); }`,
+        gl_FragColor = vec4(vec3(1., .82, .46) * f * .5, 0.); }`,
     transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY,
   }));
   rig.add(air);

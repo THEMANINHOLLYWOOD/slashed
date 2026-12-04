@@ -3,7 +3,7 @@
 //
 // In an immersive session the DOM is not visible, so the two things the DOM
 // normally provides have to live inside the 3D scene instead:
-//   • the lava background  → a 360° sky dome running the same wax shader
+//   • the background       → a 360° sky dome of slow gold wax (the flat dunes do not wrap a sphere)
 //   • the chapter text     → a floating caption panel drawn to a canvas
 
 import * as THREE from 'three';
@@ -25,7 +25,7 @@ const BAKE_VERT = `
 varying vec2 vUv;
 void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 
-// Same wax-and-smoke look as lava.js, but the blobs live on a sphere and are
+// Wax and smoke in the same golds as dunes.js, but as blobs that live on a sphere and are
 // measured in 3D, so there is no seam anywhere you turn your head.
 const BAKE_FRAG = `
 precision highp float;
@@ -73,8 +73,8 @@ void main(){
   float smoke = fbm(q * 2.4 + vec2(1.7, t * 1.2));
 
   vec3 col = vec3(.022, .018, .014);
-  col += vec3(.44, .21, .03) * glow * glow * glow * .5;
-  vec3 wax = mix(vec3(.40, .21, .03), vec3(.98, .70, .20), depth);
+  col += vec3(.44, .27, .03) * glow * glow * glow * .5;
+  vec3 wax = mix(vec3(.40, .25, .03), vec3(.98, .72, .20), depth);
   wax += vec3(1., .9, .6) * smoothstep(3., 8., f) * .22;
   wax *= mix(.72, 1.1, smoke);
   col = mix(col, wax, edge);
@@ -101,7 +101,7 @@ void main(){
 }`;
 
 /**
- * A 360° lava sky. Returns the dome mesh; call `mesh.userData.bake(renderer, t)`
+ * A 360° gold wax sky. Returns the dome mesh; call `mesh.userData.bake(renderer, t)`
  * once per frame before rendering the scene.
  */
 export function createSky() {
@@ -112,7 +112,7 @@ export function createSky() {
 
   const bakeMat = new THREE.ShaderMaterial({
     vertexShader: BAKE_VERT, fragmentShader: BAKE_FRAG,
-    uniforms: { uTime: { value: 0 }, uGain: { value: 0.2 } },   // an ember, like the flat version
+    uniforms: { uTime: { value: 0 }, uGain: { value: 0.2 } },   // kept dim, like the flat version
     depthTest: false, depthWrite: false,
   });
   const bakeScene = new THREE.Scene();

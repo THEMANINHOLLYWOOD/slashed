@@ -11,7 +11,8 @@
    · Mobile first; everything respects safe areas. */
 
 :root {
-  --bg: #030308;
+  --bg: #070402;
+  --scrim: 12, 6, 2;   /* what darkens the dunes under type: umber, so gold goes to bronze and not to olive */
   --ink: #f5efe2;
   --ink-2: rgba(245, 239, 226, .62);
   --ink-3: rgba(245, 239, 226, .36);
@@ -61,12 +62,12 @@ svg { flex: none; }
 
 /* ------------------------------------------------------------------ layers */
 
-#lava, #stage { position: fixed; inset: 0; width: 100%; height: 100%; }
-#lava { z-index: 0; }
-#lava.no-gl {
+#dunes, #stage { position: fixed; inset: 0; width: 100%; height: 100%; }
+#dunes { z-index: 0; }
+#dunes.no-gl {
   background:
-    radial-gradient(60% 40% at 70% 20%, rgba(214, 150, 40, .1), transparent 70%),
-    radial-gradient(50% 35% at 25% 70%, rgba(150, 90, 20, .08), transparent 70%),
+    radial-gradient(90% 46% at 70% 78%, rgba(214, 158, 46, .16), transparent 70%),
+    radial-gradient(70% 30% at 22% 56%, rgba(150, 104, 24, .1), transparent 70%),
     var(--bg);
 }
 #stage { z-index: 1; pointer-events: none; opacity: 0; transition: opacity .9s var(--ease); }
@@ -156,7 +157,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 #story { touch-action: none; -webkit-user-select: none; user-select: none; }
 #story::before { /* a floor of shadow so type always clears whatever is lit above it */
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(3, 3, 3, .55) 0, rgba(3, 3, 3, 0) 22%, rgba(3, 3, 3, 0) 54%, rgba(3, 3, 3, .62) 80%, rgba(3, 3, 3, .9) 100%);
+  background: linear-gradient(180deg, rgba(var(--scrim), .55) 0, rgba(var(--scrim), 0) 22%, rgba(var(--scrim), 0) 54%, rgba(var(--scrim), .62) 80%, rgba(var(--scrim), .9) 100%);
   transition: opacity .6s;
 }
 #story[data-slide="mix"]::before, #story[data-slide="agents"]::before { opacity: .45; }
@@ -214,7 +215,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .setup { position: absolute; left: var(--pad); right: var(--pad); top: 46%; text-align: center; pointer-events: none; opacity: 0; }
 .setup::before { /* a pool of shadow, so the sentence reads over anything */
   content: ""; position: absolute; z-index: -1; left: -30%; right: -30%; top: -110%; bottom: -110%;
-  background: radial-gradient(closest-side, rgba(3, 3, 3, .82), rgba(3, 3, 3, .5) 55%, rgba(3, 3, 3, 0));
+  background: radial-gradient(closest-side, rgba(var(--scrim), .82), rgba(var(--scrim), .5) 55%, rgba(var(--scrim), 0));
 }
 .setup-line { font: 400 clamp(32px, 9.6cqw, 56px)/1.04 var(--display); letter-spacing: -.015em; text-wrap: balance; }
 .setup-sub { margin-top: 14px; font: 400 clamp(14px, 3.9cqw, 16.5px)/1.4 var(--sans); color: var(--ink-2); }
@@ -416,7 +417,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .slide.on .cc { animation: rise .8s var(--ease) both; animation-delay: calc(150ms + var(--i) * 55ms); }
 .s-index .actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 26px; pointer-events: auto; animation: rise .9s var(--ease) .9s both; }
 .s-index .actions .link { font-size: clamp(24px, 7cqw, 38px); }
-#story.no3d.at-index::before { background: rgba(3, 3, 3, .55); }
+#story.no3d.at-index::before { background: rgba(var(--scrim), .55); }
 
 /* With the stage up, the last screen is the cases themselves: the grid steps
    aside and the words sit under whichever case is in the middle. */
@@ -441,7 +442,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 #party { touch-action: none; -webkit-user-select: none; user-select: none; }
 #party::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(3, 3, 3, .6) 0, rgba(3, 3, 3, 0) 26%, rgba(3, 3, 3, 0) 60%, rgba(3, 3, 3, .8) 100%);
+  background: linear-gradient(180deg, rgba(var(--scrim), .6) 0, rgba(var(--scrim), 0) 26%, rgba(var(--scrim), 0) 60%, rgba(var(--scrim), .8) 100%);
 }
 .party { position: absolute; inset: 0; max-width: min(620px, 76vh); margin: 0 auto; container-type: inline-size; --top: calc(var(--sat) + 66px); --bottom: calc(var(--sab) + 34px); text-shadow: 0 1px 30px rgba(0, 0, 0, .8); }
 .party-top { position: absolute; z-index: 3; top: calc(var(--sat) + 11px); left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; }
@@ -491,7 +492,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* ----------------------------------------------------------------- spatial */
 /* The scene carries its own sky and floating captions, so the flat type
    steps back. (Inside a headset the DOM isn't visible at all.) */
-body.spatial #lava { visibility: hidden; }
+body.spatial #dunes { visibility: hidden; }
 body.spatial #story::before, body.spatial .slides, body.spatial .probe { display: none; }
 body.spatial #story { cursor: grab; }
 body.spatial .exit-btn { display: grid; }

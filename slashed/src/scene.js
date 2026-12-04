@@ -165,14 +165,14 @@ export class CardScene {
     key.shadow.normalBias = 0.012;
     key.shadow.camera.near = 2; key.shadow.camera.far = 60;
     this.world.add(key, key.target);
-    const rim = (this.rim = new THREE.DirectionalLight(0xffc48c, 0.9));
+    const rim = (this.rim = new THREE.DirectionalLight(0xffd68a, 0.9));
     rim.position.set(6, 3, -9);
     const fill = (this.fill = new THREE.DirectionalLight(0x93a4c4, 0.1));
     fill.position.set(-6, 1, 8);
     this.world.add(rim, fill, new THREE.AmbientLight(0x1a1410, 0.2));
     // A small warm light any shot can borrow. It exists from the start so that
     // switching it on never forces the shaders to rebuild mid-reel.
-    this.spark = new THREE.PointLight(0xffc27a, 0, 7, 1.5);
+    this.spark = new THREE.PointLight(0xffd27a, 0, 7, 1.5);
     this.world.add(this.spark);
 
     // The floor only shows where the light lands on it.
@@ -394,11 +394,11 @@ export class CardScene {
       m.position.set(...pos); m.scale.set(...scale); s.add(m);
     };
     panel(0xfff2e2, 15, [-2, 16, 2], [7, 0.2, 2.2]);     // the overhead strip
-    panel(0xffd9a8, 5, [-16, 3, 4], [0.2, 10, 1.2]);     // a warm sliver, left
+    panel(0xffe2a8, 5, [-16, 3, 4], [0.2, 10, 1.2]);     // a warm sliver, left
     panel(0xdfe6ff, 3.2, [15, -2, 8], [0.2, 5, 1.2]);    // a cool sliver, right
-    panel(0xffe0b8, 9, [6, 8, -16], [5, 1.2, 0.2]);      // rim, behind
+    panel(0xffe6b4, 9, [6, 8, -16], [5, 1.2, 0.2]);      // rim, behind
     panel(0xfff6ea, 2.6, [-5, 2, 18], [5, 2.2, 0.2]);    // what a card facing the lens reflects
-    panel(0xd9a070, 1.1, [3, -14, -2], [9, 0.2, 3]);     // a little warmth from below
+    panel(0xd9b46c, 1.1, [3, -14, -2], [9, 0.2, 3]);     // a little warmth from below
     const tex = pm.fromScene(s, 0.02).texture;
     pm.dispose();
     return tex;
@@ -410,7 +410,7 @@ export class CardScene {
     cone.translate(0, -0.5, 0);                       // apex at the origin, opening downward
     this.beam = new THREE.Mesh(cone, new THREE.ShaderMaterial({
       vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG,
-      uniforms: { uColor: { value: new THREE.Color(0xffe8c8) }, uPower: { value: 0.22 }, uTime: { value: 0 } },
+      uniforms: { uColor: { value: new THREE.Color(0xffd27a) }, uPower: { value: 0.22 }, uTime: { value: 0 } },
       transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...LIGHT_ONLY,
     }));
     this.beam.frustumCulled = false;
@@ -432,7 +432,7 @@ export class CardScene {
     this.dust = new THREE.Points(g, new THREE.ShaderMaterial({
       vertexShader: DUST_VERT, fragmentShader: DUST_FRAG,
       uniforms: {
-        uMap: { value: dotTexture() }, uColor: { value: new THREE.Color(0xffdcae) }, uPower: { value: 1.6 },
+        uMap: { value: dotTexture() }, uColor: { value: new THREE.Color(0xffdc96) }, uPower: { value: 1.6 },
         uTime: { value: 0 }, uSize: { value: 60 },
         uKey: { value: new THREE.Vector3() }, uAxis: { value: new THREE.Vector3(0, -1, 0) }, uCos: { value: 0.95 },
       },
@@ -718,7 +718,8 @@ export class CardScene {
     L.time = t;
     this.scene.fog.density = this.spatial ? L.fog * 2.4 : L.fog;
     this.beam.material.uniforms.uTime.value = t;
-    this.beam.material.uniforms.uPower.value = 0.15 * L.haze * (this.hazeK ?? 1);
+    // Kept low: the shaft lies over the dunes behind as a veil, and too much of it flattens them.
+    this.beam.material.uniforms.uPower.value = 0.055 * L.haze * (this.hazeK ?? 1);
     this.dust.material.uniforms.uTime.value = t;
     this.dust.material.uniforms.uPower.value = 1.7 * L.dust * (this.spatial ? 0.3 : 1);
     this.dust.material.uniforms.uSize.value = (this.h_ || 800) * this.dpr * 0.085;
@@ -844,7 +845,7 @@ export class CardScene {
       rig.add(new THREE.Mesh(this.geo, this.cardMats));
       const key = new THREE.DirectionalLight(0xfff0dc, 3.2);
       key.position.set(-2, 5, 4);
-      const rim = new THREE.DirectionalLight(0xffa860, 2);
+      const rim = new THREE.DirectionalLight(0xffcf6e, 2);
       rim.position.set(4, 2, -5);
       sc.add(rig, key, rim);
       this.snap = { sc, cam, rig };

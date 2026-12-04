@@ -12,7 +12,7 @@
 // It also owns the cut between chapters (`fade`), and a tilt-shift band for
 // the miniature scenes that play out on a single card.
 //
-// The stage canvas stays transparent, so the lava lamp behind keeps showing
+// The stage canvas stays transparent, so the dunes behind keep showing
 // through and the glow adds light on top of it.
 //
 // Everything here is skipped inside a headset (the runtime owns the frame) and
@@ -201,8 +201,10 @@ void main(){
   col.b = lens(vUv - ca).b;
 #endif
 
-  vec3 bloom = texture2D(tBloom, vUv).rgb * uBloom
-             + texture2D(tStreak, vUv).rgb * uStreak * vec3(1., .86, .68);
+  // Glow is gold. It lies over the dunes behind as a veil, and a white veil
+  // would wash their colour out; a gold one only adds to it.
+  vec3 bloom = texture2D(tBloom, vUv).rgb * uBloom * vec3(1., .85, .58)
+             + texture2D(tStreak, vUv).rgb * uStreak * vec3(1., .84, .55);
   float vig = 1. - uVignette * r2 * 2.4;
 
   vec3 lit = (col.rgb + bloom) * uExposure * max(vig, 0.);

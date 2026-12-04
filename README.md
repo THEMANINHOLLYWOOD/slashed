@@ -160,9 +160,13 @@ caption: a label, a figure that counts up, one line. Code: `src/journey.js`
   line of detail. Several figures are pinned to the thing they describe.
 - **No two chapters share a layout.**
 - **One accent.** Ink on black; gold only for the thing that matters.
-- **The room has a lamp.** Behind everything, nested shells of ember and
-  cobalt drift in indigo-black (`lava.js`), let through a little per view, with
-  film grain over the whole page.
+- **The room is gold dunes at night.** Behind everything, long satin swells
+  roll in from a hazy horizon (`dunes.js`): pale at the crests, gold on the lit
+  faces, bronze in the shade, with film grain over the whole page. Each view
+  sets the horizon, the light's side and how much of it shows; a darker view
+  lights less of the dunes instead of dimming them, because dimmed gold goes
+  olive. Nothing on the page is orange or blue: glow, light shafts, the paper
+  set in Story and the overlays under type are all in the gold family.
 - **Nothing pops.** Three curves do all the moving: `--ease` arrives and
   settles with a long tail, `--ease-io` travels between two places, `--spring`
   lands with one small overshoot. Words leave before the next ones arrive, a
@@ -239,7 +243,7 @@ slashed/
     types.js        the type chapter: the type engraved on the card
     kit.js          the card geometry and small 3D helpers
     post.js         cinematic pass: depth of field, bloom, streaks, grain, tilt-shift
-    lava.js         the lamp behind everything: ember and cobalt shells
+    dunes.js        the room behind everything: gold dunes rolling in from the horizon
     hub.js          the overview page
     share.js        the share poster and sheet
     spatial.js      360° sky + floating captions for spatial mode

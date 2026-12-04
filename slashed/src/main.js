@@ -3,12 +3,12 @@
 //   story  → the reel (3D stage + chapters), ending on an index of them
 //   hub    → the overview, with years and months
 //
-// A very dim lava glow runs behind everything. The 3D stage (three.js) is
+// Gold dunes roll in behind everything, kept dim. The 3D stage (three.js) is
 // loaded lazily so first paint never waits on it, and the reel still works as
 // plain type if WebGL or the network is unavailable.
 
 import { YEARS, getYear, account, TYPES } from './data.js';
-import { Lava } from './lava.js';
+import { Dunes } from './dunes.js';
 import { Story } from './story.js';
 import { Hub } from './hub.js';
 import { Party, decodePlayer, addJoined } from './party.js';
@@ -26,18 +26,21 @@ const state = {
   view: 'intro',
 };
 
-// The lamp behind everything: nested shells of ember and cobalt in deep indigo.
-// It is a glow in a dark room, so each view only lets a little of it through.
+// The room behind everything: gold dunes at night, rolling in from the horizon
+// (src/dunes.js). Each view sets where the horizon sits, how tall the dunes
+// stand, which side the light is on, and how much of it the room lets through.
 const MOODS = {
-  intro: { focus: [0, 0.06], spread: [0.42, 0.4], size: 1.0, gain: 0.4 },
-  story: { focus: [0, 0.05], spread: [1.0, 1.2], size: 0.9, gain: 0.3 },
-  hub: { focus: [0.2, 0.36], spread: [0.75, 0.42], size: 1.3, gain: 0.62 },
-  party: { focus: [0, 0.1], spread: [1.0, 1.1], size: 0.95, gain: 0.34 },
-  journey: { focus: [0, 0.3], spread: [1.1, 0.6], size: 1.1, gain: 0.26 },
+  intro: { horizon: 0.8, swell: 1.0, sun: 0.55, gain: 0.7 },
+  story: { horizon: 0.84, swell: 0.95, sun: 0.5, gain: 0.5 },
+  hub: { horizon: 0.86, swell: 1.1, sun: -0.45, gain: 0.6 },
+  party: { horizon: 0.8, swell: 0.9, sun: -0.5, gain: 0.5 },
+  journey: { horizon: 0.9, swell: 0.7, sun: 0.6, gain: 0.45 },
 };
 
-const lava = new Lava($('#lava'), { maxPx: 480, grain: 0.07 });
-lava.mood(MOODS.intro, true);
+const dunes = new Dunes($('#dunes'), { maxPx: 560, grain: 0.07 });
+dunes.mood(MOODS.intro, true);
+// The light leans a little toward wherever a hand is.
+addEventListener('pointermove', (e) => { dunes.lean = (e.clientX / innerWidth - 0.5) * 2; }, { passive: true });
 
 // Film grain over the whole page: one small tile of light and dark specks,
 // shifted a few times a second (see #grain in styles.css).
@@ -69,7 +72,7 @@ const story = new Story($('#story'), {
   onClose: () => (state.spatial ? leaveSpace() : showHub()),
   onExplore: () => showHub(),
   onShare: (type) => share(type),
-  onMood: (gain) => lava.mood({ ...MOODS.story, gain: 0.12 + gain * 1.9 }),
+  onMood: (gain) => dunes.mood({ ...MOODS.story, gain: 0.3 + gain * 1.9 }),
   onParty: () => showParty(),
   onStory: () => showJourney(),
 });
@@ -106,7 +109,7 @@ function show(view) {
   state.view = view;
   document.body.dataset.view = view;
   for (const v of ['intro', 'story', 'hub', 'party', 'journey']) $('#' + v).classList.toggle('on', v === view);
-  lava.mood(MOODS[view]);
+  dunes.mood(MOODS[view]);
   stageEl.classList.toggle('on', !!stage && view !== 'hub');
   if (view !== 'story') story.close();
   if (view !== 'party') party.close();
@@ -149,7 +152,7 @@ function share(type = null) {
 // ---- spatial
 async function detectXR() {
   if (!navigator.xr || !navigator.xr.isSessionSupported) return;
-  // Prefer fully immersive: the lava sky is the environment. Fall back to
+  // Prefer fully immersive: the sky dome is the environment. Fall back to
   // passthrough where that is all a device offers.
   for (const mode of ['immersive-vr', 'immersive-ar']) {
     try {
@@ -259,7 +262,7 @@ Promise.all([import('./scene.js'), import('./types.js'), fontsReady()])
     journey.attach(stage);
     stageEl.classList.toggle('on', state.view !== 'hub');
     if (state.view === 'intro') stage.go('pack', { year: state.year });
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, lava, state, xr };
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, dunes, state, xr };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {
@@ -279,7 +282,7 @@ function frame(now) {
   last = now;
   const t = now / 1000;
   if (!document.hidden && !xr.session) {
-    if (!state.spatial) lava.render(t, dt); // spatial mode draws its own sky
+    if (!state.spatial) dunes.render(t, dt); // spatial mode draws its own sky
     if (stage) {
       // The stage only listens to the pointer while it is the thing on screen.
       stage.inputOn = state.view !== 'hub' && !document.querySelector('.sheet-backdrop');
