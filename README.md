@@ -173,6 +173,9 @@ caption: a label, a figure that counts up, one line. Code: `src/journey.js`
   lights less of the dunes instead of dimming them, because dimmed gold goes
   olive. Nothing on the page is orange or blue: glow, light shafts, the paper
   set in Story and the overlays under type are all in the gold family.
+- **Highlights are one dial.** `HIGHLIGHTS` at the top of `scene.js` scales the
+  glow, the streaks and how far a lit surface may climb toward white, for every
+  shot at once. It sits at 0.7: hot enough to glint, never blown out.
 - **Nothing pops.** Three curves do all the moving: `--ease` arrives and
   settles with a long tail, `--ease-io` travels between two places, `--spring`
   lands with one small overshoot. Words leave before the next ones arrive, a

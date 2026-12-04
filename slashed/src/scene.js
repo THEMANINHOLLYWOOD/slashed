@@ -30,6 +30,10 @@ const m1 = new THREE.Matrix4();
 const c1 = new THREE.Color();
 const sv = new THREE.Vector3();
 
+// How hot the highlights run, everywhere at once: the glow, the streaks, and how far a lit surface may climb
+// toward white. 1 is as each shot asks; lower turns all of them down together.
+const HIGHLIGHTS = 0.7;
+
 // The look every shot starts from; a shot's `lens` overrides what it needs.
 const LENS = {
   range: 3.2, near: 3.2, focus: 0, bloom: 0.5, streak: 0.42, threshold: 0.62, exposure: 0.9,
@@ -736,7 +740,8 @@ export class CardScene {
       this.post.render(this.scene, this.camera, {
         focus: (this.camFocus || this.camDist) + L.focus, range: L.range, nearRange: L.near,
         // Bloom is a seasoning: only what is genuinely hot spills, so a lit card still reads as a card.
-        bloom: L.bloom * 0.45, streak: L.streak * 0.3, threshold: L.threshold + 0.38, exposure: L.exposure,
+        bloom: L.bloom * 0.45 * HIGHLIGHTS, streak: L.streak * 0.3 * HIGHLIGHTS, shoulder: 1 - HIGHLIGHTS,
+        threshold: L.threshold + 0.38, exposure: L.exposure,
         fade: L.fade, tilt: L.tilt, tiltY: L.tiltY, tiltBand: L.tiltBand, time: L.time,
       });
     } else {

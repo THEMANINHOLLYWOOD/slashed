@@ -178,6 +178,7 @@ uniform sampler2D tBloom;
 uniform sampler2D tStreak;
 uniform float uBloom;
 uniform float uStreak;
+uniform float uShoulder;
 uniform float uVignette;
 uniform float uExposure;
 uniform float uDof;
@@ -200,6 +201,10 @@ void main(){
   col.r = lens(vUv + ca).r;
   col.b = lens(vUv - ca).b;
 #endif
+
+  // Light above the knee is turned down, so a lit card keeps its surface instead of going to white.
+  float top = max(col.r, max(col.g, col.b));
+  col.rgb *= 1. - uShoulder * max(top - .62, 0.) / max(top, 1e-4);
 
   // Glow is gold. It lies over the dunes behind as a veil, and a white veil
   // would wash their colour out; a gold one only adds to it.
@@ -271,7 +276,7 @@ export class Post {
     this.mFinal = mat(lite ? FINAL_FRAG : FINAL_FRAG.replace('precision highp float;', 'precision highp float;\n#define FRINGE'), {
       tColor: tex(this.rtScene.texture), tBlur: tex(this.rtSoft.texture), tBloom: tex(this.rtU1.texture),
       tStreak: tex(this.rtS2.texture),
-      uBloom: { value: 0.55 }, uStreak: { value: 0.4 }, uVignette: { value: 0.8 }, uExposure: { value: 1.0 }, uDof: { value: 1 },
+      uBloom: { value: 0.55 }, uStreak: { value: 0.4 }, uShoulder: { value: 0 }, uVignette: { value: 0.8 }, uExposure: { value: 1.0 }, uDof: { value: 1 },
       uFade: { value: 1 }, uGrain: { value: 0.032 }, uFringe: { value: 0.012 }, uTime: { value: 0 },
       ...focus(),
     });
@@ -363,6 +368,7 @@ export class Post {
     const f = this.mFinal.uniforms;
     f.uBloom.value = look.bloom;
     f.uStreak.value = look.streak ?? 0.4;
+    f.uShoulder.value = look.shoulder ?? 0;
     f.uExposure.value = look.exposure;
     f.uFade.value = look.fade ?? 1;
     f.uTime.value = look.time || 0;
