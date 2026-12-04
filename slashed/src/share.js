@@ -10,7 +10,7 @@
 // The image is pre-rendered when the sheet opens so the Share tap can hand a
 // ready file to the native share sheet inside the user gesture.
 
-import { FONT, fontsReady } from './util.js';
+import { FONT, fontsReady, asPlayback } from './util.js';
 import { posterFacts } from './chapters.js';
 import { Dunes } from './dunes.js';
 
@@ -456,7 +456,7 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
     // The context has to be made and woken inside the tap itself.
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) { soundB.textContent = 'No sound here'; return; }
-    if (!live.ac) live.ac = new AC();
+    if (!live.ac) { asPlayback(); live.ac = new AC(); }
     live.ac.resume();
     if (live.still) { live.still = false; live.t0 = performance.now() / 1000; }   // from the first frame
     sound(true);

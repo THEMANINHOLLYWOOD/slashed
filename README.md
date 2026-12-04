@@ -396,6 +396,10 @@ on purpose; they load when someone asks for them.
   over plain http does not. Over http the Share control falls back to copying
   or saving the image, and "View in space" falls back to the flat look-around
   preview. Put the `slashed/` folder on any static host to try the real thing.
+- **Sound on an iPhone.** A page's sound is normally silenced by the ring
+  switch. When someone turns sound on, the app asks the browser to treat it as
+  playback (`asPlayback()` in `util.js`), which Safari 16.4 and later should
+  honour. This has not been tried on a phone yet.
 - **Vision Pro:** the overview shows "View in space" when the browser offers an
   immersive session. Pinch moves to the next chapter; the Digital Crown exits.
 

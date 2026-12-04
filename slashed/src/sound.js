@@ -19,6 +19,7 @@
 // the page; main.js tells it where the story is.
 
 import { rig, place, tick, piano, rise, blade, hit, hz, BEAT } from './score.js';
+import { asPlayback } from './util.js';
 
 const KEY = 'slashed.sound';
 
@@ -138,6 +139,7 @@ export class Sound {
     if (!this.ctx) {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) throw new Error('This browser has no Web Audio.');
+      asPlayback();
       this.ctx = new Ctx({ latencyHint: 'interactive' });
     }
     const { ctx } = this;
