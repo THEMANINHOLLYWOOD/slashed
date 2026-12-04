@@ -15,7 +15,7 @@
 // the five rounds, a type and a name. No merchants, no wires, no vendors.
 
 import { friends, asPlayer, TYPES } from './data.js';
-import { usd, usdShort, num, esc, digitize, ease } from './util.js';
+import { usd, usdShort, num, esc, digitize, ease, soundSwitch } from './util.js';
 
 const ROUNDS = [
   { key: 'spend', ask: 'Who moved the most?', fmt: usdShort, award: 'The Heavyweight', why: (v) => `${usdShort(v)} moved` },
@@ -65,6 +65,7 @@ export class Party {
         <header class="party-top">
           <button class="bare" data-act="close">Close</button>
           <span class="party-step" aria-live="polite"></span>
+          ${soundSwitch()}
         </header>
 
         <section class="party-lobby" data-phase="lobby">
@@ -198,6 +199,7 @@ export class Party {
     this.revealed = false;
     this.tweens = [];
     const R = ROUNDS[i];
+    this.cb.onRound && this.cb.onRound(i);
     this.setPhase('round');
     this.root.classList.remove('shown');
     this.el.step.textContent = `${i + 1} / ${ROUNDS.length}`;
@@ -273,14 +275,18 @@ export class Party {
   tick(dt) {
     if (!this.active) return;
     // Numbers count up together; the verdict waits for them.
-    let running = false;
+    let running = false, landed = false;
     for (const tw of this.tweens) {
       if (tw.done) continue;
       tw.t += dt;
-      const p = Math.min(1, tw.t / tw.dur);
-      tw.el.innerHTML = digitize(tw.fmt(tw.to * ease.outCubic(p)));
-      if (p >= 1) tw.done = true; else running = true;
+      const p = Math.min(1, tw.t / tw.dur), e = ease.outCubic(p);
+      tw.el.innerHTML = digitize(tw.fmt(tw.to * e));
+      // The three count as one: one set of ticks between them, one note when they are all in.
+      const k = Math.floor(e * 14);
+      if (k > (tw.k || 0)) { tw.k = k; if (p < 1) this.cb.onStep && this.cb.onStep(e); }
+      if (p >= 1) { tw.done = true; landed = true; } else running = true;
     }
+    if (landed && !running) this.cb.onLand && this.cb.onLand();
     if (this.after && this.revealed && !running && this.tweens.length) { this.after(); this.after = null; }
     // Each player's name sits under their card.
     const S = this.stage;

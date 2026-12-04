@@ -308,7 +308,7 @@ const getScore = () => (scoreMade = scoreMade || import('./score.js').then((m) =
  *   card   optional (w, h, type) => canvas | null: the real card, for the stills
  *   loop   optional { stage, dress?: (type) => (rig) => undo }: with it the sheet offers the ten-second video
  */
-export function openShare({ Y, type = null, card = null, loop = null, root = document.getElementById('sheet-root') }) {
+export function openShare({ Y, type = null, card = null, loop = null, onClose = null, root = document.getElementById('sheet-root') }) {
   const facts = posterFacts(Y, type);
   const state = { fmt: 'story', blob: null, url: null, file: null };
   const formats = loop ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
@@ -539,6 +539,7 @@ export function openShare({ Y, type = null, card = null, loop = null, root = doc
   function close() {
     job++;
     leaveLoop();
+    if (onClose) { onClose(); onClose = null; }
     wrapEl.classList.remove('on');
     window.removeEventListener('keydown', onKey);
     setTimeout(() => {

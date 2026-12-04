@@ -11,7 +11,7 @@
 // stage to play with it. Hold to pause. A slash at the top jumps to its
 // chapter. Flick down (or Esc) to leave.
 
-import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, FONT } from './util.js';
+import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, clamp, soundSwitch, FONT } from './util.js';
 import { chapters, chapterCards, tiltCards, typeFacts } from './chapters.js';
 import { MONTHS_LONG } from './data.js';
 
@@ -411,6 +411,7 @@ export class Story {
       <div class="reel-chrome">
         <nav class="ticks" aria-label="Chapters"></nav>
         <div class="reel-actions">
+          ${soundSwitch()}
           <button class="bare exit-btn" data-act="close">Exit</button>
           <button class="bare share-btn" data-act="share" aria-label="Share your type">${icon.share}</button>
         </div>
@@ -490,7 +491,7 @@ export class Story {
 
     window.addEventListener('keydown', (e) => {
       if (!this.active || document.querySelector('.sheet-backdrop')) return;
-      if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); this.next(); }
+      if (e.key === 'ArrowRight' || (e.key === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
       else if (e.key === 'ArrowLeft') this.prev();
       else if (e.key === 'Escape') this.cb.onClose();
     });
@@ -762,6 +763,11 @@ export class Story {
       const text = tw.fmt(tw.to * p);
       if (text !== tw.last) { tw.el.innerHTML = digitize(text); tw.last = text; }
       if (tw.live) this.stage.captionBig(text);
+      // The count is heard as well as seen: a tick for each step it climbs, a note where it lands.
+      // The note comes when the figure stops changing, which with a long ease is well before the tween ends.
+      const step = Math.floor(p * tw.steps);
+      if (step > tw.k) { tw.k = step; if (!tw.landed) this.cb.onStep && this.cb.onStep(p); }
+      if (!tw.landed && p > 0.5 && text === (tw.end ?? (tw.end = tw.fmt(tw.to)))) { tw.landed = true; this.cb.onLand && this.cb.onLand(); }
       if (p >= 1) { tw.done = true; tw.onDone && tw.onDone(); }
     }
   }
@@ -779,6 +785,7 @@ export class Story {
         wait: (opts.delay ?? 0) / 1000 + this.lead,
         easing: opts.easing || ease.outExpo,
         onDone: opts.onDone, t: 0, done: false, last: null,
+        steps: Math.round(clamp(dur * 9, 8, 30)), k: 0,
       });
     };
     return {
@@ -842,6 +849,7 @@ export class Story {
     this.root.classList.toggle('can-share', !!(c && VIEW[c.id].share));
     this.root.classList.toggle('at-index', !c);
     this.paintTicks();
+    this.cb.onChapter && this.cb.onChapter({ i, id: c ? c.id : 'index', lead: this.lead });
 
     if (!c) {
       // The index: every chapter as a card in a case, on an arc. It opens on the type, which is who they are.

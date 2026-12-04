@@ -16,6 +16,7 @@ import { Party, decodePlayer, addJoined } from './party.js';
 import { Journey } from './journey.js';
 import { openShare } from './share.js';
 import { fontsReady } from './util.js';
+import { Sound } from './sound.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -84,6 +85,10 @@ let dressType = null;
 // Quest), otherwise a flat look-around preview of the same scene.
 const xr = { mode: null, session: null, last: 0 };
 
+// Sound: off until asked for (src/sound.js). The views only say what is happening; it decides what that sounds like.
+const sfx = new Sound();
+const counting = { onStep: (p) => sfx.step(p), onLand: () => sfx.land() };
+
 const story = new Story($('#story'), {
   onClose: () => (state.spatial ? leaveSpace() : showHub()),
   onExplore: () => showHub(),
@@ -91,12 +96,26 @@ const story = new Story($('#story'), {
   onMood: (gain) => dunes.mood({ ...MOODS.story, gain: 0.3 + gain * 1.9 }),
   onParty: () => showParty(),
   onStory: () => showJourney(),
+  onChapter: (c) => sfx.chapter(c),
+  ...counting,
 });
 
-const party = new Party($('#party'), { onClose: () => showHub() });
+const party = new Party($('#party'), { onClose: () => showHub(), onRound: (i) => sfx.chapter({ i: i + 1, id: 'party' }), ...counting });
 
 // Story: the year as a ride down a paper line (src/journey.js, shot `rails`).
-const journey = new Journey($('#journey'), { onClose: () => showHub() });
+const journey = new Journey($('#journey'), { onClose: () => showHub(), onStop: (i) => sfx.chapter({ i, id: 'journey' }), ...counting });
+
+// One switch, wherever it is drawn: every copy on the page says the same thing.
+sfx.watch((on) => document.querySelectorAll('[data-sound]').forEach((b) => {
+  b.setAttribute('aria-checked', on ? 'true' : 'false');
+  b.querySelector('b').textContent = on ? 'on' : 'off';
+}));
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-sound]');
+  if (!b) return;
+  sfx.toggle();
+  if (e.detail > 0) b.blur();                      // a tap, not a key: Enter and Space go back to the page (they cut the pack)
+});
 
 const hub = new Hub($('#hub'), {
   onPlay: () => startReel(),
@@ -126,6 +145,7 @@ function show(view) {
   document.body.dataset.view = view;
   for (const v of ['intro', 'story', 'hub', 'party', 'journey']) $('#' + v).classList.toggle('on', v === view);
   dunes.mood(MOODS[view]);
+  sfx.scene(view);
   stageEl.classList.toggle('on', !!stage && view !== 'hub');
   if (view !== 'story') story.close();
   if (view !== 'party') party.close();
@@ -159,8 +179,10 @@ function showHub() {
 
 function share(type = null) {
   const Y = getYear(state.year);
+  sfx.duck(true);                                  // the sheet's loop has a score of its own
   return openShare({
     Y, type: type || state.type,
+    onClose: () => sfx.duck(false),
     // The poster's card has the type cut into it, shown nearly face-on so the word reads.
     card: stage && dressType ? (w, h, t) => stage.snapshot(w, h, { rx: -0.3, ry: 0.42, rz: 0.08, scale: 1.2, dress: dressType(stage, t || Y.type) }) : null,
     // The ten-second video borrows the stage's card. Without a stage there is no video to offer.
@@ -283,17 +305,18 @@ Promise.all([import('./scene.js'), import('./types.js'), fontsReady()])
           Math.hypot(px(r.x1) - px(r.x0), py(r.y1) - py(r.y0)) * 0.5 + Math.min(innerWidth, innerHeight) * 0.2, d.hold);
         if (!reduced) dunes.pulse(d.x0 * 0.5 + 0.5, 0.5 - d.y0 * 0.5, d.x1 * 0.5 + 0.5, 0.5 - d.y1 * 0.5);
       }
+      sfx.cut(d ? d.hold : 0.11);
       blade.arm(false);
     });
     stage.on('hint', (d) => blade.hint(px(d.x0), py(d.y0), px(d.x1), py(d.y1)));
-    stage.on('named', () => intro.classList.add('named'));
+    stage.on('named', () => { intro.classList.add('named'); sfx.named(); });
     stage.on('opened', () => { if (state.view === 'intro') startReel(); });
     story.attach(stage);
     party.attach(stage);
     journey.attach(stage);
     stageEl.classList.toggle('on', state.view !== 'hub');
     if (state.view === 'intro') { stage.go('pack', { year: state.year }); blade.arm(true); }
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, dunes, blade, state, xr, share, year: () => getYear(state.year) };
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, dunes, blade, state, xr, share, sfx, year: () => getYear(state.year) };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {

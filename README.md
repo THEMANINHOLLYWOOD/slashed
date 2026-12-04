@@ -4,8 +4,9 @@ A year-in-review for Slash. You slash a sealed pack open, your card comes out
 with your name on it, and a reel of up to fourteen chapters plays on a dark 3D
 stage built around Slash's real card. Each figure says where it puts you among
 everyone else on Slash. It ends on a shelf of cards in clear cases, one per
-chapter, to pick from. There is also an overview page, a share poster, and
-Slashed Party: your year against other people's, played as a short game.
+chapter, to pick from. There is also an overview page, a share poster with a
+ten-second looping video of it, sound for those who ask for it, and Slashed
+Party: your year against other people's, played as a short game.
 
 The version before the party, the setup sentences and the three newer chapters
 is kept, untouched, in `slashed/classic/` (http://localhost:4173/classic/).
@@ -21,7 +22,8 @@ python3 serve.py
 
 Then open http://localhost:4173. No build step and nothing to install; three.js,
 the web fonts and the globe's land mask load from CDNs, so the machine needs to
-be online.
+be online. (`exports/` beside this file is for rendered videos and is not
+tracked.)
 
 The server listens on all interfaces, so a phone on the same Wi-Fi can open
 `http://<this-mac's-ip>:4173`.
@@ -43,6 +45,8 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
 - **The last screen** is a shelf: one Slash card per chapter, each sealed in a
   clear case with a printed label (chapter, figure, and its rank). Swipe along
   it; tap the middle one to open that chapter.
+- **Sound** is off until someone taps "Sound off" (top of the pack, the reel,
+  Party and Story). The choice is remembered. See "Sound" below.
 
 ## The chapters
 
@@ -223,6 +227,72 @@ One poster, in 9:16 and 1:1: the type, the rank (only inside the top quarter),
 cards issued, top category and cashback, with the card and its scene. Merchant
 names and wire amounts never reach it (`posterFacts()` in `chapters.js`).
 
+### The loop
+
+The share sheet's third format is a ten-second video of the poster that ends
+on the frame it starts on: 1080×1920, 30 frames a second, with a score.
+
+- **Picture** (`src/loop.js`): the poster's own type, set inside the part of a
+  9:16 frame that Reels, TikTok and Stories leave uncovered (250 px at the top,
+  420 at the bottom, 120 on the right), so nothing that matters sits under an
+  app's buttons. The dunes roll in their looping mode (`loop` option of
+  `dunes.js`: one swell's width per loop, so the last frame hands over to the
+  first), the card floats, and at 7.5 s one cut: a line of light, a wave out
+  through the dunes, the card knocked once round, a sheen across the name.
+  `draw(t)` paints any frame; nothing in it keeps a clock.
+- **Score** (`src/score.js`): sixteen beats at 96 in D minor, written in code
+  and synthesised with Web Audio. No samples. It is rendered twice and the
+  second pass kept, so whatever is still ringing at the end is already under
+  the start. Cinematic in manner, and an original piece.
+- **Video** (`src/film.js`): encoded in the browser with WebCodecs (H.264 and
+  AAC) and written to MP4 by `mp4-muxer`, which is loaded only when someone
+  asks for the video. The AAC encoder puts 2112 samples of silence ahead of
+  the sound; the file carries an edit list that skips them, so picture and
+  sound line up in every player. Where WebCodecs is missing the Loop still
+  plays in the sheet and "Make video" is not offered.
+- **With reduced motion** the sheet shows the loop's first frame and a Play
+  control instead of starting it.
+
+Checking it without watching it: `dev/loop-check.js` (any frame, a contact
+sheet, how the last frame meets the first, how bright the card is) and
+`dev/score-check.js` (levels beat by beat, the jump at the loop point).
+Instructions are at the top of each.
+
+### Link previews
+
+`index.html` carries Open Graph and Twitter tags; the picture is
+`assets/og.jpg` (1200×630), drawn by `dev/og.js`. The addresses in those tags
+are absolute, so change the domain there if the site moves.
+
+## Sound
+
+Off until asked for, and the asking has to be a tap (`src/sound.js`). It plays
+the loop's instruments live:
+
+- a low D that never stops and one slow chord over it, which changes with the
+  chapter. A chapter that opens on a line of its own gets a question first (a
+  chord with no third) and its answer when the figure arrives;
+- a clock while the pack waits to be cut; the blade as the stroke lands and the
+  hit as the pack lets go; two piano notes when the name comes up;
+- a tick each time a counting number climbs a step, higher as it goes, and a
+  piano note when the figure stops changing;
+- the type is the one chapter in D major: a rise through its opening line, a
+  soft hit, and the third arriving on the piano.
+
+The overview is silent (nothing is playing there, and it shows no switch). The
+share sheet quiets it while open, since the loop has a score of its own. It
+stops when the tab is hidden.
+
+Levels are set by measurement: `dev/sound-check.js` plays a scripted visit
+through an offline context and reports each part (bed about −28 dB RMS, the cut
+peaking near −6, the type near −10, ticks about ten decibels over the bed's
+top end). It can also hand back that visit as a WAV. **Nobody has listened to
+it yet**: the numbers say nothing clips or clicks, not that it sounds good.
+
+The views do not know about sound. They report what happens (`onChapter`,
+`onStep`, `onLand` on the reel; `onStop` on Story; `onRound` on Party) and
+`main.js` passes it on.
+
 ## Layout
 
 ```
@@ -235,8 +305,14 @@ slashed/
   hub.css           the overview page and the share sheet
   journey.css       Story: the caption, the progress slashes, the way out
   assets/card/      baked card maps: color.png, normal.png, orm.png
+  assets/og.jpg     the picture a pasted link shows
+  assets/icon.svg   the tab icon (apple-touch-icon.png is the same, for home screens)
   classic/          the previous version, kept as it was
   dev/audit.js      sweep for text that runs off screen or is cut off
+  dev/loop-check.js   look at any frame of the share loop, and at its loop point
+  dev/score-check.js  measure the loop's score
+  dev/sound-check.js  measure the app's own sound
+  dev/og.js         draws assets/og.jpg
   src/
     main.js         app shell: views, frame loop, WebXR session
     data.js         seeded demo data, in the shape of the spec's "data to pull"
@@ -259,6 +335,10 @@ slashed/
     dunes.js        the room behind everything: gold dunes rolling in from the horizon
     hub.js          the overview page
     share.js        the share poster and sheet
+    loop.js         the share loop: ten seconds of the poster, any frame on demand
+    score.js        the loop's score, and the instruments the app's sound plays
+    film.js         the loop as an MP4, encoded in the browser
+    sound.js        the app's own sound: bed, clock, cut, counting
     spatial.js      360° sky + floating captions for spatial mode
     util.js         formatting, easing, fonts, icons
 ```

@@ -9,7 +9,7 @@
 // step through the year) if the stage is unavailable.
 
 import { account, MONTHS, MONTHS_LONG } from './data.js';
-import { usd, usdCompact, num, pct, hourShort, esc, digitize, ease } from './util.js';
+import { usd, usdCompact, num, pct, hourShort, esc, digitize, ease, soundSwitch } from './util.js';
 
 const DWELL = 5.4;            // seconds a stop holds before the train moves on
 const START = -0.55;          // the train rolls in from just up the line
@@ -93,6 +93,7 @@ export class Journey {
     root.innerHTML = `
       <div class="jy">
         <div class="ticks jy-ticks" role="tablist" aria-label="Stops"></div>
+        ${soundSwitch('jy-sound')}
         <button class="bare jy-exit" data-act="close">Exit</button>
         <div class="jy-cap out" aria-live="polite">
           <p class="eyebrow jy-k"></p>
@@ -220,7 +221,8 @@ export class Journey {
     $.fig.style.setProperty('--n', n);
     $.fig.setAttribute('aria-label', full);
     $.fig.innerHTML = digitize(s.fmt(0));
-    this.tweens = [{ el: $.fig, to: s.value, fmt: s.fmt, t: 0, dur: 1.7 }];
+    this.tweens = [{ el: $.fig, to: s.value, fmt: s.fmt, t: 0, dur: 1.7, k: 0 }];
+    this.cb.onStop && this.cb.onStop(i);
     $.cap.classList.remove('out');
     this.cap.shown = i;
     this.capY = null;                             // new words: measure where they end again
@@ -290,9 +292,12 @@ export class Journey {
 
     for (const tw of this.tweens) {
       tw.t += dt;
-      const p = Math.min(1, tw.t / tw.dur);
-      tw.el.innerHTML = digitize(tw.fmt(tw.to * ease.outCubic(p)));
-      if (p >= 1) tw.done = true;
+      const p = Math.min(1, tw.t / tw.dur), e = ease.outCubic(p);
+      tw.el.innerHTML = digitize(tw.fmt(tw.to * e));
+      // Heard as well as seen: a tick for each step it climbs, a note where it lands.
+      const k = Math.floor(e * 15);
+      if (k > tw.k) { tw.k = k; if (p < 1) this.cb.onStep && this.cb.onStep(e); }
+      if (p >= 1) { tw.done = true; this.cb.onLand && this.cb.onLand(); }
     }
     if (this.tweens.length) this.tweens = this.tweens.filter((tw) => !tw.done);
   }

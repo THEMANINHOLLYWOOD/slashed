@@ -90,6 +90,10 @@ const svg = (body, extra = '') =>
   `<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" ${extra}>${body}</svg>`;
 const stroke = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 
+/** The sound switch. main.js listens for it anywhere on the page and keeps every copy in step. */
+export const soundSwitch = (cls = '') =>
+  `<button class="sound-sw${cls ? ' ' + cls : ''}" data-sound role="switch" aria-checked="false" aria-label="Sound"><span aria-hidden="true">Sound <b>off</b></span></button>`;
+
 export const icon = {
   play: svg('<path d="M7 4.6v14.8a1 1 0 0 0 1.52.86l12.2-7.4a1 1 0 0 0 0-1.72L8.52 3.74A1 1 0 0 0 7 4.6z"/>', 'fill="currentColor"'),
   share: svg('<path d="M12 15.5V3.5"/><path d="M8 7.2l4-4 4 4"/><path d="M8.5 10.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5a2 2 0 0 0-2-2h-1.5"/>', stroke),

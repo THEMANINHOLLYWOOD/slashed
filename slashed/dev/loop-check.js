@@ -6,6 +6,7 @@
 //   k.show(7.6);                           // one frame, at 7.6 s
 //   k.sheet([0, 2.5, 5, 7.5, 7.6, 8, 9]);  // a contact sheet of those times
 //   k.seam();                              // how the last frame meets the first, grain off
+//   k.card([0, 5, 7.6, 8.2]);              // how bright the card is at those times
 //
 // `window.L` is the Loop.
 
@@ -63,6 +64,30 @@ export function sheet(times, cols = 4) {
   L.canvas.style.display = 'none';
   wrap.appendChild(c);
   return times.length;
+}
+
+/**
+ * How bright the card is at each of the given times: the mean of its lit pixels (0 to 255), the share of them
+ * near white, and the share that are near black. Read from the card's own picture, before it meets the frame.
+ */
+export function card(times) {
+  const L = window.L, el = L.renderer.domElement;
+  const c = document.createElement('canvas');
+  c.width = 240; c.height = Math.round(240 * el.height / el.width);
+  const g = c.getContext('2d', { willReadFrequently: true });
+  return times.map((t) => {
+    L.draw(t);
+    g.clearRect(0, 0, c.width, c.height);
+    g.drawImage(el, 0, 0, c.width, c.height);
+    const d = g.getImageData(0, 0, c.width, c.height).data;
+    let n = 0, sum = 0, hot = 0, dark = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 200) continue;
+      const y = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+      n++; sum += y; if (y > 245) hot++; if (y < 40) dark++;
+    }
+    return { t, mean: n ? Math.round(sum / n) : 0, hot: n ? +(100 * hot / n).toFixed(2) : 0, dark: n ? Math.round(100 * dark / n) : 0 };
+  });
 }
 
 /** Mean and largest per-pixel change between neighbouring frames, and across the loop point. Grain off. */

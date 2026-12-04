@@ -14,8 +14,8 @@
 
 export const SCORE = { bpm: 96, beats: 16, T: 10, hit: 7.5 };
 
-const BEAT = 60 / SCORE.bpm;
-const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+export const BEAT = 60 / SCORE.bpm;
+export const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
 // MIDI numbers
 const D1 = 26, D2 = 38, A2 = 45, D3 = 50, E3 = 52, F3 = 53, A3 = 57, Bb3 = 58,
   Cs4 = 61, D4 = 62, E4 = 64, F4 = 65, A4 = 69, Bb4 = 70, Cs5 = 73, D5 = 74, E5 = 76, F5 = 77, A5 = 81, D6 = 86;
@@ -53,8 +53,8 @@ function drive(amount) {
   return c;
 }
 
-/** The buses everything plays into. */
-function rig(ctx) {
+/** The buses everything plays into. `dest` is where the finished mix goes (the speakers, unless told otherwise). */
+export function rig(ctx, dest = ctx.destination) {
   const out = ctx.createGain();
   const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 28;
   const comp = ctx.createDynamicsCompressor();
@@ -63,7 +63,7 @@ function rig(ctx) {
   // plays the quiet half of a wide mix as silence.
   const limit = ctx.createDynamicsCompressor();
   limit.threshold.value = -5.5; limit.knee.value = 4; limit.ratio.value = 20; limit.attack.value = 0.002; limit.release.value = 0.14;
-  out.connect(hp); hp.connect(comp); comp.connect(limit); limit.connect(ctx.destination);
+  out.connect(hp); hp.connect(comp); comp.connect(limit); limit.connect(dest);
 
   const room = ctx.createConvolver(); room.buffer = impulse(ctx);
   const wet = ctx.createGain(); wet.gain.value = 0.5;
@@ -82,7 +82,7 @@ function rig(ctx) {
 }
 
 /** Wire a source to the dry bus through a panner, with some of it sent to the room. */
-function place(ctx, A, node, pan = 0, send = 0) {
+export function place(ctx, A, node, pan = 0, send = 0) {
   let last = node;
   if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; node.connect(p); last = p; }
   last.connect(A.out);
@@ -125,10 +125,10 @@ function pedal(ctx, A, T, passes) {
   }
 }
 
-/** The clock: a tick and a tock on every eighth. */
-function tick(ctx, A, t, high, level, i) {
+/** The clock: a tick and a tock on every eighth. `tone` moves it off its two usual pitches. */
+export function tick(ctx, A, t, high, level, i, tone = 0) {
   const src = ctx.createBufferSource(); src.buffer = A.noise;
-  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = high ? 2900 : 1900; bp.Q.value = 7;
+  const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = tone || (high ? 2900 : 1900); bp.Q.value = 7;
   const g = ctx.createGain();
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(level, t + 0.002);
@@ -140,7 +140,7 @@ function tick(ctx, A, t, high, level, i) {
 }
 
 /** One short bowed note: two saws, a filter that shuts quickly. */
-function bow(ctx, A, t, m, level, pan = -0.2) {
+export function bow(ctx, A, t, m, level, pan = -0.2) {
   const g = ctx.createGain();
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 1.2;
   lp.frequency.setValueAtTime(2600, t);
@@ -158,7 +158,7 @@ function bow(ctx, A, t, m, level, pan = -0.2) {
 }
 
 /** One held note of the pad: three saws a few cents apart, slow in, slow out. */
-function hold(ctx, A, t, dur, m, level, pan, bright = 1100) {
+export function hold(ctx, A, t, dur, m, level, pan, bright = 1100) {
   const g = ctx.createGain();
   const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.6;
   lp.frequency.setValueAtTime(bright * 0.7, t);
@@ -176,7 +176,7 @@ function hold(ctx, A, t, dur, m, level, pan, bright = 1100) {
 }
 
 /** A felt piano note: a sine with two quiet partials, into the echo. */
-function piano(ctx, A, t, m, level, pan = 0.1) {
+export function piano(ctx, A, t, m, level, pan = 0.1) {
   const g = ctx.createGain();
   [[1, 1], [2, 0.28], [3, 0.09], [4.02, 0.03]].forEach(([k, lvl]) => {
     const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = hz(m) * k;
@@ -194,7 +194,7 @@ function piano(ctx, A, t, m, level, pan = 0.1) {
 }
 
 /** The rise into the cut: air sweeping upward and a note climbing an octave. It stops dead just before. */
-function rise(ctx, A, t0, t1) {
+export function rise(ctx, A, t0, t1) {
   const src = ctx.createBufferSource(); src.buffer = A.noise; src.loop = true;
   const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.1;
   bp.frequency.setValueAtTime(350, t0);
@@ -222,7 +222,7 @@ function rise(ctx, A, t0, t1) {
 }
 
 /** The blade: a stroke of bright air that crosses from left to right, and a little ring of metal after it. */
-function blade(ctx, A, t) {
+export function blade(ctx, A, t) {
   const src = ctx.createBufferSource(); src.buffer = A.noise;
   const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 2.6;
   bp.frequency.setValueAtTime(2600, t);
@@ -257,7 +257,7 @@ function blade(ctx, A, t) {
 }
 
 /** The hit: a boom that falls to the low D, a thud, and brass that scoops up into the note and takes its time leaving. */
-function hit(ctx, A, t) {
+export function hit(ctx, A, t) {
   // boom
   const o = ctx.createOscillator(); o.type = 'sine';
   o.frequency.setValueAtTime(118, t);

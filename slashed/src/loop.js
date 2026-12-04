@@ -42,6 +42,11 @@ const settle = (t, rate) => (t <= 0 ? 0 : 1 - Math.exp(-rate * t) * (1 + rate * 
 // bottom (420); TikTok's buttons take the most on the right (120). The type and the card stay inside.
 const SAFE = { top: 250, bottom: 420, right: 120 };
 
+// The resting lamp: where it stands and how strong it is. Standing in the mirror of the resting face it needs very
+// little: at 0.12 the card's mean brightness swings between about 110 and 165 of 255 as it sways, with nothing
+// near white (at 0.6 an eighth of the face was). Measured with dev/loop-check.js `card()`.
+const REST = { from: [4, 3, 3], level: 0.12 };
+
 // The line of the cut, as an angle above the horizontal: a slash.
 const SLASH = 60 * Math.PI / 180;
 
@@ -91,10 +96,15 @@ export class Loop {
     key.position.set(-2, 5, 4);
     const rim = new THREE.DirectionalLight(0xffcf6e, 2);
     rim.position.set(4, 2, -5);
+    // The lamp the card rests in. It sits where the resting face mirrors it into the lens, so for the nine seconds
+    // the card is not turning it reads as metal and not as a dark slab, and its sway moves the light across it.
+    // It goes out for the turn (a face swung through it would go white) and comes back as the card comes home.
+    this.rest = new THREE.DirectionalLight(0xfff3e2, 0);
+    this.rest.position.set(...REST.from);
     // The light of the cut: it comes from where the line starts, low and to the left.
     this.flash = new THREE.DirectionalLight(0xffd68a, 0);
     this.flash.position.set(-3.5, -3, 5);
-    sc.add(this.rig, key, rim, this.flash);
+    sc.add(this.rig, key, rim, this.rest, this.flash);
     this.undress = dress ? dress(this.rig) : null;
 
     this.resize(scale);
@@ -191,6 +201,8 @@ export class Loop {
       rz: 0.08 + 0.018 * Math.sin(2 * p),
       y: 14 * Math.sin(2 * p + 0.4),
       flash: tc < 0 ? 0 : Math.exp(-tc * 3) * smooth(0, 0.05, tc) * gone,
+      // The resting lamp dims as the card draws back, is out for the turn, and is home by the loop point.
+      rest: tc < 0 ? 1 - 0.45 * before : Math.max(0.55 * (1 - smooth(0, 0.08, tc)), 1 - (1 - settle(tc - 0.9, 4)) * gone),
       // The room dims as the card draws back, and the cut lights it.
       gain: 0.4 * (1 - 0.2 * (tc < 0 ? before : Math.exp(-tc * 7)) + (tc < 0 ? 0 : 0.5 * Math.exp(-tc * 1.5) * smooth(0, 0.1, tc) * gone)),
     };
@@ -227,6 +239,7 @@ export class Loop {
     this.rig.rotation.set(m.rx, m.ry, m.rz);
     this.rig.scale.setScalar(1.2);
     this.flash.intensity = 2.2 * m.flash;
+    this.rest.intensity = (this.restLevel ?? REST.level) * m.rest;
     this.renderer.render(this.scene, this.cam);
     const pool = g.createRadialGradient(c.cx, c.cy + c.h * 0.08, 0, c.cx, c.cy + c.h * 0.08, c.w * 0.6);
     const pk = 0.1 + 0.16 * m.flash;
