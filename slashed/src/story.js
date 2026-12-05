@@ -412,7 +412,7 @@ export class Story {
         <nav class="ticks" aria-label="Chapters"></nav>
         <div class="reel-actions">
           <button class="bare exit-btn" data-act="close">Exit</button>
-          <button class="bare share-btn" data-act="share" aria-label="Share your type">${icon.share}</button>
+          <button class="bare share-btn" data-act="share" aria-label="Share this">${icon.share}</button>
         </div>
       </div>
       <div class="slides"></div>
@@ -475,7 +475,7 @@ export class Story {
       if (!b) return;
       const a = b.dataset.act;
       if (a === 'close') this.cb.onClose();
-      else if (a === 'share') this.cb.onShare(this.type);
+      else if (a === 'share') this.cb.onShare(this.type, this.shareOf());
       else if (a === 'explore') this.cb.onExplore();
       else if (a === 'party') this.cb.onParty && this.cb.onParty();
       else if (a === 'journey') this.cb.onStory && this.cb.onStory();
@@ -514,6 +514,7 @@ export class Story {
    * the chapter waits, so nobody is moved on mid-look.
    */
   focus(d) {
+    if (this.frozen) return;                                // the share sheet has the stage: what it does there is not ours
     const c = this.chapter;
     if (this.active && this.atIndex && d) {
       // On the last screen the stage says which case is in the middle, and which one was opened.
@@ -527,6 +528,7 @@ export class Story {
     if (d && this.stage && this.stage.pending) return;
     if (!d && !this.focused) return;                        // nothing was being touched: nothing to put back
     this.focused = !!d;
+    if (d && d.feat != null) this.feat = d.feat;            // which thing the pouch holds now (shareOf posts that one)
     this.hold = d && (d.sticky || d.poke == null && d.face == null && d.feat == null) ? (d.sticky ? 60 : 12) : 0;
     // A rank line is about the year's figure: it steps back while the figure is something else.
     this.slidesEl.children[this.i].classList.toggle('probing', !!d && d.feat == null && d.poke == null && d.face == null);
@@ -813,8 +815,40 @@ export class Story {
     if (i >= 0) this.go(i);
   }
 
+  /**
+   * What the share piece for the chapter on screen needs (chapterloop.js): its words, how its figure counts, and
+   * its shot, told to play straight through. Null where the type poster is the thing to share instead: the type
+   * itself, and the chapters that name a merchant or a person, which are not for posting.
+   */
+  shareOf(c = this.chapter) {
+    if (!c || c.private || c.id === 'standing' || c.id === 'thanks') return null;
+    const [name, params] = VIEW[c.id].shot(c, this.Y);
+    const p = { ...params };
+    if ('lead' in p) p.lead = 0;
+    if (c.id === 'field') {
+      // The pouch shows one thing at a time: post the one that is in it now, with its own words.
+      const f = c.feats[(c === this.chapter ? this.feat || 0 : 0) % c.feats.length];
+      p.symbols = [f.symbol];
+      return {
+        id: f.id === 'field' ? 'field' : `field-${f.id}`, kicker: f.kicker, big: topFmt(f.pct), unit: null, line: f.line,
+        count: (k) => topFmt(50 - (50 - f.pct) * k), chip: null, shot: [name, p],
+      };
+    }
+    return {
+      id: c.id, kicker: c.kicker, big: c.big, unit: c.unit || null, line: c.line,
+      count: c.value != null && c.fmt ? (k) => c.fmt(c.value * k) : null,
+      chip: c.rank ? c.rank.text : null,
+      shot: [name, p],
+    };
+  }
+
+  /** Play the chapter on screen again from its start (the stage was lent out and has come back empty-handed). */
+  replay() {
+    if (this.active && this.i >= 0) this.go(this.i);
+  }
+
   go(i) {
-    if (i < 0 || i > this.list.length) return;
+    if (i < 0 || i > this.list.length || this.frozen) return;
     this.clear();
     this.probe(null);
     const els = this.slidesEl.children;
@@ -831,7 +865,7 @@ export class Story {
     }
     this.i = i;
     this.elapsed = 0;
-    this.hold = 0; this.seg = 0; this.focused = false; this.durOverride = 0;
+    this.hold = 0; this.seg = 0; this.feat = 0; this.focused = false; this.durOverride = 0;
     if (this.i >= 0 && els[this.i]) els[this.i].querySelectorAll('video').forEach((v) => v.pause());
     const next = this.list[i];
     this.lead = next && next.setup ? LEAD : 0;
@@ -845,7 +879,7 @@ export class Story {
     el.setAttribute('aria-hidden', 'false');
     const c = this.chapter;
     this.root.dataset.slide = c ? c.id : 'index';
-    this.root.classList.toggle('can-share', !!(c && VIEW[c.id].share));
+    this.root.classList.toggle('can-share', !!c);            // every chapter can be posted (see shareOf)
     this.root.classList.toggle('at-index', !c);
     this.paintTicks();
     this.cb.onChapter && this.cb.onChapter({ i, id: c ? c.id : 'index', lead: this.lead });
@@ -897,7 +931,7 @@ export class Story {
   }
 
   tick(dt) {
-    if (!this.active) return;
+    if (!this.active || this.frozen) return;                 // frozen: the share sheet is open over it
     if (this.leaving && (this.leaving.t -= dt) <= 0) { this.leaving.el.classList.remove('out'); this.leaving = null; }
     this.advance(dt);
     const c = this.chapter;

@@ -547,6 +547,7 @@ export class CardScene {
     this.heroOn(false);
     this.floorAt(null);
     this.light();
+    this.cards.receiveShadow = true;                    // a shot may turn this off for itself (the mix does)
     this.emit('probe', null);
     this.emit('focus', null);
     this.shot = SHOTS[name];
@@ -646,7 +647,7 @@ export class CardScene {
     const real = (now - (this.lastT || now)) / 1000;
     this.lastT = now;
     if (real > 0 && real < 0.25) { this.avg = this.avg * 0.92 + real * 0.08; this.frames++; }
-    if (this.frames > 50 && this.avg > 1 / 38 && !this.renderer.xr.isPresenting) {
+    if (this.frames > 50 && this.avg > 1 / 38 && !this.renderer.xr.isPresenting && !this.lent) {
       this.frames = 0;
       if (this.dpr > 1.5) this.dpr = 1.5;
       else if (this.key.castShadow) { this.key.castShadow = false; this.cardMats.forEach((m) => { m.needsUpdate = true; }); this.floor.material.needsUpdate = true; }
@@ -664,8 +665,8 @@ export class CardScene {
     }
 
     const kp = damp(2.4, dt);
-    const px = this.ptr.on && !this.ptr.touch ? this.ptr.x : 0;
-    const py = this.ptr.on && !this.ptr.touch ? this.ptr.y : 0;
+    const px = this.ptr.on && !this.ptr.touch && !this.lent ? this.ptr.x : 0;
+    const py = this.ptr.on && !this.ptr.touch && !this.lent ? this.ptr.y : 0;
     this.par.x += (px - this.par.x) * kp;
     this.par.y += (py - this.par.y) * kp;
 
@@ -706,7 +707,7 @@ export class CardScene {
     this.scene.environmentRotation.y = Math.sin(t * 0.06) * 0.35;
     this.scene.environmentIntensity = L.env;
 
-    this.draw();
+    if (!this.blind) this.draw();                            // `blind`: time passes, nothing is painted
   }
 
   /** One frame to the canvas: through the cinematic pass when it is available. */
@@ -727,8 +728,35 @@ export class CardScene {
     }
   }
 
+  /**
+   * Lend the stage to something that draws it off screen at a size of its own (the share video of a chapter,
+   * chapterloop.js). While it is lent the page's loop leaves it alone, it does not follow the pointer or shed
+   * quality, and its own canvas is hidden: the borrower steps `update()` itself and copies the picture out.
+   */
+  lend(w, h) {
+    if (!this.lent) { this.lent = { dpr: this.dpr }; this.canvas.style.visibility = 'hidden'; }
+    this.dpr = 1;
+    this.w_ = w; this.h_ = h;
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    if (this.post) this.post.setSize(w, h);
+    this.aspect = w / h;
+    this.camera.aspect = this.aspect;
+    this.camera.updateProjectionMatrix();
+  }
+
+  giveBack() {
+    if (!this.lent) return;
+    this.dpr = this.lent.dpr;
+    this.lent = null;
+    this.blind = false;
+    this.canvas.style.visibility = '';
+    this.resize();
+  }
+
   resize() {
     if (this.renderer.xr.isPresenting) return; // the headset owns the framebuffer
+    if (this.lent) return;                     // whoever has it set its size
     const w = this.canvas.clientWidth || window.innerWidth || 390;
     const h = this.canvas.clientHeight || window.innerHeight || 844;
     this.w_ = w; this.h_ = h;

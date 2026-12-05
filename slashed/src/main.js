@@ -92,7 +92,7 @@ const counting = { onStep: (p) => sfx.step(p), onLand: () => sfx.land() };
 const story = new Story($('#story'), {
   onClose: () => (state.spatial ? leaveSpace() : showHub()),
   onExplore: () => showHub(),
-  onShare: (type) => share(type),
+  onShare: (type, spec) => share(type, spec),
   onMood: (gain) => dunes.mood({ ...MOODS.story, gain: 0.3 + gain * 1.9 }),
   onParty: () => showParty(),
   onStory: () => showJourney(),
@@ -170,12 +170,15 @@ function showHub() {
   show('hub');
 }
 
-function share(type = null) {
+function share(type = null, spec = null) {
   const Y = getYear(state.year);
   sfx.duck(true);                                  // the sheet's loop has a score of its own
+  story.frozen = true;                             // the reel waits under the sheet
   return openShare({
     Y, type: type || state.type,
-    onClose: () => sfx.duck(false),
+    onClose: () => { sfx.duck(false); story.frozen = false; },
+    // From a chapter of the reel: that chapter, drawn from the stage itself, which then plays it again.
+    chapter: spec && stage ? { spec, stage, onRelease: () => story.replay() } : null,
     // The poster's card has the type cut into it, shown nearly face-on so the word reads.
     card: stage && dressType ? (w, h, t) => stage.snapshot(w, h, { rx: -0.3, ry: 0.42, rz: 0.08, scale: 1.2, dress: dressType(stage, t || Y.type) }) : null,
     // The ten-second video borrows the stage's card. Without a stage there is no video to offer.
@@ -336,7 +339,7 @@ function frame(now) {
       if (stage) {
         // The stage only listens to the pointer while it is the thing on screen.
         stage.inputOn = state.view !== 'hub' && !document.querySelector('.sheet-backdrop');
-        if (state.view !== 'hub') stage.update(dt);
+        if (state.view !== 'hub' && !stage.lent) stage.update(dt);   // lent: the share sheet is stepping it
       }
       if (state.view === 'story') story.tick(dt);
       else if (state.view === 'party') party.tick(dt);

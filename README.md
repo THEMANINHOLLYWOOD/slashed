@@ -41,7 +41,9 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   on a wide screen, at the left on a phone.)
 - **Everything on stage can be touched.** Hover or drag to play with it, tap it
   for its own reaction (see the table below). A tap that lands on nothing moves
-  the reel on.
+  the reel on. A card that is being touched is asked for by where
+  it rests, not where it has moved to (`overStream`, `overSheets` in
+  `shots.js`), so it stays held instead of flickering as it turns or slides.
 - **The last screen** is a shelf: one Slash card per chapter, each sealed in a
   clear case with a printed label (chapter, figure, and its rank). Swipe along
   it; tap the middle one to open that chapter.
@@ -229,9 +231,43 @@ One poster, in 9:16 and 1:1: the type, the rank (only inside the top quarter),
 cards issued, top category and cashback, with the card and its scene. Merchant
 names and wire amounts never reach it (`posterFacts()` in `chapters.js`).
 
+### A chapter of its own
+
+Every chapter of the reel has a share control at the top right, beside the
+slashes. It opens the same sheet on that chapter alone: its picture, its
+figure, its line, signed "Slashed ’26", as a 9:16 image, a 1:1 image, and a
+ten-second loop with the score.
+
+- **How it is made** (`src/chapterloop.js`): the stage is lent to the sheet
+  (`lend()` / `giveBack()` in `scene.js`). The sheet steps the chapter's own
+  shot itself, thirty frames a second, and copies it into a flat frame with the
+  dunes, the words and the grain. So the picture in the share is the chapter,
+  not a drawing of it. The loop's first frame is the finished picture (it is
+  also the still); at 7.5 s the chapter leaves, a slash of light crosses, and
+  it plays in again, figure counting, to end where it began.
+- **Which fact** : the chapter that shows several facts in turn (your rank by
+  field) shares the one on screen when the control was pressed.
+- **What is left out**: the top-vendors chapter (merchant names), the type
+  chapter (it already has the poster) and the thank-you open the type poster
+  instead.
+- **While the sheet is open** the reel waits (`story.frozen`); closing it gives
+  the stage back and the chapter plays again from its start.
+- **Post on X / Instagram**: on a phone both open the system share sheet with
+  the file attached, which is the only way a web page can hand a picture or a
+  video to another app. On a desktop, X gets the image on the clipboard (or
+  the video saved) and its post window opened with a caption; Instagram gets
+  the file saved and the site opened, since Instagram takes no posts from
+  links.
+- **Link previews are not per chapter.** A pasted link still shows the one
+  picture described below. A static site cannot draw a visitor's own numbers
+  into a link preview; that needs a server.
+
+Checking it: `dev/share-check.js` (every chapter's still side by side, any
+frame of one chapter's loop).
+
 ### The loop
 
-The share sheet's third format is a ten-second video of the poster that ends
+The type poster's third format is a ten-second video of the poster that ends
 on the frame it starts on: 1080×1920, 30 frames a second, with a score.
 
 - **Picture** (`src/loop.js`): the poster's own type, set inside the part of a
@@ -317,6 +353,7 @@ slashed/
   classic/          the previous version, kept as it was
   dev/audit.js      sweep for text that runs off screen or is cut off
   dev/loop-check.js   look at any frame of the share loop, and at its loop point
+  dev/share-check.js  every chapter's share picture side by side, and frames of its loop
   dev/score-check.js  measure the loop's score
   dev/sound-check.js  measure the app's own sound
   dev/og.js         draws assets/og.jpg
@@ -342,6 +379,7 @@ slashed/
     dunes.js        the room behind everything: gold dunes rolling in from the horizon
     hub.js          the overview page
     share.js        the share poster and sheet
+    chapterloop.js  one chapter as a share: its still and its ten-second loop, from the live stage
     loop.js         the share loop: ten seconds of the poster, any frame on demand
     score.js        the loop's score, and the instruments the app's sound plays
     film.js         the loop as an MP4, encoded in the browser

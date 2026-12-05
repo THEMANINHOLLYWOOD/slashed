@@ -22,6 +22,7 @@ const qc = new THREE.Quaternion();
 const eu = new THREE.Euler();
 const va = new THREE.Vector3();
 const vb = new THREE.Vector3();
+const vc = new THREE.Vector3();
 const ma = new THREE.Matrix4();
 const ca = new THREE.Color();
 const FLAT = new THREE.Quaternion().setFromAxisAngle(AX, -Math.PI / 2);   // lying face-up
@@ -60,6 +61,34 @@ function setBar(B, i, x, y, z, w, h, d, q = null, glow = 0) {
   B.mesh.setColorAt(i, ca.setRGB(g, g * (1 - 0.1 * Math.min(1, glow)), g * (1 - 0.3 * Math.min(1, glow))));
 }
 
+// ---------------------------------------------------------------- a steady hand
+// Which of a set of parallel sheets is the pointer on? Asked of where each sheet
+// rests, not of where it has moved to. A sheet that is touched slides (or rises)
+// in its own plane; a pick that follows it loses the card at the edge it moved
+// away from, finds the one behind, loses that one in turn, and so on, forty
+// times a second. So the footprint asked about is the resting card plus the room
+// it has moved into, and a sheet that is held stays held.
+// `rest`: three numbers per card; `slideX` / `slideY`: how far each has moved along
+// its own width / height.
+function overSheets(S, q, n, rest, scale = 1, slideX = null, slideY = null) {
+  if (!S.ptr.on) return -1;
+  qc.copy(q).invert();
+  const o = va.copy(S.ray.origin).applyQuaternion(qc), d = vb.copy(S.ray.direction).applyQuaternion(qc);
+  if (Math.abs(d.z) < 1e-5) return -1;
+  const hw = (CARD.w / 2) * scale + 0.04, hh = (CARD.h / 2) * scale + 0.04;
+  let best = -1, bt = Infinity;
+  for (let i = 0; i < n; i++) {
+    if (S.S[i] < 0.05) continue;
+    vc.set(rest[i * 3], rest[i * 3 + 1], rest[i * 3 + 2]).applyQuaternion(qc);
+    const t = (vc.z - o.z) / d.z;
+    if (t <= 0 || t >= bt) continue;
+    const x = o.x + d.x * t - vc.x, y = o.y + d.y * t - vc.y;
+    const sx = slideX ? slideX[i] : 0, sy = slideY ? slideY[i] : 0;
+    if (x >= -hw + Math.min(0, sx) && x <= hw + Math.max(0, sx) && y >= -hh + Math.min(0, sy) && y <= hh + Math.max(0, sy)) { bt = t; best = i; }
+  }
+  return best;
+}
+
 // ---------------------------------------------------------------- 01 volume
 // Money moving: a ribbon of cards, nose to tail, crossing the frame through
 // the light, with a second ribbon far behind it. Every so often a roll runs
@@ -77,6 +106,30 @@ const RIBBONS = [
   { off: [3.0, 2.6, -7.5], speed: 0.6, roll: -0.5 },
 ];
 
+// Which card of the front line is the pointer over? Asked of the path, not of the
+// card: a rolling card goes edge-on to the lens, and a pick that follows the card
+// flickers on and off with it. So: where does the pointer's ray meet the plane the
+// line lies in, and whose stretch of the path is that. A card that is held stays
+// held until its neighbour is clearly nearer, or the pointer has left the line.
+function overStream(S, st) {
+  if (!S.ptr.on || !st.live) return -1;
+  const o = S.ray.origin, d = S.ray.direction;
+  const k = d.dot(FACE);
+  if (Math.abs(k) < 1e-5) return -1;
+  const t = va.fromArray(STREAM.at).sub(o).dot(FACE) / k;
+  if (t <= 0) return -1;
+  va.copy(o).addScaledVector(d, t).sub(vb.fromArray(STREAM.at));
+  const along = va.dot(FLOW), across = Math.abs(va.dot(SIDE));
+  if (across > CARD.h / 2 + (st.hot >= 0 ? 0.16 : 0.03)) return -1;
+  let best = -1, bd = STREAM.gap * 0.5 + 0.1;
+  for (let j = 0; j < st.per; j++) {
+    if (S.S[j] < 0.5) continue;
+    const dist = Math.abs(st.d[j] - along) - (j === st.hot ? 0.14 : 0);
+    if (dist < bd) { bd = dist; best = j; }
+  }
+  return best;
+}
+
 const stream = {
   lens: { range: 3.2, near: 3.4, bloom: 0.5, streak: 0.36, fog: 0.03, haze: 0.8, par: 3, env: 0.6 },
   caption: [0, 0.5, 2, 1],
@@ -88,6 +141,7 @@ const stream = {
     st.spin = new Float32Array(st.n); st.spinV = new Float32Array(st.n);
     st.d = new Float32Array(st.n);
     st.pulse = null; st.wave = 1.2; st.hotM = -1;
+    st.hot = -1; st.live = false; st.slow = 0; st.lean = new Float32Array(st.per);
     ma.makeBasis(FLOW, SIDE, FACE);
     st.q = new THREE.Quaternion().setFromRotationMatrix(ma);          // long edge along the path, face to the lens
     const [cx, cy, cz] = STREAM.at;
@@ -100,23 +154,28 @@ const stream = {
   update(S, dt, el) {
     const st = S.state;
     st.push *= Math.exp(-1.6 * dt);
-    const hot = S.pickCard();
+    const hot = (st.hot = overStream(S, st));
     // Each card in the front line stands for a month: touch one and the words follow.
-    const hotM = hot >= 0 && hot < st.per ? hot % 12 : -1;
+    const hotM = hot >= 0 ? hot % 12 : -1;
     if (hotM !== st.hotM) { st.hotM = hotM; S.emit('focus', hotM < 0 ? null : { month: hotM }); }
+    // Under a hand the current all but stops, so the card being read stays where it is.
+    st.slow = lerp(st.slow, hot >= 0 ? 1 : 0, damp(hot >= 0 ? 6 : 2.5, dt));
     if (st.pulse) { st.pulse.t += dt; if (st.pulse.t > 3) st.pulse = null; }
     // The roll that runs down the line on its own, every few seconds.
     st.wave += dt;
     const front = -STREAM.len / 2 + ((st.wave * 9) % (STREAM.len + 6));
     RIBBONS.forEach((R, r) => {
-      st.flow[r] += (R.speed + st.push * (r ? 0.5 : 1)) * dt;
+      st.flow[r] += (R.speed * (r ? 1 : 1 - 0.96 * st.slow) + st.push * (r ? 0.5 : 1)) * dt;
       for (let j = 0; j < st.per; j++) {
         const i = r * st.per + j;
         let s = (j * STREAM.gap + st.flow[r]) % STREAM.len;
         if (s < 0) s += STREAM.len;
         const d = s - STREAM.len / 2;                               // distance along the path from its middle
         st.d[i] = d;
-        if (i === hot) { st.spinV[i] += (9 - st.spinV[i]) * damp(10, dt); S.G[i] = lerp(S.G[i], 1.2, damp(12, dt)); }
+        // The held card does one calm thing: it turns to face the lens, comes a little
+        // nearer and lights. (It used to spin for as long as it was held.)
+        const lean = r ? 0 : (st.lean[j] = lerp(st.lean[j], i === hot ? 1 : 0, damp(i === hot ? 9 : 5, dt)));
+        if (i === hot) S.G[i] = lerp(S.G[i], 1.05, damp(12, dt));
         if (st.pulse && r === 0) {
           const w = Math.abs(d - st.pulse.d) - st.pulse.t * 20;
           if (w < 0 && w > -2.5) { st.spinV[i] = Math.max(st.spinV[i], 10); S.G[i] = Math.max(S.G[i], 0.8); }
@@ -127,17 +186,20 @@ const stream = {
         if (st.spinV[i] < 0.6) st.spin[i] += (Math.round(st.spin[i] / TAU) * TAU - st.spin[i]) * damp(3.5, dt);
         S.G[i] *= Math.exp(-2.2 * dt);
         const wave = r === 0 ? TAU * ease.inOut(clamp((front - d) / 3.2)) : 0;
-        qb.setFromAxisAngle(AX, R.roll + wave + st.spin[i] + Math.sin(S.time * 0.5 + j * 0.7) * 0.05);
+        const up = ease.inOut(lean);
+        qb.setFromAxisAngle(AX, R.roll * (1 - up) + wave + st.spin[i] + Math.sin(S.time * 0.5 + j * 0.7) * 0.05 * (1 - up));
         qa.copy(st.q).multiply(qb);
+        const lift = 0.22 * up;                                     // along the line's own normal: clear of its neighbours either way
         S.put(i,
-          STREAM.at[0] + R.off[0] + FLOW.x * d, STREAM.at[1] + R.off[1] + FLOW.y * d, STREAM.at[2] + R.off[2] + FLOW.z * d,
+          STREAM.at[0] + R.off[0] + FLOW.x * d + FACE.x * lift, STREAM.at[1] + R.off[1] + FLOW.y * d + FACE.y * lift, STREAM.at[2] + R.off[2] + FLOW.z * d + FACE.z * lift,
           qa, smooth(0, 3, s) * smooth(0, 3, STREAM.len - s));
       }
     });
+    st.live = true;
   },
   drag(S, dx, dy) { S.state.push = clamp(S.state.push + (-dx * 0.5 - dy) * 9, -8, 12); },
   tap(S) {
-    const hot = S.pickCard();
+    const hot = S.state.hot;
     if (hot < 0) return false;
     S.state.pulse = { d: S.state.d[hot], t: 0 };
     return true;
@@ -360,6 +422,7 @@ const months = {
     for (let m = 0; m < 12; m++) st.slots.push({ m, x: (m - 5.5) * ROW.pitch, on: !skip.has(m) });
     st.n = S.use(12);
     st.lift = new Float32Array(12); st.v = new Float32Array(12);
+    st.rest = new Float32Array(36); st.live = false;
     st.hot = -1; st.pick = -1; st.hop = null;
     st.anchor = [0, -0.5, 1.1];                                   // where a prompt can sit, in front of the row
     // A hairline on the floor for every month's place in line.
@@ -372,7 +435,7 @@ const months = {
   },
   update(S, dt, el) {
     const st = S.state, B = st.B;
-    const hot = S.pickCard();                                     // card i is month i
+    const hot = st.live ? overSheets(S, st.q, 12, st.rest, 1, null, st.lift) : -1;   // card i is month i; picked from where it stands, not where it has risen to
     if (hot !== st.hot) { st.hot = hot; S.emit('probe', hot < 0 || hot === st.pick ? null : MONTHS_LONG[hot]); }
     if (st.hop) { st.hop.t += dt; if (st.hop.t > 2.2) st.hop = null; }
     st.slots.forEach((c, m) => {
@@ -389,7 +452,9 @@ const months = {
       const back = c.on || m === st.pick ? 0 : ROW.back;
       st.z = st.z || new Float32Array(12);
       st.z[m] += (-back - st.z[m]) * damp(7, dt);
-      S.put(m, c.x, st.lift[m], (1 - a) * 5.5 + st.z[m], st.q, a > 0.001 ? 1 : 0);
+      const rz = (1 - a) * 5.5 + st.z[m];
+      st.rest[m * 3] = c.x; st.rest[m * 3 + 1] = 0; st.rest[m * 3 + 2] = rz;
+      S.put(m, c.x, st.lift[m], rz, st.q, a > 0.001 ? 1 : 0);
       const glow = m === st.pick ? 0.45 : m === hot ? 0.35 : c.on ? 0 : -0.5;
       S.G[m] = lerp(S.G[m], glow, damp(9, dt));
       const s = ease.out(span(el, 0.1 + m * 0.04, 0.5));
@@ -397,6 +462,7 @@ const months = {
     });
     B.mesh.instanceMatrix.needsUpdate = true;
     B.mesh.instanceColor.needsUpdate = true;
+    st.live = true;
   },
   tap(S) {
     const st = S.state;
@@ -432,17 +498,21 @@ const ribbon = {
     let i = 0;
     st.parts.forEach((x, k) => { for (let j = 0; j < x.n; j++) { st.seg[i] = k; st.j[i] = j; i++; } });
     st.out = new Float32Array(M); st.v = new Float32Array(M);
+    st.rest = new Float32Array(M * 3); st.live = false;
     st.fan = null; st.hot = -1; st.grow = 0;
     st.q = new THREE.Quaternion().setFromAxisAngle(AX, -RIB.tilt);
     st.face = RIB.s * Math.cos(RIB.tilt);                        // height of one whole card, as seen
     st.anchors = st.parts.map(() => [0, 0, 0]);
     st.total = st.parts.reduce((a, x) => a + (x.n - 1) * RIB.pitch + st.face, 0) + (st.parts.length - 1) * RIB.gap;
+    // Lit from the side, each run threw a hard block of shadow onto the face of the one below it.
+    // These are flat sheets read as a chart: they take no shadow here. (The stage puts it back at the next cut.)
+    S.cards.receiveShadow = false;
     S.light({ from: [-11, 4, 5], at: [RIB.x, 0.2, 0], angle: 20, power: 330, haze: 0.5, rim: 1.2, rimFrom: [7, 1, -7], fill: 0.16 });
     S.shoot({ at: [0.05, 0.1, 0], az: 16, el: 3, box: [4.3, 8.6] }, { at: [0.05, 0.1, 0], az: 10, el: 5, box: [4.5, 9.0] }, 9, ease.out);
   },
   update(S, dt, el) {
     const st = S.state, n = st.n;
-    const hot = S.pickCard();
+    const hot = st.live ? overSheets(S, st.q, n, st.rest, RIB.s, st.out) : -1;   // from where the sheets rest: see overSheets
     if (hot !== st.hot) {
       const was = st.hot < 0 ? -1 : st.seg[st.hot], now = hot < 0 ? -1 : st.seg[hot];
       st.hot = hot;
@@ -475,9 +545,12 @@ const ribbon = {
       const a = ease.outQuint(span(el, 0.2 + (i / n) * 1.25, 0.8)); // dealt top to bottom, in from the left
       const cy = T.y - st.face / 2 - st.j[i] * T.pitch;
       const cz = x.top ? 0.4 * st.grow : 0;                        // the biggest part steps forward
-      S.put(i, RIB.x - (1 - a) * 4.5 + st.out[i], cy, cz, st.q, a > 0.001 ? RIB.s : 0);
+      const rx = RIB.x - (1 - a) * 4.5;
+      st.rest[i * 3] = rx; st.rest[i * 3 + 1] = cy; st.rest[i * 3 + 2] = cz;
+      S.put(i, rx + st.out[i], cy, cz, st.q, a > 0.001 ? RIB.s : 0);
       S.G[i] = lerp(S.G[i], i === hot ? 1 : x.top ? 0.22 * st.grow : 0, damp(9, dt));
     }
+    st.live = true;
   },
   tap(S) {
     const st = S.state;

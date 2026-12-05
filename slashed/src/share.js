@@ -82,13 +82,13 @@ function fit(g, text, maxW, size, weight, fam = SANS, style = '') {
   }
 }
 
-function tracked(g, text, x, y, sp) {
+export function tracked(g, text, x, y, sp) {
   let cx = x;
   for (const ch of text) { g.fillText(ch, cx, y); cx += g.measureText(ch).width + sp; }
   return cx - x - sp;
 }
 
-function trackedWidth(g, text, sp) {
+export function trackedWidth(g, text, sp) {
   let w = 0;
   for (const ch of text) w += g.measureText(ch).width + sp;
   return w - sp;
@@ -307,11 +307,28 @@ const getScore = () => (scoreMade = scoreMade || import('./score.js').then((m) =
  *   type   optional type id (defaults to the year's own)
  *   card   optional (w, h, type) => canvas | null: the real card, for the stills
  *   loop   optional { stage, dress?: (type) => (rig) => undo }: with it the sheet offers the ten-second video
+ *   chapter optional { spec, stage, onRelease }: share one chapter of the reel instead of the type. Its image and
+ *          its video are drawn by chapterloop.js from the live stage, which is borrowed until the sheet closes.
  */
-export function openShare({ Y, type = null, card = null, loop = null, onClose = null, root = document.getElementById('sheet-root') }) {
+export function openShare({ Y, type = null, card = null, loop = null, chapter = null, onClose = null, root = document.getElementById('sheet-root') }) {
   const facts = posterFacts(Y, type);
   const state = { fmt: 'story', blob: null, url: null, file: null };
-  const formats = loop ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
+  const ch = chapter ? { spec: chapter.spec, L: null } : null;
+  const formats = loop || ch ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
+  const stem = `slashed-${facts.year}-${ch ? ch.spec.id : facts.type}`;
+  const caption = ch
+    ? `${ch.spec.kicker}: ${ch.spec.big}. My ${facts.year} on Slash. #Slashed${facts.year}`
+    : `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}`;
+  const site = `${location.origin}${location.pathname}`;
+  const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  // The chapter's piece: one player for its stills and its loop.
+  const chapterLoop = async (scale) => {
+    if (!ch.L) {
+      const { ChapterLoop } = await import('./chapterloop.js');
+      if (!ch.L) ch.L = new ChapterLoop({ spec: ch.spec, year: facts.year, stage: chapter.stage, scale, onRelease: chapter.onRelease });
+    }
+    return ch.L;
+  };
   // The loop: its player, its clock, and the film once it has been made.
   const live = { L: null, T: 10, scale: 0.5, raf: 0, t0: 0, a0: 0, ac: null, src: null, gain: null, on: false, still: false, busy: false, ctl: null, blob: null, url: null, file: null };
   const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -319,7 +336,7 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
   const wrapEl = document.createElement('div');
   wrapEl.className = 'sheet-backdrop';
   wrapEl.innerHTML = `
-    <div class="sheet" role="dialog" aria-modal="true" aria-label="Share your type">
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="${ch ? 'Share this chapter' : 'Share your type'}">
       <div class="sheet-head">
         <h3>Share</h3>
         <button class="link quiet" data-act="close">Done</button>
@@ -329,6 +346,10 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
       <div class="sheet-actions">
         <button class="cta gold" data-act="send"><span>Share</span></button>
         <button class="cta" data-act="save"><span>Save</span></button>
+      </div>
+      <div class="sheet-social">
+        <button class="link quiet" data-act="x">Post on X</button>
+        <button class="link quiet" data-act="ig">Instagram</button>
       </div>
       <p class="sheet-note" aria-live="polite"></p>
     </div>`;
@@ -364,13 +385,18 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
     await fontsReady();
     await new Promise((r) => setTimeout(r, 0));
     if (mineJob !== job) return;
-    const canvas = renderPoster(facts, state.fmt, { card });
+    let canvas;
+    if (ch) {
+      const L = await chapterLoop(live.scale);
+      if (mineJob !== job) return;
+      canvas = L.still(state.fmt);
+    } else canvas = renderPoster(facts, state.fmt, { card });
     const blob = await toBlob(canvas);
     if (mineJob !== job || !blob) return;
     if (state.url) URL.revokeObjectURL(state.url);
     state.blob = blob;
     state.url = URL.createObjectURL(blob);
-    state.file = new File([blob], `slashed-${facts.year}-${facts.type}-${state.fmt}.png`, { type: 'image/png' });
+    state.file = new File([blob], `${stem}-${state.fmt}.png`, { type: 'image/png' });
     img.src = state.url;
     preview.classList.remove('busy');
     buttons();
@@ -400,12 +426,14 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
       preview.classList.add('busy');
       await fontsReady();
       const { Loop, LOOP } = await import('./loop.js');
+      if (ch) await chapterLoop(0.5);
       if (mineJob !== job || live.L) return;
       const h = preview.clientHeight || 480;
       live.T = LOOP.T;
       live.scale = Math.max(0.35, Math.min(1, (h * Math.min(2, window.devicePixelRatio || 1)) / LOOP.h));
       try {
-        live.L = new Loop({ facts, stage: loop.stage, dress: loop.dress ? loop.dress(facts.type) : null, scale: live.scale });
+        if (ch) { live.L = ch.L; live.L.format('story', live.scale); }
+        else live.L = new Loop({ facts, stage: loop.stage, dress: loop.dress ? loop.dress(facts.type) : null, scale: live.scale });
       } catch (err) {
         console.warn('[slashed] the loop could not start:', err);
         preview.classList.remove('busy');
@@ -413,7 +441,9 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
         return;
       }
       live.L.canvas.setAttribute('role', 'img');
-      live.L.canvas.setAttribute('aria-label', `Preview of your ten-second share video: the ${facts.name} card over gold dunes`);
+      live.L.canvas.setAttribute('aria-label', ch
+        ? `Preview of your ten-second share video: ${ch.spec.kicker}, ${ch.spec.big}`
+        : `Preview of your ten-second share video: the ${facts.name} card over gold dunes`);
       preview.insertBefore(live.L.canvas, img);
       // Someone who has asked for less motion gets the first frame, and the loop when they ask for it.
       live.still = calm;
@@ -490,7 +520,7 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
       if (live.url) URL.revokeObjectURL(live.url);
       live.blob = out.blob;
       live.url = URL.createObjectURL(out.blob);
-      live.file = new File([out.blob], `slashed-${facts.year}-${facts.type}-loop.mp4`, { type: 'video/mp4' });
+      live.file = new File([out.blob], `${stem}-loop.mp4`, { type: 'video/mp4' });
       note.textContent = out.sound ? 'Your video is ready.' : 'Your video is ready. This browser could not add the sound.';
     } catch (err) {
       if (!err || err.name !== 'AbortError') { console.warn('[slashed] the video could not be made:', err); note.textContent = 'The video could not be made on this device.'; }
@@ -530,7 +560,7 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
     if (!m.file) return;
     if (canShareFiles()) {
       try {
-        await navigator.share({ files: [m.file], title: `Slashed ${facts.year}`, text: `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}` });
+        await navigator.share({ files: [m.file], title: `Slashed ${facts.year}`, text: caption });
       } catch (err) {
         if (err && err.name !== 'AbortError') save();
       }
@@ -545,10 +575,51 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
     }
   }
 
+  /**
+   * Straight to X or Instagram. A phone hands the file to the system's share sheet, the only door a web page has
+   * into another app. A computer has no such door: the image is copied (or the file saved) and the site opened,
+   * with the words already written where the site takes them.
+   */
+  async function social(where) {
+    const name = where === 'x' ? 'X' : 'Instagram';
+    if (isLoop()) {
+      if (live.busy) return;
+      if (!live.file) {
+        await makeFilm();
+        if (live.file) note.textContent = `Your video is ready. Tap ${name} again to post it.`;   // a new tap: the first is long spent
+        return;
+      }
+    }
+    const m = mine();
+    if (!m.file) return;
+    if (touch && canShareFiles()) {
+      try { await navigator.share(where === 'x' ? { files: [m.file], text: caption } : { files: [m.file] }); }
+      catch (err) { if (err && err.name !== 'AbortError') save(); }
+      return;
+    }
+    let how = null;
+    if (!isLoop() && where === 'x' && navigator.clipboard && window.ClipboardItem) {
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': state.blob })]); how = 'Image copied. Paste it into your post.'; } catch (_) { how = null; }
+    }
+    if (!how) { save(); how = where === 'x' ? 'Saved. Attach it to your post.' : 'Saved. Add it to a post or a story from your downloads.'; }
+    const url = where === 'x' ? `https://x.com/intent/post?text=${encodeURIComponent(`${caption} ${site}`)}` : 'https://www.instagram.com/';
+    const w = window.open(url, '_blank');
+    if (w) { try { w.opener = null; } catch (_) { /* not ours to touch */ } note.textContent = how; }
+    else {
+      // The browser kept the new tab shut: leave the door in reach.
+      note.textContent = `${how} `;
+      const a = document.createElement('a');
+      a.href = url; a.target = '_blank'; a.rel = 'noopener'; a.textContent = `Open ${name}`;
+      note.appendChild(a);
+    }
+  }
+
   function close() {
     job++;
     leaveLoop();
     if (onClose) { onClose(); onClose = null; }
+    // A chapter's piece has the stage: give it back now, not when the sheet has finished leaving.
+    if (ch && ch.L) { ch.L.destroy(); ch.L = null; live.L = null; }
     wrapEl.classList.remove('on');
     window.removeEventListener('keydown', onKey);
     setTimeout(() => {
@@ -582,6 +653,7 @@ export function openShare({ Y, type = null, card = null, loop = null, onClose = 
       else if (a.dataset.act === 'save') save();
       else if (a.dataset.act === 'send') send();
       else if (a.dataset.act === 'sound') toggleSound();
+      else if (a.dataset.act === 'x' || a.dataset.act === 'ig') social(a.dataset.act);
     } else if (isLoop() && live.L && preview.contains(e.target)) {
       toggleSound();                                          // a tap on the picture quiets it, and brings it back (the spinner's layer lies over the canvas, so ask the preview)
     }
