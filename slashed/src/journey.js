@@ -12,7 +12,7 @@ import { account, MONTHS, MONTHS_LONG } from './data.js';
 import { usd, usdCompact, num, pct, hourShort, esc, digitize, ease } from './util.js';
 
 const DWELL = 5;              // seconds a stop holds before the train moves on
-const START = -0.9;           // the train rolls in from up the line, while the whole mountain is in view
+const START = -0.4;           // the train rolls in along the summit, while the whole mountain is in view (rails.js has the same number)
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sine = (p) => 0.5 - 0.5 * Math.cos(Math.PI * p);
 const nm = (m) => m.short || m.name;
@@ -178,7 +178,7 @@ export class Journey {
       `<button class="tick" data-act="tick" data-i="${i}" role="tab" aria-label="${esc(s.kicker)}"><i><b></b></i></button>`).join('');
     this.fills = [...this.$.ticks.querySelectorAll('b')];
     this.done = false;
-    this.go(0, 5.2);
+    this.go(0, 6.4);
     if (this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos });
   }
 

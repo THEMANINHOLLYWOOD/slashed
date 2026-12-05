@@ -179,32 +179,50 @@ player, and the awards drop their second line.
 
 ## Story
 
-From the overview or the reel's last screen. The year as a train ride up a
-mountain made of the cardholder's own cards. A paper train runs on a single
-line that spirals up it, and each part of the year is a pop-up stop on a
-terrace of its own, folded up out of the ground as the train reaches it.
-Departure (cards issued), Volume, Biggest day, Main street (vendors), Airfield
-(countries), The works (agents), Peak hour, Terminus (what came back). Stops
-drop out by the same rules as chapters do.
+From the overview or the reel's last screen. The year as a train ride down a
+mountain made of the cardholder's own cards. A paper train leaves from just
+under the summit on a single line that spirals down and outwards, and each
+part of the year is a pop-up stop on a terrace of its own, folded up out of
+the ground as the train reaches it. Departure (cards issued), Volume, Biggest
+day, Main street (vendors), Airfield (countries), The works (agents), Peak
+hour, Terminus (what came back). Stops drop out by the same rules as chapters
+do.
 
-**The mountain.** Between two stops the line turns 36° towards the mountain
-and climbs 110 card thicknesses. The cards are what hold the terraces up:
-about 1,500 stacks of the real card for eight stops, drawn as one instanced
-mesh. Each stack owns one cell of a brick-bond grid and stays below every
-terrace and below the track, so nothing touches (`rails.audit(S)` checks the
-set that was actually built and returns an empty list).
+**The mountain.** Between two stops the line comes down 286 card thicknesses
+(four card-heights) and runs further out from the axis, so the spiral opens as
+it falls: the first leg turns 78°, the last 37°, a little over one turn for
+eight stops. The cards are what hold it up: about 3,200 stacks of the real
+card for eight stops (2,200 for six), drawn as one instanced mesh. The slope
+follows the line, cut by four deep gullies and stepped into treads, with a
+needle on a broad shoulder standing over the first stop. Each stack owns one
+cell of a brick-bond grid and stays below every terrace and below the track,
+so nothing touches (`rails.audit(S)` checks the set that was actually built
+and returns an empty list). The gullies and treads only ever lower the slope,
+so they cannot put a card in front of a lens.
+
+**The air** (`air()` in `rails.js`) is light only, added to the picture and
+faded out close to the lens: three drifting sheets of mist round the foot and
+two thinner bands part of the way up, streaks of cloud beyond the summit, a
+dusk glow that always sits on the far side of the mountain from the lens, a
+soft glow on each stop (brighter once the train has been there), and a string
+of lamps along the line that come on as the train passes. From far off the key
+light turns gold, the fog takes a warm colour, and the dark ground thins out
+into the page's dunes.
 
 **The camera is cut like film** (`direct()` in `rails.js`). It picks its shot
 from where the train is, so the ride can still be dragged and scrubbed:
 
-- a super-wide of the whole mountain to open, the train small at its foot;
+- a super-wide from the mountain's knees to open, rising and coming round as
+  the train rolls in under the summit;
 - a composed shot for each stop, with a slow push-in; the caption arrives on
   the cut and leaves as the train pulls out;
-- a different travelling shot for each leg, in turn: low beside the engine, a
-  crane up from behind the last coach, a long lens with the terraces
-  compressed behind the train, straight down from above, low from under the
-  girder, the super-wide;
-- a slow pull-back from the last stop to the super-wide to end on.
+- a different travelling shot for each leg, in turn: low beside the engine,
+  over the train's shoulder down the fall of the mountain, a long lens from
+  below with the terraces stacked above the train, straight down from above,
+  low from under the girder, the super-wide going round with the train, a
+  crane up from behind the last coach;
+- a slow pull-back from the last stop to the super-wide to end on, the whole
+  way down now lit.
 
 Cuts fall on the beats (the train drawing in, the train pulling out); inside a
 shot every move is eased. A jump of more than a stop and a half plays as one

@@ -6,9 +6,12 @@
 // (`S.state.pos`); the set follows from that one number, so the ride can be
 // played, stepped or scrubbed and always looks the same at the same spot.
 //
-// The mountain. The line turns TURN towards the mountain between two stops and
-// climbs CLIMB, so the stops are terraces on a spiral and the cards are what
-// holds them up: stacks of cards, each stack in a cell of its own (`mountain`).
+// The mountain. The ride is a descent: the first stop stands under the summit
+// and the last on the ground. Between two stops the line turns towards the
+// mountain and comes down DROP, and each leg runs DR further out than the one
+// before, so the line is a spiral that opens as it falls and the stops are
+// terraces cut into the slope. The cards are the mountain: stacks of them, each
+// stack in a cell of its own (`mountain`).
 //
 // How nothing ever touches anything else:
 //   • The corridor |z| < CORRIDOR belongs to the track and the train. No card
@@ -27,25 +30,36 @@
 //     the line, so no stack stands up into a page, a folded card or the girder.
 //   `audit()` checks all of this against the set that was actually built.
 //
+// The air (`air`): the ground the mountain stands on fades out into the page's
+// dunes, a sea of mist lies round its foot and a thinner band half-way up, a
+// few clouds hang at the summit, every stop has a glow and the line is strung
+// with lamps that come on as the train passes them. All of it is light added
+// to the picture and none of it is seen from close by, so it never stands
+// between the lens and a stop.
+//
 // The camera (`direct`) is cut like film: a wide shot of the whole mountain to
 // open, a composed shot for each stop, a different travelling shot for each
 // leg, and a pull-back to the wide at the end. Cuts fall on the beats (the
 // train drawing in, the train pulling out); inside a shot every move is eased.
 
 import * as THREE from 'three';
-import { TAU, CARD, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, glowMat, disposeTree } from './kit.js';
+import { TAU, CARD, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, glowMat, disposeTree, LIGHT_ONLY } from './kit.js';
 import { FONT, num } from './util.js';
 
-const GAP = 16;                 // track between two stops
+const GAP = 26;                 // track between two stops
 const LEVEL = 4.1;              // half of a stop's level: straight track, on a terrace of its own
-const TURN = (36 * Math.PI) / 180;   // between two stops the line turns this far, always towards the mountain
+const R0 = 19, DR = 3.5;        // how far from the mountain's axis the first leg runs, and how much further out each one after it
 const SLAB = CARD.thick;        // one card
-const CLIMB = 110 * SLAB;       // …and climbs this many cards (ten decks of eleven)
-const LEAD = 22;                // level track before the first stop
+const DROP = 286 * SLAB;        // between two stops the line comes down this many cards (26 decks of eleven: four card-heights)
+const SUMMIT = 31;              // how far the peak stands above the first stop
+const STEP = 2.6;               // off the line the slope comes down in treads this tall, like a quarry's
+const LEAD = 13;                // level track before the first stop
+export const START = -0.4;      // (stops) where the train is when the ride opens: on the level, up the line from the first stop
 const SEAM = 0.04;              // the gap between two stacks of cards
 const FALL = 1.2;               // how steeply the cards fall away from a terrace or from the line
 const WALL = 2.6;               // the steepest they may rise behind one
 const SHOULDER = 1.0;           // level ground either side of the line
+const BED = 1.0;                // away from the line the slope lies this far below it, so the line rides a ledge
 const UNDER = 0.62;             // between terraces the cards stay this far below the bed…
 const GIRDER = 0.34;            // …and the girder hangs this far below it
 const METAL = 2.2;              // how much of the room the stacks reflect, against the paper's 0.3
@@ -662,8 +676,8 @@ const BUILD = { depart, volume, spike, vendors, map: airfield, agents: works, cl
 
 /**
  * The line in plan and in height. Every stop is a level: straight track on a
- * terrace of its own. Between two stops the line turns TURN towards the
- * mountain and climbs CLIMB, eased at both ends so the train never kinks.
+ * terrace of its own. Between two stops the line turns towards the mountain
+ * and comes down DROP, eased at both ends so the train never kinks.
  * `s` is distance along the line (stop i is at i × GAP): the same number the
  * folding rules call x. A stop's cards are still built flat, exactly as they
  * were, and the whole page is then set down on its terrace (`site`).
@@ -671,13 +685,16 @@ const BUILD = { depart, volume, spike, vendors, map: airfield, agents: works, cl
 function makePath(n) {
   const ds = 0.05, s0 = -LEAD, s1 = (n - 1) * GAP + 2.4, N = Math.ceil((s1 - s0) / ds) + 2;
   const X = new Float32Array(N), Y = new Float32Array(N), Z = new Float32Array(N), A = new Float32Array(N), B = new Float32Array(N);
-  const arc = GAP - 2 * LEVEL;
+  const arc = GAP - 2 * LEVEL, top = (n - 1) * DROP;
+  // A leg that runs r from the axis turns GAP / r: tight under the summit, broad at the foot.
+  const turn = (i) => GAP / (R0 + i * DR), head = [0];
+  for (let i = 0; i < n - 1; i++) head.push(head[i] + turn(i));
   let x = 0, z = 0;
   for (let k = 0; k < N; k++) {
     const s = s0 + k * ds, i = clamp(Math.floor(s / GAP), 0, Math.max(0, n - 2));
     const u = clamp((s - i * GAP - LEVEL) / arc), e = u * u * (3 - 2 * u);
-    X[k] = x; Z[k] = z; Y[k] = (i + e) * CLIMB; A[k] = (i + e) * TURN;
-    B[k] = Math.atan((CLIMB * 6 * u * (1 - u)) / arc);
+    X[k] = x; Z[k] = z; Y[k] = top - (i + e) * DROP; A[k] = head[i] + e * turn(i);
+    B[k] = -Math.atan((DROP * 6 * u * (1 - u)) / arc);
     x += Math.cos(A[k]) * ds; z -= Math.sin(A[k]) * ds;
   }
   const at = (s, o) => {
@@ -686,13 +703,18 @@ function makePath(n) {
     o.psi = lerp(A[k], A[k + 1], t); o.pitch = lerp(B[k], B[k + 1], t);
     return o;
   };
-  // The mountain's axis is where the stops' inward normals meet; everything is measured from it.
-  const a = at(0, {}), b = at(GAP, {});
-  const nx = Math.sin(b.psi) - Math.sin(a.psi), nz = Math.cos(b.psi) - Math.cos(a.psi);
-  const r = ((b.x - a.x) * nx + (b.z - a.z) * nz) / (nx * nx + nz * nz);
-  const cx = a.x - Math.sin(a.psi) * r, cz = a.z - Math.cos(a.psi) * r;
-  for (let k = 0; k < N; k++) { X[k] -= cx; Z[k] -= cz; }
-  return { at, s0, s1, radius: r };
+  // The mountain's axis. Each leg turns about the point where the inward normals of its two stops meet; those
+  // points wander a little as the legs widen, and the axis is their middle. Everything is measured from it.
+  let cx = 0, cz = 0;
+  for (let i = 0; i < n - 1; i++) {
+    const a = at(i * GAP, {}), b = at((i + 1) * GAP, {});
+    const nx = Math.sin(b.psi) - Math.sin(a.psi), nz = Math.cos(b.psi) - Math.cos(a.psi);
+    const r = ((b.x - a.x) * nx + (b.z - a.z) * nz) / (nx * nx + nz * nz);
+    cx += (a.x - Math.sin(a.psi) * r) / (n - 1); cz += (a.z - Math.cos(a.psi) * r) / (n - 1);
+  }
+  let rin = Infinity, rout = 0;
+  for (let k = 0; k < N; k++) { X[k] -= cx; Z[k] -= cz; const r = Math.hypot(X[k], Z[k]); rin = Math.min(rin, r); rout = Math.max(rout, r); }
+  return { at, s0, s1, top, rin, rout };
 }
 
 /** Where stop i's page is set down: its place, its heading, and the group its cards are built into. */
@@ -774,9 +796,14 @@ function stackEdge() {
  * mesh; a stack is drawn as a single slab with the card's own face on top and
  * its edge ruled card by card, and it is always a whole number of cards tall.
  *
- * The shape is a spire on a broad foot, with the stops' terraces and the ridge
- * that carries the line let into its side. Why no card passes through another
- * (or through anything else) is set out at the top of this file; the numbers:
+ * The shape follows the line. The line is a spiral that falls as it opens, so
+ * at any distance from the axis there is a lowest height it passes at; the
+ * slope lies BED under that, which leaves the line on a ledge with the ground
+ * falling away on its outer side and rising on its inner one. Above the first
+ * stop the slope runs up to a spire; gullies are cut into it (they only ever
+ * lower it), and a few loose decks lie about the foot. The terraces are let
+ * into all of this. Why no card passes through another (or through anything
+ * else) is set out at the top of this file; the numbers:
  *   • cells are one card plus SEAM, laid brick-bond, so stacks never share ground;
  *   • over a terrace the cards may not rise above it, and for WALL of height
  *     they must stand a unit further back (`hi`), so nothing leans over a page;
@@ -784,7 +811,7 @@ function stackEdge() {
  *   • a stack takes the lowest of nine soundings across its cell.
  */
 function mountain(K, S, path, sites) {
-  const n = sites.length, peak = (n - 1) * CLIMB + 14;
+  const n = sites.length;
   const F = K.pops.map(footprint);
   const regs = sites.map((st) => {
     let x0 = -3.9, x1 = 3.9, z0 = -8.9, z1 = 2;
@@ -805,12 +832,34 @@ function mountain(K, S, path, sites) {
   });
   const tk = [], o = {};
   for (let s = path.s0; s <= path.s1; s += 0.25) { path.at(s, o); tk.push(o.x, o.z, o.y - underAt(s, n)); }
-  const height = (x, z) => {
-    const r = Math.hypot(x, z);
-    let lo = Math.max(0, peak - 1.9 * r, peak * 0.56 - 0.56 * r), hi = Infinity;
+
+  // The lowest the line passes at each distance from the axis (a 2-wide band either side), never rising outwards.
+  const rin = path.rin, rout = path.rout, low = new Float32Array(Math.ceil(rout) + 4).fill(Infinity);
+  for (let k = 0; k < tk.length; k += 3) {
+    const r = Math.hypot(tk[k], tk[k + 1]);
+    for (let b = Math.max(0, Math.floor(r - 2)); b <= Math.min(low.length - 1, Math.ceil(r + 2)); b++) low[b] = Math.min(low[b], tk[k + 2]);
+  }
+  for (let b = 1; b < low.length; b++) low[b] = Math.min(low[b], low[b - 1]);
+  const road = (r) => { const f = clamp(r, 0, low.length - 1.001), b = Math.floor(f); return Math.min(low[b], low[b + 1]); };
+  // The spire stands off the axis, away from the first stop, so that stop has the peak over its shoulder.
+  const s0 = sites[0], k0 = 4 / Math.max(1, Math.hypot(s0.x, s0.z)), px = -s0.x * k0, pz = -s0.z * k0, peak = path.top + SUMMIT;
+  const slope = (x, z, loose) => {
+    const r = Math.hypot(x, z), th = Math.atan2(x, z);
+    // Gullies: four deep ones, winding as they run down, and a finer set between them. They only take away,
+    // and what is left comes down in treads: buttresses of stacked decks, not a smooth cone. (Neither can put a
+    // card in a lens's way: both only lower the slope, and the line keeps its ledge whatever they do.)
+    const cut = 5.2 * Math.pow(Math.max(0, Math.sin(4 * th + r * 0.13 + 0.8)), 2) * smooth(rin - 2, rin + 8, r) + 1.1 * Math.pow(Math.max(0, Math.sin(11 * th - r * 0.31)), 2);
+    const body = r < rin ? path.top - BED + (rin - r) * 1.5 : r <= rout ? road(r) - BED : road(rout) - BED - (r - rout) * 1.05;
+    // The peak: a needle on a broad shoulder.
+    const d = Math.hypot(x - px, z - pz);
+    return Math.max(0, loose, STEP * Math.floor((body - cut) / STEP), peak - 3.1 * d, peak - 9 - 1.55 * d);
+  };
+  /** How high the cards may stand at (x, z). `near`: the stretch of line that can matter here (indices into tk). */
+  const height = (x, z, near, loose) => {
+    let lo = slope(x, z, loose), hi = Infinity;
     for (const R of regs) { const d = R.dist(x, z); lo = Math.max(lo, R.h - FALL * d); hi = Math.min(hi, R.h + WALL * d); }
     let best = Infinity, bh = 0;
-    for (let k = 0; k < tk.length; k += 3) {
+    for (const k of near) {
       const dx = x - tk[k], dz = z - tk[k + 1], d2 = dx * dx + dz * dz;
       if (d2 < best) { best = d2; bh = tk[k + 2]; }
     }
@@ -818,21 +867,30 @@ function mountain(K, S, path, sites) {
     return Math.min(Math.max(lo, bh - FALL * d), hi, bh + WALL * d);
   };
 
-  const PW = CARD.w + SEAM, PD = CARD.h + SEAM, RAD = path.radius + 4 + ((n - 1) * CLIMB) / FALL;
-  const cells = new Map(), list = [];
+  const PW = CARD.w + SEAM, PD = CARD.h + SEAM, FOOT = 26, RAD = rout + FOOT;
+  const cells = new Map(), list = [], near = [], dist = new Float32Array(tk.length / 3);
   const jn = Math.ceil(RAD / PD), im = Math.ceil(RAD / PW) + 1;
-  let rad = 0, tallest = 0;
+  let tallest = 0;
   for (let j = -jn; j <= jn; j++) for (let i = -im; i <= im; i++) {
-    const cx = (i + (j & 1) * 0.5) * PW, cz = j * PD;
-    if (cx * cx + cz * cz > RAD * RAD) continue;
-    let h = height(cx, cz);
+    const cx = (i + (j & 1) * 0.5) * PW, cz = j * PD, cr = Math.hypot(cx, cz);
+    if (cr > RAD) continue;
+    // A sounding is under 0.95 from the middle of its cell, so the point of the line nearest to it is within
+    // 1.9 of the nearest to the middle: only that stretch is searched again.
+    let best = Infinity;
+    for (let k = 0; k < dist.length; k++) { const dx = cx - tk[k * 3], dz = cz - tk[k * 3 + 1]; dist[k] = Math.sqrt(dx * dx + dz * dz); if (dist[k] < best) best = dist[k]; }
+    near.length = 0;
+    for (let k = 0; k < dist.length; k++) if (dist[k] <= best + 2) near.push(k * 3);
+    // Loose decks about the foot: fewer the further out, none of them tall.
+    const q = rnd(i * 31 + j * 17, 3), far = (cr - rout) / FOOT;
+    const loose = cr > rout + 2 && best > 5 && q < 0.13 * (1 - far) * (1 - far) ? 0.12 + 1.5 * rnd(i * 13 + j * 7, 5) * (1 - far) : 0;
+    let h = height(cx, cz, near, loose);
     if (h < 4 * SLAB) continue;
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) h = Math.min(h, height(cx + (a * CARD.w) / 2, cz + (b * CARD.h) / 2));
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (a || b) h = Math.min(h, height(cx + (a * CARD.w) / 2, cz + (b * CARD.h) / 2, near, loose));
     const cards = Math.floor(h / SLAB + 1e-6);
     if (cards < 4) continue;
     cells.set(i + ',' + j, cards * SLAB);
     list.push(cx, cz, cards * SLAB);
-    rad = Math.max(rad, Math.hypot(cx, cz)); tallest = Math.max(tallest, cards * SLAB);
+    tallest = Math.max(tallest, cards * SLAB);
   }
 
   // One card's outline, one unit deep, lying face up: its height is the stack's.
@@ -870,7 +928,177 @@ function mountain(K, S, path, sites) {
     const j = Math.round(z / PD), i = Math.round(x / PW - (j & 1) * 0.5);
     return Math.abs(x - (i + (j & 1) * 0.5) * PW) <= w / 2 && Math.abs(z - j * PD) <= h / 2 ? cells.get(i + ',' + j) || 0 : 0;
   };
-  return { mesh, face, edge, count, rad: rad + 1, peak: tallest, topAt };
+  return { mesh, face, edge, count, rad: rout + 5, peak: tallest, top: [px, tallest, pz], topAt, heightAt: (r) => road(clamp(r, rin, rout)) };
+}
+
+// ---------------------------------------------------------------- the air
+
+/** Soft cloud, tiling left to right: what the mist is cut from. */
+function cloudTex(K) {
+  const W = 256, [c, g] = canvas2d(W, W);
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, W);
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 90; i++) {
+    const x = rnd(i, 11) * W, y = rnd(i, 12) * W, r = 18 + rnd(i, 13) * 46, a = 0.05 + rnd(i, 14) * 0.1;
+    for (const dx of [-W, 0, W]) for (const dy of [-W, 0, W]) {
+      const q = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, r);
+      q.addColorStop(0, `rgba(255,255,255,${a})`); q.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = q; g.fillRect(x + dx - r, y + dy - r, 2 * r, 2 * r);
+    }
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  K.owned.push(t);
+  return t;
+}
+
+/** One soft puff, for a cloud or a glow. */
+function puffTex(K, lobes) {
+  const W = 128, [c, g] = canvas2d(W, W);
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, W);                   // on black: this light is added by its colour, its alpha counts for nothing
+  g.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < lobes; i++) {
+    const x = lobes > 1 ? 34 + rnd(i, 21) * 60 : 64, y = lobes > 1 ? 50 + rnd(i, 22) * 28 : 64, r = lobes > 1 ? 20 + rnd(i, 23) * 16 : 62;
+    const q = g.createRadialGradient(x, y, 0, x, y, r);
+    q.addColorStop(0, `rgba(255,255,255,${lobes > 1 ? 0.5 : 1})`); q.addColorStop(0.35, `rgba(255,255,255,${lobes > 1 ? 0.22 : 0.4})`); q.addColorStop(0.7, `rgba(255,255,255,${lobes > 1 ? 0.05 : 0.08})`); q.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = q; g.fillRect(0, 0, W, W);
+  }
+  const t = new THREE.CanvasTexture(c);
+  K.owned.push(t);
+  return t;
+}
+
+const MIST_VERT = `
+attribute float aT;
+varying vec2 vUv; varying float vT; varying vec3 vW;
+void main(){ vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vT = aT; vUv = uv; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const MIST_FRAG = `
+uniform sampler2D uMap; uniform float uTime, uPower, uNear, uFar; uniform vec3 uColor;
+varying vec2 vUv; varying float vT; varying vec3 vW;
+void main(){
+  float a = texture2D(uMap, vUv + vec2(uTime * .0035, 0.)).r;
+  float b = texture2D(uMap, vUv * vec2(1.7, 1.3) - vec2(uTime * .005, uTime * .0016)).r;
+  float edge = smoothstep(0., .3, vT) * (1. - smoothstep(.5, 1., vT));
+  // Air is seen through a depth of it: none of this shows close to the lens.
+  float far = smoothstep(uNear, uFar, distance(cameraPosition, vW));
+  gl_FragColor = vec4(uColor * (a * b * 2.2 + a * .25) * edge * far * uPower, 0.);
+}`;
+const LAMP_VERT = `
+attribute float aS;
+uniform float uAt, uTime, uPx, uSize, uMin, uNear, uFar;
+varying float vK;
+void main(){
+  vec4 mv = modelViewMatrix * vec4(position, 1.);
+  gl_Position = projectionMatrix * mv;
+  float px = uSize * projectionMatrix[1][1] * uPx * .5 / max(.001, -mv.z);
+  gl_PointSize = clamp(px, uMin, 48.);
+  float on = smoothstep(uAt + 1.5, uAt - 1.5, aS);            // a lamp comes on as the train passes it
+  float run = .5 + .5 * sin(aS * .8 - uTime * 2.4);              // …and a slow shimmer runs on down the line
+  vK = mix(.16, 1., on) * (.8 + .2 * run) * clamp(px / uMin, .7, 1.) * smoothstep(uNear, uFar, -mv.z);
+}`;
+const LAMP_FRAG = `
+uniform vec3 uColor; uniform float uPower;
+varying float vK;
+void main(){ float a = clamp(1. - length(gl_PointCoord - .5) * 2., 0., 1.); gl_FragColor = vec4(uColor * a * a * vK * uPower, 0.); }`;
+
+/**
+ * Everything that is only light: mist, clouds, the glow of each stop, the
+ * lamps along the line. Flat sheets and points, none of them solid, all added
+ * to the picture (they never darken or cover it) and all fading out towards
+ * the lens.
+ */
+function air(K, S, path, sites, hill) {
+  const cloud = cloudTex(K), puff = puffTex(K, 5), halo = puffTex(K, 1);
+  const mats = [], rings = [];
+  const ring = (r0, r1, y, power, near, far, rep, spin) => {
+    const A = 96, B = 6, pos = [], uv = [], tt = [], idx = [];
+    for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) {
+      const a = (i / A) * TAU, t = j / B, r = lerp(r0, r1, t);
+      pos.push(Math.sin(a) * r, 0, Math.cos(a) * r); uv.push((i / A) * rep, t * rep * 0.35); tt.push(t);
+      if (i < A && j < B) { const q = j * (A + 1) + i; idx.push(q, q + 1, q + A + 1, q + 1, q + A + 2, q + A + 1); }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setAttribute('aT', new THREE.Float32BufferAttribute(tt, 1));
+    g.setIndex(idx);
+    const m = new THREE.ShaderMaterial({
+      vertexShader: MIST_VERT, fragmentShader: MIST_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...LIGHT_ONLY,
+      uniforms: { uMap: { value: cloud }, uTime: { value: 0 }, uPower: { value: power }, uNear: { value: near }, uFar: { value: far }, uColor: { value: new THREE.Color(1, 0.72, 0.38) } },
+    });
+    const mesh = new THREE.Mesh(g, m);
+    mesh.position.y = y; mesh.renderOrder = 2; mesh.frustumCulled = false;
+    K.root.add(mesh);
+    mats.push(m); rings.push({ mesh, spin });
+  };
+  // A sea of it round the foot, in three sheets that drift against each other…
+  const R = path.rout;
+  ring(R + 2, R + 96, 0.5, 0.34, 30, 85, 7, 0.006);
+  ring(R + 7, R + 82, 1.7, 0.27, 30, 85, 5, -0.009);
+  ring(R + 14, R + 70, 3.1, 0.2, 30, 85, 4, 0.012);
+  // …and a thinner band part of the way up, which the summit stands clear of.
+  const out = (h) => { let r = path.rin; while (r < R && hill.heightAt(r) > h) r += 1; return r; };
+  for (const [k, power, spin] of [[0.34, 0.13, -0.007], [0.6, 0.09, 0.01]]) { const h = path.top * k, r = out(h); ring(r - 4, r + 20, h, power, 42, 100, 4, spin); }
+
+  // Clouds hang at the summit and turn slowly round it.
+  const sprite = (map, color, x, y, z, w, h) => {
+    const m = new THREE.SpriteMaterial({ map, color: 0x000000, transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY });
+    const sp = new THREE.Sprite(m);
+    sp.position.set(x, y, z); sp.scale.set(w, h, 1); sp.renderOrder = 3; sp.visible = false;
+    sp.userData.base = new THREE.Color(color);
+    K.root.add(sp);
+    mats.push(m);
+    return sp;
+  };
+  // How bright one of them is: its colour, scaled (the blend adds colour as it stands).
+  const lit = (sp, k) => { sp.visible = k > 0.003; if (sp.visible) sp.material.color.copy(sp.userData.base).multiplyScalar(k); };
+  const clouds = [];
+  for (let i = 0; i < 7; i++) {
+    const r = 14 + rnd(i, 31) * 24, w = 30 + rnd(i, 33) * 22;
+    clouds.push({ sp: sprite(puff, 0xffd9a0, 0, path.top + 1 + rnd(i, 32) * (SUMMIT - 6), 0, w, w * 0.24), r, a: (i / 7) * TAU + rnd(i, 34), w: (0.008 + rnd(i, 35) * 0.008) * (i % 2 ? 1 : -1), k: 0.14 + rnd(i, 36) * 0.12 });
+  }
+  // Each stop has a glow of its own, brighter once the train has been there.
+  const glows = sites.map((o) => { const q = rel(o, 0, 0.9, -1.4); return sprite(halo, 0xffc061, q[0], q[1], q[2], 11, 6.5); });
+  // …and behind all of it the last of the day: a low glow the mountain stands against, always on the far side of it from the lens.
+  const dusk = sprite(halo, 0xffc874, 0, 0, 0, hill.rad * 4.4, hill.peak * 2.5);
+  dusk.renderOrder = 1;
+
+  // The lamps along the line, on its outer edge.
+  const lp = [], ls = [], o = {};
+  for (let s = path.s0 + 0.6; s <= path.s1; s += 1.3) { path.at(s, o); const q = rel(o, 0, 0.07, 0.5); lp.push(q[0], q[1], q[2]); ls.push(s); }
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+  lg.setAttribute('aS', new THREE.Float32BufferAttribute(ls, 1));
+  const lm = new THREE.ShaderMaterial({
+    vertexShader: LAMP_VERT, fragmentShader: LAMP_FRAG, transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY,
+    uniforms: { uAt: { value: 0 }, uTime: { value: 0 }, uPx: { value: 800 }, uSize: { value: 0.2 }, uMin: { value: 3 }, uNear: { value: 26 }, uFar: { value: 70 }, uPower: { value: 2.4 }, uColor: { value: new THREE.Color(1, 0.72, 0.3) } },
+  });
+  const lamps = new THREE.Points(lg, lm);
+  lamps.frustumCulled = false; lamps.renderOrder = 3;
+  K.root.add(lamps);
+  mats.push(lm);
+
+  // (S.camPos is where the lens is this frame; the camera object itself is only moved when the frame is drawn.)
+  const seen = (p, near, far) => smooth(near, far, S.camPos.distanceTo(p));
+  return {
+    update(st, t, dt, f) {
+      for (const r of rings) { r.mesh.material.uniforms.uTime.value = t; r.mesh.rotation.y += r.spin * dt; }
+      for (const c of clouds) {
+        c.a += c.w * dt;
+        c.sp.position.x = hill.top[0] + Math.sin(c.a) * c.r; c.sp.position.z = hill.top[2] + Math.cos(c.a) * c.r;
+        // Only the ones beyond the summit show: a cloud between the lens and the peak would wash the peak out.
+        const beyond = -(Math.sin(c.a) * Math.sin(f.az / DEG) + Math.cos(c.a) * Math.cos(f.az / DEG));
+        lit(c.sp, c.k * smooth(0.1, 0.7, beyond) * seen(c.sp.position, 45, 120));
+      }
+      glows.forEach((g, i) => lit(g, (st.pos >= i - 0.08 ? 0.3 : 0.07) * seen(g.position, 50, 130)));
+      const b = (f.az + 168) / DEG, far = hill.rad * 2.1;
+      dusk.position.set(Math.sin(b) * far, hill.peak * 0.36, Math.cos(b) * far);
+      lit(dusk, 0.5 * (f.wide || 0));
+      const u = lm.uniforms;
+      u.uAt.value = st.x; u.uTime.value = t; u.uPx.value = (S.h_ || 800) * S.dpr; u.uMin.value = 3.2 * S.dpr;
+    },
+    dispose() { for (const m of mats) m.dispose(); for (const r of rings) r.mesh.geometry.dispose(); lg.dispose(); },
+  };
 }
 
 // ---------------------------------------------------------------- the world around them
@@ -880,13 +1108,23 @@ function mountain(K, S, path, sites) {
 // between two terraces, where the cards keep UNDER below it.
 function land(K, path, sites) {
   const n = sites.length;
+  // The ground is a sheet of dark paper that gives out before the frame does: past the mountain's foot it thins
+  // to nothing, and what is seen beyond it is the page's own dunes.
+  const G = path.rout + 110;
   const gt = paperTex(C.ground, 'plain').clone();
-  gt.repeat.set(260, 260);
+  gt.repeat.set(G, G);
   gt.needsUpdate = true;
   K.owned.push(gt);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(520, 520), K.std({ map: gt }));
+  const [fc, fg] = canvas2d(256, 256), fade = fg.createRadialGradient(128, 128, 0, 128, 128, 128);
+  fade.addColorStop(0, '#fff'); fade.addColorStop(0.46, '#fff'); fade.addColorStop(0.7, '#6a6a6a'); fade.addColorStop(0.9, '#151515'); fade.addColorStop(1, '#000');
+  fg.fillStyle = '#000'; fg.fillRect(0, 0, 256, 256);
+  fg.fillStyle = fade; fg.fillRect(0, 0, 256, 256);
+  const ft = new THREE.CanvasTexture(fc);
+  K.owned.push(ft);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2 * G, 2 * G), K.std({ map: gt, alphaMap: ft, transparent: true }));
   ground.rotation.x = -HALF;
   ground.receiveShadow = true;
+  ground.renderOrder = -1;
   K.root.add(ground);
 
   // A page under each stop, so a diorama sits on its own sheet.
@@ -1115,12 +1353,15 @@ function auditHill(st) {
 
 // Film language only: where the lens stands, how long it is, how it moves.
 // Every shot keeps to the outer side of the line (the train always runs left
-// to right), so cutting between them never flips the ride round.
-const ARRIVE = 0.2;             // (stops) the cut to a stop, as the train draws in and its page starts to open
-const LEAVE = 0.14;             // …and the cut away from it, once the train has pulled out
-const LEGS = ['track', 'crane', 'long', 'top', 'low', 'wide', 'crane'];   // one travelling shot per leg, in this order
+// to right), so cutting between them never flips the ride round. The outer
+// side is also the downhill side: the ground falls away from the line there,
+// which is why a lens can stand low on it and far off without a card in its way.
+const ARRIVE = 0.14;            // (stops) the cut to a stop, as the train draws in and its page starts to open
+const LEAVE = 0.1;              // …and the cut away from it, once the train has pulled out
+const LEGS = ['track', 'dive', 'long', 'top', 'low', 'wide', 'crane'];   // one travelling shot per leg, in this order
 const isWide = (k) => k === 'open' || k === 'run' || k === 'finale' || k.startsWith('wide');
 
+const RIM = 0.32, FILL = 0.34;  // the light from behind and the light in the shadows, close in
 const mix3 = (a, b, p) => [lerp(a[0], b[0], p), lerp(a[1], b[1], p), lerp(a[2], b[2], p)];
 const grow = (a, b, p) => a * Math.pow(b / a, p);       // sizes and distances ease as ratios, not as lengths
 
@@ -1131,7 +1372,8 @@ function blend(a, b, p) {
     at: mix3(a.at, b.at, q), az: lerp(a.az, b.az, p), el: lerp(a.el, b.el, p),
     box: [grow(a.box[0], b.box[0], p), h], shift: [lerp(a.shift[0], b.shift[0], q), lerp(a.shift[1], b.shift[1], q)],
     focus: lerp(a.focus, b.focus, p), fov: lerp(a.fov, b.fov, p), tilt: lerp(a.tilt, b.tilt, p), band: lerp(a.band, b.band, p), fog: b.fog, env: lerp(a.env ?? 0.22, b.env ?? 0.22, p),
-    aim: mix3(a.aim, b.aim, q), aim2: mix3(a.aim2, b.aim2, q), stop: p < 0.5 ? a.stop : b.stop,
+    aim: mix3(a.aim, b.aim, q), aim2: mix3(a.aim2, b.aim2, q), stop: p < 0.5 ? a.stop : b.stop, wide: lerp(a.wide || 0, b.wide || 0, p),
+    rim: lerp(a.rim ?? RIM, b.rim ?? RIM, p), fill: lerp(a.fill ?? FILL, b.fill ?? FILL, p), rimFrom: b.rimFrom || a.rimFrom,
     light: {
       from: mix3(a.light.from, b.light.from, q), at: mix3(a.light.at, b.light.at, q),
       angle: lerp(a.light.angle, b.light.angle, p), power: grow(a.light.power, b.light.power, q), haze: lerp(a.light.haze, b.light.haze, p),
@@ -1142,15 +1384,23 @@ function blend(a, b, p) {
 /** The lamp that travels with a stop or with the train: above and behind the lens, to its left. */
 const lamp3 = (o, d, angle = 25, power = 300) => ({ from: rel(o, d - 6.5, 15, 9.5), at: rel(o, d + 0.6, 0, -2.4), angle, power, haze: 0.5 });
 
-/** The whole mountain and the train on it. `k` sizes the frame; `cap` leaves room for the words. */
-function wide(st, tall, az, k, cap) {
-  const R = st.hill.rad, H = st.hill.peak, el = tall ? 40 : 19, e = el / DEG;
-  const a = (az - 55) / DEG, L = R * 2.5;
+/**
+ * The whole mountain and the train on it, from low enough that it stands over the lens. `k` sizes the frame,
+ * `cap` leaves room for the words, `lift` raises the lens (0 at the mountain's knees … 1 looking down on it).
+ */
+function wide(st, tall, az, k, cap, lift = 0.35) {
+  const R = st.hill.rad, H = st.hill.peak, el = tall ? lerp(13, 31, lift) : lerp(5, 25, lift), e = el / DEG;
+  const a = (az - 68) / DEG, b = (az + 150) / DEG, L = R * 2.4;
+  // Fitted to its height when the frame is wide and to its width when it is tall; the mist takes the rest.
+  const seen = H * Math.cos(e) + 2 * R * Math.sin(e);
   return {
-    at: [0, H * 0.27, 0], az, el, box: [2.12 * R * k, (H * Math.cos(e) + 2 * R * Math.sin(e)) * 1.16 * k], env: 0.42,
-    shift: tall ? [0, cap ? -0.3 : -0.06] : [cap ? 0.2 : 0, -0.03], focus: 0, fov: 30, tilt: 0.28, band: 0.3,
-    aim: [0, H * 0.3, 0], aim2: [0, H * 0.3, 0],
-    light: { from: [Math.sin(a) * L * 0.62, L * 0.74, Math.cos(a) * L * 0.62], at: [0, H * 0.25, 0], angle: 30, power: 640 * Math.pow((L * 0.96) / 20.5, 2), haze: 0.3 },
+    // (A tall frame is fitted a little inside the foot, which is mist and loose decks: the line itself stays in.)
+    at: [0, H * 0.46, 0], az, el, box: [(tall ? 1.9 : 2.2) * R * k, seen * 1.24 * k], env: 0.5, wide: 1,
+    shift: tall ? [0, cap ? -0.22 : -0.02] : [cap ? 0.2 : 0, 0], focus: 0, fov: 30, tilt: 0.1, band: 0.4,
+    aim: [0, H * 0.35, 0], aim2: [0, H * 0.35, 0],
+    // The lamp rakes across from the lens's left, low enough to throw every terrace's shadow; the rim is behind the mountain.
+    light: { from: [Math.sin(a) * L * 0.8, L * 0.6, Math.cos(a) * L * 0.8], at: [0, H * 0.3, 0], angle: 28, power: 480 * Math.pow(L / 20.5, 2), haze: 0.85 },
+    rim: 1.5, rimFrom: [Math.sin(b) * L, L * 0.5, Math.cos(b) * L], fill: 0.42,
   };
 }
 
@@ -1177,15 +1427,18 @@ function master(S, st, i, tall) {
 function leg(S, st, key, tall) {
   const o = st.path.at(st.x, TR), deg = o.psi * DEG, kind = key.replace(/\d+$/, '');
   const u = ease.inOut(clamp((st.pos - Math.floor(st.pos) - LEAVE) / (1 - ARRIVE - LEAVE)));
-  if (kind === 'wide') return wide(st, tall, st.pos * TURN * DEG + 16, 1 - 0.05 * u, 0);
+  // The wide: the lens goes round the mountain with the train, sinking as the train comes down.
+  if (kind === 'wide') return wide(st, tall, deg + lerp(34, 12, u), 1 - 0.07 * u, 0, lerp(0.55, 0.25, u));
   const both = (a, b) => [grow(a[0], b[0], u), grow(a[1], b[1], u)];
   let f;
   // Low tracking: at wheel height beside the engine, drifting ahead of it.
   if (kind === 'track') f = { at: rel(o, 0.3, 0.38, 0), az: deg + lerp(34, 46, u), el: lerp(3.5, 6, u), box: tall ? [3.5, 6.2] : [6.4, 3.6], shift: tall ? [0, -0.04] : [0.1, -0.1], fov: 30, tilt: 0.55, band: 0.2 };
-  // Crane: starts low behind the last coach, rises and opens out as the train climbs.
+  // Crane: starts low behind the last coach, rises and opens out as the train drops away below it.
   else if (kind === 'crane') f = { at: rel(o, 0.2, 0.4, 0), az: deg + lerp(-50, -34, u), el: lerp(8, 34, u), box: tall ? both([3.4, 6], [8, 14]) : both([5.6, 3.2], [14, 8.2]), shift: [0, -0.05], fov: 30, tilt: lerp(0.55, 0.7, u), band: 0.18 };
-  // Long lens: from far down the line, the train going away and the terraces it is climbing to stacked close behind it.
-  else if (kind === 'long') f = { at: rel(o, 0, 0.5, 0), az: deg + lerp(-74, -64, u), el: lerp(3, 5, u), fog: 0.005, box: tall ? [3.6, 6.4] : [7.5, 4.2], shift: tall ? [0, -0.1] : [0, -0.12], fov: 9, tilt: 0.4, band: 0.25 };
+  // Dive: over the train's shoulder from up the line, looking down the fall of the mountain it is about to take.
+  else if (kind === 'dive') f = { at: rel(o, 2.2, 0.2, 0), az: deg + lerp(-72, -62, u), el: lerp(24, 15, u), box: tall ? both([5.4, 9.6], [4.4, 7.8]) : both([11.5, 6.6], [9.4, 5.4]), shift: tall ? [0, 0.08] : [0, 0.12], fov: 38, tilt: 0.45, band: 0.26 };
+  // Long lens: from far down the line and below it, the train coming on with the terraces it has left stacked close above it.
+  else if (kind === 'long') f = { at: rel(o, 0, 0.5, 0), az: deg + lerp(64, 72, u), el: lerp(-5, -2.5, u), fog: 0.005, box: tall ? [3.6, 6.4] : [7.5, 4.2], shift: tall ? [0, -0.06] : [0, -0.08], fov: 9, tilt: 0.4, band: 0.25 };
   // Top shot: straight down, the frame turning with the line. Every lid faces the lens here and mirrors the
   // room, so the room is turned down for this one shot: it should sit as dark as the stops either side of it.
   else if (kind === 'top') f = { at: rel(o, 0.8, 0, 0), az: deg, el: 80, env: 0.15, box: tall ? [7.5, 13] : [15, 8.6], shift: [0, 0], fov: 30, tilt: 0.45, band: 0.3 };
@@ -1193,7 +1446,7 @@ function leg(S, st, key, tall) {
   else f = { at: rel(o, 0, 0.7, 0), az: deg + lerp(-30, -18, u), el: lerp(-9, -5, u), box: tall ? [3.6, 6.4] : [6.6, 3.8], shift: tall ? [0, 0.1] : [0, 0.12], fov: 30, tilt: 0.5, band: 0.22 };
   f.focus = 0;
   f.aim = f.aim2 = rel(o, 0, 0.35, 0);
-  f.light = kind === 'long' ? { from: rel(o, -8, 34, 20), at: rel(o, 10, 0, -7), angle: 38, power: 1500, haze: 0.3 } : lamp3(o, 0, 27, kind === 'top' ? 100 : 300);
+  f.light = kind === 'long' ? { from: rel(o, 8, 34, 20), at: rel(o, -10, 0, -7), angle: 38, power: 1500, haze: 0.3 } : lamp3(o, 0, 27, kind === 'top' ? 100 : 300);
   return f;
 }
 
@@ -1223,9 +1476,11 @@ function direct(S, st, dt) {
 
   let f;
   if (key.startsWith('stop')) f = master(S, st, near, tall);
-  else if (key === 'open') { const a = smooth(-0.9, -ARRIVE, pos); f = wide(st, tall, -34 + 5 * a, 1.07 - 0.07 * a, 0); }
-  else if (key === 'run') { const mid = (st.runFrom + to) / 2; f = wide(st, tall, (mid + (clamp(pos, 0, n - 1) - mid) * 0.45) * TURN * DEG, 1, 0); }
-  else if (key === 'finale') { const q = Math.max(0, st.cutT - 4); f = wide(st, tall, (n - 1) * TURN * DEG + 30 + 1.2 * (q - 2 * (1 - Math.exp(-q / 2))), tall ? 1 : 1.22, 1); }
+  // The opening: from the mountain's knees, looking up at where the train stands; the lens rises and comes round as it rolls in.
+  else if (key === 'open') { const a = ease.inOut(smooth(START, -ARRIVE, pos)); f = wide(st, tall, lerp(-46, -22, a), lerp(1.1, 0.96, a), 0, lerp(0.05, 0.4, a)); }
+  else if (key === 'run') { const mid = (st.runFrom + to) / 2; f = wide(st, tall, st.path.at((mid + (clamp(pos, 0, n - 1) - mid) * 0.45) * GAP, TR).psi * DEG + 10, 1, 0, 0.5); }
+  // The end: back out to all of it, the whole way down now lit, and the lens keeps going round.
+  else if (key === 'finale') { const q = Math.max(0, st.cutT - 4); f = wide(st, tall, st.site[n - 1].deg + 24 + 1.6 * (q - 2 * (1 - Math.exp(-q / 2))), tall ? 1 : 1.16, 1, 0.3); }
   else f = leg(S, st, key, tall);
   if (st.move) {
     const m = st.move;
@@ -1264,6 +1519,7 @@ export const rails = {
     land(K, path, st.site);
     Object.assign(st, buildTrain(K));
     st.hill = mountain(K, S, path, st.site);
+    st.air = air(K, S, path, st.site, st.hill);
     S.world.add(K.root);
     // Where each stop's cards top out once they stand (the caption above has to stay clear of them).
     st.tops = stops.map(() => []);
@@ -1384,10 +1640,13 @@ export const rails = {
     }
     st.drop += (want - st.drop) * damp(2.5, dt);
 
-    // The key lamp belongs to the shot; the rim and the fill keep their place relative to the lens.
+    // The key lamp belongs to the shot; the rim and the fill keep their place relative to the lens. From far off
+    // the rim stands behind the whole mountain and is turned up: it is what cuts the mountain out of the dark.
     const ra = (f.az + 155) / DEG, fa = (f.az - 28) / DEG;
-    S.light({ ...f.light, rim: 0.32, rimFrom: [Math.sin(ra) * 10.8, 3, Math.cos(ra) * 10.8], fill: 0.34 });
+    S.light({ ...f.light, rim: f.rim ?? RIM, rimFrom: f.rimFrom || [Math.sin(ra) * 10.8, 3, Math.cos(ra) * 10.8], fill: f.fill ?? FILL });
     S.fill.position.set(Math.sin(fa) * 10, 1, Math.cos(fa) * 10);
+    // Far off it is the last of the day that lights the mountain, and that light is gold.
+    S.key.color.setRGB(1, lerp(0.871, 0.72, f.wide || 0), lerp(0.716, 0.4, f.wide || 0));
     // …and the engine's own.
     S.spark.position.copy(st.cars[0].localToWorld(V.set(0.95, 0.34, 0.05)));
     S.spark.intensity = 2.4;
@@ -1395,6 +1654,9 @@ export const rails = {
     // The air and the sharp band follow the distance: close in it is a miniature, far off the whole mountain holds.
     const L = S.lens, D = S.camDist;
     L.fog = f.fog ?? Math.min(0.015, 0.5 / D);
+    // From far off the air has a colour: the far side of the mountain sinks into warm dusk, not into black.
+    S.scene.fog.color.setRGB(lerp(0.012, 0.085, f.wide || 0), lerp(0.012, 0.058, f.wide || 0), lerp(0.012, 0.03, f.wide || 0));
+    st.air.update(st, t, dt, f);
     L.range = Math.max(9, D * 0.55);
     L.near = Math.max(6, D * 0.5);
     L.tilt = f.tilt;
@@ -1427,6 +1689,8 @@ export const rails = {
       K.owned.forEach((t) => t.dispose());
     }
     S.spark.intensity = 0;
+    S.scene.fog.color.setHex(0x030303);
+    S.key.color.setHex(0xfff0dc);
     // Hand the stage back as it was lent.
     S.fill.position.set(-6, 1, 8);
     S.key.shadow.camera.far = 60;
