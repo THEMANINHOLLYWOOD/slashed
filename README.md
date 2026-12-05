@@ -179,18 +179,44 @@ player, and the awards drop their second line.
 
 ## Story
 
-From the overview or the reel's last screen. The year as a train ride through a
-papercraft set: a paper train on a single line, with a pop-up stop for each
-part of the year, folded up out of the ground as the train reaches it.
+From the overview or the reel's last screen. The year as a train ride up a
+mountain made of the cardholder's own cards. A paper train runs on a single
+line that spirals up it, and each part of the year is a pop-up stop on a
+terrace of its own, folded up out of the ground as the train reaches it.
 Departure (cards issued), Volume, Biggest day, Main street (vendors), Airfield
 (countries), The works (agents), Peak hour, Terminus (what came back). Stops
 drop out by the same rules as chapters do.
 
-The train moves on by itself after a few seconds at each stop. Tap the right
-side to go on and the left to go back, drag to pull the line under the train,
-or tap a slash at the top to ride straight to that stop. Each stop has one
-caption: a label, a figure that counts up, one line. Code: `src/journey.js`
-(the ride and its words), `src/rails.js` (the set, shot `rails`), `journey.css`.
+**The mountain.** Between two stops the line turns 36° towards the mountain
+and climbs 110 card thicknesses. The cards are what hold the terraces up:
+about 1,500 stacks of the real card for eight stops, drawn as one instanced
+mesh. Each stack owns one cell of a brick-bond grid and stays below every
+terrace and below the track, so nothing touches (`rails.audit(S)` checks the
+set that was actually built and returns an empty list).
+
+**The camera is cut like film** (`direct()` in `rails.js`). It picks its shot
+from where the train is, so the ride can still be dragged and scrubbed:
+
+- a super-wide of the whole mountain to open, the train small at its foot;
+- a composed shot for each stop, with a slow push-in; the caption arrives on
+  the cut and leaves as the train pulls out;
+- a different travelling shot for each leg, in turn: low beside the engine, a
+  crane up from behind the last coach, a long lens with the terraces
+  compressed behind the train, straight down from above, low from under the
+  girder, the super-wide;
+- a slow pull-back from the last stop to the super-wide to end on.
+
+Cuts fall on the beats (the train drawing in, the train pulling out); inside a
+shot every move is eased. A jump of more than a stop and a half plays as one
+wide following shot. With reduced motion the legs are the wide shot only.
+
+The train moves on by itself (seven seconds a leg, five at a stop; about a
+minute and a half for eight stops). Tap the right side to go on and the left
+to go back, drag to pull the line under the train, or tap a slash at the top
+to ride straight to that stop. Each stop has one caption: a label, a figure
+that counts up, one line. Code: `src/journey.js` (the ride and its words),
+`src/rails.js` (the set, the mountain and the camera; shot `rails`),
+`journey.css`.
 
 ## Links
 

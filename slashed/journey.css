@@ -4,10 +4,11 @@
 
 #journey { touch-action: none; -webkit-user-select: none; user-select: none; cursor: grab; }
 #journey.scrub { cursor: grabbing; }
-/* The room is dark above the set, where the caption stands, and at the very foot. */
+/* The room is dark above the set, where the caption stands, and at the very foot. (The mountain rises behind
+   every stop now, so the dark holds a little further down than it did over open ground.) */
 #journey::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(var(--scrim), .78) 0, rgba(var(--scrim), .5) 24%, rgba(var(--scrim), 0) 44%, rgba(var(--scrim), 0) 84%, rgba(var(--scrim), .5) 100%);
+  background: linear-gradient(180deg, rgba(var(--scrim), .86) 0, rgba(var(--scrim), .64) 26%, rgba(var(--scrim), 0) 47%, rgba(var(--scrim), 0) 84%, rgba(var(--scrim), .5) 100%);
 }
 
 .jy { position: absolute; inset: 0; text-shadow: 0 1px 30px rgba(0, 0, 0, .85); }

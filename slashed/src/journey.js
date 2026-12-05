@@ -11,8 +11,8 @@
 import { account, MONTHS, MONTHS_LONG } from './data.js';
 import { usd, usdCompact, num, pct, hourShort, esc, digitize, ease } from './util.js';
 
-const DWELL = 5.4;            // seconds a stop holds before the train moves on
-const START = -0.55;          // the train rolls in from just up the line
+const DWELL = 5;              // seconds a stop holds before the train moves on
+const START = -0.9;           // the train rolls in from up the line, while the whole mountain is in view
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sine = (p) => 0.5 - 0.5 * Math.cos(Math.PI * p);
 const nm = (m) => m.short || m.name;
@@ -177,7 +177,8 @@ export class Journey {
     this.$.ticks.innerHTML = this.stops.map((s, i) =>
       `<button class="tick" data-act="tick" data-i="${i}" role="tab" aria-label="${esc(s.kicker)}"><i><b></b></i></button>`).join('');
     this.fills = [...this.$.ticks.querySelectorAll('b')];
-    this.go(0, 3.2);
+    this.done = false;
+    this.go(0, 5.2);
     if (this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos });
   }
 
@@ -194,8 +195,10 @@ export class Journey {
     i = clamp(i, 0, this.n - 1);
     this.at = i;
     this.dwell = 0;
+    this.done = false;
     this.root.classList.remove('done');
-    this.move = { from: this.goal, to: i, t: 0, dur: dur || clamp(0.9 + Math.abs(i - this.goal) * 2.7, 1, 6.5) };
+    // One stop on is a leg with a travelling shot of its own (rails.js), so it is given the time to be one.
+    this.move = { from: this.goal, to: i, t: 0, dur: dur || clamp(1.8 + Math.abs(i - this.goal) * 5.2, 1.2, 9) };
     this.mark();
   }
   next() { if (this.at < this.n - 1) this.go(this.at + 1); }
@@ -255,6 +258,10 @@ export class Journey {
       // The set keeps clear of the words above it (see `st.cap` in rails.js).
       if (this.capY == null) this.capY = this.measure();
       S.state.cap = this.capY;
+      // What the camera needs to know: where the train is bound, how far this run goes, and whether the ride is over.
+      S.state.to = this.at;
+      S.state.span = this.move ? Math.abs(this.move.to - this.move.from) : 0;
+      S.state.done = this.done;
     }
 
     const near = clamp(Math.round(this.pos), 0, this.n - 1);
@@ -264,7 +271,9 @@ export class Journey {
     const c = this.cap;
     // (Stops the train only runs through on a longer trip keep quiet.)
     const passing = !!this.move && near !== this.at;
-    const want = !passing && off < (c.shown === near ? 0.36 : 0.24) ? near : -1;
+    // The words come and go on the cut: the stage says which stop its shot belongs to (`zone`, rails.js).
+    const zone = live ? S.state.zone ?? -1 : off < 0.2 ? near : -1;
+    const want = !passing ? zone : -1;
     if (c.out > 0) {
       c.out -= dt;
       if (c.out <= 0) { c.shown = -1; if (want !== -1) this.say(want); }
@@ -279,7 +288,7 @@ export class Journey {
       this.dwell = Math.min(DWELL, this.dwell + dt);
       if (this.dwell >= DWELL) {
         if (near < this.n - 1) this.go(near + 1);
-        else this.root.classList.add('done');
+        else { this.done = true; this.root.classList.add('done'); }
       }
     }
     if (this.fills) {
