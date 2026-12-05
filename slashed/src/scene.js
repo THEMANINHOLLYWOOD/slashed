@@ -209,7 +209,10 @@ export class CardScene {
       aoMap: orm, roughnessMap: orm, metalnessMap: orm,
       metalness: 1, roughness: 1, envMapIntensity: 0.85,
     });
-    const edge = new THREE.MeshStandardMaterial({ color: 0xc4c6cb, metalness: 1, roughness: 0.26, envMapIntensity: 0.9 });
+    // The edge is satin, not polished. A polished one (it was 0.26) mirrors the key lamp along a hair-thin
+    // line of the rounded top edge, thousands of times brighter than the face beside it, and the glow
+    // from that line then sits in the air above the card instead of on it.
+    const edge = new THREE.MeshStandardMaterial({ color: 0xc4c6cb, metalness: 1, roughness: 0.6, envMapIntensity: 0.9 });
     this.cardMats = [face, edge];
 
     this.cards = new THREE.InstancedMesh(geo, this.cardMats, N);

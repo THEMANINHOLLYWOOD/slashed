@@ -704,47 +704,110 @@ const twins = {
 };
 
 // ---------------------------------------------------------------- party
-// One card per player, standing in a row. When a round is revealed each card
-// rises by how much its player scored, and the winner's lights up.
-// Clearance: the cards stand further apart than they are wide and only move
-// straight up and down.
+// One card per player, standing in a row. Each round answers in its own way, and
+// in every one of them the card that scored most ends highest:
+//   rise   the cards go straight up by how much each scored
+//   stack  a pile of cards is dealt under each player's, one for every tenth of
+//          the top score, and lifts it
+//   glide  the cards lie back, banking a little like something in flight, and climb
+//   wind   each turns on its heel as it climbs, once and again for the higher scores
+//   flip   each turns its back to the lens as it climbs
+// Clearance: the players stand 1.8 card-heights apart, which is more than a card
+// is wide (1.59). A card only ever moves straight up and down in its own column
+// and turns about that column's axis, so the space it can sweep is a cylinder
+// 0.79 wide inside a column 0.9 wide; banked by 0.1 it reaches 0.84. Lying back
+// in the glide a card's long corners leave that cylinder (to 0.92 from the axis
+// at full tilt), which is why its turn is tied to its tilt: 0.48 at most, half
+// way over, and almost none once flat, so it never reaches past 0.9. The piles
+// lie in the same columns, long edge across, turned at most 0.07 (reaching
+// 0.83) and all tipped toward the lens by the same 0.2 so their faces show.
+// They are parallel sheets a tenth of the full lift apart (0.157 between their
+// planes, against a card's 0.01 of thickness), and each appears only once the
+// card it raises has cleared the height of its middle, which is where it crosses
+// that card's plane.
 
+const PILE = 10;
+const SHEET = new THREE.Quaternion().setFromAxisAngle(AX, -Math.PI / 2 + 0.2);   // lying face-up, tipped toward the lens
+const SWING = 0.48;                                                 // how far the row turns from the lamp while it lies back
+const PARK = 0.36;                                                  // how far up the frame the row stands when parked, in half-frames
 const podium = {
-  lens: { range: 3, near: 3.2, bloom: 0.6, streak: 0.4, fog: 0.022, haze: 1.1, par: 2.6 },
+  lens: { range: 3, near: 3.2, bloom: 0.55, streak: 0.26, fog: 0.022, haze: 1.1, par: 2.6 },
   setup(S, p) {
     const st = S.state;
-    const n = (st.n = S.use(clamp(p.count || 3, 2, 6)));
+    const n = (st.n = clamp(p.count || 3, 2, 6));
+    st.pFrom = st.pTo = st.pv = p.parked ? 1 : 0; st.pT = -9;        // parked: the row stands higher, with a list under it
+    S.use(n * (1 + PILE));                                          // each player's card, then their piles
     st.s = n > 4 ? 0.72 : n > 3 ? 0.86 : 1;
     st.pitch = 1.8 * st.s;
     st.h = new Float32Array(n); st.to = new Float32Array(n);
+    st.m = new Float32Array(n);                                     // how far into the round's own move each card is
+    st.mode = 'rise'; st.next = 'rise'; st.shown = false; st.t0 = 0;
     st.win = -1; st.pick = -1; st.hot = -1;
     st.under = Array.from({ length: n }, () => [0, 0, 0]);          // where each player's name goes
     const w = n * st.pitch;
     S.light({ from: [-3, 13, 8], at: [0, 1.2, 0], angle: 20, power: 380, haze: 1.1, rim: 1.4, rimFrom: [6, 3, -8], fill: 0.18 });
-    S.shoot({ at: [0, 1.5, 0], az: 9, el: 2, box: [w + 0.2, 7.2], shift: [0, 0.2] }, { at: [0, 1.5, 0], az: -5, el: 3, box: [w + 0.6, 7.8], shift: [0, 0.22] }, 8, ease.out);
+    S.shoot({ at: [0, 1.5, 0], az: 9, el: 2, box: [w + 0.2, 7.2], shift: [0, 0.2 + PARK * st.pv] }, { at: [0, 1.5, 0], az: -5, el: 3, box: [w + 0.6, 7.8], shift: [0, 0.22 + PARK * st.pv] }, 8, ease.out);
   },
-  /** Stand the cards at these heights (0…1) and light the winner; `null` puts them back in line. */
-  show(S, heights, win = -1) {
+  /** Stand the row higher in the frame (a list goes under it), or bring it back down for a round. */
+  park(S, on) {
+    const st = S.state, to = on ? 1 : 0;
+    if (st.pTo === to) return;
+    st.pFrom = st.pv; st.pTo = to; st.pT = S.el;
+  },
+  /** Answer with these heights (0…1) in this round's `mode`, and light the winner; `null` puts the cards back in line. */
+  show(S, heights, win = -1, mode = 'rise') {
     const st = S.state;
     for (let i = 0; i < st.n; i++) st.to[i] = heights ? heights[i] : 0;
     st.win = win;
-    if (!heights) st.pick = -1;
+    st.shown = !!heights;
+    if (heights) { st.next = mode; st.t0 = S.el; } else st.pick = -1;
   },
   update(S, dt, el) {
-    const st = S.state, t = S.time, n = st.n;
-    const hot = S.pickCard();
-    st.hot = hot;
+    const st = S.state, t = S.time, n = st.n, s = st.s;
+    st.pv = lerp(st.pFrom, st.pTo, ease.inOut(span(el, st.pT, 1.2)));
+    S.cam.a.shift[1] = 0.2 + PARK * st.pv; S.cam.b.shift[1] = 0.22 + PARK * st.pv;
+    const raw = S.pickCard();
+    const hot = (st.hot = raw < 0 ? -1 : raw < n ? raw : Math.floor((raw - n) / PILE));   // a pile answers for the player standing on it
+    // A round's own move starts from the line: the last one has to have come home first.
+    let away = 0;
+    for (let i = 0; i < n; i++) away = Math.max(away, st.m[i]);
+    if (st.mode !== st.next && away < 0.03) { st.mode = st.next; st.t0 = el; }
+    const go = st.shown && st.mode === st.next;
+    const foot = 0.55 - 0.5 * s - 0.03;                             // where a card's lower edge rests
     for (let i = 0; i < n; i++) {
       const a = ease.outQuint(span(el, 0.15 + i * 0.14, 1.0));
-      st.h[i] += (st.to[i] - st.h[i]) * damp(2.6, dt);
+      const on = go && el - st.t0 > i * 0.09;                       // one after the other, left to right
+      st.h[i] += ((on ? st.to[i] : 0) - st.h[i]) * damp(2.6, dt);
+      st.m[i] += ((on ? 1 : 0) - st.m[i]) * damp(on ? 2.3 : 4.2, dt);
+      const e = ease.inOut(clamp(st.m[i]));
       const x = (i - (n - 1) / 2) * st.pitch;
-      const y = 0.55 + st.h[i] * 1.6 + (1 - a) * 6 + Math.sin(t * 0.9 + i * 1.3) * 0.03 + (i === hot ? 0.07 : 0);
-      qa.setFromAxisAngle(AY, Math.sin(t * 0.5 + i * 2.1) * 0.22 + (i === st.win ? Math.sin(t * 2) * 0.08 : 0));
-      qb.setFromAxisAngle(AX, -0.06);
-      S.put(i, x, y, 0, qa.multiply(qb), a > 0.001 ? st.s : 0);
-      const glow = i === st.win ? 0.6 : st.win >= 0 ? -0.35 : i === st.pick ? 0.4 : i === hot ? 0.3 : 0;
+      const lift = st.h[i] * 1.6;
+      let yaw = Math.sin(t * 0.5 + i * 2.1) * 0.22 + (i === st.win ? Math.sin(t * 2) * 0.08 : 0);
+      let tip = -0.06, bank = 0;
+      // Lying back, a card passes the angle that mirrors the lamp into the lens (about 0.5), and no amount of turning it down
+      // survives that: so the row peels away from the lamp as it goes over, all the same way, and straightens once past.
+      if (st.mode === 'glide') { tip = lerp(-0.06, -1.05, e); yaw = yaw * (1 - 0.75 * e) + Math.sin(Math.PI * e) * SWING; bank = Math.sin(t * 0.8 + i * 1.7) * 0.1 * e; }
+      else if (st.mode === 'wind') yaw += e * TAU * (1 + Math.round(st.to[i] * 2));
+      else if (st.mode === 'flip') yaw += e * Math.PI;
+      const y = 0.55 + lift + (1 - a) * 6 + Math.sin(t * 0.9 + i * 1.3) * 0.03 + (i === hot ? 0.07 : 0);
+      qa.setFromAxisAngle(AY, yaw);
+      qa.multiply(qb.setFromAxisAngle(AX, tip));
+      if (bank) qa.multiply(qb.setFromAxisAngle(AZ, bank));
+      S.put(i, x, y, 0, qa, a > 0.001 ? s : 0);
+      const glow = (i === st.win ? 0.6 : st.win >= 0 ? -0.35 : i === st.pick ? 0.4 : i === hot ? 0.3 : 0) - (st.mode === 'glide' ? 0.3 * e : 0);
       S.G[i] = lerp(S.G[i], glow, damp(7, dt));
-      st.under[i][0] = x; st.under[i][1] = y - 0.5 * st.s - 0.22; st.under[i][2] = 0;
+      // The pile under this player's card: each sheet appears as the card clears the place it lies in.
+      for (let j = 0; j < PILE; j++) {
+        const k = n + i * PILE + j;
+        const grown = st.mode === 'stack' ? smooth(j + 0.4, j + 1.2, st.h[i] * PILE) : 0;
+        qb.setFromAxisAngle(AY, j % 2 ? 0.07 : -0.07).multiply(SHEET);
+        S.put(k, x, foot + (j + 0.5) * (1.6 / PILE), 0, qb, s * grown);
+        S.G[k] = lerp(S.G[k], i === st.win ? 0.3 : st.win >= 0 ? -0.35 : 0, damp(7, dt));
+      }
+      // The name stays under whatever stands in the column: the card, or the pile it stands on.
+      st.under[i][0] = x;
+      st.under[i][1] = y - 0.5 * s * Math.cos(tip) - 0.22 - (st.mode === 'stack' ? lift : 0);
+      st.under[i][2] = 0;
     }
   },
   tap(S) {
@@ -938,6 +1001,7 @@ const returned = {
     S.light({ from: [-3, 13, 7], at: HERO_AT, angle: 15, power: 300, haze: 1, rim: 1.4, rimFrom: [6, 3, -8], fill: 0.14 });
     S.shoot({ ...wide, az: 10, box: [4.0, 8.2] }, wide, 7, ease.out);
     if (st.still) { st.coins.visible = false; S.lens.focus = 7; S.lens.exposure = 0.5; S.lens.haze = 0.5; }
+    if (p.bare) S.heroOn(false);                                // a page of words: the room and its light, nothing else
   },
   update(S, dt, el) {
     const st = S.state;

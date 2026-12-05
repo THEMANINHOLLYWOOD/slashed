@@ -322,7 +322,46 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* twin */
 .s-twin .mega { font-size: 30cqw; }
 
-/* thanks — a clip from a person */
+/* thanks — a letter in a hand, written out and signed. One thought to a line; a line is never broken
+   (story.js writeLetter sets the whole letter smaller if the widest will not fit). Each line is its own
+   stroke: a mask a little over twice the line's width whose soft edge travels left to right, with a
+   point of light where the pen is. */
+.letter {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: max-content; pointer-events: none;
+  font: 400 clamp(22px, 7cqw, 36px)/1.34 "La Belle Aurore", "Bradley Hand", "Segoe Script", cursive; letter-spacing: .01em; color: var(--ink);
+}
+/* The dunes run bright behind the middle of the page: a soft shade under the words, with no edge to see. */
+.letter::before { content: ''; position: absolute; inset: -22% -42%; z-index: -1; background: radial-gradient(closest-side, rgba(8, 6, 4, .62), rgba(8, 6, 4, .36) 55%, rgba(8, 6, 4, 0)); }
+.letter p + p { margin-top: .62em; }
+.letter .ln { position: relative; display: block; width: max-content; white-space: nowrap; }
+.letter .ink {
+  display: block; padding: .12em .5em .14em .1em; margin: -.12em -.5em -.14em -.1em;   /* a hand swings outside its box: room for it inside the mask */
+  -webkit-mask: linear-gradient(90deg, #000 48%, transparent 52%) 100% 0 / 220% 100% no-repeat;
+  mask: linear-gradient(90deg, #000 48%, transparent 52%) 100% 0 / 220% 100% no-repeat;
+}
+.letter .nib {
+  position: absolute; left: -7px; bottom: .3em; width: 14px; height: 14px; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, rgba(255, 236, 190, .95), rgba(240, 191, 82, .5) 38%, rgba(240, 191, 82, 0));
+  mix-blend-mode: screen;
+}
+.slide.on .letter .ink { animation: ink var(--dur, 1s) cubic-bezier(.3, .04, .58, .96) both; animation-delay: calc(var(--at, 0ms) + var(--lead, 0ms) + 700ms); }
+.slide.on .letter .nib { animation: nib var(--dur, 1s) cubic-bezier(.3, .04, .58, .96) both; animation-delay: calc(var(--at, 0ms) + var(--lead, 0ms) + 700ms); }
+@keyframes ink { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+@keyframes nib {
+  0% { opacity: 0; transform: translate3d(calc(var(--w, 200px) * -.1), 0, 0); }
+  12%, 88% { opacity: .9; }
+  100% { opacity: 0; transform: translate3d(calc(var(--w, 200px) * 1.1), 0, 0); }
+}
+/* The name: the same hand, larger, in gold, and a line struck under it. */
+.letter .sign { margin-top: .5em; }
+.letter .hand { font-size: 1.9em; line-height: 1; color: var(--gold); }
+.letter .stroke { display: block; width: 5.6em; height: .56em; margin-top: -.1em; overflow: visible; }
+.letter .stroke path { fill: none; stroke: var(--gold); stroke-width: 1.3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .75; }
+.slide.on .letter .stroke path { animation: penstroke .6s cubic-bezier(.3, 0, .2, 1) both; animation-delay: calc(var(--at, 0ms) + var(--lead, 0ms) + 700ms); }
+@keyframes penstroke { to { stroke-dashoffset: 0; } }
+
+/* thanks — or a clip from a person */
 .clip { position: absolute; left: 0; right: 0; top: calc(var(--top) + 6px); bottom: 27%; display: grid; place-items: center; transition: opacity .6s; }
 .clip video { width: 100%; height: 100%; object-fit: contain; display: none; pointer-events: auto; -webkit-mask-image: radial-gradient(120% 100% at 50% 50%, #000 70%, transparent); mask-image: radial-gradient(120% 100% at 50% 50%, #000 70%, transparent); }
 .s-thanks.has-clip video { display: block; }
@@ -398,7 +437,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .cc.lit::before { opacity: 1; }
 .cc:active { transform: rotateX(var(--rx)) rotateY(var(--ry)) scale(.97); }
 .cc-k { position: relative; display: flex; gap: .8em; font: 500 9.5px/1.25 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
-.cc-k i { font-style: normal; color: var(--gold); opacity: .8; }
+.cc-k i { font-style: normal; color: var(--gold); opacity: .8; white-space: nowrap; }
 .cc { container-type: inline-size; }
 /* The figure shrinks to fit its card: long words get smaller type, nothing is cut off. */
 .cc-v { position: relative; font: 400 min(30px, calc(158cqw / var(--len, 6)))/1.05 var(--display); letter-spacing: -.015em; color: var(--ink); white-space: nowrap; }
@@ -443,7 +482,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 #story:not(.no3d) .s-index .idx > .eyebrow { text-align: center; }
 
 /* ------------------------------------------------------------------- party */
-/* Slashed Party: a question, a row of cards, numbers that count up. */
+/* Slashed Party: a name, a table of players, five questions, and a row of cards that answers each in its own way. */
 
 #party { touch-action: none; -webkit-user-select: none; user-select: none; }
 #party::before {
@@ -453,44 +492,104 @@ body.no-3d .slash-it { bottom: 46vh; }
 .party { position: absolute; inset: 0; max-width: min(620px, 76vh); margin: 0 auto; container-type: inline-size; --top: calc(var(--sat) + 66px); --bottom: calc(var(--sab) + 34px); text-shadow: 0 1px 30px rgba(0, 0, 0, .8); }
 .party-top { position: absolute; z-index: 3; top: calc(var(--sat) + 11px); left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; }
 .party-top .bare { padding: 0 12px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
-.party-step { padding-right: 12px; font: 500 11px/1 var(--mono); letter-spacing: .14em; color: var(--ink-3); }
-.party [data-phase] { display: none; }
-#party[data-phase="lobby"] .party-lobby, #party[data-phase="awards"] .party-awards { display: flex; }
+.party-step { padding-right: 12px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+
+/* One screen at a time. The one that is up leaves first (a short fade, sinking a little); then the next rises. */
+.party [data-phase] { display: none; transition: opacity .22s ease, transform .26s ease, filter .22s ease; }
+#party[data-phase="name"] .party-name, #party[data-phase="lobby"] .party-lobby, #party[data-phase="awards"] .party-awards { display: flex; }
 #party[data-phase="round"] .party-round { display: block; }
-.party-lobby, .party-awards { position: absolute; left: var(--pad); right: var(--pad); top: var(--top); bottom: var(--bottom); flex-direction: column; justify-content: flex-end; gap: 14px; }
+#party.leaving .party [data-phase] { opacity: 0; transform: translate3d(0, 10px, 0); filter: blur(6px); }
+
+.party-name, .party-lobby, .party-awards { position: absolute; left: var(--pad); right: var(--pad); top: var(--top); bottom: var(--bottom); flex-direction: column; justify-content: flex-end; gap: 14px; }
 /* With a full party on a short phone the lists scroll inside the screen, never off it. */
 .party-roster, .party-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; touch-action: pan-y; }
 .party-roster::-webkit-scrollbar, .party-list::-webkit-scrollbar { display: none; }
-.party-lobby > :not(.party-roster), .party-awards > :not(.party-list) { flex: none; }
+.party-name > *, .party-lobby > :not(.party-roster), .party-awards > :not(.party-list) { flex: none; }
 .party-h { font: 400 clamp(32px, 9.6cqw, 54px)/1.04 var(--display); letter-spacing: -.015em; animation: rise .9s var(--ease) .1s both; }
-.party-roster li { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 7px 0; animation: slide .7s var(--ease) both; animation-delay: calc(200ms + var(--i) * 90ms); }
-.party-roster b { font: 500 clamp(15px, 4.2cqw, 17px)/1.2 var(--sans); }
-.party-roster span { font: 500 10.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
-.party-roster li:first-child b { color: var(--gold); }
 .party .actions { display: flex; align-items: baseline; gap: 26px; margin-top: 8px; }
 .party .actions .link { font-size: clamp(26px, 7.8cqw, 40px); }
 .party-note { min-height: 2.8em; font: 400 13px/1.45 var(--sans); color: var(--ink-2); max-width: 36ch; }
 .party-link { display: block; margin-top: 6px; font: 400 11px/1.4 var(--mono); color: var(--ink); word-break: break-all; -webkit-user-select: all; user-select: all; }
 
+/* The name: a line to write on, and nothing around it. */
+.party-form { display: flex; flex-direction: column; gap: 4px; animation: rise .9s var(--ease) .24s both; }
+.party-input {
+  width: 100%; padding: 4px 0 10px; border: 0; border-bottom: 1px solid rgba(245, 239, 226, .26); border-radius: 0; background: none; outline: none; appearance: none;
+  font: 400 clamp(30px, 9cqw, 48px)/1.1 var(--display); letter-spacing: -.012em; color: var(--gold); caret-color: var(--gold);
+  -webkit-user-select: text; user-select: text; touch-action: auto; transition: border-color .4s;
+}
+.party-input::placeholder { color: var(--ink-3); }
+.party-input:focus { border-bottom-color: var(--gold); }
+.party-name .party-note { animation: rise .9s var(--ease) .4s both; }
+
+/* The table. A name, what they are here, and their badges: marks with a word each. */
+.party-roster li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 6px 14px; padding: 8px 0; animation: slide .7s var(--ease) both; animation-delay: calc(200ms + var(--i) * 90ms); }
+.pr-n { padding: 0; text-align: left; font: 500 clamp(15px, 4.2cqw, 17px)/1.2 var(--sans); color: var(--ink); }
+button.pr-n { color: var(--gold); cursor: pointer; }
+.pr-r { font: 500 10.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+/* Emblems: small plates of the dark metal the cards in the overview are made of, each with a mark cut in gold and a
+   word or two. They are objects, like the cards, and that is why they have an edge. */
+.bdgs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.bdg {
+  position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px; border-radius: 6px;
+  font: 500 8.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; color: rgba(245, 239, 226, .8); text-shadow: 0 1px 0 rgba(0, 0, 0, .6);
+  background: linear-gradient(140deg, #26221f 0%, #121110 56%, #1d1a18 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 244, 226, .14), inset 0 0 0 .5px rgba(255, 244, 226, .08), 0 5px 14px rgba(0, 0, 0, .45);
+}
+.bdg svg { flex: none; width: 12px; height: 12px; color: var(--gold); fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+.bdg svg .f { fill: currentColor; stroke: none; }
+.bdg em { font-style: normal; }
+/* The first says who they are: its word is gold too, and its edge catches a little of it. */
+.bdg.k-type { color: var(--gold-hi); box-shadow: inset 0 1px 0 rgba(255, 226, 160, .24), inset 0 0 0 .5px rgba(240, 191, 82, .34), 0 5px 14px rgba(0, 0, 0, .45); }
+/* A band of light crosses each plate once as it arrives. */
+.bdg::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, rgba(255, 236, 196, 0) 36%, rgba(255, 236, 196, .3) 50%, rgba(255, 236, 196, 0) 64%); transform: translateX(-110%); }
+.party-roster .bdg { animation: plate .7s var(--ease) both; animation-delay: calc(340ms + var(--i) * 90ms + var(--j) * 70ms); }
+.party-roster .bdg::after { animation: sheen 1.2s var(--ease-io) both; animation-delay: calc(760ms + var(--i) * 110ms + var(--j) * 120ms); }
+@keyframes plate { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes sheen { from { transform: translateX(-110%); } to { transform: translateX(110%); } }
+/* Under a card, and beside a name in the awards, there is room for the plates and their marks, not the words. */
+.bdgs.marks { --tile: 20px; display: inline-flex; flex-wrap: nowrap; gap: 3px; }
+.bdgs.marks em { display: none; }
+.bdgs.marks .bdg { width: var(--tile); height: calc(var(--tile) * .68); padding: 0; justify-content: center; border-radius: calc(var(--tile) * .17); }
+.bdgs.marks svg { width: calc(var(--tile) * .5); height: calc(var(--tile) * .5); }
+.pl .bdgs.marks { --tile: min(20px, calc(84cqw / var(--n, 3) / 3 - 3px)); }
+/* A full table: one line a player. */
+.party-roster.dense li { grid-template-columns: 1fr auto auto; align-items: center; gap: 0 12px; padding: 7px 0; }
+.party-roster.dense .bdgs { grid-column: auto; --tile: 22px; }
+
+/* A round. */
 .party-round { position: absolute; inset: 0; }
 .party-round .eyebrow { position: absolute; left: 0; right: 0; top: var(--top); text-align: center; }
-.party-q { position: absolute; left: var(--pad); right: var(--pad); top: calc(var(--top) + 30px); text-align: center; font: 400 clamp(30px, 9.2cqw, 52px)/1.05 var(--display); letter-spacing: -.015em; text-wrap: balance; animation: rise .8s var(--ease) both; }
+.party-q { position: absolute; left: var(--pad); right: var(--pad); top: calc(var(--top) + 30px); text-align: center; font: 400 clamp(30px, 9.2cqw, 52px)/1.05 var(--display); letter-spacing: -.015em; text-wrap: balance; }
+.party-q.in { animation: rise .8s var(--ease) both; }
 .party-hint { position: absolute; left: var(--pad); right: var(--pad); bottom: calc(var(--bottom) + 64px); text-align: center; font: 400 clamp(14px, 3.9cqw, 16px)/1.4 var(--sans); color: var(--ink-2); }
 .party-round .actions { position: absolute; left: 0; right: 0; bottom: var(--bottom); justify-content: center; margin: 0; }
 .party-labels { position: absolute; inset: 0; }
-.pl { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 6px 4px; cursor: pointer; will-change: transform; transition: opacity .4s; }
-.pl-v { font: 400 clamp(18px, 6.2cqw, 34px)/1 var(--display); letter-spacing: -.01em; color: var(--ink); min-height: 1em; white-space: nowrap; transition: color .4s; }
-.pl-n { width: 27cqw; text-align: center; font: 500 9.5px/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); transition: color .3s; }
+.pl { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 6px 4px; cursor: pointer; will-change: transform; opacity: 0; transition: opacity .5s; }
+.pl.placed { opacity: 1; }
+.pl-v { font: 400 clamp(14px, min(6.2cqw, 21cqw / var(--n, 3)), 34px)/1 var(--display); letter-spacing: -.01em; color: var(--ink); min-height: 1em; white-space: nowrap; transition: color .4s, opacity .24s, filter .24s; }
+.pl-n { width: min(27cqw, 90cqw / var(--n, 3)); text-align: center; font: 500 min(9.5px, calc(86cqw / var(--n, 3) / 7))/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); overflow-wrap: anywhere; transition: color .3s; }
+/* Your pick: the name goes gold and a point of gold sits under it. (Nothing is added to the line, so a long name does not wrap.) */
 .pl.picked .pl-n { color: var(--gold); }
-.pl.picked .pl-n::before { content: "↑ "; }
+.pl::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--gold); opacity: 0; transform: scale(.2); transition: opacity .3s, transform .5s var(--spring); }
+.pl.picked::after { opacity: 1; transform: none; }
 .pl.won .pl-v { color: var(--gold); }
 #party.shown .pl:not(.won) { opacity: .5; }
+/* The next question on the same screen: the words and figures go out together, then the new ones come in. */
+.party-round .eyebrow, .party-q, .party-hint { transition: opacity .24s ease, filter .24s ease; }
+#party.turn .party-round .eyebrow, #party.turn .party-q, #party.turn .party-hint, #party.turn .pl-v { opacity: 0; filter: blur(5px); }
+/* Watching a game back: nothing to press on the cards. */
+#party.replay .pl { cursor: default; }
 
+/* Awards. */
 .party-list li { display: grid; grid-template-columns: 1fr; gap: 3px; padding: min(9px, 1.1vh) 0; animation: slide .7s var(--ease) both; animation-delay: calc(150ms + var(--i) * 120ms); }
-.aw-n { font: 500 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.aw-n { display: flex; align-items: center; gap: 10px; font: 500 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
 /* Titles shrink as the party grows, so a full table still fits a short screen. */
 .aw-t { font: 400 min(clamp(24px, 8cqw, 42px), calc((100vh - 300px) / var(--n, 3) * .42))/1 var(--display); letter-spacing: -.015em; }
 .aw-w { font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
+.party-list.dense li { padding: min(6px, .8vh) 0; }
+.party-list.dense .aw-t { font-size: min(clamp(22px, 6.4cqw, 34px), calc((100vh - 340px) / var(--n, 6) * .4)); }
+.party-list.dense .aw-w { display: none; }
 .party-list .you .aw-t { color: var(--gold); font-style: italic; }
 .party-list .you .aw-n { color: var(--gold); }
 .party-score { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }

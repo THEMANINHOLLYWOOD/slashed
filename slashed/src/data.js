@@ -20,9 +20,22 @@ export const account = {
   vertical: 'e-commerce',
   opened: { year: 2023, month: 5 },
   hq: { city: 'New York', country: 'United States', lat: 40.7128, lon: -74.006, tz: 'America/New_York' },
-  // Who says thank you at the end: the person this account talks to most.
-  // Drop a clip at `video` and it plays; until then the chapter shows a placeholder.
-  contact: { name: 'Victor', video: 'assets/thanks.mp4' },
+  // Who says thank you at the end. The chapter is a letter in a hand, written out line by line and
+  // signed with `name`. Each string is one line and is never broken, so keep a line under ~27 letters;
+  // each inner list is a paragraph.
+  // THE WORDS BELOW ARE A DRAFT: they were written for the layout, not by the person whose name is
+  // under them. He reads and approves (or rewrites) them before a customer sees this.
+  // Later, set `video` to a clip (say 'assets/thanks.mp4') and it plays instead of the letter.
+  contact: {
+    name: 'Victor',
+    video: null,
+    letter: [
+      ['Thank you for this year.'],
+      ['Every number you just saw', 'is your work, not ours.'],
+      ['We kept the lights on,', 'and got to watch.'],
+      ['Here’s to the next one.'],
+    ],
+  },
 };
 
 // The six business types. Each has a score built from the data; the highest
@@ -308,7 +321,7 @@ function build(year) {
     hoursIn: P.hours, weeks, peakWeek, weekLabels: weeks.map((_, i) => weekOf(i)), longestSession: P.longest,
     // the business most like this one (anonymous: a place and a size, never a name)
     twin: P.twin,
-    contact: account.contact,
+    contact: account.contact, first: account.first,
   };
 
   // Fastest-growing category against the prior year (only when that year is full).

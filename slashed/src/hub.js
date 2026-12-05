@@ -9,13 +9,14 @@
 import { usd, usdShort, esc, icon } from './util.js';
 import { YEARS, MONTHS, MONTHS_LONG, TYPES, TYPE_IDS, account } from './data.js';
 import { chapters, chapterCards, tiltCards, typeLine } from './chapters.js';
+import { savedGames, partyCards } from './party.js';
 import { Dunes } from './dunes.js';
 
 const sec = (title, aside = '') =>
   `<h3 class="sec"><span>${title}</span>${aside ? `<i>${aside}</i>` : ''}</h3>`;
 
 /** The year view. Pure: returns HTML, touches no DOM. */
-export function yearBody(Y, space) {
+export function yearBody(Y, space, parties = []) {
   const list = chapters(Y);
   const peak = Math.max(1, Y.spendM[Y.peakMonth]);
   const own = Y.type;
@@ -32,6 +33,9 @@ export function yearBody(Y, space) {
 
     ${sec('Chapters', String(list.length).padStart(2, '0'))}
     <div class="hub-cards">${chapterCards(list)}</div>
+    ${parties.length ? `
+    ${sec('Parties', String(parties.length).padStart(2, '0'))}
+    <div class="hub-cards">${partyCards(parties)}</div>` : ''}
 
     ${sec('Month by month')}
     <div class="chart" role="group" aria-label="Monthly spend">
@@ -165,6 +169,7 @@ export class Hub {
     else if (a === 'intro') this.cb.onIntro();
     else if (a === 'space') this.cb.onSpace();
     else if (a === 'party') this.cb.onParty && this.cb.onParty();
+    else if (a === 'replay') this.cb.onReplay && this.cb.onReplay(b.dataset.id);
     else if (a === 'story') this.cb.onStory && this.cb.onStory();
     else if (a === 'year-menu') this.toggleMenu(!this.menuOpen);
     else if (a === 'year-set') this.cb.onYear(Number(b.dataset.y));
@@ -203,7 +208,7 @@ export class Hub {
     this.root.querySelector('.dock-text span').textContent = `${Y.year}`;
 
     const M = this.month === null ? null : Y.month(this.month);
-    this.body.innerHTML = M ? monthBody(Y, M) : yearBody(Y, this.cb.space());
+    this.body.innerHTML = M ? monthBody(Y, M) : yearBody(Y, this.cb.space(), savedGames());   // games played on this device sit with the chapters
     const art = this.body.querySelector('.hero-art');
     if (art) {
       art.appendChild(this.heroCanvas);

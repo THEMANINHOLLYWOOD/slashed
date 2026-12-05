@@ -70,7 +70,14 @@ void main(){
     float a = fi * 2.39996323;
     vec2 uv = vUv + vec2(cos(a), sin(a)) * r * uRadius * uTexel;
     float w = softAt(uv) + .0005;
-    acc += texture2D(tColor, uv) * w;
+    vec4 c = texture2D(tColor, uv);
+    // A glint off a card's polished edge can be thousands of times brighter than the card around it.
+    // Along a silhouette, where a sample's colour is part card and its depth already sky, that one
+    // sample is enough to print the whole disc of taps into the sky beside the card as a cluster of
+    // dots. Nothing brighter than white is needed here (the glow is made from the sharp image), so a
+    // sample is held to a little over it, keeping its colour.
+    c.rgb *= min(1., 2.4 / max(max(c.r, max(c.g, c.b)), 1e-4));
+    acc += c * w;
     wsum += w;
   }
   gl_FragColor = acc / wsum;

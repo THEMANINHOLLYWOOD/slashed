@@ -78,7 +78,17 @@ Three more chapters sit between Agents and the end:
 | --- | --- | --- |
 | Time on Slash | The same dial, with a card for each of the 52 weeks | Point at a week: the figure counts to the hours spent in it |
 | Your Slashed twin | Two cards moving as mirror images | The business most like yours, by place and size only. Tap: both flip, and one more thing you share appears |
-| A thank you | A clip from a person | Plays `assets/thanks.mp4` (set per account in `data.js`, `account.contact`) and moves on when it ends. With no file it shows a placeholder |
+| A thank you | A letter, written out in a hand and signed | Each line is written as if by a pen, one after the other, then the signature in gold. Tap to finish it at once |
+
+**The letter.** Its words are in `data.js`, `account.contact.letter`: a list of
+paragraphs, each a list of lines. A line is never broken across two, so keep
+each under about 27 letters. `contact.name` signs it, and the greeting uses the
+cardholder's first name. Code: `penLine()` and `writeLetter()` in `story.js`.
+**The words there now are a draft** written for the layout, not by the person
+whose name is under them, and the signature is a handwriting font (La Belle
+Aurore), not his own: he reads and approves or rewrites it before a customer
+sees it. To play a clip instead, set `contact.video` to a file (say
+`assets/thanks.mp4`); the chapter plays it and moves on when it ends.
 
 One more sits after Your type:
 
@@ -115,19 +125,57 @@ into the same maps. The share poster uses the same card.
 
 ## Slashed Party
 
-From the last screen of the reel or the overview. A lobby shows who is in;
-five rounds each ask a question (who moved the most, issued the most cards,
-sent money furthest, spent longest in Slash, got the most back); you pick a
-player, the numbers count up, the cards rise, the winner lights. Everyone
-leaves with a title and you get a score for your guesses. Code: `src/party.js`,
-shot `podium` in `src/shots.js`.
+From the last screen of the reel or the overview. Code: `src/party.js`, shot
+`podium` in `src/shots.js`.
+
+1. **A name.** The first time, it asks what you want to be called (18 letters
+   at most). It is kept on the device (`slashed.me`); tap your name in the
+   lobby to change it.
+2. **The lobby.** One card per player in a row, and under the headline each
+   player's name with their emblems.
+3. **Five rounds.** Each asks a question (who moved the most, issued the most
+   cards, sent money furthest, spent longest in Slash, got the most back). Pick
+   a player by their name or by their card, then Reveal: the numbers count up
+   and the winner lights. Each round answers with a move of its own, and in
+   all of them the highest card is the winner: the cards **rise**; a pile of
+   cards is dealt under each and **stacks** it up; they lie back and **glide**;
+   they **wind** round as they climb; they **flip** to show their backs.
+4. **Awards.** Everyone leaves with a title, and you get a score for your
+   guesses. Again, Share, Done.
+
+**Emblems.** Small dark-metal plates with a gold mark, the same metal as the
+overview's cards: the player's type (gold-edged), and two more from their year
+(their rank, the hour they work, how far their money went, agents, the year
+they joined). In the lobby they carry a label; under a card and in the awards
+they are the mark alone. `badges()` in `party.js`, `.bdg` in `styles.css`.
+
+**Every player's year is made up for now.** No account has real data in this
+build, so `spoof(Y, seed)` in `party.js` gives each player plausible figures
+around the demo account's, a type and three emblems, the same every time for
+the same seed. That one function is what real data replaces: it should return
+the five totals (`spend`, `cards`, `miles`, `hours`, `returned`), `type` and
+`badges` for an account.
 
 **Joining is done with links, because there is no server here.** "Invite"
-copies a link that carries your five totals, your type and your name. Whoever
-opens it gets you as a player in their party. Until two people have joined, two
-made-up businesses (`friends()` in `data.js`) fill the seats. A live, shared
-room where everyone sees the same round at once needs a small backend: a room
-id, a roster, and each account's five numbers.
+copies a link that carries your name, type, five totals and emblems
+(`encodePlayer()`). Whoever opens it gets you as a player in their party, kept
+in `slashed.party` (five at most, so six at the table). Until two people have
+joined, made-up businesses (`friends()` in `data.js`) fill the seats. A live,
+shared room where everyone sees the same round at once needs a small backend:
+a room id, a roster, and each account's five numbers.
+
+**Games are kept.** A finished game is saved on the device (`slashed.parties`,
+the newest twelve): who played, their figures, what you picked each round. The
+overview lists them under "Parties" as cards (the date, how many you called,
+who was there). Opening one plays it back on the same stage: your pick is
+shown, the round reveals itself and moves on, through to the awards. Next
+skips ahead.
+
+**Where the row stands.** With words under it (the name, the lobby, the
+awards) the row of cards stands higher in the frame; in a round it comes down
+to the middle. It is one camera move (`park()` on the shot), so nothing cuts.
+With five or six players the cards are smaller, the lobby is one line per
+player, and the awards drop their second line.
 
 ## Story
 
@@ -216,6 +264,13 @@ the model changes (a different name, a new design):
 It takes about a minute and a half and never saves the `.blend`. The number,
 expiry and CVV on the back are the model's own placeholders (all zeros).
 
+The card's edge is satin, not polished (`roughness: 0.6` on the edge material
+in `scene.js`). A polished edge mirrors the key lamp along a line a hair thick
+and thousands of times brighter than the face, and its glow then sits in the
+air above the card instead of on it. For the same reason the depth-of-field
+pass in `post.js` clamps each sample it gathers: one over-bright pixel on a
+silhouette otherwise prints the whole ring of taps into the sky as dots.
+
 The pack is not from an asset: it is modelled and printed in `src/pack.js`, a
 clear crinkled sleeve with crimped ends and a printed band. The cut has an
 order: the blade lands as a line of light (`src/blade.js`, a 2D layer over the
@@ -264,6 +319,18 @@ ten-second loop with the score.
 
 Checking it: `dev/share-check.js` (every chapter's still side by side, any
 frame of one chapter's loop).
+
+### A party's result
+
+"Share" on the awards screen (of a game just played, or one being watched
+again) opens the same sheet with a poster of that game, in 9:16 and 1:1: each
+player's own card standing as high as the rounds they won, "I called 3 of 5.",
+and every player's title with the figure behind it. `partyFacts()` in
+`party.js` decides what goes on it and `renderPartyPoster()` in `share.js`
+draws it. It is drawn on the device and only leaves it when the person saves
+or posts it. What it shows: names as typed, types, titles and the five totals.
+No merchant names or wire amounts exist in a party at all. There is no video
+of a party.
 
 ### The loop
 
@@ -362,7 +429,7 @@ slashed/
     data.js         seeded demo data, in the shape of the spec's "data to pull"
     chapters.js     what each chapter says, and whether it appears
     story.js        the reel: layouts, gestures, the index
-    party.js        Slashed Party: lobby, rounds, awards, invite links
+    party.js        Slashed Party: names, emblems, rounds, awards, invite links, saved games
     scene.js        the stage: light, haze, floor, cards, camera, cuts, input
     shots.js        one shot per chapter
     pack.js         the opening: the pack and the slash

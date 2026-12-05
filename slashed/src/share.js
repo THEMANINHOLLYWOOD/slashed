@@ -292,6 +292,133 @@ export function renderPoster(facts, fmt, env = {}) {
   return c;
 }
 
+// ------------------------------------------------------------------ party
+
+// How much of the box a card is rendered into the card itself fills (see `partyCard` in main.js).
+const SEEN = 0.3;
+
+/** Every player's card in a row, each raised by the rounds they won, with that count and their name under it. */
+function podium(g, env, rows, x, y, w, h, tall) {
+  const n = rows.length, cwid = w / n;
+  const bw = Math.min(cwid * 1.24, tall ? 400 : 380), bh = bw / 1.3;        // the box a card is rendered into
+  const vs = Math.min(tall ? 50 : 40, cwid * 0.2);                           // "2 rounds"
+  const under = vs * 1.25 + 34;                                              // the figure and the name
+  // Whoever won fewest stands at the foot and whoever won most at the top; the group sits in the middle of its space.
+  const lo = Math.min(...rows.map((r) => r.won)), hi = Math.max(...rows.map((r) => r.won));
+  const free = Math.max(0, h - under - 2 * SEEN * bh);
+  const room = hi > lo ? Math.min(free, bh * 0.8) : 0;
+  const foot = y + h - (free - room) / 2;
+  rows.forEach((r, i) => {
+    const cx = x + (i + 0.5) * cwid;
+    const cy = foot - under - SEEN * bh - (hi > lo ? room * (r.won - lo) / (hi - lo) : 0);
+    drawCard(g, env, r.type, cx, cy, bw, bh);
+    const ly = cy + SEEN * bh + 18;
+    g.textAlign = 'center'; g.textBaseline = 'top';
+    font(g, 400, vs, SERIF, r.you ? 'italic' : '');
+    g.fillStyle = r.you ? GOLD : INK;
+    g.fillText(r.won === 1 ? '1 round' : `${r.won} rounds`, cx, ly);
+    // The name is set as wide as its column allows, and no wider.
+    const name = r.name.toUpperCase();
+    const ns = Math.max(11, Math.min(tall ? 20 : 17, (cwid - 14) / (name.length * 0.7)));
+    font(g, 500, ns, MONO);
+    g.textAlign = 'left';
+    g.fillStyle = r.you ? GOLD : INK2;
+    tracked(g, name, cx - trackedWidth(g, name, ns * 0.1) / 2, ly + vs * 1.25, ns * 0.1);
+  });
+}
+
+/** The titles as a list, bottom-aligned to `bottom`: name, then the title with its reason at the end of the line. Returns its top. */
+function partyList(g, rows, x, bottom, w) {
+  const n = rows.length, rh = Math.max(92, Math.min(150, 560 / n));
+  // A name belongs to the title under it: the gap between them stays well under the gap to the row above.
+  const label = rh < 110 ? 19 : 21, lead = label * 1.45, size = Math.min(64, rh - lead - 26);
+  const top = bottom - n * rh;
+  rows.forEach((r, i) => {
+    const y = top + i * rh, base = y + lead + size * 0.84;
+    g.textAlign = 'left'; g.textBaseline = 'top';
+    font(g, 500, label, MONO);
+    g.fillStyle = r.you ? GOLD : INK2;
+    tracked(g, r.name.toUpperCase(), x, y, label * 0.12);
+    g.textBaseline = 'alphabetic';
+    font(g, 400, label * 1.15, SANS);
+    const ww = g.measureText(r.why).width;
+    g.textAlign = 'right'; g.fillStyle = INK2;
+    g.fillText(r.why, x + w, base);
+    g.textAlign = 'left';
+    fit(g, r.title, w - ww - 36, size, 400, SERIF, r.you ? 'italic' : '');
+    g.fillStyle = r.you ? GOLD : INK;
+    g.fillText(r.title, x, base);
+  });
+  return top;
+}
+
+/** The titles as a grid, for the square: name, title, reason in each cell. Returns its top. */
+function partyGrid(g, rows, x, bottom, w) {
+  const n = rows.length, cols = n <= 3 ? n : n === 4 ? 2 : 3, lines = Math.ceil(n / cols);
+  const cw = w / cols, rh = 122, top = bottom - lines * rh;
+  rows.forEach((r, i) => {
+    const cx = x + (i % cols) * cw, y = top + Math.floor(i / cols) * rh;
+    g.textAlign = 'left'; g.textBaseline = 'top';
+    font(g, 500, 17, MONO);
+    g.fillStyle = r.you ? GOLD : INK2;
+    tracked(g, r.name.toUpperCase(), cx, y, 17 * 0.12);
+    g.textBaseline = 'alphabetic';
+    fit(g, r.title, cw - 24, 44, 400, SERIF, r.you ? 'italic' : '');
+    g.fillStyle = r.you ? GOLD : INK;
+    g.fillText(r.title, cx, y + 17 * 1.75 + 37);
+    font(g, 400, 19, SANS);
+    g.fillStyle = INK2;
+    g.fillText(r.why, cx, y + 17 * 1.75 + 37 + 28);
+  });
+  return top;
+}
+
+/**
+ * A finished party, as a poster: every player's card (their type cut into it) raised by the rounds they won,
+ * how many you called, and the title each left with.
+ * @param f    from partyFacts() in party.js: { year, day, head, rows: [{ name, you, type, title, why, won }] }
+ * @param fmt  'story' | 'square'
+ * @param env  { card?: (w, h, type) => HTMLCanvasElement | null }
+ */
+export function renderPartyPoster(f, fmt, env = {}) {
+  const F = FORMATS[fmt] || FORMATS.story;
+  const W = F.w, H = F.h, tall = H > W;
+  const c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  g.drawImage(background(W, H, (f.year % 7) + 0.9, [0, tall ? 0.2 : 0.16]), 0, 0);
+  const wash = g.createLinearGradient(0, 0, 0, H);
+  wash.addColorStop(0, 'rgba(6,5,4,.35)');
+  wash.addColorStop(0.3, 'rgba(6,5,4,0)');
+  wash.addColorStop(0.56, 'rgba(6,5,4,.5)');
+  wash.addColorStop(1, 'rgba(6,5,4,.94)');
+  g.fillStyle = wash; g.fillRect(0, 0, W, H);
+
+  const M = tall ? 84 : 72, inner = W - 2 * M, wordY = tall ? 180 : 148;
+  wordmark(g, M, wordY, tall ? 92 : 78, f.year);
+  const foot = tall ? H - 84 : H - 48;
+  footer(g, W, H, M, f, tall ? 22 : 18, foot);
+
+  // From the bottom up: the titles, the score over them, and the cards take what is left.
+  const top = tall ? partyList(g, f.rows, M, foot - 86, inner) : partyGrid(g, f.rows, M, foot - 58, inner);
+  const hs = fit(g, f.head, inner, tall ? 150 : 104, 400, SERIF, 'italic');
+  const headTop = top - (tall ? 60 : 38) - hs;
+  g.save();
+  g.textAlign = 'left'; g.textBaseline = 'top';
+  font(g, 400, hs, SERIF, 'italic');
+  g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = hs * 0.16; g.shadowOffsetY = hs * 0.03;
+  g.fillStyle = GOLD;
+  g.fillText(f.head, M - hs * 0.02, headTop);
+  g.restore();
+  const ks = tall ? 25 : 21, kTop = headTop - (tall ? 28 : 20) - ks;
+  g.textAlign = 'left'; g.textBaseline = 'top';
+  kicker(g, `Slashed Party · ${f.day}`, M, kTop, ks);
+
+  const py = wordY + (tall ? 84 : 46);
+  podium(g, env, f.rows, M, py, inner, kTop - (tall ? 56 : 30) - py, tall);
+  return c;
+}
+
 const toBlob = (canvas) => new Promise((res) => canvas.toBlob(res, 'image/png'));
 
 // ------------------------------------------------------------------ sheet
@@ -309,14 +436,15 @@ const getScore = () => (scoreMade = scoreMade || import('./score.js').then((m) =
  *   loop   optional { stage, dress?: (type) => (rig) => undo }: with it the sheet offers the ten-second video
  *   chapter optional { spec, stage, onRelease }: share one chapter of the reel instead of the type. Its image and
  *          its video are drawn by chapterloop.js from the live stage, which is borrowed until the sheet closes.
+ *   party  optional, from partyFacts(): share a finished party instead (stills only; `card` then draws each player's card).
  */
-export function openShare({ Y, type = null, card = null, loop = null, chapter = null, onClose = null, root = document.getElementById('sheet-root') }) {
+export function openShare({ Y, type = null, card = null, loop = null, chapter = null, party = null, onClose = null, root = document.getElementById('sheet-root') }) {
   const facts = posterFacts(Y, type);
   const state = { fmt: 'story', blob: null, url: null, file: null };
   const ch = chapter ? { spec: chapter.spec, L: null } : null;
   const formats = loop || ch ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
-  const stem = `slashed-${facts.year}-${ch ? ch.spec.id : facts.type}`;
-  const caption = ch
+  const stem = `slashed-${facts.year}-${party ? 'party' : ch ? ch.spec.id : facts.type}`;
+  const caption = party ? party.caption : ch
     ? `${ch.spec.kicker}: ${ch.spec.big}. My ${facts.year} on Slash. #Slashed${facts.year}`
     : `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}`;
   const site = `${location.origin}${location.pathname}`;
@@ -336,7 +464,7 @@ export function openShare({ Y, type = null, card = null, loop = null, chapter = 
   const wrapEl = document.createElement('div');
   wrapEl.className = 'sheet-backdrop';
   wrapEl.innerHTML = `
-    <div class="sheet" role="dialog" aria-modal="true" aria-label="${ch ? 'Share this chapter' : 'Share your type'}">
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="${party ? 'Share this party' : ch ? 'Share this chapter' : 'Share your type'}">
       <div class="sheet-head">
         <h3>Share</h3>
         <button class="link quiet" data-act="close">Done</button>
@@ -390,7 +518,8 @@ export function openShare({ Y, type = null, card = null, loop = null, chapter = 
       const L = await chapterLoop(live.scale);
       if (mineJob !== job) return;
       canvas = L.still(state.fmt);
-    } else canvas = renderPoster(facts, state.fmt, { card });
+    } else if (party) canvas = renderPartyPoster(party, state.fmt, { card });
+    else canvas = renderPoster(facts, state.fmt, { card });
     const blob = await toBlob(canvas);
     if (mineJob !== job || !blob) return;
     if (state.url) URL.revokeObjectURL(state.url);

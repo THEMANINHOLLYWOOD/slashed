@@ -73,6 +73,38 @@ function vendorsMonth(Y, M, c) {
     <p class="note"><span>Biggest day: ${esc(M.biggestDay.label)}, ${usdShort(M.biggestDay.amount)}.</span> <span>${num(M.cards)} cards issued.</span></p>`;
 }
 
+/** One line of a letter: the words (which the ink sweeps across) and the point of the pen. */
+const penLine = (text, cls = '') => `<span class="ln${cls}"><span class="ink">${esc(text)}</span><i class="nib"></i></span>`;
+
+/**
+ * Set a letter up to be written by hand. Every line is one stroke of thought: the ink runs across
+ * it left to right at about the pace of a pen (`.ink`, `.nib` in styles.css), then the hand lifts,
+ * a little longer between paragraphs, and the name is signed last. Lines are never broken: if the
+ * widest does not fit this screen the whole letter is set smaller. Returns how long the writing
+ * takes, in milliseconds.
+ */
+function writeLetter(root) {
+  root.style.fontSize = '';
+  const lines = [...root.querySelectorAll('.ln')];
+  const room = root.parentElement.clientWidth - 2 * (parseFloat(getComputedStyle(root).getPropertyValue('--pad')) || 24);
+  const widest = Math.max(...lines.map((l) => l.offsetWidth));
+  if (widest > room) root.style.fontSize = `${(parseFloat(getComputedStyle(root).fontSize) * room / widest).toFixed(2)}px`;
+  let t = 0;
+  lines.forEach((l, i) => {
+    const sign = l.classList.contains('hand');
+    if (sign) t += 300;                                        // the hand moves down to sign
+    const dur = sign ? 1150 : Math.min(1300, Math.max(320, l.textContent.length * 42));
+    l.style.setProperty('--at', `${Math.round(t)}ms`);
+    l.style.setProperty('--dur', `${Math.round(dur)}ms`);
+    l.style.setProperty('--w', `${l.offsetWidth}px`);
+    const last = l === l.parentElement.lastElementChild || sign;   // the end of a paragraph: a longer breath
+    t += dur + (i === 0 ? 520 : last ? 460 : 130);
+  });
+  const stroke = root.querySelector('.stroke');
+  if (stroke) stroke.style.setProperty('--at', `${Math.round(t - 560)}ms`);
+  return 700 + t + 500;                                        // 700: the page settles before the first word (see .ink)
+}
+
 const figure = (c, attrs = 'data-fit') =>
   `<div class="fitbox r" style="--d:300"><span class="mega" ${c.value != null ? 'data-count' : ''} ${attrs} data-final="${esc(c.big)}">${c.value != null ? esc(c.fmt(0)) : esc(c.big)}</span></div>`;
 
@@ -344,16 +376,23 @@ const VIEW = {
     },
   },
 
-  // Thanks — a clip from a person. Until there is one, the chapter says where it goes.
+  // Thanks — a letter from a person: it writes itself, line by line, and is signed. Nothing else is on
+  // stage. (Given a clip instead, the clip plays and the reel stays for its length.)
   thanks: {
-    shot: () => ['returned', { still: true }], dur: 7, mood: 0.05,
-    html: (c) => `
+    shot: (c) => ['returned', { still: true, bare: !c.video }], dur: 9, mood: 0.05,
+    html: (c) => (c.video ? `
       <div class="clip">
         <video playsinline preload="metadata" src="${esc(c.video)}"></video>
-        <div class="clip-empty"><p class="eyebrow">Video placeholder</p><p class="note"><span>Put the clip at <b>${esc(c.video)}</b> and it plays here, then the reel moves on.</span></p></div>
       </div>
-      <div class="bc"><p class="eyebrow r" style="--d:120">${esc(c.kicker)}</p><p class="line r" style="--d:400">${esc(c.line)}</p></div>`,
-    enter(el, ctx) {
+      <div class="bc"><p class="eyebrow r" style="--d:120">${esc(c.kicker)}</p><p class="line r" style="--d:400">${esc(c.line)}</p></div>` : `
+      <div class="tl">${kicker(c)}</div>
+      <div class="letter">
+        <p>${penLine(c.to ? `${c.to},` : 'Hello,')}</p>
+        ${c.letter.map((para) => `<p>${[].concat(para).map((line) => penLine(line)).join('')}</p>`).join('')}
+        <p class="sign">${penLine(c.big, ' hand')}<svg class="stroke" viewBox="0 0 200 20" aria-hidden="true"><path pathLength="1" d="M5 13 C 52 5, 126 3, 195 9"/></svg></p>
+      </div>`),
+    enter(el, ctx, c) {
+      if (!c.video) { ctx.holdFor(writeLetter(el.querySelector('.letter')) / 1000 + 2.6); return; }
       const v = el.querySelector('video');
       el.classList.remove('has-clip');
       v.onloadeddata = () => {

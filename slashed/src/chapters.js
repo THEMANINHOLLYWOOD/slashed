@@ -258,9 +258,12 @@ export function chapters(Y, { type = null } = {}) {
     });
   }
 
-  // A thank-you from a person, on video.
-  if (Y.contact) {
-    out.push({ id: 'thanks', kicker: 'A thank you', big: Y.contact.name, line: `A word from ${Y.contact.name}.`, small: [], video: Y.contact.video });
+  // A thank-you from a person: a letter, or a clip when there is one.
+  if (Y.contact && (Y.contact.video || (Y.contact.letter || []).length)) {
+    out.push({
+      id: 'thanks', kicker: 'A thank you', big: Y.contact.name, line: `A word from ${Y.contact.name}.`, small: [],
+      video: Y.contact.video || null, letter: Y.contact.letter || [], to: Y.first || null,
+    });
   }
 
   // 10 Returned

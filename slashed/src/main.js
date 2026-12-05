@@ -100,7 +100,14 @@ const story = new Story($('#story'), {
   ...counting,
 });
 
-const party = new Party($('#party'), { onClose: () => showHub(), onRound: (i) => sfx.chapter({ i: i + 1, id: 'party' }), ...counting });
+const party = new Party($('#party'), {
+  onClose: () => showHub(), onRound: (i) => sfx.chapter({ i: i + 1, id: 'party' }), ...counting,
+  // A finished game as a picture: each player's card, with their type cut in, leaning back far enough to catch the lamp and read as silver.
+  onShare: (facts) => openShare({
+    Y: getYear(state.year), party: facts,
+    card: stage && dressType ? (w, h, t) => stage.snapshot(w, h, { rx: -0.5, ry: 0.2, rz: 0, scale: 1.22, dress: dressType(stage, t) }) : null,
+  }),
+});
 
 // Story: the year as a ride down a paper line (src/journey.js, shot `rails`).
 const journey = new Journey($('#journey'), { onClose: () => showHub(), onStop: (i) => sfx.chapter({ i, id: 'journey' }), ...counting });
@@ -116,6 +123,7 @@ const hub = new Hub($('#hub'), {
   onType: (id) => startReel({ at: 'standing', type: id }),
   onShare: () => share(),
   onParty: () => showParty(),
+  onReplay: (id) => showParty({ watch: id }),
   onStory: () => showJourney(),
   onIntro: () => show('intro'),
   onSpace: () => enterSpace(),
@@ -155,9 +163,9 @@ function startReel(opts = {}) {
   story.open(getYear(state.year), { type: state.type, ...opts });
 }
 
-function showParty() {
+function showParty(opts = {}) {
   show('party');
-  party.open(getYear(state.year));
+  party.open(getYear(state.year), opts);
 }
 
 function showJourney() {
