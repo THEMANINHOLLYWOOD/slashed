@@ -186,5 +186,7 @@ export const type = {
     S.emit('focus', { poke: ++S.state.pokes });
     return true;
   },
+  /** Each beat of the reel turns the card over and back, as a tap does. */
+  cue(S) { S.state.flipV += 19; },
   exit(S) { S.hero.material = S.cardMats; },
 };

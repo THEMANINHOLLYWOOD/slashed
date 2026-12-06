@@ -317,6 +317,10 @@ body.no-3d .slash-it { bottom: 46vh; }
 .chip::before { content: "/"; margin-right: .65em; opacity: .6; }
 .chip.rank { transition: opacity .3s ease; }
 .slide.probing .chip.rank { opacity: 0 !important; }
+/* Where a chapter has beats (story.js), its rank waits for the last one and lands with the year's figure. It keeps
+   its room meanwhile, so nothing moves when it arrives. */
+.chip.rank.wait { opacity: 0; transform: translate3d(0, 9px, 0); filter: blur(6px); transition: opacity .55s var(--ease), transform .9s var(--ease), filter .6s var(--ease); }
+.slide.ranked .chip.rank.wait { opacity: 1; transform: none; filter: none; transition-delay: .25s; }
 .bc .chip { text-align: center; }
 
 /* field — where they stand */

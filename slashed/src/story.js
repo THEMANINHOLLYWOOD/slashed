@@ -18,6 +18,24 @@ import { MONTHS_LONG } from './data.js';
 // How long the setup sentence holds the screen before a chapter's figure arrives.
 const LEAD = 2.5;
 
+// Beats. A chapter does not land its figure and then sit there: AFTER seconds later the figure counts on to
+// another number and the words around it change, and again every GAP seconds, while whatever on stage the
+// number is about steps forward (the shot's `cue`). The last beat brings the year's figure back, and only then
+// its rank, so the chapter ends on its best line. TAIL is how long that last beat stays before the reel moves on.
+const GAP = 1.9, AFTER = 0.7, TAIL = 2.2;
+/** How many times one amount is another, as people say it: 2×, 2.4×, 31×. */
+const times = (a, b) => { const r = a / Math.max(1e-9, b); return `${r >= 10 ? Math.round(r) : r.toFixed(1).replace(/\.0$/, '')}×`; };
+/** A day of the year by its index, as the calendar names it: "March 14". */
+const dayLabel = (Y, i) => { let m = 11; while (m > 0 && Y.monthStart[m] > i) m--; return `${MONTHS_LONG[m]} ${i - Y.monthStart[m] + 1}`; };
+/** The clock's figure as it counts round the dial: the hour, with am / pm written beside it as it goes. */
+const clockFmt = (el) => (v) => {
+  const r = ((Math.round(v) % 24) + 24) % 24, unit = el.querySelector('.unit');
+  if (unit) unit.textContent = unit.dataset.now = r < 12 ? 'am' : 'pm';
+  return String(r % 12 === 0 ? 12 : r % 12);
+};
+/** The year's figure again, for a chapter's last beat. */
+const yearBeat = (c) => ({ kicker: c.kicker, count: { to: c.value, fmt: c.fmt }, line: c.line, rank: true, cue: null });
+
 const kicker = (c) => `<p class="eyebrow r" style="--d:120">${esc(c.kicker)}</p>`;
 const small = (c, d = 1500, cls = 'r') =>
   (c.small.length ? `<p class="note ${cls}" style="--d:${d}">${c.small.map((s) => `<span>${esc(s)}</span>`).join(' ')}</p>` : '');
@@ -108,8 +126,24 @@ function writeLetter(root) {
 const figure = (c, attrs = 'data-fit') =>
   `<div class="fitbox r" style="--d:300"><span class="mega" ${c.value != null ? 'data-count' : ''} ${attrs} data-final="${esc(c.big)}">${c.value != null ? esc(c.fmt(0)) : esc(c.big)}</span></div>`;
 
-// The twin's facts come up one after another: the first with the rest of the words, then one every 2.1 seconds.
-const twinAt = (i) => (i === 0 ? 1500 : 4400 + (i - 1) * 2100);
+// When the sealed pouch first changes what is in it, and how often after that (FIRST and STEP in sealed.js).
+const SEALED = { first: 5.2, step: 2.9 };
+
+/** What came back, a part at a time, then the whole of it. The words leave a little after the last. */
+function returnedBeats(c, Y) {
+  return [
+    ...(Y.yield ? [
+      { kicker: 'Cashback', count: { to: Y.cashback, fmt: usd }, line: `On ${usdShort(Y.spend)} of card spend.`, cue: 1 },
+      { kicker: 'Treasury yield', count: { to: Y.yield, fmt: usd }, line: 'Just for sitting there.', cue: 1 },
+    ] : [
+      { kicker: 'On every dollar', big: pct(Y.cashback / Math.max(1, Y.spend), 1), line: `Back on ${usdShort(Y.spend)} of card spend.`, cue: 1 },
+    ]),
+    { ...yearBeat(c), cue: 1, run: (el, ui) => ui.after(2200, () => el.classList.add('held')) },
+  ];
+}
+
+// The twin's facts come up one after another: the first with the rest of the words, then one every 2 seconds.
+const twinAt = (i) => (i === 0 ? 1500 : 3700 + (i - 1) * 2000);
 /** The two figures under the twin's stacks, for one fact (a fact without figures leaves only the names). */
 function twinTags(el, f, swap) {
   el.querySelectorAll('.twl').forEach((t, i) => {
@@ -124,15 +158,31 @@ function twinTags(el, f, swap) {
 
 // One entry per chapter id: the shot behind it, how long it holds, its layout,
 // and anything that has to follow the camera.
+//
+// `beats(c, Y, el)`, where a chapter has them, is what it says after its figure lands, in order: any of the
+// words `say` takes (kicker, count, big, unit, line, note), `cue` (handed to the shot, which steps that thing
+// forward; null lets it go), `rank` (the rank line lands), `seg` (the agents' filter), `run` (anything else).
+// Beats start AFTER the chapter's own count has landed, or at `beatAt` seconds where nothing counts. The
+// chapter's length follows from them; `landAt` is only the guess the progress slash uses before the landing.
 const VIEW = {
   // 01 — bottom-left, under the current of cards.
   volume: {
-    shot: () => ['stream', {}], dur: 8.5, mood: 0.2,
-    html: (c) => `<div class="bl">${kicker(c)}${figure(c)}<p class="line r" style="--d:800">${esc(c.line)}</p>${small(c)}${rankTag(c, 2100)}</div>`,
-    enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2000, delay: 450 }),
+    shot: () => ['stream', {}], landAt: 1.6, mood: 0.2,
+    html: (c) => `<div class="bl">${kicker(c)}${figure(c)}<p class="line r" style="--d:800">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
+    enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 1800, delay: 400 }),
+    // A typical month, the biggest (its card turns to the lens), the biggest wire, and the year again.
+    beats(c, Y) {
+      const m = Y.peakMonth, top = Y.spendM[m];
+      return [
+        { kicker: 'Average month', count: { to: Y.avgMonth, fmt: usdShort }, line: 'Every month, on average.' },
+        { kicker: 'Biggest month', count: { to: top, fmt: usdShort }, line: `${MONTHS_LONG[m]}. ${times(top, Y.avgMonth)} your average.`, cue: m },
+        ...(Y.wires ? [{ kicker: 'Biggest wire in', count: { to: Y.wires.in, fmt: usdShort }, line: `The biggest out was ${usdShort(Y.wires.out)}.`, cue: null }] : []),
+        yearBeat(c),
+      ];
+    },
     // Touch a card: it is a month, and the figure becomes that month's.
     focus(el, d, c, Y, ui) {
-      if (!d) return ui.say(el, base(c));
+      if (!d) return ui.say(el, ui.base(c));
       const v = Y.spendM[d.month], diff = v / Y.avgMonth - 1, name = MONTHS_LONG[d.month];
       ui.say(el, {
         kicker: `Volume · ${name}`, count: { to: v, fmt: usdShort }, line: `${name} moved ${usdShort(v)}.`,
@@ -143,12 +193,25 @@ const VIEW = {
 
   // 02 — the figure is pinned to the top of the tallest day.
   spike: {
-    shot: (c, Y) => ['calendar', { daily: Y.daily, monthStart: Y.monthStart, spike: Y.spike }], dur: 9, mood: 0.07,
+    shot: (c, Y) => ['calendar', { daily: Y.daily, monthStart: Y.monthStart, spike: Y.spike }], landAt: 2.4, mood: 0.07,
     html: (c) => `
       <div class="tl">${kicker(c)}</div>
       <div class="pin"><span class="mega" data-count data-final="${esc(c.big)}">${esc(c.fmt(0))}</span></div>
-      <div class="bl"><p class="line late">${esc(c.line)}</p>${small(c, 500, 'late')}${rankTag(c, 900, 'late')}</div>`,
+      <div class="bl"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
     enter: (el, ctx, c) => ctx.follow(el.querySelector('[data-count]'), c.value, c.fmt, { dur: 2600, delay: 1500 }),
+    // The figure hops off the spike to an ordinary day, then to the runner-up, then home.
+    beats(c, Y) {
+      const d = Y.daily, s = Y.spike.doy;
+      const days = d.map((_, i) => i).filter((i) => d[i] > 0).sort((a, b) => d[a] - d[b]);
+      const away = days.filter((i) => Math.abs(i - s) > 45);          // somewhere else in the year, so the figure travels
+      const typ = (away.length ? away : days)[Math.floor((away.length ? away : days).length / 2)];
+      const run = days.filter((i) => i !== s && Math.abs(i - s) > 3).pop();
+      return [
+        ...(typ != null ? [{ kicker: 'An ordinary day', count: { to: d[typ], fmt: usdShort }, line: `${dayLabel(Y, typ)}. The spike was ${times(Y.spike.amount, d[typ])} that.`, cue: typ }] : []),
+        ...(run != null ? [{ kicker: 'Runner-up', count: { to: d[run], fmt: usdShort }, line: `${dayLabel(Y, run)}. ${d[run] >= 0.7 * Y.spike.amount ? 'Close. Not quite.' : 'Not even close.'}`, cue: run }] : []),
+        yearBeat(c),
+      ];
+    },
     track(el, S, st) {
       if (!st.anchor) return;
       const pin = el.querySelector('.pin');
@@ -157,14 +220,20 @@ const VIEW = {
       const half = pin.offsetWidth / 2, w = el.clientWidth;
       const off = el.getBoundingClientRect();
       const x = Math.min(w - half - 16, Math.max(half + 16, p.x - off.left));
-      pin.style.transform = `translate3d(${(x - half).toFixed(1)}px, ${Math.max(58, p.y - off.top - pin.offsetHeight - 6).toFixed(1)}px, 0)`;
+      const y = Math.max(58, p.y - off.top - pin.offsetHeight - 6);
+      // A long way (the reel moving it to another day) it glides; a short way (a finger, the spike rising) it keeps up.
+      const k = pin._x == null || !st.pinMoved ? 1 : Math.hypot(x - pin._x, y - pin._y) > 30 ? 0.16 : 0.5;
+      pin._x = pin._x == null ? x : pin._x + (x - pin._x) * k;
+      pin._y = pin._y == null ? y : pin._y + (y - pin._y) * k;
+      st.pinMoved = true;
+      pin.style.transform = `translate3d(${(pin._x - half).toFixed(1)}px, ${pin._y.toFixed(1)}px, 0)`;
       pin.style.opacity = S.meter > 0.02 ? 1 : 0;
     },
     // Touch any day: the figure leaves the spike and lands on it.
     focus(el, d, c, Y, ui) {
-      if (!d) return ui.say(el, base(c));
+      if (!d) return ui.say(el, ui.base(c));
       ui.say(el, {
-        count: { to: d.amount, fmt: usdShort }, line: `${d.label}. ${usdShort(d.amount)}.`,
+        kicker: c.kicker, count: { to: d.amount, fmt: usdShort }, line: `${d.label}. ${usdShort(d.amount)}.`,
         note: `<span>${d.day === Y.spike.doy ? 'Your biggest day of the year.' : `${pct(d.amount / Y.spike.amount)} of your biggest day.`}</span>`,
       });
     },
@@ -173,14 +242,27 @@ const VIEW = {
   // 03 — figure top-left, counting each card as it lands; the line waits for the last one.
   issued: {
     shot: (c, Y) => ['tower', { count: Y.cards }],
-    dur: (c, Y, S) => 5.3 + (S && S.state.build ? S.state.build : 4.5), mood: 0.07,
+    landAt: 5.5, mood: 0.07,
     html: (c) => `
       <div class="tl">${kicker(c)}${figure(c, 'data-fit data-max="46"')}</div>
-      <div class="bl narrow"><p class="line late">${esc(c.line)}</p>${small(c, 500, 'late')}${rankTag(c, 900, 'late')}</div>`,
+      <div class="bl narrow"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
     enter: (el, ctx, c) => ctx.follow(el.querySelector('[data-count]'), c.value, c.fmt, { dur: 5200, delay: 1900 }),
+    // The tower opens at the month that issued the most, then at its foot, where the year's first card is.
+    beats(c, Y) {
+      const out = [];
+      if (Y.cards >= 12) {
+        let m = 0;
+        Y.cardsM.forEach((v, i) => { if (v > Y.cardsM[m]) m = i; });
+        const below = Y.cardsM.slice(0, m).reduce((a, v) => a + v, 0);
+        out.push({ kicker: 'Busiest month', count: { to: Y.cardsM[m], fmt: num }, line: `New cards in ${MONTHS_LONG[m]} alone.`, cue: (below + Y.cardsM[m] / 2) / Y.cards });
+      }
+      if (Y.cards > 1) out.push({ kicker: 'First card', big: Y.firstCardMonth, line: Y.since ? `On Slash since ${Y.since}.` : 'Where the stack began.', cue: 0 });
+      out.push(yearBeat(c));
+      return out;
+    },
     // Run a hand up the tower: the figure is the card under it.
     focus(el, d, c, Y, ui) {
-      if (!d) return ui.say(el, base(c));
+      if (!d) return ui.say(el, ui.base(c));
       const nth = Math.max(1, Math.round(((d.card + 1) / d.of) * Y.cards));
       let m = 0, run = Y.cardsM[0];
       while (run < nth && m < 11) run += Y.cardsM[++m];
@@ -193,7 +275,13 @@ const VIEW = {
 
   // 04 — a ranked column under a row of months. Pick a month and the column becomes that month.
   vendors: {
-    shot: (c, Y) => ['months', { months: Y.loyal.months >= 6 ? Y.loyal.months : Y.top5[0].months }], dur: 11, mood: 0.07,
+    shot: (c, Y) => ['months', { months: Y.loyal.months >= 6 ? Y.loyal.months : Y.top5[0].months }], beatAt: 3.4, gap: 2.6, mood: 0.07,
+    // The reel picks the two biggest months itself (a column of five takes a little longer to read), then the year.
+    beats(c, Y) {
+      const by = Y.spendM.map((_, i) => i).sort((a, b) => Y.spendM[b] - Y.spendM[a]);
+      const pick = (m) => ({ cue: m, run: (el, ui) => VIEW.vendors.focus(el, m < 0 ? null : { month: m }, c, Y, ui) });
+      return [pick(by[0]), pick(by[1]), pick(-1)];
+    },
     html: (c) => `
       <p class="cue"><span class="r" style="--d:2600">Pick a month</span></p>
       <div class="bl">${vendorsYear(c)}</div>`,
@@ -225,7 +313,17 @@ const VIEW = {
 
   // 05 — each label hangs beside its run of cards; the biggest one is the headline.
   mix: {
-    shot: (c) => ['ribbon', { parts: c.parts }], dur: 9.5, mood: 0.14,
+    shot: (c) => ['ribbon', { parts: c.parts }], beatAt: 3.4, mood: 0.14,
+    // The next two runs take the headline in turn (their cards fan out), then the biggest has it back.
+    beats(c, Y) {
+      const top = c.parts.findIndex((p) => p.top);
+      const next = c.parts.map((_, i) => i).filter((i) => i !== top).sort((a, b) => c.parts[b].share - c.parts[a].share).slice(0, 2);
+      return [
+        ...next.map((k) => ({ part: k, line: `${c.parts[k].label}. ${usdShort(Y.mix[k].amount)} this year.`, cue: k, run: headline })),
+        { part: top, line: c.line, cue: null, run: headline },
+      ];
+      function headline(el, ui) { VIEW.mix.focus(el, null, c, Y, ui); }
+    },
     html: (c) => `
       <div class="tl">${kicker(c)}</div>
       <div class="tags">
@@ -250,29 +348,44 @@ const VIEW = {
         } else if (label.style.fontSize) label.style.fontSize = '';
       });
     },
-    // Touch a run of cards: its label becomes the headline.
+    // Touch a run of cards: its label becomes the headline. Let go, and the one the reel is on has it again.
     focus(el, d, c, Y, ui) {
-      const k = d ? d.part : c.parts.findIndex((p) => p.top);
+      const rest = ui.base(c);
+      const k = d ? d.part : rest.part ?? c.parts.findIndex((p) => p.top);
       el.querySelectorAll('.tag').forEach((t, i) => t.classList.toggle('top', i === k));
       const part = c.parts[k];
-      ui.say(el, { line: d ? `${part.label}: ${pct(part.share)} of spend, ${usdShort(Y.mix[k].amount)}.` : c.line });
+      ui.say(el, { line: d ? `${part.label}: ${pct(part.share)} of spend, ${usdShort(Y.mix[k].amount)}.` : rest.line });
     },
   },
 
   // 06 — the hour sits in the middle of the dial.
   clock: {
-    shot: (c, Y) => ['dial', { values: Y.hours, peak: Y.peakHour, lead: c.setup ? LEAD : 0 }], dur: 9.5, mood: 0.14,
+    shot: (c, Y) => ['dial', { values: Y.hours, peak: Y.peakHour, lead: c.setup ? LEAD : 0 }], beatAt: 4.4, mood: 0.14,
     html: (c, Y) => `
       <div class="tl">${kicker(c)}</div>
       <div class="pin centre"><span class="mega" data-value="${Y.peakHour}">${esc(c.big.replace(/[ap]m$/, ''))}</span><span class="unit">${esc(c.big.slice(-2))}</span></div>
-      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${small(c, 3400)}</div>`,
+      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p></div>`,
     track: trackCentre,
+    // The figure counts round to the quietest hour (its card steps out, a roll runs round from it), then the
+    // longest streak, then the peak again.
+    beats(c, Y, el) {
+      let q = 0;
+      Y.hours.forEach((v, i) => { if (v < Y.hours[q]) q = i; });
+      const h = Y.peakHour;
+      return [
+        { kicker: 'Quietest hour', count: { to: q, fmt: clockFmt(el) }, line: 'Hardly a swipe.', cue: q },
+        Y.streak >= 14
+          ? { kicker: 'Longest streak', big: String(Y.streak), unit: 'days', line: 'In a row, with a swipe every day.', cue: null }
+          : { kicker: 'Hardest quarter', big: `Q${Y.hardestQuarter}`, unit: '', line: 'Your busiest three months.', cue: null },
+        { kicker: c.kicker, big: String(h % 12 === 0 ? 12 : h % 12), unit: h < 12 ? 'am' : 'pm', line: c.line, cue: null, value: h },
+      ];
+    },
     // Point at an hour: its card steps out and the middle of the dial counts round to it.
     focus(el, d, c, Y, ui) {
+      if (!d && ui.beat()) return ui.say(el, ui.beat());
       const h = d ? d.idx : Y.peakHour, at = hourShort(h);
-      const unit = el.querySelector('.unit');
       ui.say(el, {
-        count: { to: h, fmt: (v) => { const r = ((Math.round(v) % 24) + 24) % 24; unit.textContent = r < 12 ? 'am' : 'pm'; return String(r % 12 === 0 ? 12 : r % 12); } },
+        kicker: c.kicker, count: { to: h, fmt: clockFmt(el) },
         line: d && h !== Y.peakHour ? `${pct(d.value, 1)} of the year’s swipes landed at ${at}.` : c.line,
       });
     },
@@ -280,7 +393,17 @@ const VIEW = {
 
   // 07 — the count bottom-left, the three furthest places set against it.
   map: {
-    shot: (c, Y) => ['globe', { hq: Y.hq, countries: Y.countries }], dur: 10.5, mood: 0.1,
+    shot: (c, Y) => ['globe', { hq: Y.hq, countries: Y.countries }], landAt: 3.2, gap: 1.75, mood: 0.1,
+    // Each of the three furthest places in turn: its name, its distance, its landing lit on the globe.
+    beats(c, Y) {
+      const far = (name) => (el) => el.querySelectorAll('.far li').forEach((li) => li.classList.toggle('on', li.dataset.name === name));
+      return [
+        ...Y.countries.slice(0, 3).map((p) => ({
+          kicker: p.city === (p.short || p.name) ? p.city : `${p.city}, ${p.short || p.name}`, count: { to: p.miles, fmt: num }, line: `Miles from HQ in ${Y.hq.city}.`, cue: p.short || p.name, place: p.short || p.name, run: far(p.short || p.name),
+        })),
+        { ...yearBeat(c), place: null, run: far(null) },
+      ];
+    },
     html: (c) => `
       <div class="tl">${kicker(c)}</div>
       <div class="bl">
@@ -295,20 +418,23 @@ const VIEW = {
     // Point at a landing: the figure becomes the distance.
     focus(el, d, c, Y, ui) {
       if (d && !d.place) return;
-      el.querySelectorAll('.far li').forEach((li) => li.classList.toggle('on', !!d && li.dataset.name === (d.place.short || d.place.name)));
-      if (!d) return ui.say(el, base(c));
+      const on = d ? d.place.short || d.place.name : ui.base(c).place;
+      el.querySelectorAll('.far li').forEach((li) => li.classList.toggle('on', !!on && li.dataset.name === on));
+      if (!d) return ui.say(el, ui.base(c));
       ui.say(el, { kicker: `${d.place.city}, ${d.place.short || d.place.name}`, count: { to: d.place.miles, fmt: num }, line: `${num(d.place.miles)} miles from HQ in ${Y.hq.city}.` });
     },
   },
 
   // 08 — set in the middle of the wall, like one more line of it.
   agents: {
-    shot: () => ['agents', {}], dur: 8.5, mood: 0.04,
+    shot: () => ['agents', {}], landAt: 1.7, gap: 2.1, mood: 0.04,
+    // The wall shows only the API calls, then only MCP, then everything, with the rank.
+    beats: (c, Y) => [...(Y.agents.api ? [{ seg: 1 }] : []), ...(Y.agents.mcp ? [{ seg: 2 }] : []), { seg: 0, rank: true }],
     html: (c, Y) => `<div class="mid">${kicker(c)}${figure(c, 'data-fit data-max="38"')}<p class="line r" style="--d:900">${esc(c.line)}</p>
       <p class="segs r" style="--d:1500">
         ${Y.agents.api ? `<button data-act="seg" data-seg="1">${num(Y.agents.api)} API</button>` : ''}
         ${Y.agents.mcp ? `<button data-act="seg" data-seg="2">${num(Y.agents.mcp)} MCP</button>` : ''}
-      </p>${rankTag(c, 2100)}</div>`,
+      </p>${rankTag(c, 0, 'wait')}</div>`,
     enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2600, delay: 400, easing: ease.outCubic }),
     // Press a count: the wall shows only those calls and the figure follows.
     seg(el, kind, c, Y, ui, S) {
@@ -324,23 +450,31 @@ const VIEW = {
 
   // Hours — the same dial, turned into a year: a card for every week.
   hours: {
-    shot: (c, Y) => ['dial', { values: Y.weeks, peak: Y.peakWeek, lead: c.setup ? LEAD : 0 }], dur: 9.5, mood: 0.14,
+    shot: (c, Y) => ['dial', { values: Y.weeks, peak: Y.peakWeek, lead: c.setup ? LEAD : 0 }], landAt: 3.6, mood: 0.14,
     html: (c) => `
       <div class="tl">${kicker(c)}</div>
       <div class="pin centre"><span class="mega" data-count data-final="${esc(c.big)}">0</span><span class="unit">hrs</span></div>
-      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${small(c, 3400)}${rankTag(c, 3800)}</div>`,
+      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
+    // The busiest week (a roll runs round the year from it), an ordinary week, then the year with its rank.
+    beats: (c, Y) => [
+      { kicker: 'Busiest week', count: { to: Y.weeks[Y.peakWeek], fmt: num }, line: `The week of ${Y.weekLabels[Y.peakWeek]}.`, cue: Y.peakWeek },
+      { kicker: 'Average week', count: { to: Math.max(1, Math.round(Y.hoursIn / 52)), fmt: num }, line: 'Every week, on average.', cue: null },
+      yearBeat(c),
+    ],
     enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2000, delay: 2250, easing: ease.outCubic }),
     track: trackCentre,
     // Point at a week: the figure counts to the hours spent in it.
     focus(el, d, c, Y, ui) {
-      if (!d) return ui.say(el, base(c));
-      ui.say(el, { count: { to: d.value, fmt: num }, line: `Week of ${Y.weekLabels[d.idx]}: ${num(d.value)} hours.` });
+      if (!d) return ui.say(el, ui.base(c));
+      ui.say(el, { kicker: c.kicker, count: { to: d.value, fmt: num }, unit: 'hrs', line: `Week of ${Y.weekLabels[d.idx]}: ${num(d.value)} hours.` });
     },
   },
 
   // 09 — a poster: the type, a word to a line, under the little scene on the card.
   standing: {
-    shot: (c) => ['type', { type: c.type }], dur: 12, mood: 0.12, share: true,
+    shot: (c) => ['type', { type: c.type }], beatAt: 3.0, gap: 2.0, mood: 0.12, share: true,
+    // One more thing about the type every two seconds, and the card turns over with each.
+    beats: (c, Y) => [...typeFacts(Y, c.type).filter(Boolean).slice(0, 3).map((line) => ({ line, cue: 1 })), { line: c.line, cue: 1 }],
     html: (c) => `
       <div class="bl">
         ${kicker(c)}
@@ -360,7 +494,7 @@ const VIEW = {
   // changes, the label, the figure and the line change with it.
   field: {
     shot: (c) => ['sealed', { symbols: c.feats.map((f) => f.symbol) }],
-    dur: (c) => 3.5 + (c.feats.length - 1) * 3.4 + 3.2, mood: 0.12,
+    dur: (c) => SEALED.first + (c.feats.length - 2) * SEALED.step + 0.72 + 2.6 - LEAD, mood: 0.12,
     html: (c) => `<div class="bc">${kicker(c)}
       <div class="fitbox r" style="--d:300"><span class="mega" data-fit data-max="27" data-final="Top 50%">Top 50%</span></div>
       <p class="line r" style="--d:800">${esc(c.line)}</p></div>`,
@@ -441,12 +575,14 @@ const VIEW = {
 
   // 10 — centred under the card; the words leave before the last frame.
   returned: {
-    shot: () => ['returned', {}], dur: 10.4, mood: 0.2,
-    html: (c) => `<div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="30"')}<p class="line r" style="--d:800">${esc(c.line)}</p>${small(c, 1300)}${rankTag(c, 1800)}</div>`,
+    // The camera goes in close on the wordmark a second after the last beat (so the words have the room first).
+    shot: (c, Y) => ['returned', { holdAt: (c.setup ? LEAD : 0) + 1.6 + AFTER + (returnedBeats(c, Y).length - 1) * GAP + 1.0 }], landAt: 1.6, tail: 3.4, mood: 0.2,
+    html: (c) => `<div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="30"')}<p class="line r" style="--d:800">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
     enter(el, ctx, c) {
-      ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2600, delay: 600 });
-      ctx.after(5900, () => el.classList.add('held'));
+      ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2400, delay: 500 });
     },
+    // What it is made of, the card turning with each, then the whole of it; the words leave before the last frame.
+    beats: (c, Y) => returnedBeats(c, Y),
     // Turn the card over: the total splits into what it is made of.
     focus(el, d, c, Y, ui) {
       if (!d || d.face == null) return;
@@ -474,6 +610,7 @@ export class Story {
     this.tweens = [];
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.hold = 0; this.seg = 0; this.lead = 0; this.durOverride = 0;
+    this.beats = null; this.beatK = -1; this.beatNext = Infinity; this.beatWords = null; this.beatWait = 0; this.handOn = false;
     this.stage = null;
     this.want = null;
 
@@ -612,6 +749,7 @@ export class Story {
     if (d && this.stage && this.stage.pending) return;
     if (!d && !this.focused) return;                        // nothing was being touched: nothing to put back
     this.focused = !!d;
+    this.handOn = !!d && d.poke == null && d.face == null && d.feat == null;   // resting on something, not a tap that has been and gone
     if (d && d.feat != null) this.feat = d.feat;            // which thing the pouch holds now (shareOf posts that one)
     // The reel always moves on by itself. A finger on something holds it a moment (a picked month a little longer);
     // a cursor that only passes over things changes the words but never stops the clock.
@@ -630,7 +768,53 @@ export class Story {
       after: (ms, fn) => { this.waits.push({ t: ms / 1000, fn, fired: false }); },
       fit: (el) => this.fit(el),
       swap: (n, html) => this.swap(n, html),
+      /** What the words go back to when a hand lets go: the beat the reel is on, else the year's own. */
+      base: (c) => this.baseWords(c),
+      /** The beat the reel is on (null before the first). */
+      beat: () => this.beatWords,
     };
+  }
+
+  baseWords(c) {
+    const bw = this.beatWords;
+    if (!bw) return base(c);
+    const w = { ...base(c), ...bw };
+    if (bw.big != null) delete w.count;
+    if (bw.count) delete w.big;
+    return w;
+  }
+
+  /** A chapter with beats runs this long, until its figure has landed and the real length is known. */
+  planned(v) {
+    return this.lead + (v.beatAt ?? (v.landAt ?? 2.5) + AFTER) + (this.beats.length - 1) * (v.gap || GAP) + (v.tail || TAIL);
+  }
+
+  /** The chapter's figure is in: its beats begin shortly, and now its length is known. */
+  armBeats() {
+    if (!this.beats || this.beatK >= 0 || this.beatNext !== Infinity) return;
+    const v = this.view;
+    // (Never before the chapter's own words have had the screen a moment: a figure can land under the setup sentence.)
+    this.beatNext = Math.max(this.elapsed + AFTER, this.lead + 2.2);
+    this.durOverride = this.beatNext + (this.beats.length - 1) * (v.gap || GAP) + (v.tail || TAIL);
+  }
+
+  /** The next beat: new words (the figure counting on to its next number), and the stage pointing at what it is about. */
+  playBeat() {
+    // A hand resting on the stage has the words: the beat waits for it to let go, but not for long.
+    if (this.handOn && this.beatWait < 2.4) { this.beatWait += 0.3; this.beatNext += 0.3; if (this.durOverride) this.durOverride += 0.3; return; }
+    const v = this.view, c = this.chapter, S = this.stage, el = this.slidesEl.children[this.i];
+    const k = ++this.beatK, b = this.beats[k];
+    this.beatNext = k + 1 < this.beats.length ? this.elapsed + (v.gap || GAP) : Infinity;
+    const words = {};
+    for (const key of Object.keys(b)) if (key !== 'cue' && key !== 'rank' && key !== 'seg' && key !== 'run') words[key] = b[key];
+    if (words.count) words.count = { to: words.count.to, fmt: words.count.fmt };   // put back from wherever the figure is then
+    this.beatWords = words;
+    el.dataset.beaten = '1';
+    this.say(el, b);
+    el.classList.toggle('ranked', !!b.rank);
+    if ('cue' in b && S && !S.pending && S.shot && S.shotName === this.want[0] && S.shot.cue) S.shot.cue(S, b.cue);
+    if (b.seg != null && v.seg) { this.seg = b.seg; v.seg(el, b.seg, c, this.Y, this.ui(), S); }
+    if (b.run) b.run(el, this.ui(), S);
   }
 
   /**
@@ -652,7 +836,7 @@ export class Story {
     if (w.big != null && !w.count) beat++;                          // the figure goes second
     set('.line', w.line == null ? null : esc(w.line));
     set('.note', w.note);
-    set('.unit', w.unit == null ? null : esc(w.unit), false);
+    set('.unit', w.unit == null ? null : esc(w.unit), !w.count && w.big != null);   // a new kind of figure: its unit turns with it
     const m = el.querySelector('.mega');
     if (m && (w.big != null || w.count)) {
       this.tweens = this.tweens.filter((t) => t.el !== m);          // whatever was counting stops
@@ -666,7 +850,7 @@ export class Story {
       } else if (m.dataset.now !== digitize(text)) {
         m.dataset.now = digitize(text);
         if (quiet) m.innerHTML = digitize(text); else this.swap(m, digitize(text), 45);
-        m.dataset.value = '';
+        m.dataset.value = w.value ?? '';                             // what a count from here starts at (the clock's hour)
       }
     }
   }
@@ -856,7 +1040,7 @@ export class Story {
       // The note comes when the figure stops changing, which with a long ease is well before the tween ends.
       const step = Math.floor(p * tw.steps);
       if (step > tw.k) { tw.k = step; if (!tw.landed) this.cb.onStep && this.cb.onStep(p); }
-      if (!tw.landed && p > 0.5 && text === (tw.end ?? (tw.end = tw.fmt(tw.to)))) { tw.landed = true; this.cb.onLand && this.cb.onLand(); }
+      if (!tw.landed && p > 0.5 && text === (tw.end ?? (tw.end = tw.fmt(tw.to)))) { tw.landed = true; this.cb.onLand && this.cb.onLand(); if (tw.main) this.armBeats(); }
       if (p >= 1) { tw.done = true; tw.onDone && tw.onDone(); }
     }
   }
@@ -867,7 +1051,7 @@ export class Story {
       el.innerHTML = digitize(fmt(0));
       el.dataset.value = to;
       this.tweens.push({
-        el, to, fmt, meter,
+        el, to, fmt, meter, main: true,
         // In spatial mode the floating caption counts along with the DOM.
         live: !!(this.stage && this.stage.spatial && this.caption && this.caption.big === fmt(to)),
         dur: this.reduced ? Math.min(dur, 0.4) : dur,
@@ -917,6 +1101,7 @@ export class Story {
     const p = { ...params };
     if ('lead' in p) p.lead = 0;
     if ('auto' in p) p.auto = true;                        // nobody is there to say which fact is up: it steps through them
+    delete p.holdAt;                                       // the reel's beats set that; a share piece keeps its own
     if (c.id === 'field') {
       // The pouch shows one thing at a time: post the one that is in it now, with its own words.
       const f = c.feats[(c === this.chapter ? this.feat || 0 : 0) % c.feats.length];
@@ -946,7 +1131,7 @@ export class Story {
     const els = this.slidesEl.children;
     if (this.i >= 0 && els[this.i] && this.i !== i) {
       const old = els[this.i];
-      old.classList.remove('on', 'landed', 'held', 'probing');
+      old.classList.remove('on', 'landed', 'held', 'probing', 'ranked');
       old.setAttribute('aria-hidden', 'true');
       // It leaves in the time the stage takes to dip, rather than being switched off.
       if (!this.reduced) {
@@ -957,13 +1142,17 @@ export class Story {
     }
     this.i = i;
     this.elapsed = 0;
-    this.hold = 0; this.seg = 0; this.feat = 0; this.focused = false; this.durOverride = 0;
+    this.hold = 0; this.seg = 0; this.feat = 0; this.focused = false; this.handOn = false; this.durOverride = 0;
+    this.beats = null; this.beatK = -1; this.beatNext = Infinity; this.beatWords = null; this.beatWait = 0;
     if (this.i >= 0 && els[this.i]) els[this.i].querySelectorAll('video').forEach((v) => v.pause());
     const next = this.list[i];
     this.lead = next && next.setup ? LEAD : 0;
     const el = els[i];
     if (this.leaving && this.leaving.el === el) this.leaving = null;
-    el.classList.remove('landed', 'held', 'out', 'probing');
+    el.classList.remove('landed', 'held', 'out', 'probing', 'ranked', 'picked');
+    // Its beats left it saying something else last time: start from its own words again.
+    if (el._fresh == null) el._fresh = el.innerHTML;
+    else if (el.dataset.beaten) { el.innerHTML = el._fresh; delete el.dataset.beaten; }
     el.classList.toggle('pre', this.lead > 0);
     el.style.setProperty('--lead', `${this.lead * 1000}ms`);
     if (this.lead) this.waits.push({ t: this.lead, fn: () => el.classList.remove('pre'), fired: false });
@@ -993,6 +1182,9 @@ export class Story {
     this.caption = { kicker: c.kicker, big: c.big, bigLabel: '', quote: c.line, bigSerif: c.id === 'standing' };
     this.setShot(v.shot(c, this.Y));
     this.fit(el);
+    this.beats = v.beats ? v.beats(c, this.Y, el) : null;
+    if (this.beats && !this.beats.length) this.beats = null;
+    if (this.beats && v.beatAt != null) { this.beatNext = this.lead + v.beatAt; this.durOverride = this.planned(v); }
     v.enter && v.enter(el, this.ctx(), c);
     this.cb.onMood && this.cb.onMood(v.mood ?? 0.14);
     this.stage && this.stage.setCaption(this.caption);
@@ -1036,8 +1228,13 @@ export class Story {
     }
     if (this.paused) return;
     if (this.hold > 0) { this.hold -= dt; return; }          // a hand is on something: wait (but not for ever)
-    const dur = this.durOverride || this.lead + (typeof v.dur === 'function' ? v.dur(c, this.Y, S && !S.pending ? S : null) : v.dur);
+    const dur = this.durOverride || (this.beats ? this.planned(v) : this.lead + (typeof v.dur === 'function' ? v.dur(c, this.Y, S && !S.pending ? S : null) : v.dur));
     this.elapsed += dt;
+    if (this.beats) {
+      // The count never said it landed (the stage was away, say): start the beats anyway.
+      if (this.beatK < 0 && this.beatNext === Infinity && this.elapsed > this.lead + (v.landAt ?? 2.5) + 2.5) this.armBeats();
+      if (this.elapsed >= this.beatNext) this.playBeat();
+    }
     const p = Math.min(1, this.elapsed / dur);
     this.ticksEl.children[this.i].firstChild.firstChild.style.transform = `scaleY(${p})`;
     if (p >= 1) this.next();

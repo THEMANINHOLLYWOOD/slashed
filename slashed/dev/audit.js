@@ -108,6 +108,8 @@ export async function audit() {
         await look(`${where} touched ${JSON.stringify(d).slice(0, 40)}`);
       }
       stage.emit('focus', null);
+      // What the chapter says by itself after its figure lands, one beat at a time (story.js).
+      while (story.beats && story.beatK < story.beats.length - 1) { story.playBeat(); await look(`${where} beat ${story.beatK}`); }
       if (c.id === 'agents') for (const b of slide().querySelectorAll('[data-seg]')) { b.click(); await look(`${where} ${b.textContent}`); }
     }
     story.go(story.list.length);

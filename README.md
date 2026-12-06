@@ -45,6 +45,17 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   or space on, ← ↑ A W back, a number goes straight to that chapter (type two
   digits quickly for 10 and up), Esc leaves; there is a small Exit beside Share.
   A quick flick down also leaves.
+- **No still screens.** Once a chapter's figure lands, it keeps going: about
+  every two seconds the figure counts on to another number with new words
+  (Volume: average month, biggest month, biggest wire in), and the thing on
+  stage it is about steps forward — the month's card runs into the middle and
+  turns to the lens, the figure hops to another day on the calendar, the tower
+  opens at a month, a run of cards fans out, a card steps out of the dial and a
+  roll runs round it, a landing lights on the globe, the wall filters, the card
+  turns over. The last beat brings the year's figure back, and only then its
+  rank. These are `beats` in `VIEW` (`story.js`) and `cue` on each shot; a
+  chapter's length follows from its beats. A hand on the stage has the words
+  while it is there; letting go puts back the beat the reel is on.
 - **The slashes at the top** are the chapters: tap one to jump to it. (Centred
   on a wide screen, at the left on a phone.) On a desk, pointing at them shows
   each one's number.

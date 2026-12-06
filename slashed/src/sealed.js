@@ -19,7 +19,7 @@ const NU = 46, NV = 64, CRIMP = 0.085;
 const HALF = 0.085, BEVEL = 0.03;          // the object: half its thickness, and its rounded edge
 const AT = [0, 1.3, 0];
 const SCALE = 1.7;
-const FIRST = 6.0, STEP = 3.4, SWAP = 1.7; // when the first change comes (the setup sentence has gone by then), and how often
+const FIRST = 5.2, STEP = 2.9, SWAP = 1.7; // when the first change comes (the setup sentence has gone by then), and how often (story.js SEALED keeps the same two)
 
 const eu = new THREE.Euler();
 const v1 = new THREE.Vector3();

@@ -198,7 +198,8 @@ export const globe = {
       S.emit('focus', hot ? { place: hot.c } : null);
     }
     for (const arc of K.list) {
-      arc.hover = lerp(arc.hover, arc === hot ? 1 : 0, damp(10, dt));
+      const lit = arc === hot || (!hot && !!st.cue && (arc.c.short || arc.c.name) === st.cue);   // a hand's, else the reel's
+      arc.hover = lerp(arc.hover, lit ? 1 : 0, damp(10, dt));
       const pulse = arc.isFar ? 1 + 0.25 * Math.sin(S.time * 3.2) : 1;
       arc.dot.scale.setScalar((arc.isFar ? 0.04 : 0.024) * arc.grow * pulse * (1 + arc.hover * 0.9) + 0.0001);
     }
@@ -232,5 +233,7 @@ export const globe = {
     st.hot.at = S.el;                                          // send that one again
     return true;
   },
+  /** The reel names a place (null: none): its landing swells and lights, as under a finger. */
+  cue(S, name) { S.state.cue = name || null; },
   exit(S) { if (S.globeKit) S.globeKit.rig.visible = false; },
 };

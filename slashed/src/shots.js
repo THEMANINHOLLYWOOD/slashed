@@ -97,7 +97,7 @@ function overSheets(S, q, n, rest, scale = 1, slideX = null, slideY = null) {
 // them, so each owns its own stretch of the path and can roll about its long
 // axis; the two ribbons are seven units apart.
 
-const STREAM = { gap: 1.86, len: 44.64, at: [0.5, 1.5, -2.5] };
+const STREAM = { gap: 1.86, len: 44.64, at: [0.5, 1.5, -2.5], cue: -0.8 };   // cue: where along the path a card the reel points at comes to rest
 const FLOW = new THREE.Vector3(-0.36, -0.69, 0.63).normalize();              // down, left, and toward the lens
 const FACE = new THREE.Vector3(0.1, 0.3, 1).addScaledVector(FLOW, -new THREE.Vector3(0.1, 0.3, 1).dot(FLOW)).normalize();
 const SIDE = new THREE.Vector3().crossVectors(FACE, FLOW).normalize();
@@ -158,14 +158,25 @@ const stream = {
     // Each card in the front line stands for a month: touch one and the words follow.
     const hotM = hot >= 0 ? hot % 12 : -1;
     if (hotM !== st.hotM) { st.hotM = hotM; S.emit('focus', hotM < 0 ? null : { month: hotM }); }
+    // The reel points at a month (cue): the line runs on, quickly, until that month's card has come to the middle of
+    // the frame, eases to a stop there, and only then does the card turn to the lens. Always forward, as the money flows.
+    let chase = 0, near = false;
+    const cj = hot < 0 && st.cueJ >= 0 ? st.cueJ : -1;
+    if (cj >= 0) {
+      let e = (((STREAM.cue - st.d[cj]) % STREAM.len) + STREAM.len) % STREAM.len;
+      if (e > STREAM.len - 3) e -= STREAM.len;                    // just past its place: settle back onto it
+      chase = clamp(e * 5, -3, 26);
+      near = Math.abs(e) < 2.4;                                   // it starts to turn as it comes in
+    }
+    const lit = hot >= 0 ? hot : near ? cj : -1;                  // the card a hand is on, else the one the reel has brought in
     // Under a hand the current all but stops, so the card being read stays where it is.
-    st.slow = lerp(st.slow, hot >= 0 ? 1 : 0, damp(hot >= 0 ? 6 : 2.5, dt));
+    st.slow = lerp(st.slow, hot >= 0 || cj >= 0 ? 1 : 0, damp(hot >= 0 || cj >= 0 ? 6 : 2.5, dt));
     if (st.pulse) { st.pulse.t += dt; if (st.pulse.t > 3) st.pulse = null; }
     // The roll that runs down the line on its own, every few seconds.
     st.wave += dt;
     const front = -STREAM.len / 2 + ((st.wave * 9) % (STREAM.len + 6));
     RIBBONS.forEach((R, r) => {
-      st.flow[r] += (R.speed * (r ? 1 : 1 - 0.96 * st.slow) + st.push * (r ? 0.5 : 1)) * dt;
+      st.flow[r] += (R.speed * (r ? 1 : 1 - 0.96 * st.slow) + st.push * (r ? 0.5 : 1) + (r ? 0 : chase)) * dt;
       for (let j = 0; j < st.per; j++) {
         const i = r * st.per + j;
         let s = (j * STREAM.gap + st.flow[r]) % STREAM.len;
@@ -174,8 +185,8 @@ const stream = {
         st.d[i] = d;
         // The held card does one calm thing: it turns to face the lens, comes a little
         // nearer and lights. (It used to spin for as long as it was held.)
-        const lean = r ? 0 : (st.lean[j] = lerp(st.lean[j], i === hot ? 1 : 0, damp(i === hot ? 9 : 5, dt)));
-        if (i === hot) S.G[i] = lerp(S.G[i], 1.05, damp(12, dt));
+        const lean = r ? 0 : (st.lean[j] = lerp(st.lean[j], i === lit ? 1 : 0, damp(i === lit ? 9 : 5, dt)));
+        if (i === lit) S.G[i] = lerp(S.G[i], 1.05, damp(12, dt));
         if (st.pulse && r === 0) {
           const w = Math.abs(d - st.pulse.d) - st.pulse.t * 20;
           if (w < 0 && w > -2.5) { st.spinV[i] = Math.max(st.spinV[i], 10); S.G[i] = Math.max(S.G[i], 0.8); }
@@ -203,6 +214,18 @@ const stream = {
     if (hot < 0) return false;
     S.state.pulse = { d: S.state.d[hot], t: 0 };
     return true;
+  },
+  /** The reel points at month `m` (story.js beats), or null to let go. Of that month's two cards in the front line,
+   *  the one with less far to run is brought to the middle of the frame (see update). */
+  cue(S, m) {
+    const st = S.state;
+    st.cueJ = -1;
+    if (m == null || m < 0) return;
+    let best = Infinity;
+    for (let j = m % 12; j < st.per; j += 12) {
+      const run = (((STREAM.cue - st.d[j]) % STREAM.len) + STREAM.len) % STREAM.len;
+      if (run < best) { best = run; st.cueJ = j; }
+    }
   },
 };
 
@@ -261,7 +284,8 @@ const calendar = {
       st.hot = hot;
       S.emit('focus', hot < 0 ? null : { day: hot, label: st.label(hot), amount: st.daily[hot] });
     }
-    st.pinAt = hot >= 0 && hot !== st.spike.doy ? [st.x[hot], st.h[hot] + 0.42, st.z[hot]] : null;
+    const vis = hot >= 0 ? hot : st.cue ?? -1;                    // the day a hand is on, else the one the reel points at
+    st.pinAt = vis >= 0 && vis !== st.spike.doy ? [st.x[vis], st.h[vis] + 0.42, st.z[vis]] : null;
     if (st.rip) { st.rip.t += dt; if (st.rip.t > 2.4) st.rip = null; }
     const rise = ease.outQuint(span(el, 1.5, 1.1));              // the spike leaving the rest behind
     S.meter = rise;
@@ -270,14 +294,14 @@ const calendar = {
       let h = st.h[i] * grow;
       const isSpike = i === st.spike.doy;
       if (isSpike) h = lerp(h, st.top, rise);
-      const want = i === hot ? 0.32 : hot >= 0 ? 0.1 * Math.exp(-((st.x[i] - st.x[hot]) ** 2 + (st.z[i] - st.z[hot]) ** 2) / 0.12) : 0;
+      const want = i === vis ? 0.32 : vis >= 0 ? 0.1 * Math.exp(-((st.x[i] - st.x[vis]) ** 2 + (st.z[i] - st.z[vis]) ** 2) / 0.12) : 0;
       st.lift[i] += (want - st.lift[i]) * damp(12, dt);
       h += st.lift[i];
       if (st.rip) {
         const r = Math.hypot(st.x[i] - st.rip.x, st.z[i] - st.rip.z) - st.rip.t * 2.6;
         if (r < 0 && r > -1.4) h += 0.22 * Math.sin(-r * 4.5) * (1 + r / 1.4) * Math.exp(-st.rip.t * 0.8);
       }
-      setBar(B, i, st.x[i], 0, st.z[i], CAL.w, Math.max(h, 0.002), CAL.d, null, i === hot ? 0.8 : 0);
+      setBar(B, i, st.x[i], 0, st.z[i], CAL.w, Math.max(h, 0.002), CAL.d, null, i === vis ? 0.8 : 0);
       if (isSpike) {
         B.lit.visible = rise > 0.02;
         B.lit.position.set(st.x[i], 0, st.z[i]);
@@ -293,6 +317,13 @@ const calendar = {
     if (st.hot < 0) return false;
     st.rip = { x: st.x[st.hot], z: st.z[st.hot], t: 0 };
     return true;
+  },
+  /** The reel points at day `d` (null: back to the spike). The bar rises and lights, the figure goes to stand on it,
+   *  and a ripple runs out across the year from wherever it landed. */
+  cue(S, d) {
+    const st = S.state, at = d == null || d < 0 ? st.spike.doy : d;
+    st.cue = d == null ? -1 : d;
+    st.rip = { x: st.x[at], z: st.z[at], t: 0 };
   },
   exit: barsOff,
 };
@@ -366,7 +397,10 @@ const tower = {
     st.over = over;
     const at = over && L >= n ? clamp(Math.round(st.kp), 0, n - 1) : -1;
     if (at !== st.at) { st.at = at; S.emit('focus', at < 0 ? null : { card: at, of: n }); }
-    st.open += ((over ? 0.42 : 0) - st.open) * damp(7, dt);
+    // Not under a hand, the reel can point at a height (a month's cards, the first card): it opens there.
+    const cued = !over && st.cue != null && L >= n;
+    if (cued) st.kp = lerp(st.kp, st.cue * (n - 1), damp(5, dt));
+    st.open += ((over || cued ? 0.42 : 0) - st.open) * damp(7, dt);
     for (const w of st.waves) w.t += dt;
     st.waves = st.waves.filter((w) => w.t < 3);
 
@@ -388,7 +422,7 @@ const tower = {
       qa.multiply(FLAT).multiply(qb);
       S.put(k, st.x0, PITCH * (k + 0.5) + up + h, 0, qa, h < 17 ? 1 : 0);
       const since = st.landed[k] < 0 ? 9 : el - st.landed[k];
-      const near = over ? Math.exp(-(((k - st.kp) / 9) ** 2)) * 0.5 : 0;
+      const near = over || cued ? Math.exp(-(((k - st.kp) / 9) ** 2)) * 0.5 : 0;
       S.G[k] = Math.max(1.5 * Math.exp(-since * 5), near);
     }
   },
@@ -398,6 +432,13 @@ const tower = {
     if (!st.over) return false;
     st.waves.push({ k: st.kp, t: 0, dir: 1 }, { k: st.kp, t: 0, dir: -1 });
     return true;
+  },
+  /** The reel points at a height up the tower, 0 (its foot) to 1 (its top), or null to let it close. A turn runs
+   *  up and down the tower from there as it opens. */
+  cue(S, f) {
+    const st = S.state;
+    st.cue = f == null ? null : clamp(f);
+    if (f != null) { const k = st.cue * (st.n - 1); st.waves.push({ k, t: 0, dir: 1 }, { k, t: 0, dir: -1 }); }
   },
 };
 
@@ -473,6 +514,13 @@ const months = {
     S.emit('focus', st.pick < 0 ? null : { month: st.pick, sticky: true });
     return true;
   },
+  /** The reel picks month `m` itself (-1 or null: the year again); the words are story.js's to change. */
+  cue(S, m) {
+    const st = S.state;
+    st.pick = m == null ? -1 : m;
+    if (st.pick >= 0) st.hop = { m: st.pick, t: 0 };
+    S.emit('probe', null);
+  },
   exit: barsOff,
 };
 
@@ -534,7 +582,8 @@ const ribbon = {
     });
     for (let i = 0; i < n; i++) {
       const k = st.seg[i], x = st.parts[k], T = tops[k];
-      let want = i === hot ? 0.3 : 0;
+      const cued = hot < 0 && st.cue === k;                       // the run the reel is talking about
+      let want = i === hot ? 0.3 : cued ? 0.12 : 0;
       if (st.fan && st.fan.k === k) {
         const d = st.j[i] - st.fan.t * 26;
         if (d < 0 && d > -10) want += 0.42 * Math.sin((-d / 10) * Math.PI);
@@ -548,7 +597,7 @@ const ribbon = {
       const rx = RIB.x - (1 - a) * 4.5;
       st.rest[i * 3] = rx; st.rest[i * 3 + 1] = cy; st.rest[i * 3 + 2] = cz;
       S.put(i, rx + st.out[i], cy, cz, st.q, a > 0.001 ? RIB.s : 0);
-      S.G[i] = lerp(S.G[i], i === hot ? 1 : x.top ? 0.22 * st.grow : 0, damp(9, dt));
+      S.G[i] = lerp(S.G[i], i === hot ? 1 : cued ? 0.5 : x.top ? 0.22 * st.grow : 0, damp(9, dt));
     }
     st.live = true;
   },
@@ -557,6 +606,12 @@ const ribbon = {
     if (st.hot < 0) return false;
     st.fan = { k: st.seg[st.hot], t: 0 };
     return true;
+  },
+  /** The reel points at part `k` (null: none): its run slides out a little, lights, and a fan runs down it. */
+  cue(S, k) {
+    const st = S.state;
+    st.cue = k == null ? -1 : k;
+    if (st.cue >= 0) st.fan = { k: st.cue, t: 0 };
   },
 };
 
@@ -637,8 +692,9 @@ const dial = {
         + 0.2 * Math.exp(-5.5 * after) * Math.sin(13 * after) * (after > 0 ? 1 : 0)   // it lands, and rocks once
         + 0.045 * Math.sin(t * 0.9 - i * (TAU / n) * 2) * w;                          // and is never quite still
       // Stepping out of the ring: the busiest one once the turn is done, or whichever a hand is on.
-      const want = i === hot ? 0.7 : i === st.peak ? (hot >= 0 ? 0.32 : 1) * settled : 0;
-      const L = (st.lift[i] = lerp(st.lift[i], want, damp(i === hot ? 9 : 5, dt)));
+      const vis = hot >= 0 ? hot : st.cue ?? -1;                  // the card a hand is on, else the one the reel points at
+      const want = i === vis ? (i === st.peak ? Math.max(0.7, settled) : 0.7) : i === st.peak ? (vis >= 0 ? 0.32 : 1) * settled : 0;
+      const L = (st.lift[i] = lerp(st.lift[i], want, damp(i === vis ? 9 : 5, dt)));
       tilt = lerp(tilt, 0.02 * Math.sin(t * 0.8), Math.min(1, L * 1.5));
       // A tap sends one more roll round, both ways from where it landed.
       if (st.rip) {
@@ -661,6 +717,12 @@ const dial = {
     if (st.hot < 0) return false;
     st.rip = { at: st.hot, t: 0 };                                // send a roll round from here
     return true;
+  },
+  /** The reel points at slice `i` (null: none): it steps out of the ring and a roll runs round from it. */
+  cue(S, i) {
+    const st = S.state;
+    st.cue = i == null ? -1 : i;
+    if (st.cue >= 0) st.rip = { at: st.cue, t: 0 };
   },
 };
 
@@ -1103,6 +1165,8 @@ const returned = {
     S.emit('focus', { face: S.state.face });
     return true;
   },
+  /** Each beat of the reel turns the card over and back (until the camera has come in close). */
+  cue(S) { if (!S.state.hold) S.state.flipV += 15; },
   exit(S) { if (S.coins) S.coins.visible = false; if (S.spark) S.spark.intensity = 0; },
 };
 
