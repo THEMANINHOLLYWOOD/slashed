@@ -177,6 +177,9 @@ body.no-3d .slash-it { bottom: 46vh; }
 .tick i { position: relative; display: block; width: 3px; height: 18px; border-radius: 2px; background: rgba(245, 239, 226, .2); transform: skewX(-22deg); overflow: hidden; transition: height .5s var(--spring), background .3s var(--ease); }
 .tick b { position: absolute; inset: 0; background: var(--gold); transform-origin: 50% 100%; transform: scaleY(0); }
 .tick.now i { height: 24px; }
+/* On a desk each slash shows its number (the key that goes there) once the cursor is on the row. */
+.tick::after { content: attr(data-n); position: absolute; top: 100%; left: 50%; transform: translate(-50%, -2px); font: 500 8.5px/1 var(--mono); color: var(--ink-3); opacity: 0; transition: opacity .35s var(--ease), transform .45s var(--ease); pointer-events: none; }
+@media (hover: hover) { .ticks:hover .tick::after { opacity: 1; transform: translate(-50%, 2px); } .ticks:hover .tick.now::after { color: var(--gold); } }
 .reel-actions { position: absolute; top: calc(var(--sat) + 11px); right: 12px; display: flex; align-items: center; }
 .exit-btn { display: none; padding: 0 12px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
 .share-btn { visibility: hidden; color: var(--gold); }
@@ -193,9 +196,9 @@ body.no-3d .slash-it { bottom: 46vh; }
 }
 .slide.on { display: block; }
 /* A chapter does not blink off: its words lift away while the stage dips. */
-.slide.out { display: block; pointer-events: none; animation: leave .34s cubic-bezier(.5, 0, .9, .4) both; }
+.slide.out { display: block; pointer-events: none; animation: leave .44s cubic-bezier(.5, 0, .9, .4) both; }
 .slide.out * { animation-play-state: paused !important; }
-@keyframes leave { to { opacity: 0; transform: translate3d(0, -10px, 0); filter: blur(8px); } }
+@keyframes leave { to { opacity: 0; transform: translate3d(0, -14px, 0) scale(1.015); filter: blur(10px); } }
 
 /* Anchors. Each chapter picks its own corners. */
 .tl, .bl, .bc, .mid { position: absolute; left: var(--pad); right: var(--pad); }
@@ -424,30 +427,69 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* The index: one small card per chapter, on the last screen of the reel and
    on the overview. They are cards because the product is. */
 
-.cc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; perspective: 900px; }
+.cc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; perspective: 800px; }
+/* Black metal at a card's own proportion and corner (85.6 x 54 mm, 3.18 mm radius). The light on it is
+   three layers: a broad pool that follows the cursor, the brushed grain (--brush, drawn in chapters.js),
+   and the falloff of the sheet itself. tiltCards (chapters.js) drives the numbers: --rx/--ry lean,
+   --lift (0…1) raise, --press (0…1) push down, --mx/--my (0…100) where the light is. */
 .cc {
-  --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 0%;
-  position: relative; aspect-ratio: 1.586; min-width: 0; overflow: hidden; border-radius: 9px; text-align: left; cursor: pointer;
-  display: flex; flex-direction: column; justify-content: space-between; padding: 11px 12px 10px;
-  background: linear-gradient(140deg, #1a1918 0%, #0d0c0c 55%, #151413 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 244, 226, .07), 0 10px 30px rgba(0, 0, 0, .5);
-  transform: rotateX(var(--rx)) rotateY(var(--ry));
-  transition: transform .5s var(--ease), box-shadow .3s;
+  --rx: 0; --ry: 0; --lift: 0; --press: 0; --mx: 50; --my: 30;
+  --etch: color-mix(in srgb, #c9c2b4, #fff4e0 calc(var(--lift) * 100%));
+  position: relative; aspect-ratio: 1.586; min-width: 0; overflow: hidden; border-radius: 3.7% / 5.9%; text-align: left; cursor: pointer;
+  display: flex; flex-direction: column; justify-content: space-between; padding: 8% 7.5% 7.5%;
+  container-type: inline-size;
+  background:
+    radial-gradient(120% 110% at calc(var(--mx) * 1%) calc(var(--my) * 1% - 40%), rgba(255, 236, 200, calc(.03 + var(--lift) * .06)), rgba(255, 236, 200, 0) 62%),
+    var(--brush, none) 0 0 / 256px 64px,
+    linear-gradient(162deg, #1e1d1b 0%, #131211 48%, #0b0a0a 100%);
+  /* A polished chamfer catches the room along the top edge; the bottom edge turns away from it. */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 246, 228, .14), inset 0 -1px 0 rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(255, 246, 228, .035),
+    0 1px 1px rgba(0, 0, 0, .55),
+    0 calc(12px + var(--lift) * 16px) calc(26px + var(--lift) * 26px) -12px rgba(0, 0, 0, calc(.6 + var(--lift) * .2));
+  transform: rotateX(calc(var(--rx) * 1deg)) rotateY(calc(var(--ry) * 1deg)) translateZ(calc(var(--lift) * 10px)) scale(calc(1 - var(--press) * .028));
   pointer-events: auto;
 }
-.cc::before { /* a band of light that follows the pointer across the metal */
-  content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .3s;
-  background: radial-gradient(120% 90% at var(--mx) var(--my), rgba(255, 226, 170, .16), rgba(255, 226, 170, 0) 55%);
+/* The streak of light along the brushing: it slides with the cursor and only really shows once the card is up. */
+.cc::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background: linear-gradient(108deg, rgba(255, 242, 218, 0) calc(var(--mx) * 1% - 42%), rgba(255, 242, 218, .06) calc(var(--mx) * 1% - 8%), rgba(255, 246, 230, .1) calc(var(--mx) * 1%), rgba(255, 242, 218, .06) calc(var(--mx) * 1% + 8%), rgba(255, 242, 218, 0) calc(var(--mx) * 1% + 42%));
+  opacity: calc(.2 + var(--lift) * .8);
 }
-.cc.lit { transition: transform .08s linear, box-shadow .3s; box-shadow: inset 0 1px 0 rgba(255, 244, 226, .12), 0 18px 40px rgba(0, 0, 0, .6); }
-.cc.lit::before { opacity: 1; }
-.cc:active { transform: rotateX(var(--rx)) rotateY(var(--ry)) scale(.97); }
-.cc-k { position: relative; display: flex; gap: .8em; font: 500 9.5px/1.25 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
-.cc-k i { font-style: normal; color: var(--gold); opacity: .8; white-space: nowrap; }
-.cc { container-type: inline-size; }
-/* The figure shrinks to fit its card: long words get smaller type, nothing is cut off. */
-.cc-v { position: relative; font: 400 min(30px, calc(158cqw / var(--len, 6)))/1.05 var(--display); letter-spacing: -.015em; color: var(--ink); white-space: nowrap; }
-.cc.lit .cc-v, .cc.now .cc-v { color: var(--gold); }
+.cc > * { position: relative; z-index: 1; }
+/* Etched: the coating is cut away to the bright metal underneath, with a shadow along the top of each cut
+   and the lip of the cut catching the light below it. The light on the etching moves with the card. */
+.cc .eng {
+  color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(106deg, #6c675f 0%, #9e988d calc(var(--mx) * 1% - 40%), var(--etch) calc(var(--mx) * 1%), #9e988d calc(var(--mx) * 1% + 40%), #6c675f 100%);
+  filter: drop-shadow(0 -.5px 0 rgba(0, 0, 0, .9)) drop-shadow(0 .6px 0 rgba(255, 244, 226, .1));
+}
+.cc .eng-g, .cc.now .cc-v {   /* gold-filled */
+  color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(106deg, #8d6a26 0%, #d9a843 calc(var(--mx) * 1% - 30%), #ffe2a0 calc(var(--mx) * 1%), #d9a843 calc(var(--mx) * 1% + 30%), #8d6a26 100%);
+  filter: drop-shadow(0 -.5px 0 rgba(0, 0, 0, .9));
+}
+.cc .eng-s { fill: none; stroke: var(--etch); stroke-linecap: round; stroke-width: 1.5; filter: drop-shadow(0 -.5px 0 rgba(0, 0, 0, .9)); opacity: .82; }
+.cc-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.cc-k { display: flex; gap: .8em; min-width: 0; font: 500 clamp(8px, 5.4cqw, 11px)/1.25 var(--mono); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+.cc:not(.full) .cc-k { white-space: normal; }   /* party and index cards keep their two-line labels */
+/* A long label gets smaller print rather than a second line (a mono letter and its tracking are ~.74em). */
+.cc.full .cc-k { font-size: min(clamp(8px, 5.4cqw, 11px), calc(100cqw / (var(--kl, 10) + 4))); }
+.cc-k i { font-style: normal; white-space: nowrap; }
+.cc-mark { width: clamp(11px, 8.4cqw, 20px); height: auto; margin: -2% -2% 0 0; stroke-width: 1.9 !important; }
+.cc-mid { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; }
+.cc-nfc { flex: none; width: clamp(10px, 7.6cqw, 18px); height: auto; stroke-width: 1.3 !important; }
+/* The figure shrinks to fit its card: long words get smaller type, nothing is cut off. The figure is set
+   like a card number (an even, open sans), the label above it like the small print beside it. */
+.cc-v { min-width: 0; font: 400 min(30px, calc(158cqw / var(--len, 6)))/1.05 var(--display); letter-spacing: -.015em; white-space: nowrap; }
+.cc.full .cc-v { font: 500 min(19cqw, calc(132cqw / var(--len, 6)))/1.1 var(--sans); letter-spacing: .015em; font-variant-numeric: tabular-nums; padding-bottom: .04em; }
+.cc-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font: 600 clamp(6.5px, 4.3cqw, 10px)/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
+.cc-foot > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.cc-yr { font-family: var(--mono); font-weight: 500; letter-spacing: .08em; }
+.cc-yr i { font-style: normal; margin-right: .5em; font-size: .78em; }
+/* On the overview they come up one after another. (`translate`, not `transform`: the lean owns transform.) */
+@keyframes cc-in { from { opacity: 0; translate: 0 16px; filter: blur(8px); } }
+.hub-cards .cc { animation: cc-in .95s var(--ease) backwards; animation-delay: calc(80ms + var(--i) * 45ms); }
 
 /* The reel's last screen */
 .s-index .idx {
@@ -623,7 +665,7 @@ body.spatial .exit-btn { display: grid; }
   .slide { --top: calc(var(--sat) + 58px); --bottom: calc(var(--sab) + 22px); }
   .poster { font-size: 21cqw; }
   .ranks li { padding: 4px 0; }
-  .cc { padding: 8px 10px; border-radius: 7px; }
+  .s-index .cc { padding: 8px 10px; border-radius: 7px; }
   .s-index .idx { gap: 12px; }
 }
 @media (max-height: 740px) {

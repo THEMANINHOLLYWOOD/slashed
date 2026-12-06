@@ -360,6 +360,9 @@ export const pack = {
       const busy = tr.length > 1 && performance.now() - tr[tr.length - 1].t < 400;
       st.hint -= busy ? 0 : dt;
       if (st.hint <= 0) { st.hint = 4.2; pack.hint(S); }
+      // …and if the move is never made, after the second showing it makes it itself: nobody waits at the seal.
+      st.idle = busy ? 0 : (st.idle || 0) + dt;
+      if (st.idle > 11.5) { st.idle = -99; pack.auto(S); }
       return;
     }
 

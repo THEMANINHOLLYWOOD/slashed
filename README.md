@@ -35,10 +35,31 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   cursor is a blade of light that leans the way it is moving and leaves a short
   trail; the dunes behind lift and brighten under it, and the cut sends a
   ripple out across them.
-- **The reel.** Tap the right side to go on, the left to go back, hold to
-  pause. A quick flick down, or Esc, leaves.
+- **The pack opens itself** if nobody cuts it: after its second showing of the
+  move (about 11 seconds) it makes the cut on its own.
+- **The reel.** It moves on by itself, chapter after chapter: nobody has to tap.
+  Tap the right side to go on sooner, the left to go back, hold to pause. A
+  cursor resting on the stage never stops it; a finger on something holds it
+  for four seconds (a picked month for seven). Between chapters the lens keeps
+  moving forward through the dip to black (`push` in `scene.js`). Keys: → ↓ D S
+  or space on, ← ↑ A W back, a number goes straight to that chapter (type two
+  digits quickly for 10 and up), Esc leaves; there is a small Exit beside Share.
+  A quick flick down also leaves.
 - **The slashes at the top** are the chapters: tap one to jump to it. (Centred
-  on a wide screen, at the left on a phone.)
+  on a wide screen, at the left on a phone.) On a desk, pointing at them shows
+  each one's number.
+- **The overview's chapter cards** are black metal Slash cards with the chapter
+  etched into them (number, label, figure, the holder's name, the year). Under a
+  cursor a card leans toward it, lifts, and the light runs across the metal and
+  the etching; every number is a critically damped spring (`tiltCards` in
+  `chapters.js`). Tap one and it lifts off the page to the middle of the screen
+  while the page falls away, and the chapter opens behind it (`hub.launch`).
+- **Story from the overview** is an arrival: the page falls away into the dark
+  and the ride fades up with the lens craning down from high over the summit
+  onto the opening shot (`ARRIVAL` in `rails.js`).
+- **Spatial preview on a phone** follows the phone: hold it up and turn, and the
+  view turns with it (iPhone asks for permission on the tap that opens it).
+  Dragging still works, and is all there is on a desk.
 - **Everything on stage can be touched.** Hover or drag to play with it, tap it
   for its own reaction (see the table below). A tap that lands on nothing moves
   the reel on. A card that is being touched is asked for by where
@@ -224,7 +245,7 @@ light turns gold, the fog takes a warm colour, and the dark ground thins out
 into the page's dunes.
 
 **The camera is cut like film** (`direct()` in `rails.js`). It picks its shot
-from where the train is, so the ride can still be dragged and scrubbed:
+from where the train is, so a jump to any stop composes itself:
 
 - a super-wide from the mountain's knees to open, rising and coming round as
   the train rolls in under the summit;
@@ -243,9 +264,10 @@ shot every move is eased. A jump of more than a stop and a half plays as one
 wide following shot. With reduced motion the legs are the wide shot only.
 
 The train moves on by itself (seven seconds a leg, five at a stop; about a
-minute and a half for eight stops). Tap the right side to go on and the left
-to go back, drag to pull the line under the train, or tap a slash at the top
-to ride straight to that stop. Each stop has one caption: a label, a figure
+minute and a half for eight stops), and is never dragged: the line runs
+itself, stop to stop. Tap the right side to go on and the left to go back, or
+tap a slash at the top to ride straight to that stop. Keys: W ↑ → D or space
+forward, S ↓ ← A back, 1–9 straight to that stop, Esc out. Each stop has one caption: a label, a figure
 that counts up, one line. Code: `src/journey.js` (the ride and its words),
 `src/rails.js` (the set, the mountain and the camera; shot `rails`),
 `journey.css`.

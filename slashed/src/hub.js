@@ -32,7 +32,7 @@ export function yearBody(Y, space, parties = []) {
     </section>
 
     ${sec('Chapters', String(list.length).padStart(2, '0'))}
-    <div class="hub-cards">${chapterCards(list)}</div>
+    <div class="hub-cards">${chapterCards(list, { holder: account.owner, year: Y.year })}</div>
     ${parties.length ? `
     ${sec('Parties', String(parties.length).padStart(2, '0'))}
     <div class="hub-cards">${partyCards(parties)}</div>` : ''}
@@ -163,7 +163,7 @@ export class Hub {
     const a = b.dataset.act;
     if (a !== 'year-menu') this.toggleMenu(false);
     if (a === 'play') this.cb.onPlay();
-    else if (a === 'chapter') this.cb.onChapter(b.dataset.id);
+    else if (a === 'chapter') this.cb.onChapter(b.dataset.id, b);
     else if (a === 'type') this.cb.onType(b.dataset.id);
     else if (a === 'share') this.cb.onShare();
     else if (a === 'intro') this.cb.onIntro();
@@ -189,7 +189,59 @@ export class Hub {
     this.scroll.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  /** The page falls away (out of focus, back and down to nothing) for whatever is coming in front of it. */
+  recede() { this.root.classList.add('leaving'); }
+
+  /**
+   * Into a chapter: its card lifts off the page and comes forward to the middle of the screen while the page
+   * falls away behind it. `go` opens the reel underneath part-way through; then the card dissolves into it.
+   * Resolves once the card has gone.
+   */
+  launch(el, go) {
+    if (this.launching) return Promise.resolve();
+    this.launching = true;
+    const r = el.getBoundingClientRect();
+    const v = (k, d) => Number(el.style.getPropertyValue(k)) || d;
+    const rx = v('--rx', 0), ry = v('--ry', 0), lift = v('--lift', 0);
+    const ghost = el.cloneNode(true);
+    ghost.classList.add('cc-ghost');
+    ghost.removeAttribute('data-act');
+    ghost.setAttribute('aria-hidden', 'true');
+    ghost.tabIndex = -1;
+    // Its own size (the box on screen is enlarged by the lean), and its padding in pixels: out of the grid a
+    // percentage would be measured against the window and crush the etching into the middle.
+    const w = el.offsetWidth, h = el.offsetHeight, cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    ghost.style.cssText += `;position:fixed;left:${cx - w / 2}px;top:${cy - h / 2}px;width:${w}px;height:${h}px;margin:0;padding:${getComputedStyle(el).padding};animation:none`;
+    document.body.appendChild(ghost);
+    el.style.visibility = 'hidden';
+    this.recede();
+
+    // To the middle, a card's width that reads across the room: most of a phone, a generous card on a desk.
+    const W = Math.min(innerWidth * 0.82, 540, innerHeight * 0.9 * 1.586), s = W / w;
+    const dx = innerWidth / 2 - cx, dy = innerHeight / 2 - cy;
+    const at = (x, y, sc, a, b, z) => `translate3d(${x}px, ${y}px, 0) perspective(900px) rotateX(${a}deg) rotateY(${b}deg) translateZ(${z}px) scale(${sc})`;
+    const travel = ghost.animate([
+      { transform: at(0, 0, 1, rx, ry, lift * 10), '--lift': lift, '--mx': v('--mx', 50) },
+      // On the way it tips back through the light, so the etching catches it once, then faces you.
+      { transform: at(dx * 0.42, dy * 0.42, 1 + (s - 1) * 0.36, -9, 7, 26), '--lift': 1, '--mx': 18, offset: 0.4 },
+      { transform: at(dx, dy, s, 0, 0, 0), '--lift': 0.7, '--mx': 96 },
+    ], { duration: 780, easing: 'cubic-bezier(.66, 0, .2, 1)', fill: 'forwards' });
+    setTimeout(go, 520);
+    return travel.finished.then(() => {
+      const end = at(dx, dy, s, 0, 0, 0);
+      return ghost.animate([
+        { transform: end, opacity: 1, filter: 'blur(0px)' },
+        { transform: at(dx, dy, s * 1.07, 0, 0, 0), opacity: 0, filter: 'blur(14px)' },
+      ], { duration: 640, easing: 'cubic-bezier(.16, .84, .24, 1)', fill: 'forwards' }).finished;
+    }).catch(() => {}).then(() => {
+      ghost.remove();
+      el.style.visibility = '';
+      this.launching = false;
+    });
+  }
+
   show(Y, month = null) {
+    this.root.classList.remove('leaving');
     this.Y = Y;
     this.month = month;
     this.render();

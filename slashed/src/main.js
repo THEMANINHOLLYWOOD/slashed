@@ -119,7 +119,7 @@ window.addEventListener('keydown', (e) => {
 
 const hub = new Hub($('#hub'), {
   onPlay: () => startReel(),
-  onChapter: (id) => startReel({ at: id }),
+  onChapter: (id, el) => enterChapter(id, el),
   onType: (id) => startReel({ at: 'standing', type: id }),
   onShare: () => share(),
   onParty: () => showParty(),
@@ -129,7 +129,9 @@ const hub = new Hub($('#hub'), {
   onSpace: () => enterSpace(),
   space: () => (xr.mode
     ? { title: 'View in space', sub: 'Step inside your year. Pinch to move through it.' }
-    : { title: 'Spatial preview', sub: 'Look around your year in 360°. Fully immersive on Apple Vision Pro.' }),
+    : { title: 'Spatial preview', sub: matchMedia('(pointer: coarse)').matches
+      ? 'Move your phone to look around your year. Fully immersive on Apple Vision Pro.'
+      : 'Look around your year in 360°. Fully immersive on Apple Vision Pro.' }),
   onYear: (y) => { setYear(y); hub.show(getYear(y)); },
 });
 
@@ -142,6 +144,8 @@ function setYear(y) {
 }
 
 function show(view) {
+  // Out of the overview the stage has been out of sight: what it last drew is stale, so it starts from black.
+  if (stage && state.view === 'hub' && view !== 'hub') stage.dark();
   state.view = view;
   document.body.dataset.view = view;
   for (const v of ['intro', 'story', 'hub', 'party', 'journey']) $('#' + v).classList.toggle('on', v === view);
@@ -168,9 +172,19 @@ function showParty(opts = {}) {
   party.open(getYear(state.year), opts);
 }
 
+// From the overview, Story is an arrival: the page falls away into the dark, and out of it the mountain
+// comes up with the lens coming down onto it (rails.js, `arrive`). From anywhere else it simply opens.
+let leavingT = 0;
 function showJourney() {
-  show('journey');
-  journey.open(getYear(state.year));
+  const open = () => { show('journey'); journey.open(getYear(state.year), { arrive: true }); };
+  clearTimeout(leavingT);
+  if (state.view === 'hub' && !reduced) { hub.recede(); leavingT = setTimeout(open, 460); } else open();
+}
+
+// From the overview into one chapter: its card lifts off the page and the reel opens behind it (hub.launch).
+function enterChapter(id, el) {
+  if (reduced || !el || state.view !== 'hub') { startReel({ at: id }); return; }
+  hub.launch(el, () => startReel({ at: id }));
 }
 
 function showHub() {
@@ -211,9 +225,18 @@ async function detectXR() {
   }
 }
 
+// iPhone asks before a page may read how the phone is held, and only from inside a tap: so this is asked first
+// thing, still inside the tap, and the preview starts following the phone once the answer is yes.
+function askMotion() {
+  const D = window.DeviceOrientationEvent;
+  if (!D || !matchMedia('(pointer: coarse)').matches) return Promise.resolve(false);
+  if (typeof D.requestPermission !== 'function') return Promise.resolve(true);
+  try { return D.requestPermission().then((s) => s === 'granted', () => false); } catch (_) { return Promise.resolve(false); }
+}
+
 function enterSpace() {
   if (!stage) return;
-  if (!xr.mode) { enterPreview(); return; }
+  if (!xr.mode) { const motion = askMotion(); enterPreview().then(() => motion.then((ok) => ok && state.spatial && stage.followMotion(true))); return; }
   // Must be called directly from the tap: no awaits before requestSession.
   navigator.xr.requestSession(xr.mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] })
     .then(async (session) => {

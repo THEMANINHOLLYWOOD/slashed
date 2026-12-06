@@ -165,8 +165,8 @@ export function partyCards(list) {
     const big = `${g.right} of ${ROUNDS.length}`, who = others(g);
     return `
     <button class="cc" data-act="replay" data-id="${esc(g.id)}" style="--i:${i};--len:${Math.max(5, big.length)}" aria-label="Party on ${esc(day(g.at))} with ${esc(who.join(', '))}: you called ${esc(big)}. Watch it again.">
-      <span class="cc-k"><i>${esc(day(g.at))}</i>${esc(who[0] || 'Party')}${who.length > 1 ? ` +${who.length - 1}` : ''}</span>
-      <b class="cc-v">${esc(big)}</b>
+      <span class="cc-k"><i class="eng-g">${esc(day(g.at))}</i><span class="eng">${esc(who[0] || 'Party')}${who.length > 1 ? ` +${who.length - 1}` : ''}</span></span>
+      <b class="cc-v eng">${esc(big)}</b>
     </button>`;
   }).join('')}</div>`;
 }

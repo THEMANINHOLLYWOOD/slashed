@@ -8,6 +8,12 @@
 
 /* --------------------------------------------------------------------- hub */
 
+/* Leaving for Story or a chapter, the page falls away: back, out of focus, to nothing (hub.recede). */
+#hub .hub-scroll, #hub .dock { transition: opacity .6s var(--ease-io), transform .9s var(--ease-io), filter .6s var(--ease-io); transform-origin: 50% 40%; }
+#hub.leaving .hub-scroll, #hub.leaving .dock { opacity: 0; transform: scale(.955); filter: blur(7px); pointer-events: none; }
+/* The card lifted off the page on its way into its chapter: above everything but the grain. */
+.cc-ghost { z-index: 70; pointer-events: none; will-change: transform, opacity, filter; }
+
 .hub-scroll {
   position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden;
   -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-width: none;

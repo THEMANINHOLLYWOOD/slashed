@@ -1357,6 +1357,7 @@ function auditHill(st) {
 // side is also the downhill side: the ground falls away from the line there,
 // which is why a lens can stand low on it and far off without a card in its way.
 const ARRIVE = 0.14;            // (stops) the cut to a stop, as the train draws in and its page starts to open
+const ARRIVAL = 4.2;            // (s) coming in from the overview: the lens comes down out of the dark onto the opening shot
 const LEAVE = 0.1;              // …and the cut away from it, once the train has pulled out
 const LEGS = ['track', 'dive', 'long', 'top', 'low', 'wide', 'crane'];   // one travelling shot per leg, in this order
 const isWide = (k) => k === 'open' || k === 'run' || k === 'finale' || k.startsWith('wide');
@@ -1534,6 +1535,9 @@ export const rails = {
     st.x = st.pos * GAP;
     st.vel = 0; st.lead = 0; st.puffT = 0; st.puffI = 0;
     st.key = null; st.cutT = 0; st.zone = -1; st.move = null; st.last = null;
+    // Arriving from the overview, the ride fades up slowly and the first shot is a crane down onto the mountain.
+    st.arrive = p.arrive && !S.reduced ? 0 : null;
+    if (p.arrive) S.fadeIn = S.reduced ? 1.2 : 2.4;
     // Start folded as this spot on the line would have it, so the first frame is already true.
     for (const q of K.pops) { q.r = q.o = standing(q, st.x) ? 1 : 0; q.g.rotation.x = q.dir * HALF * (1 - q.o); }
     S.floorAt(null);
@@ -1610,6 +1614,14 @@ export const rails = {
     st.lead += (clamp(st.vel * 0.16, -0.9, 0.9) - st.lead) * damp(2.5, dt);
     const tall = S.aspect < 0.9;
     let f = direct(S, st, dt);
+    // The arrival: from high over the far side of the summit the lens comes round and down, slowing all the way,
+    // until it is the opening shot. (A blend of two wides, so the whole mountain stays in frame throughout.)
+    if (st.arrive != null) {
+      st.arrive += dt;
+      const p = clamp(st.arrive / ARRIVAL), e = 1 - Math.pow(1 - p, 3.4);
+      f = blend(wide(st, tall, -122, 1.32, 0, 2.15), f, e);
+      if (p >= 1) st.arrive = null;
+    }
     const frame = (g) => {
       const z = TAN30 / Math.tan((g.fov * Math.PI) / 360);
       const fr = { at: g.at, az: g.az, el: g.el, box: [g.box[0] * z, g.box[1] * z], shift: g.shift, focus: g.focus };

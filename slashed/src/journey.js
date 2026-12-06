@@ -110,36 +110,18 @@ export class Journey {
     const r = this.root;
     window.addEventListener('resize', () => { this.capY = null; });
     if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { this.capY = null; });
+    // The train runs itself, stop to stop: there is no dragging the line. A tap on the right half goes on to the
+    // next stop now, on the left half back to the last one.
     r.addEventListener('pointerdown', (e) => {
       if (!this.active || e.target.closest('button')) return;
-      this.down = { x: e.clientX, t: performance.now(), goal: this.goal, on: false, lx: e.clientX, lt: performance.now(), v: 0 };
-      try { r.setPointerCapture(e.pointerId); } catch (_) { /* not every pointer can be captured */ }
-    });
-    r.addEventListener('pointermove', (e) => {
-      const d = this.down;
-      if (!d) return;
-      const dx = e.clientX - d.x;
-      if (!d.on && Math.abs(dx) > 8) { d.on = true; this.move = null; r.classList.add('scrub'); }
-      if (!d.on) return;
-      // Dragging pulls the line under the train: a little under one screen for one stop.
-      const per = clamp(window.innerWidth * 0.62, 200, 520);
-      this.goal = clamp(d.goal - dx / per, 0, this.n - 1);
-      const now = performance.now(), dt = Math.max(1, now - d.lt);
-      d.v = d.v * 0.6 + (-(e.clientX - d.lx) / per / (dt / 1000)) * 0.4;
-      d.lx = e.clientX; d.lt = now;
+      this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
     });
     const up = (e, cancelled) => {
       const d = this.down;
       if (!d) return;
       this.down = null;
-      r.classList.remove('scrub');
-      if (d.on) {
-        // Let go: the train rolls on to the nearest stop, carried a little by the throw.
-        const here = Math.round(this.goal);
-        this.go(clamp(Math.round(this.goal + clamp(d.v * 0.22, -0.6, 0.6)), here - 1, here + 1));
-      } else if (!cancelled && performance.now() - d.t < 450) {
-        if (e.clientX > window.innerWidth * 0.34) this.next(); else this.prev();
-      }
+      if (cancelled || performance.now() - d.t > 450 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) return;
+      if (e.clientX > window.innerWidth * 0.34) this.next(); else this.prev();
     };
     r.addEventListener('pointerup', (e) => up(e, false));
     r.addEventListener('pointercancel', (e) => up(e, true));
@@ -151,20 +133,23 @@ export class Journey {
       else if (a === 'tick') this.go(Number(b.dataset.i));
       else if (a === 'again') this.go(0);
     });
+    // Keys drive the train: W / ↑ / → / D (or space) forward, S / ↓ / ← / A back, a number straight to that stop, Esc out.
     window.addEventListener('keydown', (e) => {
-      if (!this.active || document.querySelector('.sheet-backdrop')) return;
-      if (e.key === 'Escape') this.cb.onClose && this.cb.onClose();
-      else if (e.key === 'ArrowRight' || (e.key === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
-      else if (e.key === 'ArrowLeft') { e.preventDefault(); this.prev(); }
+      if (!this.active || document.querySelector('.sheet-backdrop') || e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (k === 'Escape') this.cb.onClose && this.cb.onClose();
+      else if (k === 'w' || k === 'd' || k === 'ArrowUp' || k === 'ArrowRight' || (k === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
+      else if (k === 's' || k === 'a' || k === 'ArrowDown' || k === 'ArrowLeft') { e.preventDefault(); this.prev(); }
+      else if (/^[1-9]$/.test(k) && Number(k) <= this.n) this.go(Number(k) - 1);
     });
   }
 
   attach(stage) {
     this.stage = stage;
-    if (this.active) stage.go('rails', { stops: this.stops, at: this.pos });
+    if (this.active) stage.go('rails', { stops: this.stops, at: this.pos, arrive: this.arrive });
   }
 
-  open(Y) {
+  open(Y, { arrive = false } = {}) {
     this.stops = stopsFor(Y);
     this.n = this.stops.length;
     this.active = true;
@@ -173,13 +158,18 @@ export class Journey {
     this.tweens = [];
     this.cap = { shown: -1, out: 0 };
     this.$.cap.classList.add('out');
-    this.root.classList.remove('done', 'scrub');
+    this.root.classList.remove('done');
     this.$.ticks.innerHTML = this.stops.map((s, i) =>
-      `<button class="tick" data-act="tick" data-i="${i}" role="tab" aria-label="${esc(s.kicker)}"><i><b></b></i></button>`).join('');
+      `<button class="tick" data-act="tick" data-i="${i}" data-n="${i + 1}" role="tab" aria-label="${esc(s.kicker)}"><i><b></b></i></button>`).join('');
     this.fills = [...this.$.ticks.querySelectorAll('b')];
     this.done = false;
-    this.go(0, 6.4);
-    if (this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos });
+    // Coming in from the overview the lens takes its time to come down, and the train takes as long to roll in.
+    this.go(0, arrive ? 7.6 : 6.4);
+    this.arrive = arrive;
+    this.root.classList.toggle('arriving', arrive);
+    clearTimeout(this.arriveT);
+    if (arrive) this.arriveT = setTimeout(() => this.root.classList.remove('arriving'), 4200);
+    if (this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos, arrive });
   }
 
   close() {
@@ -242,9 +232,8 @@ export class Journey {
     const live = !!S && S.shotName === 'rails' && !S.pending;
     if (S && !live) return;                       // the ride waits for the stage to cut to it
 
-    // Where the train is heading: a hand on the screen, or the run in progress.
-    const held = !!(this.down && this.down.on);
-    if (!held && this.move) {
+    // Where the train is heading: the run in progress.
+    if (this.move) {
       const m = this.move;
       m.t += dt;
       const p = Math.min(1, m.t / m.dur);

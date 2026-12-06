@@ -379,40 +379,148 @@ export function posterFacts(Y, type = null) {
 
 // ---------------------------------------------------------------- chapter cards
 //
-// The index: one small card per chapter, shown when the reel ends and on the
-// overview. Each is a button carrying `data-act="chapter"` and `data-id`.
+// The index: one card per chapter, shown when the reel ends and on the overview.
+// Each is a button carrying `data-act="chapter"` and `data-id`.
+//
+// They are made like the real thing: a black metal card at a card's own
+// proportion (85.6 x 54 mm), with the chapter laser-etched into it the way a
+// Slash card carries its number, expiry and name — the coating cut away to
+// bright metal underneath. Etched marks are `.eng`; their light moves with the
+// card (see tiltCards below).
 
 const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-export function chapterCards(list, { now = null } = {}) {
+// The contactless mark, as on the back of the card: four arcs, opening to the right.
+const WAVES = '<svg class="cc-nfc eng-s" viewBox="0 0 16 16" aria-hidden="true">' +
+  [3.2, 6, 8.8, 11.6].map((r, i) => `<path d="M${(2.2 + i * 2.8).toFixed(1)} ${(8 - r * 0.62).toFixed(2)}a${r} ${r} 0 0 1 0 ${(r * 1.24).toFixed(2)}"/>`).join('') + '</svg>';
+// The Slash mark: one stroke.
+const MARK = '<svg class="cc-mark eng-s" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6 5.4 13.4"/></svg>';
+
+/**
+ * `holder` and `year` finish the card the way a real one is finished: a name
+ * along the foot and a date at its end. Without them it is the chapter alone.
+ */
+export function chapterCards(list, { now = null, holder = '', year = null } = {}) {
+  const foot = holder || year
+    ? `<span class="cc-foot"><span class="eng">${escHtml(holder)}</span>${year ? `<span class="eng cc-yr"><i>FY</i>${String(year).slice(-2)}</span>` : ''}</span>`
+    : '';
   return `<div class="cc-grid">${list.map((c, i) => `
-    <button class="cc${c.id === now ? ' now' : ''}" data-act="chapter" data-id="${c.id}" style="--i:${i};--len:${Math.max(5, c.big.length)}" aria-label="${escHtml(c.kicker)}: ${escHtml(c.big)}">
-      <span class="cc-k"><i>${String(i + 1).padStart(2, '0')}</i>${escHtml(c.kicker)}</span>
-      <b class="cc-v">${escHtml(c.big)}</b>
+    <button class="cc${foot ? ' full' : ''}${c.id === now ? ' now' : ''}" data-act="chapter" data-id="${c.id}" style="--i:${i};--len:${Math.max(5, c.big.length)};--kl:${Math.max(10, c.kicker.length)}" aria-label="${escHtml(c.kicker)}: ${escHtml(c.big)}">
+      <span class="cc-top"><span class="cc-k"><i class="eng-g">${String(i + 1).padStart(2, '0')}</i><span class="eng">${escHtml(c.kicker)}</span></span>${foot ? MARK : ''}</span>
+      <span class="cc-mid"><b class="cc-v eng">${escHtml(c.big)}</b>${foot ? WAVES : ''}</span>
+      ${foot}
     </button>`).join('')}</div>`;
 }
 
 /**
- * Cards lean toward the pointer and a band of light follows it across the
- * metal. Call once on a container; it handles every `.cc` inside, now or later.
+ * The metal's grain: a small tile of brushed streaks, drawn once and shared by
+ * every card through a custom property on the page.
+ */
+function brushed() {
+  // Registered, so a card's light and lift can be animated (the launch into a chapter, hub.js), not only set.
+  if (window.CSS && CSS.registerProperty) {
+    for (const [name, initialValue] of [['--mx', '50'], ['--my', '30'], ['--lift', '0']]) {
+      try { CSS.registerProperty({ name, syntax: '<number>', inherits: true, initialValue }); } catch (_) { /* already registered */ }
+    }
+  }
+  const root = document.documentElement;
+  if (root.style.getPropertyValue('--brush')) return;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 64;
+  const g = c.getContext('2d');
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  // Fine and faint: brushed steel under a black coat reads as a sheen that runs one way, not as stripes.
+  for (let i = 0; i < 1400; i++) {
+    const y = rnd() * 64, x = rnd() * 256, w = 20 + rnd() * 120, v = rnd(), h = 0.35 + rnd() * 0.4;
+    g.fillStyle = v > 0.5 ? `rgba(255,248,236,${(0.006 + rnd() * 0.014).toFixed(4)})` : `rgba(0,0,0,${(0.012 + rnd() * 0.025).toFixed(4)})`;
+    g.fillRect(x, y, w, h);
+    g.fillRect(x - 256, y, w, h);   // and wrapped, so the tile repeats without a seam
+  }
+  root.style.setProperty('--brush', `url(${c.toDataURL('image/png')})`);
+}
+
+/**
+ * Cards answer a hand. Under a cursor a card leans toward it, lifts a little
+ * and the light runs across its metal; let go and it settles back. Every
+ * number is carried by a damped spring (no keyframes, no easing curves), so a
+ * card never jumps however fast the cursor goes, and it comes to rest without
+ * a wobble. A finger presses the card down instead. Call once on a container;
+ * it handles every `.cc` inside, now or later.
  */
 export function tiltCards(root) {
   if (root.dataset.tilt) return;
   root.dataset.tilt = '1';
-  const reset = (el) => { el.style.setProperty('--rx', '0deg'); el.style.setProperty('--ry', '0deg'); el.classList.remove('lit'); };
-  let last = null;
+  brushed();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const live = new Map();
+  const TILT_X = 9, TILT_Y = 7;   // degrees at the very edge of the card: enough to catch the light, never a flip
+  let raf = 0, last = 0, hovered = null;
+
+  const of = (el) => {
+    let s = live.get(el);
+    if (!s) {
+      s = { rx: 0, ry: 0, l: 0, p: 0, v: [0, 0, 0, 0], t: [0, 0, 0, 0], mx: 50, my: 30, tmx: 50, tmy: 30 };
+      live.set(el, s);
+    }
+    return s;
+  };
+  const rest = (el) => { const s = live.get(el); if (s) { s.t[0] = s.t[1] = s.t[2] = 0; s.tmx = 50; s.tmy = 30; } };
+  const write = (el, s) => {
+    const st = el.style;
+    st.setProperty('--rx', s.rx.toFixed(3));
+    st.setProperty('--ry', s.ry.toFixed(3));
+    st.setProperty('--lift', s.l.toFixed(4));
+    st.setProperty('--press', s.p.toFixed(4));
+    st.setProperty('--mx', s.mx.toFixed(2));
+    st.setProperty('--my', s.my.toFixed(2));
+  };
+  const step = (now) => {
+    const dt = Math.min(0.034, last ? (now - last) / 1000 : 0.016);
+    last = now;
+    for (const [el, s] of live) {
+      if (!el.isConnected) { live.delete(el); continue; }
+      // Critically damped springs: k is the stiffness, 2√k the damping that lands without overshoot.
+      const keys = ['rx', 'ry', 'l', 'p'], K = [120, 120, 160, 420];
+      let busy = false;
+      keys.forEach((k, i) => {
+        const a = K[i] * (s.t[i] - s[k]) - 2 * Math.sqrt(K[i]) * s.v[i];
+        s.v[i] += a * dt;
+        s[k] += s.v[i] * dt;
+        if (Math.abs(s.t[i] - s[k]) > 1e-3 || Math.abs(s.v[i]) > 1e-3) busy = true;
+      });
+      const kk = 1 - Math.exp(-10 * dt);
+      s.mx += (s.tmx - s.mx) * kk; s.my += (s.tmy - s.my) * kk;
+      if (Math.abs(s.tmx - s.mx) > 0.05 || Math.abs(s.tmy - s.my) > 0.05) busy = true;
+      write(el, s);
+      if (!busy && s.t[2] === 0 && s.t[3] === 0) { live.delete(el); }
+    }
+    raf = live.size ? requestAnimationFrame(step) : 0;
+    if (!raf) last = 0;
+  };
+  const kick = () => { if (!raf) raf = requestAnimationFrame(step); };
+
   root.addEventListener('pointermove', (e) => {
     const el = e.target.closest ? e.target.closest('.cc') : null;
-    if (last && last !== el) reset(last);
-    last = el;
-    if (!el || e.pointerType === 'touch') return;
+    if (hovered && hovered !== el) { rest(hovered); kick(); }
+    hovered = e.pointerType === 'touch' ? null : el;
+    if (!hovered) return;
     const r = el.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
-    el.style.setProperty('--ry', `${((x - 0.5) * 16).toFixed(2)}deg`);
-    el.style.setProperty('--rx', `${((0.5 - y) * 14).toFixed(2)}deg`);
-    el.style.setProperty('--mx', `${(x * 100).toFixed(1)}%`);
-    el.style.setProperty('--my', `${(y * 100).toFixed(1)}%`);
-    el.classList.add('lit');
+    const x = clamp((e.clientX - r.left) / r.width, 0, 1), y = clamp((e.clientY - r.top) / r.height, 0, 1);
+    const s = of(el);
+    if (!calm) { s.t[1] = (x - 0.5) * 2 * TILT_X; s.t[0] = (0.5 - y) * 2 * TILT_Y; }
+    s.t[2] = 1;
+    s.tmx = x * 100; s.tmy = y * 100;
+    kick();
   }, { passive: true });
-  root.addEventListener('pointerleave', () => { if (last) reset(last); last = null; }, { passive: true });
+  root.addEventListener('pointerleave', () => { if (hovered) rest(hovered); hovered = null; kick(); }, { passive: true });
+  root.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest ? e.target.closest('.cc') : null;
+    if (!el) return;
+    of(el).t[3] = 1;
+    kick();
+    const up = () => { const s = live.get(el); if (s) s.t[3] = 0; kick(); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); };
+    addEventListener('pointerup', up, { passive: true });
+    addEventListener('pointercancel', up, { passive: true });
+  }, { passive: true });
 }

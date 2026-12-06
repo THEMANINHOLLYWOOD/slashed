@@ -29,6 +29,15 @@ const q1 = new THREE.Quaternion();
 const m1 = new THREE.Matrix4();
 const c1 = new THREE.Color();
 const sv = new THREE.Vector3();
+const pv = new THREE.Vector3();
+// The phone's own orientation → a camera looking out of the back of it (as three's old DeviceOrientationControls).
+const ZEE = new THREE.Vector3(0, 0, 1), UPY = new THREE.Vector3(0, 1, 0), mEuler = new THREE.Euler(), mq0 = new THREE.Quaternion(), mqYaw = new THREE.Quaternion();
+const BACK = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));   // -90° about x: out of the back, not the top
+function phoneQuat(q, alpha, beta, gamma, orient) {
+  mEuler.set(beta, alpha, -gamma, 'YXZ');
+  q.setFromEuler(mEuler).multiply(BACK).multiply(mq0.setFromAxisAngle(ZEE, -orient));
+  return q;
+}
 
 // How hot the highlights run, everywhere at once: the glow, the streaks, and how far a lit surface may climb
 // toward white. 1 is as each shot asks; lower turns all of them down together.
@@ -542,6 +551,12 @@ export class CardScene {
     if (!this.shot || this.spatial) this.cut();
   }
 
+  /**
+   * The stage has been out of sight (the overview): whatever it last drew is stale. Start from black, so the
+   * next shot fades up out of the dark instead of the old one flashing first.
+   */
+  dark() { this.fade = 0; this.look.fade = 0; }
+
   cut() {
     const { name, params } = this.pending;
     this.pending = null;
@@ -559,6 +574,7 @@ export class CardScene {
     this.el = 0;
     this.meter = 0;
     this.cam = null;
+    this.fadeIn = 0;                                    // a shot's setup may lengthen its own fade up (an arrival)
     this.lens = { ...LENS, ...(this.shot.lens || {}) };
     this.shot.setup(this, params);
     // A cut is a cut: the lens does not drift in from the last shot.
@@ -631,7 +647,10 @@ export class CardScene {
   }
 
   applyCam() {
-    this.camera.position.copy(this.camPos);
+    // Between shots the lens keeps travelling forward through the dip: in toward the subject on the way out, and
+    // in from a little further back on the way in, so a cut reads as one move through the dark (`push`, see update).
+    if (this.push) this.camera.position.copy(this.camLook).add(pv.copy(this.camPos).sub(this.camLook).multiplyScalar(1 - this.push));
+    else this.camera.position.copy(this.camPos);
     this.camera.lookAt(this.camLook);
     if (this.camRoll) this.camera.rotateZ(rad(this.camRoll));
     this.camera.updateMatrixWorld();
@@ -659,12 +678,20 @@ export class CardScene {
       this.resize();
     }
 
-    // Cuts: down to black, swap the set, back up.
+    // Cuts: down to black, swap the set, back up — and the lens moves forward the whole way through.
+    const travel = !this.reduced && !this.spatial;
     if (this.pending) {
-      this.fade -= dt / 0.3;
-      if (this.fade <= 0) { this.fade = 0; this.cut(); }
-    } else if (this.fade < 1) {
-      this.fade = Math.min(1, this.fade + dt / (this.shot && this.shot.fadeIn ? this.shot.fadeIn : 0.9));
+      this.fade -= dt / 0.42;
+      this.push = travel && this.shot ? 0.075 * ease.inOut(1 - Math.max(0, this.fade)) : 0;
+      if (this.fade <= 0) { this.fade = 0; const had = !!this.shot; this.cut(); this.arriveT = had && travel ? 0 : null; }
+    } else if (this.arriveT != null) {
+      this.arriveT += dt;
+      const a = Math.min(1, this.arriveT / 1.5);
+      this.push = -0.055 * Math.pow(1 - a, 3);
+      if (a >= 1) { this.arriveT = null; this.push = 0; }
+    }
+    if (!this.pending && this.fade < 1) {
+      this.fade = Math.min(1, this.fade + dt / (this.fadeIn || (this.shot && this.shot.fadeIn) || 0.9));
     }
 
     const kp = damp(2.4, dt);
@@ -678,7 +705,17 @@ export class CardScene {
         this.yaw += (this.yawT - this.yaw) * kp * 2;
         this.pitch += (this.pitchT - this.pitch) * kp * 2;
         this.camera.position.set(0, SPATIAL.eye, 0);
-        this.camera.rotation.set(this.pitch, -this.yaw, 0, 'YXZ');
+        const m = this.motion;
+        if (m && m.has) {
+          // A phone is a window: wherever it points, the view looks. Straight ahead is whichever way it faced when
+          // the preview opened (only the heading is taken off; up and down stay true to the horizon), a drag still
+          // turns the world round, and the view eases after the phone rather than snapping to every tremor.
+          if (m.base == null) { mEuler.setFromQuaternion(m.q, 'YXZ'); m.base = mEuler.y; this.camera.quaternion.copy(m.q); }
+          mqYaw.setFromAxisAngle(UPY, -m.base - this.yaw).multiply(m.q);
+          this.camera.quaternion.slerp(mqYaw, 1 - Math.exp(-14 * dt));
+        } else {
+          this.camera.rotation.set(this.pitch, -this.yaw, 0, 'YXZ');
+        }
         this.camera.updateMatrixWorld();
       }
       if (this.sky.visible) this.sky.userData.bake(this.renderer, t);
@@ -823,9 +860,28 @@ export class CardScene {
     }
   }
 
+  /**
+   * In the flat preview on a phone, look around by moving the phone. (On iPhone the permission has to be asked for
+   * from the tap itself, before anything else: main.js does that and calls this once it is granted.)
+   */
+  followMotion(on) {
+    if (this.motion) { removeEventListener('deviceorientation', this.motion.fn); this.motion = null; }
+    if (!on) return;
+    const m = (this.motion = { q: new THREE.Quaternion(), has: false, base: null, fn: null });
+    const D = Math.PI / 180;
+    m.fn = (e) => {
+      if (e.alpha == null || e.beta == null || e.gamma == null) return;   // a desk reports nulls once: nothing to follow
+      const angle = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (window.orientation || 0);
+      phoneQuat(m.q, e.alpha * D, e.beta * D, e.gamma * D, angle * D);
+      m.has = true;
+    };
+    addEventListener('deviceorientation', m.fn);
+  }
+
   exitSpatial() {
     if (!this.spatial) return;
     this.spatial = false;
+    this.followMotion(false);
     this.renderer.xr.enabled = false;
     this.sky.visible = false;
     this.caption.alpha = 0;

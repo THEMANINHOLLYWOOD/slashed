@@ -560,11 +560,23 @@ export class Story {
       else if (a === 'chapter') this.goId(b.dataset.id);
     });
 
+    // Keys: → / ↓ / D / S (or space) on, ← / ↑ / A / W back; a number goes straight to that chapter (two digits typed
+    // quickly make one number, so 1 then 2 is chapter 12); Esc leaves.
+    const digits = { v: 0, t: 0 };
     window.addEventListener('keydown', (e) => {
-      if (!this.active || document.querySelector('.sheet-backdrop')) return;
-      if (e.key === 'ArrowRight' || (e.key === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
-      else if (e.key === 'ArrowLeft') this.prev();
-      else if (e.key === 'Escape') this.cb.onClose();
+      if (!this.active || document.querySelector('.sheet-backdrop') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'd' || k === 's' || (k === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
+      else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'a' || k === 'w') { e.preventDefault(); this.prev(); }
+      else if (k === 'Escape') this.cb.onClose();
+      else if (/^[0-9]$/.test(k)) {
+        const now = performance.now(), d = Number(k);
+        const two = now - digits.t < 600 && digits.v * 10 + d <= this.list.length ? digits.v * 10 + d : null;
+        digits.v = two ?? d; digits.t = now;
+        const n = two ?? (d === 0 ? 10 : d);
+        if (n >= 1 && n <= this.list.length) this.go(n - 1);
+      }
     });
     window.addEventListener('resize', () => { if (this.active) this.fit(); }, { passive: true });
   }
@@ -601,7 +613,10 @@ export class Story {
     if (!d && !this.focused) return;                        // nothing was being touched: nothing to put back
     this.focused = !!d;
     if (d && d.feat != null) this.feat = d.feat;            // which thing the pouch holds now (shareOf posts that one)
-    this.hold = d && (d.sticky || d.poke == null && d.face == null && d.feat == null) ? (d.sticky ? 60 : 12) : 0;
+    // The reel always moves on by itself. A finger on something holds it a moment (a picked month a little longer);
+    // a cursor that only passes over things changes the words but never stops the clock.
+    const pressed = !!(this.stage && this.stage.ptr && this.stage.ptr.down);
+    this.hold = d && d.sticky ? 7 : d && pressed && d.poke == null && d.face == null && d.feat == null ? 4 : 0;
     // A rank line is about the year's figure: it steps back while the figure is something else.
     this.slidesEl.children[this.i].classList.toggle('probing', !!d && d.feat == null && d.poke == null && d.face == null);
     const v = VIEW[c.id];
@@ -770,7 +785,7 @@ export class Story {
     this.active = true;
     this.list = chapters(Y, { type }).filter((c) => VIEW[c.id]);
     this.ticksEl.innerHTML = this.list.map((c, i) =>
-      `<button class="tick" data-act="tick" data-i="${i}" aria-label="${esc(c.kicker)}"><i><b></b></i></button>`).join('');
+      `<button class="tick" data-act="tick" data-i="${i}" data-n="${i + 1}" aria-label="${esc(c.kicker)}"><i><b></b></i></button>`).join('');
     const setup = (c) => (c.setup ? `<div class="setup"><p class="setup-line">${esc(c.setup[0])}</p>${c.setup[1] ? `<p class="setup-sub">${esc(c.setup[1])}</p>` : ''}</div>` : '');
     this.slidesEl.innerHTML = this.list.map((c, i) =>
       `<article class="slide s-${c.id}${c.setup ? ' has-setup' : ''}" data-i="${i}" aria-hidden="true">${setup(c)}${VIEW[c.id].html(c, Y)}</article>`).join('') + `
@@ -937,7 +952,7 @@ export class Story {
       if (!this.reduced) {
         if (this.leaving) this.leaving.el.classList.remove('out');
         old.classList.add('out');
-        this.leaving = { el: old, t: 0.36 };                 // cleared by the reel's own clock (see tick)
+        this.leaving = { el: old, t: 0.46 };                 // cleared by the reel's own clock (see tick)
       }
     }
     this.i = i;
