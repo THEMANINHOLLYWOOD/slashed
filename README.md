@@ -57,6 +57,13 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
 - **Story from the overview** is an arrival: the page falls away into the dark
   and the ride fades up with the lens craning down from high over the summit
   onto the opening shot (`ARRIVAL` in `rails.js`).
+- **Liquid glass.** The controls (back, share, play, Exit, Ride again, the
+  overview's actions, the share sheet's buttons) are glass: frosted and lit in
+  every browser, and in Chromium the page behind bends at the rim through a
+  displacement map made for each control's size. It all lives in `glass.css`
+  and `src/glass.js`; delete the line `import './glass.js';` in `src/main.js`
+  and the controls are plain type again. (It is also its own commit, so
+  `git revert` takes it out alone.)
 - **Spatial preview on a phone** follows the phone: hold it up and turn, and the
   view turns with it (iPhone asks for permission on the tap that opens it).
   Dragging still works, and is all there is on a desk.

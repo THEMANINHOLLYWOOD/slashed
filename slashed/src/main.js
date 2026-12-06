@@ -17,6 +17,8 @@ import { Journey } from './journey.js';
 import { openShare } from './share.js';
 import { fontsReady } from './util.js';
 import { Sound } from './sound.js';
+// Liquid glass on the controls. Delete this one line to go back to plain type (see glass.css).
+import './glass.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
