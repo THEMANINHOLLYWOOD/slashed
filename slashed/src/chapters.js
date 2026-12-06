@@ -7,10 +7,11 @@
 //   clock   — dropped when the hours are evenly spread
 //   map     — needs 3+ countries and a known HQ
 //   agents  — needs 50+ customer-initiated calls
+//   twin    — needs a business that matches 85% or better (data.js twinOf)
 //
 // Merchant names and wire amounts are private: they never reach the poster.
 
-import { usd, usdShort, num, pct, hourShort } from './util.js';
+import { usd, usdShort, num, pct, hourShort, clamp } from './util.js';
 import { TYPES, MONTHS_LONG } from './data.js';
 
 const TIER_LINE = ['It did everything.', 'Lean.', 'That’s a team.', 'That’s a department.', 'That’s a company.', 'That’s a fleet.'];
@@ -48,6 +49,96 @@ export function typeFacts(Y, id) {
       `Biggest day: ${Y.spike.label}, ${usdShort(Y.spike.amount)}.`];
     default: return [`${num(Y.agents.api)} calls straight to the API.`, `${num(Y.agents.mcp)} calls through MCP.`, `${pct(Y.automation)} of the work ran without a hand on it.`];
   }
+}
+
+// What a slice of spend is called in a sentence.
+const SPENT_ON = { ads: 'ads', saas: 'software', travel: 'travel', inventory: 'inventory' };
+const FULL = { share: 0.6, late: 0.55, countries: 14, cards: 4000, years: 6 };   // what fills a stack to the top
+
+/**
+ * What a business has in common with its twin, closest first, then the one place they part, then how long the
+ * twin has been on Slash. Every fact carries the two values it compares, yours first: as words for the labels
+ * under the two stacks of cards (`a`, `b`) and as the stacks' heights (`h`, 0…1). Level stacks are something
+ * shared; stacks that part are the difference.
+ */
+export function twinFacts(Y, tw, T = Y.type) {
+  const P = (v) => `${Math.round(v * 100)}%`;
+  const fill = (v) => clamp(v, 0.08, 1);
+  const gap = Object.fromEntries(tw.gaps.map((g) => [g.key, g.gap]));
+  const same = [], part = [];
+  const both = (key, f) => { same.push({ key, gap: gap[key], ...f.same, a: f.a, b: f.b, h: f.h }); if (f.part) part.push({ key, gap: gap[key], text: f.part, a: f.a, b: f.b, h: f.h }); };
+
+  // Where the money went.
+  for (const c of Y.mix) {
+    const word = SPENT_ON[c.id], y = c.share, t = tw.mix[c.id];
+    if (!word || Math.max(y, t) < 0.06) continue;
+    const a = P(y), b = P(t), apart = Math.abs(y - t) >= 0.05 && Math.max(y, t) >= 1.5 * Math.min(y, t);
+    both(c.id, {
+      a, b, h: [fill(y / FULL.share), fill(t / FULL.share)],
+      same: { share: true, w: 3 * Math.max(y, t), small: Math.max(y, t) < 0.12, text: a === b ? `You both put ${a} into ${word}.` : `${word[0].toUpperCase() + word.slice(1)}: ${a} of your spend, ${b} of theirs.` },
+      part: apart && (t > y ? `The difference: ${b} of their spend is ${word}. ${a} of yours.` : `The difference: ${a} of your spend is ${word}. ${b} of theirs.`),
+    });
+  }
+  // When.
+  const dh = Math.min(Math.abs(Y.peakHour - tw.peakHour), 24 - Math.abs(Y.peakHour - tw.peakHour));
+  const lateness = (hr) => 0.22 + (0.7 * Math.min(Math.abs(hr - 13), 24 - Math.abs(hr - 13))) / 11;   // taller, the further from midday
+  const hy = hourShort(Y.peakHour), ht = hourShort(tw.peakHour);
+  both('hour', {
+    a: hy, b: ht, h: [lateness(Y.peakHour), lateness(tw.peakHour)],
+    same: { w: dh === 0 ? 1.2 : 0.7, text: dh === 0 ? `Same peak hour: ${hy}.` : `Peak hour: ${hy} for you, ${ht} for them.` },
+    part: dh >= 3 && `The difference: they peak at ${ht}. You peak at ${hy}.`,
+  });
+  const ly = P(Y.lateShare), lt = P(tw.lateShare);
+  both('late', {
+    a: ly, b: lt, h: [fill(Y.lateShare / FULL.late), fill(tw.lateShare / FULL.late)],
+    same: { w: ly === lt ? 1 : 0.6, text: ly === lt ? `For both of you, ${ly} of swipes land after 10pm.` : `${ly} of your swipes land after 10pm. ${lt} of theirs.` },
+    part: Math.abs(Y.lateShare - tw.lateShare) >= 0.1 && `The difference: ${lt} of their swipes land after 10pm. ${ly} of yours.`,
+  });
+  // How many cards, how far.
+  const stack = (n) => fill(Math.log(1 + n) / Math.log(1 + FULL.cards));
+  const cy = num(Y.cards), ct = num(tw.cards);
+  both('cards', {
+    a: cy, b: ct, h: [stack(Y.cards), stack(tw.cards)],
+    same: { w: cy === ct ? 1 : 0.6, text: cy === ct ? `${cy} cards each.` : `${cy} cards for you, ${ct} for them.` },
+    part: Math.max(Y.cards, tw.cards) >= 2 * Math.min(Y.cards, tw.cards) && `The difference: they run ${ct} card${tw.cards === 1 ? '' : 's'}. You run ${cy}.`,
+  });
+  const ny = Y.countries.length, nt = tw.countries, places = (n) => `${n} countr${n === 1 ? 'y' : 'ies'}`;
+  if (Math.max(ny, nt) >= 2) {
+    both('countries', {
+      a: String(ny), b: String(nt), h: [fill(ny / FULL.countries), fill(nt / FULL.countries)],
+      same: { w: ny === nt ? 1.4 : 0.9, text: ny === nt ? `You both paid in ${places(ny)}.` : `${places(ny)} for you, ${nt} for them.` },
+      part: Math.abs(ny - nt) >= 3 && (nt === 0 ? `The difference: they never paid abroad. You paid in ${places(ny)}.`
+        : ny === 0 ? `The difference: they paid in ${places(nt)}. You never paid abroad.` : `The difference: they paid in ${places(nt)}. You paid in ${ny}.`),
+    });
+  }
+  if (Y.peakMonth === tw.peakMonth) {
+    const m = MONTHS_LONG[Y.peakMonth];
+    same.push({ key: 'month', gap: 0, w: 0.8, text: `You both peaked in ${m}.`, a: m.slice(0, 3), b: m.slice(0, 3), h: [0.62, 0.62] });
+  }
+
+  // The closest few (never a sliver of spend, at most two about spend), the most striking of them first, then the type,
+  // then the rest; then the difference, if there is a real one (the largest), then the since. Four or five in all.
+  const close = same.filter((f) => !f.small && (f.gap <= 0.75 || f.a === f.b)).sort((p, q) => p.gap - q.gap);
+  const apart = part.sort((p, q) => q.gap - p.gap)[0] || null;
+  const picks = [];
+  let shares = 0;
+  for (const f of close) {
+    if (picks.length >= (apart ? 2 : 3) || (f.share && shares >= 2)) continue;
+    if (apart && f.key === apart.key) continue;
+    picks.push(f);
+    if (f.share) shares++;
+  }
+  picks.sort((p, q) => q.w - p.w);
+  const out = picks.slice(0, 1);
+  out.push({ key: 'type', text: `Same type: ${TYPES[T].name}.`, a: null, b: null, h: [0.5, 0.5] });
+  out.push(...picks.slice(1));
+  if (apart) out.push(apart);
+  const yours = Y.since ?? Y.year, n = Math.abs(tw.since - yours), yrs = `${n} year${n === 1 ? '' : 's'}`;
+  out.push({
+    key: 'since', text: `On Slash since ${tw.since}${n === 0 ? ', same as you' : tw.since < yours ? `, ${yrs} before you` : `, ${yrs} after you`}.`,
+    a: String(yours), b: String(tw.since), h: [fill((Y.year - yours + 1) / FULL.years), fill((Y.year - tw.since + 1) / FULL.years)],
+  });
+  return out.map(({ text, a, b, h, key }) => ({ key, text, a, b, h }));
 }
 
 /** The rank line, or null when the business is outside the top quarter. */
@@ -242,19 +333,14 @@ export function chapters(Y, { type = null } = {}) {
     });
   }
 
-  // Your twin: the business that moves money most like this one. A place and a size, never a name.
+  // Your twin: the business that moves money most like this one (found in data.js). A place and a size, never a name.
   if (Y.twin) {
-    const tw = Y.twin;
+    const tw = Y.twin, place = tw.city === tw.region ? tw.city : `${tw.city}, ${tw.region}`;
     out.push({
       id: 'twin', kicker: 'Your Slashed twin', big: tw.city,
-      line: `A ${tw.people}-person ${Y.vertical} business in ${tw.city}, ${tw.region} moves money almost exactly like you.`,
-      small: [],
-      facts: [
-        `Same type: ${TYPES[T].name}.`,
-        `Same peak hour: ${hourShort(Y.peakHour)}.`,
-        `Same top category: ${Y.topCat.label}, within two points.`,
-        `On Slash since ${tw.since}.`,
-      ],
+      line: `A ${tw.people}-person ${tw.vertical} business in ${place} moves money ${tw.match >= 94 ? 'almost exactly' : 'a lot'} like you.`,
+      small: [], chip: `${tw.match}% match`,
+      facts: twinFacts(Y, tw, T),
     });
   }
 

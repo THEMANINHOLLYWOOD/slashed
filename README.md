@@ -77,8 +77,22 @@ Three more chapters sit between Agents and the end:
 | Chapter | On stage | Touch it |
 | --- | --- | --- |
 | Time on Slash | The same dial, with a card for each of the 52 weeks | Point at a week: the figure counts to the hours spent in it |
-| Your Slashed twin | Two cards moving as mirror images | The business most like yours, by place and size only. Tap: both flip, and one more thing you share appears |
+| Your Slashed twin | Two cards moving as mirror images, each standing on a stack of cards with its figure under it | One fact at a time: what you share (the stacks stand level, "18%" and "18%"), then where you part (the stacks part, "1,284" and "10"). Tap a card: both flip and the next fact comes up |
 | A thank you | A letter, written out in a hand and signed | Each line is written as if by a pen, one after the other, then the signature in gold. Tap to finish it at once |
+
+**The twin** is found, not written down (`twinOf()` in `data.js`). Every
+business on Slash that year is compared on how its money moved: the split of
+spend across ads, software, travel and inventory, peak hour, late-night share,
+cards, volume and countries. The twin is the business of the same type that
+comes closest on everything except its one biggest difference (volume is never
+the one let off), so it matches on nearly everything and parts on one thing,
+which the chapter says out loud. It is shown only as a city, a vertical and a
+headcount, with a match percentage; below 85% there is no twin and the chapter
+drops out. The facts come from the comparison (`twinFacts()` in
+`chapters.js`): the closest matches, the most striking first, the type, the
+difference, and how long the twin has been on Slash. In this demo the crowd is
+4,000 seeded made-up businesses per year; with real data it is every other
+account's same year, and nothing else changes.
 
 **The letter.** Its words are in `data.js`, `account.contact.letter`: a list of
 paragraphs, each a list of lines. A line is never broken across two, so keep

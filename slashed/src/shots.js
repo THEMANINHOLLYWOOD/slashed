@@ -665,40 +665,82 @@ const dial = {
 };
 
 // ---------------------------------------------------------------- twin
-// Two cards, side by side, moving as mirror images of each other.
-// Clearance: each turns about its own centre, and the centres are further
-// apart than a card is wide.
+// Two cards side by side, moving as mirror images of each other, each standing
+// on a stack of cards. Yours is on the left. The stacks are the facts (story.js
+// says which one is on screen, `fact`): for everything the two businesses share
+// they rise and fall together, level, and where the two part, the stacks part.
+// Clearance: each card turns about its own upright axis, and the two axes
+// (2 × TW_X = 2.08 apart) are further apart than a card is wide (1.78 at this
+// size). The stacks lie in the same two columns, long edge across, turned at
+// most 0.07 either way: a sheet reaches 0.93 from its column's axis, which
+// leaves 0.22 between the two stacks. The sheets are parallel, TW_STEP (0.13)
+// apart against a sheet's 0.016 of thickness. A card's lower edge rides
+// TW_CLEAR above the height the stack has reached, and since a card only turns
+// about an upright axis that edge stays level whatever it does: it is never
+// less than 0.1 above the top sheet, which, tipped TW_TIP toward the lens,
+// rises at most 0.56 · sin(TW_TIP) = 0.08 at its far edge, and less while it is
+// still growing in (a sheet grows from nothing once the card has passed most
+// of the way over where it lies).
 
+const TW_PILE = 12, TW_HIGH = 1.6, TW_STEP = TW_HIGH / TW_PILE, TW_TIP = 0.14, TW_CLEAR = 0.06;
+const TW_X = 1.04, TW_S = 1.12, TW_FOOT = -0.3, TW_EVERY = 2.6;
+const TW_SHEET = new THREE.Quaternion().setFromAxisAngle(AX, -Math.PI / 2 + TW_TIP);   // lying face up, tipped toward the lens
 const twins = {
-  lens: { range: 2.4, near: 2.8, bloom: 0.55, streak: 0.4, fog: 0.022, haze: 0.9, par: 3 },
+  lens: { range: 2.6, near: 3, bloom: 0.55, streak: 0.4, fog: 0.022, haze: 0.9, par: 3 },
   caption: [0, -1.4, 0.6, 0.8],
-  setup(S) {
+  setup(S, p = {}) {
     const st = S.state;
-    st.n = S.use(2);
-    st.flip = 0; st.flipV = 0; st.pokes = 0; st.lean = [0, 0];
-    S.light({ from: [-3, 12, 8], at: [0, 1.2, 0], angle: 18, power: 300, haze: 0.9, rim: 1.4, rimFrom: [6, 3, -8], fill: 0.18 });
-    S.shoot({ at: [0, 1.0, 0], az: 12, el: 1, box: [3.9, 7.6], shift: [0, 0.16] }, { at: [0, 1.0, 0], az: -6, el: 3, box: [4.6, 8.6], shift: [0, 0.18] }, 10, ease.out);
+    st.n = S.use(2 + 2 * TW_PILE);                                 // the two cards, then each one's stack
+    st.flip = 0; st.flipV = 0; st.lean = [0, 0];
+    st.facts = p.h || [];                                          // each fact's two stack heights, yours first (0…1)
+    st.at = -1; st.auto = !!p.auto;                                // no fact yet: the cards stand on the ground
+    st.h = [0, 0]; st.to = [0, 0];
+    st.under = [[-TW_X, TW_FOOT - 0.2, 0], [TW_X, TW_FOOT - 0.2, 0]];   // where each one's figure goes (story.js)
+    S.light({ from: [-3, 12, 8], at: [0, 0.9, 0], angle: 20, power: 320, haze: 0.9, rim: 1.4, rimFrom: [6, 3, -8], fill: 0.18 });
+    // A tall frame is filled by the pair's width, a wide one by its height (and the words under it), so the two are set apart.
+    const tall = S.aspect < 1, h0 = tall ? 8.4 : 7.2, h1 = tall ? 9 : 7.7;
+    S.shoot({ at: [0, 0.95, 0], az: 12, el: 2, box: [4.9, h0], shift: [0, 0.34] }, { at: [0, 0.95, 0], az: -6, el: 4, box: [5.3, h1], shift: [0, 0.36] }, 12, ease.out);
+  },
+  /** Show fact `i`: both stacks go to its heights. */
+  fact(S, i) {
+    const st = S.state, f = st.facts[i];
+    if (!f) return;
+    st.at = i; st.to[0] = f[0]; st.to[1] = f[1];
   },
   update(S, dt, el) {
     const st = S.state, t = S.time;
+    // Told nothing (a share piece plays it on its own): step through the facts.
+    if (st.auto && st.facts.length && el > 1.4) { const k = Math.floor((el - 1.4) / TW_EVERY) % st.facts.length; if (k !== st.at) this.fact(S, k); }
     st.flipV += -st.flip * 26 * dt; st.flipV *= Math.exp(-4 * dt); st.flip += st.flipV * dt;
-    const hot = S.pickCard();
+    const raw = S.pickCard(), hot = raw < 0 ? -1 : raw < 2 ? raw : Math.floor((raw - 2) / TW_PILE);   // a stack answers for the card on it
     for (let i = 0; i < 2; i++) {
-      const side = i ? 1 : -1;
+      const side = i ? 1 : -1, x = side * TW_X;
       const a = ease.outQuint(span(el, 0.2 + i * 0.3, 1.2));
       st.lean[i] = lerp(st.lean[i], hot === i ? 1 : 0, damp(7, dt));
+      st.h[i] += (st.to[i] - st.h[i]) * damp(2.2, dt);              // the two move together, so level stacks stay level
+      const k = st.h[i] * TW_PILE;
       // Whatever one does, the other does the other way round.
       const yaw = side * (0.5 + Math.sin(t * 0.6) * 0.24) * (1 - st.lean[i]) + side * st.flip;
       qa.setFromAxisAngle(AY, yaw);
       qb.setFromAxisAngle(AX, -0.08 + Math.sin(t * 0.5) * 0.04);
-      S.put(i, side * (1.04 + (1 - a) * 3.6), 1.2 + Math.sin(t * 0.8) * 0.05 + st.lean[i] * 0.08, st.lean[i] * 0.25, qa.multiply(qb), 1.12);
+      const y = TW_FOOT + k * TW_STEP + TW_CLEAR + 0.5 * TW_S + (1 + Math.sin(t * 0.8)) * 0.02 + st.lean[i] * 0.08;
+      S.put(i, side * (TW_X + (1 - a) * 3.6), y, st.lean[i] * 0.25, qa.multiply(qb), TW_S);
       S.G[i] = lerp(S.G[i], hot === i ? 0.5 : i ? -0.28 : 0, damp(8, dt));
+      // The stack: each sheet appears once the card has passed most of the way over where it lies.
+      for (let j = 0; j < TW_PILE; j++) {
+        const m = 2 + i * TW_PILE + j, g = smooth(j + 0.3, j + 1, k);
+        qb.setFromAxisAngle(AY, j % 2 ? 0.07 : -0.07).multiply(TW_SHEET);
+        S.put(m, x, TW_FOOT + j * TW_STEP, 0, qb, TW_S * g);
+        S.G[m] = lerp(S.G[m], hot === i ? 0.1 : i ? -0.55 : -0.3, damp(8, dt));   // the stacks stay under the cards, in brightness too
+      }
     }
   },
   tap(S) {
+    const st = S.state;
     if (S.pickCard() < 0) return false;
-    S.state.flipV += 16;                                          // both turn over, opposite ways
-    S.emit('focus', { poke: ++S.state.pokes });
+    st.flipV += 16;                                               // both turn over, opposite ways…
+    if (st.facts.length) this.fact(S, (st.at + 1) % st.facts.length);   // …and the next fact comes up
+    S.emit('focus', { poke: st.at + 1 });
     return true;
   },
 };

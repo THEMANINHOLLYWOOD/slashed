@@ -108,6 +108,20 @@ function writeLetter(root) {
 const figure = (c, attrs = 'data-fit') =>
   `<div class="fitbox r" style="--d:300"><span class="mega" ${c.value != null ? 'data-count' : ''} ${attrs} data-final="${esc(c.big)}">${c.value != null ? esc(c.fmt(0)) : esc(c.big)}</span></div>`;
 
+// The twin's facts come up one after another: the first with the rest of the words, then one every 2.1 seconds.
+const twinAt = (i) => (i === 0 ? 1500 : 4400 + (i - 1) * 2100);
+/** The two figures under the twin's stacks, for one fact (a fact without figures leaves only the names). */
+function twinTags(el, f, swap) {
+  el.querySelectorAll('.twl').forEach((t, i) => {
+    const b = t.firstElementChild, v = esc((i ? f.b : f.a) || '');
+    t.classList.add('on');
+    t.classList.toggle('bare', !v);
+    if (b.dataset.now === v) return;
+    if (b.dataset.now == null || !v) b.innerHTML = v; else swap(b, v);
+    b.dataset.now = v;
+  });
+}
+
 // One entry per chapter id: the shot behind it, how long it holds, its layout,
 // and anything that has to follow the camera.
 const VIEW = {
@@ -363,16 +377,35 @@ const VIEW = {
     },
   },
 
-  // Twin — two cards moving as one; what you share arrives a fact at a time.
+  // Twin — two cards moving as one, each on a stack of cards. A fact at a time: what you share (the stacks stand
+  // level), then where you part (they part); under each stack, its own figure. A tap on a card moves to the next.
   twin: {
-    shot: () => ['twins', {}], dur: 11, mood: 0.14,
-    html: (c) => `<div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="34"')}<p class="line r" style="--d:800">${esc(c.line)}</p>
-      <p class="note r" style="--d:1500"><span>${esc(c.facts[0])}</span></p></div>`,
+    shot: (c) => ['twins', { h: c.facts.map((f) => f.h), auto: false }],
+    dur: (c) => twinAt(c.facts.length - 1) / 1000 + 2.6, mood: 0.14,
+    html: (c) => `${[['You', 0], [c.big, 1]].map(([who, i]) => `<div class="twl" data-twl="${i}"><b></b><span>${esc(who)}</span></div>`).join('')}
+      <div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="34"')}<p class="line r" style="--d:800">${esc(c.line)}</p>
+      <p class="note r" style="--d:1500"><span>${esc(c.facts[0].text)}</span></p>${c.chip ? `<p class="chip rank r" style="--d:2100">${esc(c.chip)}</p>` : ''}</div>`,
     enter(el, ctx, c) {
-      c.facts.slice(1).forEach((f, i) => ctx.after(4400 + i * 2100, () => ctx.say(el, { note: `<span>${esc(f)}</span>` })));
+      c.facts.forEach((f, i) => ctx.after(twinAt(i), () => {
+        if (i) ctx.say(el, { note: `<span>${esc(f.text)}</span>` });
+        twinTags(el, f, ctx.swap);
+        ctx.shot('twins', (shot, S) => shot.fact(S, i));
+      }));
+    },
+    // Each figure hangs under its own stack.
+    track(el, S, st) {
+      if (!st.under) return;
+      const off = el.getBoundingClientRect();
+      el.querySelectorAll('.twl').forEach((t, i) => {
+        const a = st.under[i], p = S.project(a[0], a[1], a[2]);
+        t.style.transform = `translate3d(${(p.x - off.left).toFixed(1)}px, ${(p.y - off.top).toFixed(1)}px, 0) translateX(-50%)`;
+      });
     },
     focus(el, d, c, Y, ui) {
-      if (d && d.poke) ui.say(el, { note: `<span>${esc(c.facts[d.poke % c.facts.length])}</span>` });
+      if (!d || !d.poke) return;
+      const f = c.facts[(d.poke - 1) % c.facts.length];
+      ui.say(el, { note: `<span>${esc(f.text)}</span>` });
+      twinTags(el, f, ui.swap);
     },
   },
 
@@ -581,6 +614,7 @@ export class Story {
       say: (el, w, opts) => this.say(el, w, opts),
       after: (ms, fn) => { this.waits.push({ t: ms / 1000, fn, fired: false }); },
       fit: (el) => this.fit(el),
+      swap: (n, html) => this.swap(n, html),
     };
   }
 
@@ -832,6 +866,9 @@ export class Story {
       Y: this.Y,
       after: (ms, fn) => { this.waits.push({ t: ms / 1000 + this.lead, fn, fired: false }); },
       say: (el, w, o) => this.say(el, w, o),
+      swap: (n, html) => this.swap(n, html),
+      /** Reach this chapter's shot, if it is the one on stage (it is not while the stage is still cutting to it). */
+      shot: (name, fn) => { const S = this.stage; if (S && !S.pending && S.shot && S.shotName === name) fn(S.shot, S); },
       /** Keep the chapter up for this many seconds (a clip's length, say). */
       holdFor: (sec) => { this.durOverride = this.lead + sec; },
       /** Count up over time. */
@@ -864,6 +901,7 @@ export class Story {
     const [name, params] = VIEW[c.id].shot(c, this.Y);
     const p = { ...params };
     if ('lead' in p) p.lead = 0;
+    if ('auto' in p) p.auto = true;                        // nobody is there to say which fact is up: it steps through them
     if (c.id === 'field') {
       // The pouch shows one thing at a time: post the one that is in it now, with its own words.
       const f = c.feats[(c === this.chapter ? this.feat || 0 : 0) % c.feats.length];
@@ -876,7 +914,7 @@ export class Story {
     return {
       id: c.id, kicker: c.kicker, big: c.big, unit: c.unit || null, line: c.line,
       count: c.value != null && c.fmt ? (k) => c.fmt(c.value * k) : null,
-      chip: c.rank ? c.rank.text : null,
+      chip: c.rank ? c.rank.text : c.chip || null,         // (the twin's match)
       shot: [name, p],
     };
   }

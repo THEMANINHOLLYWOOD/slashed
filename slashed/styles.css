@@ -319,8 +319,14 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* field — where they stand */
 .s-field .mega { font-size: 27cqw; font-variant-numeric: lining-nums; }
 
-/* twin */
+/* twin — under each stack, its figure for the fact on screen, and whose stack it is */
 .s-twin .mega { font-size: 30cqw; }
+.s-twin .note { max-width: 46ch; }
+.twl { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; white-space: nowrap; pointer-events: none; will-change: transform; opacity: 0; transition: opacity .6s var(--ease); }
+.twl.on { opacity: 1; }
+.twl b { font: 400 clamp(20px, 6cqw, 32px)/1 var(--display); letter-spacing: -.01em; color: var(--ink); min-height: 1em; transition: opacity .4s var(--ease); }
+.twl.bare b { opacity: 0; }
+.twl span { font: 500 9.5px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
 
 /* thanks — a letter in a hand, written out and signed. One thought to a line; a line is never broken
    (story.js writeLetter sets the whole letter smaller if the widest will not fit). Each line is its own

@@ -131,7 +131,6 @@ const PROFILE = {
     ranks: { volume: [6, 4], spike: [9, 8], issued: [0.8, 1], map: [3, 2], agents: [2, 1], hours: [11, 13], streak: [3, 3], returned: [5, 6] },
     cashback: 31400, yield: 16800,
     hours: 312, longest: 6.5,
-    twin: { city: 'Austin', region: 'Texas', people: 9, since: 2023 },
   },
   2025: {
     spend: 3236900, cards: 212, firstCard: 0, ticket: 131,
@@ -146,7 +145,6 @@ const PROFILE = {
     cashback: 21050, yield: 9450,
     shift: { ads: 0.07, saas: -0.07 },
     hours: 208, longest: 4.5,
-    twin: { city: 'Lisbon', region: 'Portugal', people: 14, since: 2022 },
   },
   2024: {
     spend: 1912400, cards: 38, firstCard: 1, ticket: 146,
@@ -160,7 +158,6 @@ const PROFILE = {
     ranks: { volume: [39, 33], spike: [41, 36], issued: [44, 40], map: [60, 58], hours: [48, 45], streak: [70, 66], returned: [37, 30] },
     cashback: 12430, yield: 0,
     hours: 96, longest: 3,
-    twin: null,
   },
 };
 
@@ -319,8 +316,8 @@ function build(year) {
     cashback: P.cashback, yield: P.yield, returned,
     // time on Slash
     hoursIn: P.hours, weeks, peakWeek, weekLabels: weeks.map((_, i) => weekOf(i)), longestSession: P.longest,
-    // the business most like this one (anonymous: a place and a size, never a name)
-    twin: P.twin,
+    // the business most like this one (anonymous: a place and a size, never a name); found below
+    twin: null,
     contact: account.contact, first: account.first,
   };
 
@@ -357,18 +354,149 @@ function build(year) {
   Y.spike = { doy, month: sm, day: doy - monthStart[sm] + 1, label: `${MONTHS_LONG[sm]} ${doy - monthStart[sm] + 1}`, amount: daily[doy] };
 
   // ---- standing: score every type, keep the best
-  const scores = {
-    globetrotter: (countries.length / 8 + P.crossBorder / 0.2) / 2,
-    admachine: share.ads / 0.55,
-    saas: P.software / 25,
-    nightshift: lateShare / 0.3,
-    rocket: Y.yoy === null ? 0 : Y.yoy / 1.0,
-    operator: (agents.total / 1500 + P.automation / 0.6) / 2,
-  };
+  const scores = typeScores({
+    countries: countries.length, crossBorder: P.crossBorder, ads: share.ads, software: P.software,
+    lateShare, yoy: Y.yoy, agents: agents.total, automation: P.automation,
+  });
   Y.scores = scores;
-  Y.type = TYPE_IDS.reduce((a, b) => (scores[b] > scores[a] ? b : a));
+  Y.type = bestType(scores);
+
+  // ---- twin
+  Y.twin = twinOf(Y);
 
   return Y;
+}
+
+/** How strongly a business is each type. A score of 1 means "meets the bar for this type". */
+function typeScores(f) {
+  return {
+    globetrotter: (f.countries / 8 + f.crossBorder / 0.2) / 2,
+    admachine: f.ads / 0.55,
+    saas: f.software / 25,
+    nightshift: f.lateShare / 0.3,
+    rocket: f.yoy == null ? 0 : f.yoy / 1.0,
+    operator: (f.agents / 1500 + f.automation / 0.6) / 2,
+  };
+}
+const bestType = (s) => TYPE_IDS.reduce((a, b) => (s[b] > s[a] ? b : a));
+
+// ---------------------------------------------------------------- twins
+//
+// The twin is the business on Slash whose year moved most like this one: found
+// by comparing how the money moved, never by name, and shown only as a place,
+// a vertical and a headcount. In the product the crowd below is every other
+// account's same year; here it is a seeded crowd of made-up ones, so the twin
+// (and everything said about it) comes out of the comparison rather than
+// being written down.
+
+const CITIES = [
+  ['Austin', 'Texas'], ['Denver', 'Colorado'], ['Portland', 'Oregon'], ['Nashville', 'Tennessee'], ['Miami', 'Florida'],
+  ['Chicago', 'Illinois'], ['Los Angeles', 'California'], ['San Diego', 'California'], ['Boulder', 'Colorado'],
+  ['Salt Lake City', 'Utah'], ['Atlanta', 'Georgia'], ['Seattle', 'Washington'], ['Minneapolis', 'Minnesota'],
+  ['Raleigh', 'North Carolina'], ['Phoenix', 'Arizona'], ['Charleston', 'South Carolina'], ['Toronto', 'Canada'],
+  ['Vancouver', 'Canada'], ['Montreal', 'Canada'], ['Mexico City', 'Mexico'], ['London', 'United Kingdom'],
+  ['Manchester', 'United Kingdom'], ['Dublin', 'Ireland'], ['Lisbon', 'Portugal'], ['Amsterdam', 'Netherlands'],
+  ['Berlin', 'Germany'], ['Copenhagen', 'Denmark'], ['Stockholm', 'Sweden'], ['Barcelona', 'Spain'],
+  ['Tel Aviv', 'Israel'], ['Dubai', 'UAE'], ['Singapore', 'Singapore'], ['Sydney', 'Australia'],
+  ['Melbourne', 'Australia'], ['Auckland', 'New Zealand'], ['Tokyo', 'Japan'], ['Seoul', 'South Korea'],
+  ['São Paulo', 'Brazil'], ['Cape Town', 'South Africa'],
+];
+// Each vertical's usual split of spend [ads, saas, travel, inventory, other], and how much of the crowd it is.
+const VERTICALS = [
+  ['e-commerce', [0.46, 0.2, 0.05, 0.19, 0.1], 0.34],
+  ['agency', [0.55, 0.22, 0.08, 0.02, 0.13], 0.16],
+  ['software', [0.24, 0.5, 0.08, 0.03, 0.15], 0.2],
+  ['retail', [0.22, 0.12, 0.04, 0.48, 0.14], 0.12],
+  ['logistics', [0.08, 0.16, 0.3, 0.3, 0.16], 0.08],
+  ['travel', [0.14, 0.14, 0.52, 0.05, 0.15], 0.1],
+];
+const CROWD = 4000;
+const MATCH_MIN = 85;                 // below this the closest business is not a twin, and the chapter drops out
+
+/** Everyone else on Slash that year, as the matcher sees them. */
+function crowd(year) {
+  const rnd = mulberry32(year * 104729 + 77);
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
+  const between = (a, b) => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * rnd());   // spread evenly on a log scale
+  const cities = CITIES.filter(([c]) => c !== account.hq.city);
+  const out = [];
+  for (let i = 0; i < CROWD; i++) {
+    let r = rnd(), v = 0;
+    while (r > VERTICALS[v][2] && v < VERTICALS.length - 1) { r -= VERTICALS[v][2]; v++; }
+    const [vertical, base] = VERTICALS[v];
+    const raw = base.map((b) => b * Math.exp(0.45 * gauss()));
+    const sum = raw.reduce((a, b) => a + b, 0);
+    const mix = Object.fromEntries(CATEGORIES.map((c, k) => [c.id, raw[k] / sum]));
+    const night = rnd() < 0.3;
+    const peakHour = night ? (20 + Math.floor(rnd() * 7)) % 24 : Math.round(Math.min(18, Math.max(8, 13 + 2.5 * gauss())));
+    const lateShare = night ? 0.2 + 0.3 * rnd() : 0.03 + 0.16 * rnd();
+    const people = Math.round(between(2, 60));
+    const countries = Math.max(0, Math.floor(between(1, vertical === 'travel' || vertical === 'logistics' ? 22 : 16)) - 1);
+    const since = Math.min(year, 2020 + Math.floor(rnd() * (year - 2019)));
+    const seasonal = vertical === 'e-commerce' || vertical === 'retail';
+    const agents = Math.floor(between(1, 2400)) - 1;
+    out.push({
+      city: cities[Math.floor(rnd() * cities.length)][0], vertical, people, since, mix, peakHour, lateShare, countries,
+      cards: Math.round(people * between(1.5, 90)),
+      spend: Math.round(between(3e5, 1.5e7)),
+      peakMonth: seasonal && rnd() < 0.75 ? 10 : Math.floor(rnd() * 12),
+      type: bestType(typeScores({
+        countries, crossBorder: countries * 0.022 * (0.5 + rnd()), ads: mix.ads, software: Math.round(4 + mix.saas * 60 * (0.6 + 0.8 * rnd())),
+        lateShare, yoy: since === year ? null : 0.3 + 0.4 * gauss(), agents, automation: (agents / 4000) * (0.5 + rnd()),
+      })),
+    });
+    out[i].region = CITIES.find(([c]) => c === out[i].city)[1];
+  }
+  return out;
+}
+
+/**
+ * How far apart two years are, one figure at a time, in units of "a noticeable
+ * difference": three points of share, an hour and a half on the clock, six
+ * points of late-night swipes, about half as many cards again, a quarter more
+ * or fewer dollars, a country and a half.
+ */
+function gapsBetween(Y, p) {
+  const dh = Math.abs(Y.peakHour - p.peakHour);
+  return [
+    ...Y.mix.map((c) => ({ key: c.id, gap: (Math.abs(c.share - p.mix[c.id]) * 100) / 3 })),
+    { key: 'hour', gap: Math.min(dh, 24 - dh) / 1.5 },
+    { key: 'late', gap: Math.abs(Y.lateShare - p.lateShare) / 0.06 },
+    { key: 'cards', gap: Math.abs(Math.log(p.cards / Math.max(1, Y.cards))) / 0.45 },
+    { key: 'spend', gap: Math.abs(Math.log(p.spend / Y.spend)) / 0.25 },
+    { key: 'countries', gap: Math.abs(p.countries - Y.countries.length) / 1.5 },
+  ];
+}
+
+/**
+ * The twin: the business of the same type whose year is closest to this one
+ * on everything but its single biggest difference (volume excepted). Leaving that one out is
+ * what makes it a twin rather than an average: two businesses that match on
+ * nearly everything and part on one thing are more alike, and more
+ * interesting, than two that are a little off everywhere. The difference it
+ * was forgiven is kept, and said out loud.
+ */
+function twinOf(Y) {
+  let best = null;
+  for (const p of crowd(Y.year)) {
+    if (p.type !== Y.type) continue;
+    const gaps = gapsBetween(Y, p);
+    // (Volume is never the one forgiven: a twin moves about as much money, or it is a different kind of business.)
+    const top = Math.max(...gaps.filter((g) => g.key !== 'spend').map((g) => g.gap));
+    const kept = gaps.reduce((a, g) => a + g.gap, 0) - top;
+    const d = kept / (gaps.length - 1) + (p.vertical === account.vertical ? 0 : 0.35);
+    if (!best || d < best.d) best = { p, d, gaps };
+  }
+  if (!best) return null;
+  const match = Math.round(Math.min(99, 100 - 9 * best.d));
+  if (match < MATCH_MIN) return null;
+  const { p } = best;
+  return {
+    city: p.city, region: p.region, vertical: p.vertical, people: p.people, since: p.since, type: p.type,
+    mix: p.mix, peakHour: p.peakHour, lateShare: p.lateShare, cards: p.cards, countries: p.countries, peakMonth: p.peakMonth,
+    spendRatio: p.spend / Y.spend, match,
+    gaps: best.gaps.sort((a, b) => a.gap - b.gap),               // closest first; the last is where they part
+  };
 }
 
 /**
