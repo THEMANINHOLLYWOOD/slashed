@@ -195,7 +195,7 @@ function setName(g, name, maxW, maxOne, maxTwo) {
  * The text block (eyebrow, type name, rank), bottom-aligned to `bottom`.
  * Returns the y of its top edge so the card can take the space above.
  */
-function typeBlock(g, f, x, bottom, maxW, o, out = null) {
+export function typeBlock(g, f, x, bottom, maxW, o, out = null) {
   const name = setName(g, f.name, maxW, o.maxOne, o.maxTwo);
   const nameH = (name.lines.length - 1) * name.lh + name.size;
   const chipH = f.chip ? o.chipGap + o.chip : 0;
@@ -221,7 +221,7 @@ function typeBlock(g, f, x, bottom, maxW, o, out = null) {
   return top;
 }
 
-function footer(g, W, H, M, f, size, y) {
+export function footer(g, W, H, M, f, size, y) {
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   font(g, 500, size, MONO);
   g.fillStyle = INK3;
@@ -451,11 +451,14 @@ const getScore = () => (scoreMade = scoreMade || import('./score.js').then((m) =
  *          its video are drawn by chapterloop.js from the live stage, which is borrowed until the sheet closes.
  *   party  optional, from partyFacts(): share a finished party instead (stills only; `card` then draws each player's card).
  */
-export function openShare({ Y, type = null, card = null, loop = null, chapter = null, party = null, onClose = null, root = document.getElementById('sheet-root') }) {
+export function openShare({ Y, type = null, card = null, loop = null, ring = null, chapter = null, party = null, onClose = null, root = document.getElementById('sheet-root') }) {
   const facts = posterFacts(Y, type);
   const state = { fmt: 'story', blob: null, url: null, file: null };
   const ch = chapter ? { spec: chapter.spec, L: null } : null;
-  const formats = loop || ch ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
+  // The year itself, with the stage to hand: the card in its wreath of the year's cards (ringloop.js), as the
+  // pictures and the video alike. Without a stage it is the poster (renderPoster) and its card (loop.js).
+  const rg = !ch && !party && ring && ring.stage ? { L: null } : null;
+  const formats = loop || ch || rg ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
   const stem = `slashed-${facts.year}-${party ? 'party' : ch ? ch.spec.id : facts.type}`;
   const caption = party ? party.caption : ch
     ? `${ch.spec.kicker}: ${ch.spec.big}. My ${facts.year} on Slash. #Slashed${facts.year}`
@@ -469,6 +472,13 @@ export function openShare({ Y, type = null, card = null, loop = null, chapter = 
       if (!ch.L) ch.L = new ChapterLoop({ spec: ch.spec, year: facts.year, stage: chapter.stage, scale, onRelease: chapter.onRelease });
     }
     return ch.L;
+  };
+  const ringLoop = async (scale) => {
+    if (!rg.L) {
+      const { RingLoop } = await import('./ringloop.js');
+      if (!rg.L) rg.L = new RingLoop({ facts, stage: ring.stage, dress: ring.dress ? ring.dress(facts.type) : null, scale, onRelease: ring.onRelease });
+    }
+    return rg.L;
   };
   // The loop: its player, its clock, and the film once it has been made.
   const live = { L: null, T: 10, scale: 0.5, raf: 0, t0: 0, a0: 0, ac: null, src: null, gain: null, on: false, still: false, busy: false, ctl: null, blob: null, url: null, file: null };
@@ -531,6 +541,10 @@ export function openShare({ Y, type = null, card = null, loop = null, chapter = 
       const L = await chapterLoop(live.scale);
       if (mineJob !== job) return;
       canvas = L.still(state.fmt);
+    } else if (rg) {
+      const L = await ringLoop(live.scale);
+      if (mineJob !== job) return;
+      canvas = L.still(state.fmt);
     } else if (party) canvas = renderPartyPoster(party, state.fmt, { card });
     else canvas = renderPoster(facts, state.fmt, { card });
     const blob = await toBlob(canvas);
@@ -569,12 +583,14 @@ export function openShare({ Y, type = null, card = null, loop = null, chapter = 
       await fontsReady();
       const { Loop, LOOP } = await import('./loop.js');
       if (ch) await chapterLoop(0.5);
+      if (rg) await ringLoop(0.5);
       if (mineJob !== job || live.L) return;
       const h = preview.clientHeight || 480;
       live.T = LOOP.T;
       live.scale = Math.max(0.35, Math.min(1, (h * Math.min(2, window.devicePixelRatio || 1)) / LOOP.h));
       try {
         if (ch) { live.L = ch.L; live.L.format('story', live.scale); }
+        else if (rg) { live.L = rg.L; live.L.format('story', live.scale); }
         else live.L = new Loop({ facts, stage: loop.stage, dress: loop.dress ? loop.dress(facts.type) : null, scale: live.scale });
       } catch (err) {
         console.warn('[slashed] the loop could not start:', err);
@@ -585,6 +601,7 @@ export function openShare({ Y, type = null, card = null, loop = null, chapter = 
       live.L.canvas.setAttribute('role', 'img');
       live.L.canvas.setAttribute('aria-label', ch
         ? `Preview of your ten-second share video: ${ch.spec.kicker}, ${ch.spec.big}`
+        : rg ? `Preview of your ten-second share video: your ${facts.name} card in a ring of the year's cards`
         : `Preview of your ten-second share video: the ${facts.name} card over silver dunes`);
       preview.insertBefore(live.L.canvas, img);
       // Someone who has asked for less motion gets the first frame, and the loop when they ask for it.
@@ -762,6 +779,8 @@ export function openShare({ Y, type = null, card = null, loop = null, chapter = 
     if (onClose) { onClose(); onClose = null; }
     // A chapter's piece has the stage: give it back now, not when the sheet has finished leaving.
     if (ch && ch.L) { ch.L.destroy(); ch.L = null; live.L = null; }
+    if (rg && rg.L) { rg.L.destroy(); rg.L = null; live.L = null; }
+    else if (rg && ring.onRelease) ring.onRelease();       // (closed before it had borrowed the stage: give it back all the same)
     wrapEl.classList.remove('on');
     window.removeEventListener('keydown', onKey);
     setTimeout(() => {

@@ -84,6 +84,7 @@ const stageEl = $('#stage');
 const intro = $('#intro');
 let stage = null;
 let dressType = null;
+let hubRing = null;                                // the overview's wreath (hubring.js), once there is a stage
 
 // Spatial: a real immersive session where WebXR offers one (Apple Vision Pro,
 // Quest), otherwise a flat look-around preview of the same scene.
@@ -284,9 +285,13 @@ function share(type = null, spec = null) {
   sfx.duck(true);                                  // the sheet's loop has a score of its own
   story.frozen = true;                             // the reel waits under the sheet
   if (ride) journey.lend(true);                    // …and so does the ride
+  // The year itself is shared as the card in its wreath, drawn by the stage (ringloop.js): the overview's wreath
+  // lends it on, and every view takes it back when the sheet is done with it.
+  const ringOn = !spec && !!stage;
+  if (ringOn && hubRing && state.view === 'hub') hubRing.hold();
   return openShare({
     Y, type: type || state.type,
-    onClose: () => { sfx.duck(false); story.frozen = false; if (ride && !(spec && stage)) journey.lend(false, false); },
+    onClose: () => { sfx.duck(false); story.frozen = false; if (ride && !(stage && (spec || ringOn))) journey.lend(false, false); },
     // From a chapter of the reel: that chapter, drawn from the stage itself, which then plays it again. From a stop
     // of Story: that stop, the same way, and the ride picks up where it was.
     chapter: spec && stage ? { spec, stage, onRelease: () => (ride ? journey.lend(false) : story.replay()) } : null,
@@ -294,6 +299,10 @@ function share(type = null, spec = null) {
     card: stage && dressType ? (w, h, t) => stage.snapshot(w, h, { rx: -0.3, ry: 0.42, rz: 0.08, scale: 1.2, dress: dressType(stage, t || Y.type) }) : null,
     // The ten-second video borrows the stage's card. Without a stage there is no video to offer.
     loop: stage && dressType ? { stage, dress: (t) => dressType(stage, t || Y.type) } : null,
+    ring: ringOn ? {
+      stage, dress: dressType ? (t) => dressType(stage, t || Y.type) : null,
+      onRelease: () => (ride ? journey.lend(false) : state.view === 'hub' ? hubRing && hubRing.again() : story.replay()),
+    } : null,
   });
 }
 
