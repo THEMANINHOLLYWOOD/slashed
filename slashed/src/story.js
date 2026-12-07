@@ -1272,23 +1272,32 @@ export class Story {
           { n: '·', label: 'Every chapter', on: this.atIndex, fn: () => this.go(this.list.length) },
         ],
       },
-      // Other ways to look at whatever is on stage (scene.js ANGLES): the lens glides to the one picked.
-      // In Spatial it is where you sit instead (SEATS): the set glides to you, or away.
+      // Other ways to look at whatever is on stage (scene.js ANGLES): the lens glides to the one picked. Spatial is
+      // the last of them, the furthest way in. In Spatial it is where you sit instead (SEATS): the set glides to you,
+      // or away; and the last of those is the way back out.
       chips: !S || !S.setAngle ? null
-        : inSpace ? { kicker: 'Seat', items: S.seats.map(([id, label]) => ({ label, on: (S.seatName || 'front') === id, fn: () => S.setSeat(id) })) }
+        : inSpace ? {
+          kicker: 'Seat',
+          items: [
+            ...S.seats.map(([id, label]) => ({ label, on: (S.seatName || 'front') === id, fn: () => S.setSeat(id) })),
+            { label: 'Leave Spatial', sep: true, fn: () => cb.onClose() },
+          ],
+        }
           : {
             kicker: 'Angle',
             // The first is the reel as it was cut. The lit one, tapped again, goes back to it (`to`: the chip that
             // lights instead), so there is always a way back to how it was.
-            items: S.angles.map(([id, label]) => {
-              const back = S.angleName === id && id !== 'cinema';
-              return { label, on: S.angleName === id, to: back ? 0 : null, fn: () => S.setAngle(back ? 'cinema' : id) };
-            }),
+            items: [
+              ...S.angles.map(([id, label]) => {
+                const back = S.angleName === id && id !== 'cinema';
+                return { label, on: S.angleName === id, to: back ? 0 : null, fn: () => S.setAngle(back ? 'cinema' : id) };
+              }),
+              ...(cb.onSpace ? [{ label: 'Spatial', sep: true, fn: () => cb.onSpace() }] : []),
+            ],
           },
       links: [
         ...(cb.onStory && !inSpace ? [{ label: 'Story', fn: () => cb.onStory() }] : []),
         ...(cb.onParty && !inSpace ? [{ label: 'Party', fn: () => cb.onParty() }] : []),
-        ...(cb.onSpace && !inSpace ? [{ label: 'Spatial', fn: () => cb.onSpace() }] : []),
         { label: inSpace ? 'Leave Spatial' : 'Overview', fn: () => cb.onClose() },
       ],
       pause: (on) => { this.overlay = on; },

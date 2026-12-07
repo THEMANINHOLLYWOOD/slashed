@@ -6,7 +6,7 @@
 // year, and the way out. The slash turns into a ✕ to close it.
 //
 // The view on screen says what is in it: `use(() => model)`, where a model is
-//   { actions: [{ label, hint, gold, fn }], chips: { kicker, items: [{ label, on, fn }] },
+//   { actions: [{ label, hint, gold, fn }], chips: { kicker, items: [{ label, on, to, sep, fn }] },
 //     list: { kicker, items: [{ n, label, value, on, fn }] }, links: [{ label, fn }], pause(on) }
 // It is read again each time the menu opens, so it always says where you are.
 //
@@ -58,6 +58,13 @@ export class Menu {
       const b = e.target.closest('[data-k]');
       if (!b || !this.model || this.picking) return;
       const k = b.dataset.k, i = Number(k.slice(1)), m = this.model;
+      // The ways to look are one quiet line until it is asked for: then the choices unfold in place, and the menu stays.
+      if (k[0] === 't') {
+        const set = b.closest('.mn-chipset'), open = !set.classList.contains('open');
+        set.classList.toggle('open', open);
+        b.setAttribute('aria-expanded', String(open));
+        return;
+      }
       const fn = k[0] === 'a' ? m.actions[i].fn : k[0] === 'l' ? m.list.items[i].fn : k[0] === 'c' ? m.chips.items[i].fn : m.links[i].fn;
       // The one chosen lights for a breath, then the menu leaves and it happens.
       b.classList.add('picked');
@@ -172,10 +179,15 @@ export class Menu {
           <span class="mn-n">${esc(it.n)}</span><span class="mn-l">${esc(it.label)}</span>${it.value ? `<span class="mn-v">${esc(it.value)}</span>` : ''}
         </button></li>`).join('')}
       </ol>` : '';
+    // The ways to look: one line saying which is in use, that opens into the choices (a `sep` one, such as Spatial,
+    // stands apart after a slash).
     const C = m.chips;
+    const cur = C ? C.items.find((c) => c.on) : null;
     const chips = C && C.items.length ? `
-      <div class="mn-chipset"><p class="eyebrow mn-k">${esc(C.kicker)}</p>
-      <div class="mn-chips">${C.items.map((c, i) => `<button class="mn-chip${c.on ? ' on' : ''}" data-k="c${i}"${c.on ? ' aria-pressed="true"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>` : '';
+      <div class="mn-chipset">
+        <button class="mn-view" data-k="t0" aria-expanded="false"><span class="eyebrow">${esc(C.kicker)}</span><span class="mn-view-v">${esc(cur ? cur.label : '')}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>
+        <div class="mn-chips"><div class="mn-chips-in">${C.items.map((c, i) => `${c.sep ? '<span class="mn-sep" aria-hidden="true">/</span>' : ''}<button class="mn-chip${c.on ? ' on' : ''}${c.sep ? ' far' : ''}" data-k="c${i}" style="--i:${i}"${c.on ? ' aria-pressed="true"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>
+      </div>` : '';
     return `${acts ? `<div class="mn-acts">${acts}</div>` : ''}${chips}${list}`;
   }
 }

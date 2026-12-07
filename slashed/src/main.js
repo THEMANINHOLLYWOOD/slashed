@@ -323,8 +323,22 @@ function askMotion() {
   try { return D.requestPermission().then((s) => s === 'granted', () => false); } catch (_) { return Promise.resolve(false); }
 }
 
+// Going into Spatial and coming out are one breath of dark each way: the page dims to black, the room is swapped
+// behind it (the stage's scale, lens and sky, the dunes, the chrome), and the new one comes up. The reel stays on the
+// chapter it was on, and leaving goes back to wherever Spatial was entered from (the reel, or the overview).
+const veil = document.createElement('div');
+veil.className = 'veil';
+document.body.appendChild(veil);
+const frames = (n = 2) => new Promise((r) => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+const dim = (on) => new Promise((r) => {
+  veil.classList.toggle('on', on);
+  setTimeout(r, on && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 480 : 0);
+});
+let swapping = false;
+
 function enterSpace() {
-  if (!stage) return;
+  if (!stage || state.spatial || swapping) return;
+  state.spaceFrom = state.view === 'story' ? 'story' : 'hub';
   if (!xr.mode) { const motion = askMotion(); enterPreview().then(() => motion.then((ok) => ok && state.spatial && stage.followMotion(true))); return; }
   // Must be called directly from the tap: no awaits before requestSession.
   navigator.xr.requestSession(xr.mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] })
@@ -338,7 +352,7 @@ function enterSpace() {
       session.addEventListener('select', () => (story.i >= story.count - 1 ? story.go(0) : story.next()));
       session.addEventListener('end', () => leaveSpace(true), { once: true });
       stage.renderer.setAnimationLoop(xrFrame);
-      startReel();
+      if (state.spaceFrom === 'story' && state.view === 'story') story.replay(); else startReel();
     })
     .catch((err) => {
       console.warn('[slashed] immersive session unavailable — using the preview instead.', err);
@@ -347,14 +361,20 @@ function enterSpace() {
 }
 
 async function enterPreview() {
+  swapping = true;
+  await dim(true);
   await stage.enterSpatial(null);
   state.spatial = true;
   document.body.classList.add('spatial');
-  startReel();
+  if (state.spaceFrom === 'story' && state.view === 'story') story.replay(); else startReel();
+  await frames(3);
+  swapping = false;
+  dim(false);
 }
 
-function leaveSpace(ended = false) {
-  if (!state.spatial) return;
+async function leaveSpace(ended = false) {
+  if (!state.spatial || swapping) return;
+  swapping = true;
   state.spatial = false;
   const session = xr.session;
   xr.session = null;
@@ -362,9 +382,13 @@ function leaveSpace(ended = false) {
     stage.renderer.setAnimationLoop(null);
     if (!ended) session.end().catch(() => {});
   }
+  await dim(true);
   stage.exitSpatial();
   document.body.classList.remove('spatial', 'in-xr');
-  showHub();
+  if (state.spaceFrom === 'story' && state.view === 'story') story.replay(); else showHub();
+  await frames(3);
+  swapping = false;
+  dim(false);
 }
 
 // While a headset is presenting, it drives the frame loop instead of the window.
