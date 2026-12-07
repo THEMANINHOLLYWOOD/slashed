@@ -51,6 +51,12 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   year, every chapter (or stop) to go straight to, the other ways through the
   year and the way out. Along the bottom a thin glass rail with a silver fill
   shows how far through you are; a tap on it goes to that part of the year.
+- **Angle.** On the reel the panel also has a row of chips for where the lens
+  stands: Default (the reel as it was cut), Orbit, Overhead, Low, Macro, Tilt.
+  The lit chip tapped again goes back to Default, and so does the first chip.
+  An angle lasts one sitting: closing the reel puts the lens back, so it opens
+  on Default the next time. Ask understands "default", "reset", "normal" and
+  "how it was" (`ANGLE_NAMES` in `scene.js`, `menuModel` in `story.js`).
 - **Ask about your year.** From the slash menu: a question in, the answer
   written in as it comes (`src/ask.js`, `ask.css`, and the server side in
   `api/ask.py`). It answers only from the year on screen, which the page sends
@@ -91,6 +97,18 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   the etching; every number is a critically damped spring (`tiltCards` in
   `chapters.js`). Tap one and it lifts off the page to the middle of the screen
   while the page falls away, and the chapter opens behind it (`hub.launch`).
+- **A month opens in place.** Picking a month in the overview does not go to
+  another page that has to be come back from. Under the row of months the hero
+  turns into that month (its figure, the change on the month before, day by
+  day, its biggest day, its top merchants); under the year's bars it unfolds
+  beneath them. Picking another month fills the same panel in again: the
+  figure counts across, the thirty-one day strokes travel to their new
+  heights, the words go and come. What leaves goes first, a piece at a time,
+  and what arrives waits for it; the box's height travels. The same tap, the
+  year, Close or Escape folds it away, and a change of mind half-way runs the
+  change backwards from where it had got to (`pick` in `hub.js`).
+  `slashed/dev/hub-step.js` holds the overview's clock so this can be looked
+  at a moment at a time.
 - **Story from the overview** is an arrival: the page falls away into the dark
   and the ride fades up with the lens craning down from high over the summit
   onto the opening shot (`ARRIVAL` in `rails.js`).
@@ -800,6 +818,7 @@ slashed/
   dev/sounds.html   every made sound, to play and to read
   dev/reel-step.js  step the reel by hand and measure one chapter giving way to the next
   dev/ride-step.js  step Story by hand, go to any moment of any stop, and measure what is under its words
+  dev/hub-step.js   hold the overview's clock and put a month opening in place at any moment
   dev/og.js         draws assets/og.jpg and the per-link pictures, and films the invite
   dev/pages.py      writes party/, t/ and c/ (the pages shared links land on)
   src/
