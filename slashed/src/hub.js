@@ -50,9 +50,10 @@ export function yearBody(Y, space, parties = []) {
       <div class="shift" data-home="top">
         <div class="hero lay" data-act="play" role="button" tabindex="0" aria-label="Play the ${Y.year} Highlight Reel">
           <div class="hero-copy">
-            <span class="hero-k" data-p style="--i:0">Highlight Reel</span>
-            <h2 data-p style="--i:1">Your ${Y.year}, <b>Slashed.</b></h2>
-            <span class="hero-play" data-p style="--i:2">${icon.play}<span>Play</span></span>
+            <div class="ring-art" data-p style="--i:0" aria-hidden="true"></div>
+            <span class="hero-k" data-p style="--i:1">Highlight Reel</span>
+            <h2 data-p style="--i:2">Your ${Y.year}, <b>Slashed.</b></h2>
+            <span class="hero-play" data-p style="--i:3">${icon.play}<span>Play</span></span>
           </div>
         </div>
       </div>
@@ -704,6 +705,8 @@ export class Hub {
       if (this.io) { this.io.disconnect(); this.io.observe(art); }
       this.heroDunes.resize();
     }
+    // The wreath (hubring.js) stands in the hero's head: tell whoever holds the stage where that is now.
+    if (this.cb.ring) this.cb.ring(this.body.querySelector('.ring-art'));
     for (const H of Object.values(this.homes)) {
       const m = H.month;
       H.el = this.body.querySelector(`[data-home="${H.key}"]`);

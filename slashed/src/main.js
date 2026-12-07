@@ -204,6 +204,8 @@ const hub = new Hub($('#hub'), {
       ? 'Move your phone to look around your year. Fully immersive on Apple Vision Pro.'
       : 'Look around your year in 360°. Fully immersive on Apple Vision Pro.' }),
   onYear: (y) => { setYear(y); hub.show(getYear(y)); },
+  // The page has drawn its hero (again): the wreath stands in it while the overview is what is showing.
+  ring: (el) => { if (hubRing && state.view === 'hub') hubRing.show(el); },
 });
 
 function setYear(y) {
@@ -215,7 +217,8 @@ function setYear(y) {
 }
 
 function show(view) {
-  // Out of the overview the stage has been out of sight: what it last drew is stale, so it starts from black.
+  // Out of the overview the stage goes back where it lives (it stood in the hero, hubring.js), and starts from black.
+  if (hubRing && view !== 'hub') hubRing.hide();
   if (stage && state.view === 'hub' && view !== 'hub') stage.dark();
   state.view = view;
   document.body.dataset.view = view;
@@ -233,6 +236,7 @@ function show(view) {
     if (stage) stage.go('pack', { year: state.year });
   }
   blade.arm(view === 'intro' && !!stage);
+  if (hubRing && view === 'hub') hubRing.show($('#hub .ring-art'));
 }
 
 function startReel(opts = {}) {
@@ -354,6 +358,7 @@ function enterSpace() {
     .then(async (session) => {
       xr.session = session;
       xr.last = 0;
+      if (hubRing) hubRing.hide();
       await stage.enterSpatial(session, { passthrough: xr.mode === 'immersive-ar' });
       state.spatial = true;
       document.body.classList.add('spatial', 'in-xr');
@@ -372,6 +377,7 @@ function enterSpace() {
 async function enterPreview() {
   swapping = true;
   await dim(true);
+  if (hubRing) hubRing.hide();                     // the stage stood in the overview's hero: back to the window first
   await stage.enterSpatial(null);
   state.spatial = true;
   document.body.classList.add('spatial');
@@ -439,8 +445,8 @@ setYear(state.year);
 
 // ---- 3D stage (lazy)
 // The pack's print is drawn to a canvas, so the stage waits for the fonts (briefly).
-Promise.all([import('./scene.js'), import('./types.js'), fontsReady()])
-  .then(([{ CardScene }, types]) => {
+Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'), fontsReady()])
+  .then(([{ CardScene }, types, { HubRing }]) => {
     // ?fx=0 turns the cinematic pass off (useful for comparing, or on slow devices).
     stage = new CardScene(stageEl, { reduced, fx: params.get('fx') !== '0' });
     dressType = types.dressType;
@@ -464,6 +470,8 @@ Promise.all([import('./scene.js'), import('./types.js'), fontsReady()])
     party.attach(stage);
     journey.attach(stage);
     stageEl.classList.toggle('on', state.view !== 'hub');
+    hubRing = new HubRing(stage, { reduced });
+    if (state.view === 'hub') hubRing.show($('#hub .ring-art'));
     if (state.view === 'intro') { stage.go('pack', { year: state.year }); blade.arm(true); }
     if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, dunes, blade, state, xr, share, sfx, year: () => getYear(state.year) };
     if (params.get('view') === 'space') enterPreview();
@@ -497,7 +505,7 @@ function frame(now) {
       if (state.view === 'story') story.tick(dt);
       else if (state.view === 'party') party.tick(dt);
       else if (state.view === 'journey') { journey.tick(dt); sfx.ride(journey.rolling); }
-      else if (state.view === 'hub') hub.tick(t, dt);
+      else if (state.view === 'hub') { hub.tick(t, dt); if (hubRing) hubRing.tick(dt); }
     }
   } catch (err) {
     if (!frame.warned) { frame.warned = true; console.error('[slashed] a frame failed:', err); }

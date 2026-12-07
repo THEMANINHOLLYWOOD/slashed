@@ -74,8 +74,19 @@
    page that changes: pick a month in the row above and the hero turns into that month, where it stands. The dune
    light belongs to the stage and never moves; it keeps the hero's own size whatever is standing in front of it. */
 .stage { position: relative; isolation: isolate; margin-top: 26px; }
-.stage-art { position: absolute; z-index: -1; top: 0; left: var(--pad); right: var(--pad); aspect-ratio: 1 / .86; pointer-events: none; }
-.hero { position: relative; display: block; margin: 0 var(--pad); aspect-ratio: 1 / .86; cursor: pointer; }
+.stage-art { position: absolute; z-index: -1; top: 0; left: var(--pad); right: var(--pad); aspect-ratio: 1 / 1.38; pointer-events: none; }
+.hero { position: relative; display: block; margin: 0 var(--pad); aspect-ratio: 1 / 1.38; cursor: pointer; }
+/* The wreath (wreath.js) stands in the hero's head, over its words (beside them on a wide screen): the live stage
+   itself, set into the page while the overview shows (hubring.js). Its box ends feathered, so the light round the
+   wreath has no edge. Without a 3D stage there is no wreath, and the hero is its old shape. */
+.ring-art {
+  position: relative; flex: 1 1 auto; align-self: stretch; min-height: 0; pointer-events: none;
+  -webkit-mask-image: radial-gradient(closest-side, #000 80%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 80%, transparent 100%);
+}
+#stage.in-hub { position: absolute; inset: 0; width: 100%; height: 100%; z-index: auto; opacity: 1; transition: none; }
+body.no-3d .ring-art { display: none; }
+body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
 .hero-art {
   position: absolute; inset: -34px calc(var(--pad) * -1) -30px; overflow: hidden; pointer-events: none;
   -webkit-mask-image: radial-gradient(74% 62% at 36% 52%, #000 18%, transparent 100%);
@@ -271,7 +282,8 @@
 }
 @media (min-width: 700px) {
   .sheet { margin-bottom: 24px; }
-  .hero, .stage-art { aspect-ratio: 1 / .7; }
+  .hero, .stage-art { aspect-ratio: 1 / .95; }
+  body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .7; }
   .chart { height: 200px; }
 }
 /* A wide screen gets a wide page: the same pieces, set out across it instead of down it. */
@@ -282,8 +294,9 @@
   .hub-title h1 { font-size: 104px; }
   .months { gap: 34px; -webkit-mask-image: none; mask-image: none; }
   .stage { margin-top: 40px; }
-  .hero, .stage-art { aspect-ratio: 1 / .4; }
+  .hero, .stage-art, body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .4; }
   .hero h2 { font-size: clamp(120px, 11.5vw, 172px); }
+  .ring-art { position: absolute; top: -40px; bottom: -40px; right: -10px; width: 42%; }
   .hero-art { inset: -70px calc(var(--pad) * -1) -70px; -webkit-mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%); mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%); }
   /* An open month: its figure across the top, its days and where the money went side by side under it. */
   .stage .mo { --mo-top: 96px; }
