@@ -1100,6 +1100,16 @@ export class Story {
   }
 
   /** Start the reel. `at` opens on a chapter id; `type` previews another business type. */
+  /**
+   * Every shot the reel will ask the stage for, with what it will ask it with (the loader builds each once behind
+   * the curtain, main.js `warm`, so that no chapter has anything left to make the first time it comes up).
+   */
+  shots(Y, type = null) {
+    const list = chapters(Y, { type }).filter((c) => VIEW[c.id]);
+    return [...list.map((c) => VIEW[c.id].shot(c, Y)),
+      ['cases', { year: Y.year, at: 0, items: list.map((x) => ({ id: x.id, kicker: x.kicker, big: x.big, rank: x.rank ? x.rank.text : x.chip || null })) }]];
+  }
+
   open(Y, { at = null, type = null } = {}) {
     this.Y = Y;
     this.type = type;

@@ -319,7 +319,7 @@ screen wherever you are (`src/nudge.js`, `nudge.css`): who, "wants you in a
 party", Join, Later. It waits if you are in a party, the share sheet, Ask or
 the menu, or out of the train in Story, and goes by itself after eleven
 seconds. On a tall screen the ride and the reel set their words where it
-lands, so there it takes the row of the slashes instead; Story's "Get out"
+lands, so there it takes the row of the slashes instead; Story's train button
 gives it that room while it is up. It takes no tap for its first 0.45 s, so a
 finger already on its way to something else does not land on "Join". Remove the one `import` of
 `nudge.js` in `main.js` and it is gone. A real room replaces `crowd.js`.
@@ -515,25 +515,45 @@ that counts, a line. There are about 110 of them across the eight stops
 composed shot while a fact is read, so the words always have their room, and
 the page holds at least 3.6 s longer after one.
 
-**Getting out of the train** (`foot()` in `rails.js`, `getOut()` / `getIn()`
-in `journey.js`). At a stop, "Get out" stands on the row of the slashes beside
-the menu (key G). The words leave and the lens comes down in 1.7 s to stand by
-the line, 0.7 above the ground, on a 50° lens (58° on a tall screen). Out
-there:
+**Getting out of the train** (`getOut()` / `swap()` in `journey.js`, the figure
+in `walker.js`, its cast in `cast.js`). At a stop one round button stands on the
+row of the slashes beside the menu: a little figure while you ride, a train
+while you are out. Pressed at a stop, a paper figure climbs down from the cab
+and the lens follows it; pressed again, it walks back, gets in and drives (key
+G gets out and back in without driving). Out there:
 
-- drag looks round, 112° either way and from the ground up to 62°;
-- a tap on the ground or on the back wall walks there (inside the stop, never
-  through a card: the same `paper()` rule holds the lens off everything);
-  ← → walk along the stop and ↑ ↓ go nearer and further off;
-- a tap on something that glints shows its fact from the composed shot, then
-  the lens comes back down beside that piece;
-- the page can still be turned (space, or a flick);
-- the train waits. "Get back in" (G or Esc) takes 1.3 s. Twenty seconds with
-  no hand on anything and the visitor is brought back aboard, so the ride never
-  waits on a tap. An invite to a party is held until they are back in.
+- a tap on the ground walks there (twice runs); on a computer W A S D or the
+  arrows walk, Shift runs, the space bar jumps and E goes to whatever is
+  nearest. It never walks through a card, it stands on whichever paper floor
+  is under it and casts a soft shadow;
+- a tap on a cut-out sends it over to have a go: a push, a jump or a kick, and
+  every other go its own signature move. The piece answers and shows its fact;
+- left alone it is never still: its weight shifts, it blinks, and after a
+  moment it does something of its own while the lens comes in close and to the
+  side to watch;
+- the page can still be turned, and drag still looks round;
+- twenty seconds with no hand on anything and it is brought back aboard, so
+  the ride never waits on a tap. An invite to a party is held until it is back
+  in.
 
-It is a camera beside the train, not a walk through the paper. With reduced
-motion getting out and back in are cuts.
+**Who gets out** depends on the year's type (`CAST` in `cast.js`; `?type=` to
+preview another). Each has its own walk, gear, idle habits and signature:
+
+| Type | Wears and carries | Left alone | Signature |
+|---|---|---|---|
+| Globetrotter | Sun helmet, a pack that swings, a folding map | Reads the map; shades its eyes on tiptoe | Stamps the cut-out like a passport |
+| Ad Machine | Sandwich boards, a cap, a megaphone | Shouts rings of paper; thumbs at its own board | A blast through the megaphone |
+| SaaS Collector | Headphones, a hood, app tiles orbiting its head | Sorts the tiles into a grid; juggles them | Deploys a tile into the cut-out |
+| Night Shift | A long nightcap, striped coat, a steaming mug | Yawns and sips; dozes off in Zs | Sleepwalks into the cut-out |
+| Rocket | Helmet and goggles, a jetpack | Bounces and hovers on a puff of flame; stretches | Lunges on the jet |
+| Operator | Hard hat with a lamp, vest, a cog on its back, clipboard and wrench | Ticks the list and taps its hat; checks its watch | Three taps of the wrench |
+
+**Driving.** Back in by the train button, the figure is at the controls: hold
+↑ (W, or the space bar; on a phone, hold anywhere) to open the regulator, let
+go and the train draws up. Ten seconds at a stop with no hand on it and the
+ride takes itself back over.
+
+With reduced motion getting out and back in are cuts.
 
 **A short phone** has little room between the words and the set. On a tall
 screen the set first sinks towards the foot of the frame (`st.drop`), and where
@@ -1125,11 +1145,35 @@ four to a row, and the types and a month's merchants sit in two columns.
 
 Phones (coarse pointers) get a lighter path from the start: fewer cards, a
 smaller shadow map, fewer depth-of-field samples and no lens fringing. On top
-of that the stage sheds quality on its own if a device can't hold the frame
-rate: resolution first, then shadows, then the cinematic pass, then resolution
-again.
+of that the stage gives up sharpness if a device can't hold 40 frames a
+second for a couple of seconds: a quarter of a pixel at a time, down to one,
+and takes it back after a while with room to spare. It never turns shadows off
+mid-show (that rebuilds every program on the spot); only a device that still
+cannot keep up at one pixel loses the cinematic pass. Frames that build
+something (a cut, a shot's first moments) are not counted.
 The pass is skipped where float render targets aren't available, and inside a
-headset.
+headset. Every edge is multisampled four times (twice on a phone short of
+memory), and the focus blend reads the nearest depth around each pixel so a
+sharp card's outline does not step against a soft background.
+
+**The loader.** Eight slashes over the dunes, drawn by `index.html` itself so
+they are up at the first paint. They fill as the visit's files land and its
+scenes are made, and only then lift away (`warm` in `scene.js`, called from
+`main.js`): the card's maps are loaded and sent to the GPU, and every shot the
+visit can show is set up once in the dark, its programs compiled (side by side
+where the browser can) for the buffer they will really be drawn into, its
+pictures uploaded, and one frame of it drawn with everything in it shown, so
+nothing has anything left to make when it first comes on. Story's world, the
+biggest of them, is kept as made for its first opening (`rails.js`, `kept`).
+The sounds (fetched all at once) and the overview's mint get up to 2.5 s more,
+not for ever. On a laptop it takes about two to three seconds.
+
+Two rules keep it that way. A material that will be made again (the globe's
+routes, Story's paper) is dropped rather than disposed when its set is taken
+down, so its program stays compiled (`disposeTree(obj, true)` in `kit.js`).
+And anything see-through and two-sided that only adds light, or is flat, is
+drawn in one pass (`forceSinglePass`): three.js otherwise draws it twice a
+frame and re-resolves its program between the two.
 
 **Loading.** With no build step the browser would find each module only after
 reading the one that imports it (four round trips deep for the stage), so

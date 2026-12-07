@@ -104,10 +104,17 @@ export const LIGHT_ONLY = {
   blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
 };
 
-export function disposeTree(obj) {
+/**
+ * Give back what `obj` holds on the GPU. With `keep`, its materials are not disposed, only dropped: a disposed
+ * material takes its compiled program with it when it was the last to use it, and the next set made of the same
+ * kinds of material would then compile them all again, mid-show, in front of whoever is watching. A material left
+ * undisposed keeps its program alive and costs nothing else once it is gone (three.js holds it only weakly), and
+ * a new material of the same kind finds that program waiting. Its geometry and pictures go either way.
+ */
+export function disposeTree(obj, keep = false) {
   obj.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
-    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map && m.map.dispose(); m.dispose(); });
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m) => { m.map && m.map.dispose(); if (!keep) m.dispose(); });
   });
 }
 

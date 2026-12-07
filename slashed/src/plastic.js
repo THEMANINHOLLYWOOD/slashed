@@ -158,7 +158,7 @@ export class Sparks {
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage));
     g.setIndex(idx);
     this.points = new THREE.Mesh(g, new THREE.MeshBasicMaterial({
-      vertexColors: true, transparent: true, toneMapped: false, fog: false, side: THREE.DoubleSide,
+      vertexColors: true, transparent: true, toneMapped: false, fog: false, side: THREE.DoubleSide, forceSinglePass: true,
       // Never hidden, but it does write its depth: the lens focuses on a spark, so it stays a streak
       // and does not melt into a soft disc the way something with no depth of its own would.
       depthTest: true, depthFunc: THREE.AlwaysDepth, depthWrite: true,

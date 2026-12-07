@@ -2,5 +2,15 @@
   "framework": null,
   "buildCommand": null,
   "installCommand": null,
-  "outputDirectory": "slashed"
+  "outputDirectory": "slashed",
+  "headers": [
+    {
+      "source": "/assets/card/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
+    },
+    {
+      "source": "/assets/sfx/(.*)\\.mp3",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
+    }
+  ]
 }

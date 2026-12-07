@@ -190,7 +190,7 @@ export const CAST = {
       add(new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 6).translate(0, -0.011, 0), coal, mg, 0.012, 0, 0);
       X.aim = -1.15;
       // What it shouts: rings of paper, out of the megaphone's mouth and off ahead.
-      const rm = new THREE.MeshBasicMaterial({ color: C.bone, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+      const rm = new THREE.MeshBasicMaterial({ color: C.bone, transparent: true, opacity: 0, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false });
       k.mats.push(rm);
       X.rings = pool([0, 1, 2, 3].map(() => {
         const r = new THREE.Mesh(new THREE.RingGeometry(0.022, 0.028, 24).rotateY(HALF), rm.clone());

@@ -144,11 +144,16 @@ export class Samples {
       this.all = list.all || {};
       const have = list.have || [];
       const decode = (bytes) => new Promise((ok, no) => { const p = dec.decodeAudioData(bytes, ok, no); if (p && p.catch) p.catch(no); });
-      for (const id of [...FIRST.filter((x) => have.includes(x)), ...have.filter((x) => !FIRST.includes(x))]) {
+      // All of them are asked for at once (one after another, the last arrived seconds after the first), and
+      // decoded in order of need as they land.
+      const ids = [...FIRST.filter((x) => have.includes(x)), ...have.filter((x) => !FIRST.includes(x))];
+      const files = ids.map((id) => fetch(new URL(`${id}.mp3?v=${list.v || 0}`, BASE)).then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null));
+      for (let k = 0; k < ids.length; k++) {
+        const id = ids[k];
         try {
-          const r = await fetch(new URL(`${id}.mp3?v=${list.v || 0}`, BASE));
-          if (!r.ok) continue;
-          let m = measure(await decode(await r.arrayBuffer()));
+          const bytes = await files[k];
+          if (!bytes) continue;
+          let m = measure(await decode(bytes));
           if (!m) continue;
           if (this.all[id] && this.all[id].loop) m = fold((c, n, sr) => dec.createBuffer(c, n, sr), m);
           this.got.set(id, m);

@@ -197,7 +197,22 @@ ${FOCUS}
 vec3 filmic(vec3 x){ return clamp((x * (2.51 * x + .03)) / (x * (2.43 * x + .59) + .14), 0., 1.); }
 vec3 toDisplay(vec3 c){ return mix(c * 12.92, 1.055 * pow(c, vec3(1. / 2.4)) - .055, step(.0031308, c)); }
 float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-vec4 lens(vec2 uv){ return mix(texture2D(tColor, uv), texture2D(tBlur, uv), softAt(uv) * uDof); }
+// How soft a pixel is drawn is read off the nearest depth in a small cross around it. A pixel on the edge of a sharp
+// card against a soft background is part card (multisampling smoothed its colour) but its depth is one sample,
+// often the background's; read alone, that sent a ragged line of pixels along every such edge to the blurred
+// picture, and the card's outline stepped. (The background gains a pixel of sharpness against the card instead,
+// which reads as the edge's own smoothing.)
+uniform vec2 uPix;
+float softEdge(vec2 uv){
+  float d = texture2D(tDepth, uv).x;
+  d = min(d, texture2D(tDepth, uv + vec2(uPix.x, 0.)).x);
+  d = min(d, texture2D(tDepth, uv - vec2(uPix.x, 0.)).x);
+  d = min(d, texture2D(tDepth, uv + vec2(0., uPix.y)).x);
+  d = min(d, texture2D(tDepth, uv - vec2(0., uPix.y)).x);
+  float band = smoothstep(uTiltBand, uTiltBand + .24, abs(uv.y - uTiltY)) * uTilt;
+  return max(softness((uNear * uFar) / (uFar - d * (uFar - uNear))), band);
+}
+vec4 lens(vec2 uv){ return mix(texture2D(tColor, uv), texture2D(tBlur, uv), softEdge(uv) * uDof); }
 void main(){
   vec2 q = vUv - .5;
   float r2 = dot(q, q);
@@ -284,7 +299,7 @@ export class Post {
       tColor: tex(this.rtScene.texture), tBlur: tex(this.rtSoft.texture), tBloom: tex(this.rtU1.texture),
       tStreak: tex(this.rtS2.texture),
       uBloom: { value: 0.55 }, uStreak: { value: 0.4 }, uShoulder: { value: 0 }, uVignette: { value: 0.8 }, uExposure: { value: 1.0 }, uDof: { value: 1 },
-      uFade: { value: 1 }, uGrain: { value: 0.032 }, uFringe: { value: 0.012 }, uTime: { value: 0 },
+      uFade: { value: 1 }, uGrain: { value: 0.032 }, uFringe: { value: 0.012 }, uTime: { value: 0 }, uPix: v2(),
       ...focus(),
     });
 
@@ -373,6 +388,7 @@ export class Post {
 
     // 5. grade and present
     const f = this.mFinal.uniforms;
+    texel(f.uPix, this.rtScene);
     f.uBloom.value = look.bloom;
     f.uStreak.value = look.streak ?? 0.4;
     f.uShoulder.value = look.shoulder ?? 0;

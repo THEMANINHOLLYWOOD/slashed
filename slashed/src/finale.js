@@ -63,7 +63,7 @@ export function kit(S) {
   coins.castShadow = true;
   // Light only adds (LIGHT_ONLY): how bright each of these is, is its colour, so black is "off". The glow is a
   // soft disc painted white-to-black, not white-to-clear, for the same reason.
-  const light = (extra) => new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, ...LIGHT_ONLY, ...extra });
+  const light = (extra) => new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true, ...LIGHT_ONLY, ...extra });
   const [cv, g2] = canvas2d(128, 128);
   const gr = g2.createRadialGradient(64, 64, 0, 64, 64, 64);
   gr.addColorStop(0, '#fff'); gr.addColorStop(0.22, '#8a8a8a'); gr.addColorStop(0.55, '#262626'); gr.addColorStop(1, '#000');

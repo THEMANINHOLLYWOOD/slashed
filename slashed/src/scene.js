@@ -180,7 +180,9 @@ export class CardScene {
 
     this.post = null;
     if (opts.fx !== false) {
-      try { this.post = new Post(r, { lite: coarse, samples: coarse ? 2 : 4 }); } catch (err) { console.info('[slashed] cinematic pass unavailable:', err.message); }
+      // Four samples a pixel everywhere: a phone's GPU resolves them in its own tile memory, so the cost is small,
+      // and two left every edge of a card in motion visibly stepped. (Two on a phone short of memory.)
+      try { this.post = new Post(r, { lite: coarse, samples: coarse && mem <= 4 ? 2 : 4 }); } catch (err) { console.info('[slashed] cinematic pass unavailable:', err.message); }
     }
     this.look = { ...LENS, fade: 0, time: 0 };
     this.lens = { ...LENS };
@@ -246,8 +248,12 @@ export class CardScene {
     const geo = (this.geo = cardGeometry());
     const aniso = Math.min(8, r.capabilities.getMaxAnisotropy());
     const loader = new THREE.TextureLoader();
+    // Each map says when it is in (`maps`, for the loader: main.js). One that fails is let go: the card is drawn
+    // without it rather than the page waiting for ever.
+    this.maps = [];
     const map = (name, srgb) => {
-      const t = loader.load(CARD.maps + name);
+      let t;
+      this.maps.push(new Promise((ok) => { t = loader.load(CARD.maps + name, () => ok(true), undefined, () => ok(false)); }));
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.anisotropy = aniso;
       return t;
@@ -473,7 +479,9 @@ export class CardScene {
     this.beam = new THREE.Mesh(cone, new THREE.ShaderMaterial({
       vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG,
       uniforms: { uColor: { value: new THREE.Color(0xcfdaf0) }, uPower: { value: 0.22 }, uTime: { value: 0 } },
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...LIGHT_ONLY,
+      // One pass: three.js draws what is see-through and two-sided twice, back faces then front, re-resolving
+      // its program between them, every frame. Light that only adds comes out the same in any order.
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false, ...LIGHT_ONLY,
     }));
     this.beam.frustumCulled = false;
     this.beam.renderOrder = 4;
@@ -642,6 +650,80 @@ export class CardScene {
    * next shot fades up out of the dark instead of the old one flashing first.
    */
   dark() { this.fade = 0; this.look.fade = 0; }
+
+  /**
+   * Everything the stage will be asked to show, made once while the loader is up (main.js), so that no shot has
+   * anything left to make the first time it comes on: each is set up, every program it can draw with is compiled
+   * (side by side, where the browser can: KHR_parallel_shader_compile), every picture it carries is sent to the GPU,
+   * and one frame of it is drawn in the dark. `list` is [name, params] pairs; `step(k)` hears how far it has got
+   * (0 … 1). The stage is left dark with the last of them set up: the caller cuts to whatever comes first.
+   * (Programs are compiled for where they will really be drawn: into the cinematic pass's buffer, in linear light
+   * and without a tone map, when that pass is on. Compiled for the canvas instead, they would not be the ones used.
+   * Hidden objects are compiled too (`compile` walks the whole scene); only lights must be left as they are, since
+   * how many there are is part of every program.)
+   */
+  async warm(list, step = () => {}) {
+    const r = this.renderer, target = this.post && this.post.enabled ? this.post.rtScene : null;
+    const breathe = () => new Promise((ok) => { const t = setTimeout(ok, 60); requestAnimationFrame(() => { clearTimeout(t); ok(); }); });
+    const weight = (n) => (n === 'rails' ? 6 : 1);                     // Story's world is most of the work
+    const total = list.reduce((a, [n]) => a + weight(n), 0) || 1;
+    let done = 0;
+    this.warming = true;
+    for (const [name, params] of list) {
+      if (!SHOTS[name]) continue;
+      try {
+        this.pending = { name, params: { ...params, warm: true } };
+        this.cut();
+        if (this.shot.update) this.shot.update(this, 0, 0);      // placed, but not a moment older than made
+        this.flush();
+        this.camStep(0, true);
+        this.applyCam();
+        r.setRenderTarget(target);
+        await r.compileAsync(this.scene, this.camera);
+        r.setRenderTarget(null);
+        const pics = new Set();
+        this.scene.traverse((o) => {
+          if (!o.material) return;
+          for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+            for (const k in m) { const v = m[k]; if (v && v.isTexture) pics.add(v); }
+            if (m.uniforms) for (const k in m.uniforms) { const v = m.uniforms[k] && m.uniforms[k].value; if (v && v.isTexture) pics.add(v); }
+          }
+        });
+        // (Printed paper seen edge-on, the ground of Story above all, keeps its print sharp with some anisotropy.)
+        for (const t of pics) {
+          if (t.isRenderTargetTexture || !t.image || t.version <= 0) continue;
+          if (t.generateMipmaps && t.anisotropy < 4) t.anisotropy = Math.min(4, r.capabilities.getMaxAnisotropy());
+          r.initTexture(t);
+        }
+        // One frame of it in the dark, with everything in it shown and nothing left out for being off the frame: a
+        // GPU makes the state it draws each thing with the first time it draws it, which on some takes as long as
+        // the compile, so what is hidden for now, out of shot or not yet grown is drawn as well. Lights stay
+        // exactly as they are (how many there are is part of every program).
+        const lights = new Set(), shown = [], culled = [], dark = [];
+        this.scene.traverseVisible((o) => { if (o.isLight) lights.add(o); });
+        this.scene.traverse((o) => {
+          if (o.isLight) { if (o.visible && !lights.has(o)) { o.visible = false; dark.push(o); } return; }
+          if (!o.visible) { o.visible = true; shown.push(o); }
+          if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); }
+        });
+        this.fade = 0; this.look.fade = 0;
+        try { this.draw(); } finally {
+          for (const o of shown) o.visible = false;
+          for (const o of culled) o.frustumCulled = true;
+          for (const o of dark) o.visible = true;
+        }
+      } catch (err) {
+        r.setRenderTarget(null);
+        console.warn('[slashed] could not make', name, 'ahead:', err);
+      }
+      done += weight(name);
+      step(done / total);
+      await breathe();
+    }
+    this.warming = false;
+    this.fade = 0; this.look.fade = 0;
+    this.lastT = 0; this.avg = 1 / 60; this.frames = 0;     // what the loader cost is not what the device can do
+  }
 
   cut() {
     const { name, params } = this.pending;
@@ -857,19 +939,32 @@ export class CardScene {
     this.el += dt;
     const t = this.time;
 
-    // If the device can't hold the frame rate, shed quality before motion:
-    // resolution, then shadows, then the cinematic pass, then resolution again.
+    // If the device can't hold the frame rate, it gives up sharpness before motion: a quarter of a pixel at a time,
+    // only after a couple of seconds that are all slow, and it takes it back once it has had room to spare for a
+    // while. What a frame looks like is never touched (turning shadows off would rebuild every program on the
+    // spot, a stall of its own), except as the very last resort on a device that cannot hold 40 a second even at
+    // one pixel: the cinematic pass. Frames that build something are not counted (a cut, the first moments of a
+    // shot, the loader): they say what the set cost to make, not what the device can draw.
     const now = performance.now();
     const real = (now - (this.lastT || now)) / 1000;
     this.lastT = now;
-    if (real > 0 && real < 0.25) { this.avg = this.avg * 0.92 + real * 0.08; this.frames++; }
-    if (this.frames > 50 && this.avg > 1 / 38 && !this.renderer.xr.isPresenting && !this.lent) {
-      this.frames = 0;
-      if (this.dpr > 1.5) this.dpr = 1.5;
-      else if (this.key.castShadow) { this.key.castShadow = false; this.cardMats.forEach((m) => { m.needsUpdate = true; }); this.floor.material.needsUpdate = true; }
-      else if (this.post && this.post.enabled) this.post.enabled = false;
-      else if (this.dpr > 1) this.dpr = 1;
-      this.resize();
+    const G = this.gov || (this.gov = { slow: 0, fast: 0, hold: 3, ceil: this.dpr, up: -1e9, low: 0 });
+    if (real > 0 && real < 0.25) G.hold = Math.max(0, G.hold - real);
+    if (real > 0 && real < 0.25 && !this.pending && this.el > 0.8 && !this.warming && !this.lent && !this.renderer.xr.isPresenting) {
+      this.avg = this.avg * 0.94 + real * 0.06;
+      this.frames++;
+      G.slow = this.avg > 1 / 40 ? G.slow + 1 : 0;
+      G.fast = this.avg < 1 / 56 ? G.fast + 1 : 0;
+      if (G.slow > 110 && G.hold <= 0) {
+        G.slow = 0; G.hold = 3;
+        if (now - G.up < 30000) G.ceil = Math.max(1, this.dpr - 0.25);   // it went up and could not hold it: stay below
+        if (this.dpr > 1) { this.dpr = Math.max(1, this.dpr - 0.25); this.resize(); }
+        else if (this.post && this.post.enabled && ++G.low >= 3) this.post.enabled = false;
+      } else if (G.fast > 540 && G.hold <= 0 && this.dpr < G.ceil) {
+        G.fast = 0; G.hold = 12; G.up = now;
+        this.dpr = Math.min(G.ceil, this.dpr + 0.25);
+        this.resize();
+      }
     }
 
     // Cuts: down to black, swap the set, back up — and the lens moves forward the whole way through.

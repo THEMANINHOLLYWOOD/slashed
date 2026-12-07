@@ -43,7 +43,7 @@ const mixP = (P, Q, w) => { if (w <= 0) return; if (w >= 1) { P.set(Q); return; 
 const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), PJ = { x: 0, y: 0 }, PJ2 = { x: 0, y: 0 };
 const GA = new THREE.Vector3(), GB = new THREE.Vector3(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), B1 = new THREE.Box3();
 const RC = new THREE.Raycaster();
-const QI = new THREE.Quaternion();
+const QI = new THREE.Quaternion(), VC = new THREE.Vector3();
 /** How each of the cast carries itself when it has no style of its own (the visitor). */
 const PLAIN = { pace: 1, stride: 1, bounce: 1, swing: 1, twist: 1, lean: 0, droop: 0, knees: 1 };
 
@@ -124,7 +124,7 @@ function buildFigure(C, cast, owned) {
       at = seg;
     }
   }
-  const F = { root, body, chest, legs, arms, head, eyes, eye, tail, geos, mats, M };
+  const F = { root, body, chest, legs, arms, head, eyes, eye, tail, geos, mats, M, crease };
   // What this one wears and carries (cast.js).
   k.add = add; k.joint = joint;
   F.gear = cast ? cast.build(k, F) : {};
@@ -603,6 +603,15 @@ class Walker {
       b.position.set(this.X + this.x, this.floor + 0.002, this.z);
       b.scale.setScalar(1 + 1.4 * h);
       b.material.opacity = 0.6 * clamp(1 - 3.2 * h);
+    }
+    // The creases are hairlines, one pixel wide however near the lens is: on a figure a few dozen pixels tall they
+    // would crawl along its edges as it moves, so they come in only as it fills enough of the frame to carry them.
+    const cr = this.fig.crease, cam = S.camera;
+    if (cr && cam) {
+      const d = Math.max(0.05, cam.position.distanceTo(this.fig.root.getWorldPosition(VC)));
+      const px = (0.26 / (2 * d * Math.tan((cam.fov * Math.PI) / 360))) * (S.h_ || 800);
+      cr.opacity = 0.6 * smooth(80, 210, px);
+      cr.visible = cr.opacity > 0.01;
     }
     this.pose(st, dt, t);
   }

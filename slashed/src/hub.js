@@ -712,16 +712,18 @@ export class Hub {
 
   // ------------------------------------------------------------ the cards, in metal
 
+  /** Start the mint (once; the loader waits on it a little, main.js). Resolves when it is ready, or has failed. */
   loadMint() {
-    if (this.mint) return;
-    import('./mint.js').then(({ Mint }) => {
+    if (this.minting) return this.minting;
+    this.minting = import('./mint.js').then(({ Mint }) => {
       this.mint = new Mint();
       this.mint.onRestore = () => this.restrike();
       return Promise.all([this.mint.ready, fontsReady()]);
     }).then(() => {
       this.mintOk = true;
       this.restrike();
-    }).catch(() => { this.mint = null; });                    // no WebGL, or it would not load: the CSS cards stand
+    }).catch(() => { this.mint = null; this.minting = null; });   // no WebGL, or it would not load: the CSS cards stand
+    return this.minting;
   }
 
   /** Note what every card on the page says, and line them up to be struck. */

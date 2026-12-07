@@ -13,7 +13,7 @@ import { Blade } from './blade.js';
 import { Story } from './story.js';
 import { Hub } from './hub.js';
 import { Party, decodePlayer, addJoined, myName, setMyName, NAME_MAX } from './party.js';
-import { Journey } from './journey.js';
+import { Journey, stopsFor } from './journey.js';
 import { openShare } from './share.js';
 import { fontsReady } from './util.js';
 import { Sound } from './sound.js';
@@ -90,8 +90,19 @@ let hubRing = null;                                // the overview's wreath (hub
 // Quest), otherwise a flat look-around preview of the same scene.
 const xr = { mode: null, session: null, last: 0 };
 
+// The loader (index.html): up from the first paint until everything the visit will use has arrived and been made,
+// so that nothing is fetched or built while someone is watching. Until then no view runs its clock and no key
+// reaches one; the dunes alone move behind it.
+const loader = window.__ld || { to() {}, done: () => Promise.resolve() };
+let booting = true;
+loader.to(0.16);
+window.addEventListener('keydown', (e) => { if (booting) e.stopImmediatePropagation(); }, true);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
 // Sound: on, from the first tap (src/sound.js). The views only say what is happening; it decides what that sounds like.
 const sfx = new Sound();
+// Its files come down beside everything else, from the start (muted, they are not fetched at all).
+const sounds = sfx.kit && sfx.on ? sfx.kit.load() : Promise.resolve();
 const counting = { onStep: (p) => sfx.step(p), onLand: () => sfx.land() };
 
 const story = new Story($('#story'), {
@@ -446,12 +457,28 @@ setYear(state.year);
   });
 }
 
-// ---- 3D stage (lazy)
-// The pack's print is drawn to a canvas, so the stage waits for the fonts (briefly).
+// ---- 3D stage
+// The pack's print is drawn to a canvas, so the stage waits for the fonts (briefly). Then, behind the loader: the
+// card's maps (most of what the visit downloads), and every shot the visit can show, each made once in the dark
+// (scene.js `warm`: its set built, its programs compiled, its pictures sent to the GPU), so that none of them has
+// anything left to make when it first comes up.
 Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'), fontsReady()])
-  .then(([{ CardScene }, types, { HubRing }]) => {
+  .then(async ([{ CardScene }, types, { HubRing }]) => {
+    loader.to(0.24);
     // ?fx=0 turns the cinematic pass off (useful for comparing, or on slow devices).
-    stage = new CardScene(stageEl, { reduced, fx: params.get('fx') !== '0' });
+    const S = new CardScene(stageEl, { reduced, fx: params.get('fx') !== '0' });
+    let got = 0;
+    S.maps.forEach((m) => m.then(() => loader.to(0.24 + 0.2 * (++got / S.maps.length))));
+    await Promise.race([Promise.all(S.maps), wait(20000)]);
+    const Y = getYear(state.year);
+    await S.warm([
+      ['pack', { year: state.year }],
+      ...story.shots(Y, state.type),
+      ['podium', { count: 6 }],
+      ['wreath', {}],
+      ['rails', { stops: stopsFor(Y), at: 0, type: state.type || Y.type }],
+    ], (k) => loader.to(0.44 + 0.5 * k));
+    stage = S;
     dressType = types.dressType;
     // The stage speaks in its own units (-1 … 1, up is up); the page is in pixels from the top left.
     const px = (x) => (x * 0.5 + 0.5) * innerWidth, py = (y) => (0.5 - y * 0.5) * innerHeight;
@@ -482,7 +509,12 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
   .catch((err) => {
     console.warn('[slashed] 3D stage unavailable — continuing in 2D.', err);
     document.body.classList.add('no-3d');
-  });
+  })
+  // The sounds and the overview's mint get a little longer than the rest, not for ever: a slow sound is the
+  // synthesiser's until it lands, and a card the mint has not struck yet stands in CSS.
+  .then(() => Promise.race([Promise.all([sounds, hub.loadMint()]), wait(2500)]))
+  .then(() => loader.to(1))
+  .finally(() => { booting = false; last = performance.now(); loader.done(); });
 
 // Headline type is sized to its line; re-measure once the real fonts arrive.
 fontsReady().then(() => story.fit());
@@ -497,7 +529,8 @@ function frame(now) {
   const t = now / 1000;
   // One bad frame must never be the last one: whatever goes wrong in it, the next is still asked for.
   try {
-    if (!document.hidden && !xr.session) {
+    if (booting) { if (!document.hidden) dunes.render(t, dt); }
+    else if (!document.hidden && !xr.session) {
       if (!state.spatial) dunes.render(t, dt); // spatial mode draws its own sky
       blade.render(dt);
       if (stage) {

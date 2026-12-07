@@ -102,13 +102,16 @@ function build(S) {
   return S.globeKit;
 }
 
+// The routes are made afresh each time the globe comes on. Their geometry is given back; their materials are only
+// dropped, so that the programs they were drawn with are still compiled for the next ones (kit.js `disposeTree`):
+// disposed, the first frame of every later visit compiled them all again.
 function clearArcs(K) {
   for (const a of K.list) {
     K.arcs.remove(a.tube, a.dot, a.ring);
-    a.tube.geometry.dispose(); a.tube.material.dispose(); a.dot.material.dispose(); a.ring.material.dispose();
+    a.tube.geometry.dispose();
   }
-  if (K.hq) { K.arcs.remove(K.hq, K.hqRing); K.hq.material.dispose(); K.hqRing.material.dispose(); K.hq = null; }
-  if (K.beads) { K.arcs.remove(K.beads); K.beads.geometry.dispose(); K.beads.material.dispose(); K.beads = null; }
+  if (K.hq) { K.arcs.remove(K.hq, K.hqRing); K.hq = null; }
+  if (K.beads) { K.arcs.remove(K.beads); K.beads.geometry.dispose(); if (K.beads.material.map) K.beads.material.map.dispose(); K.beads = null; }
   K.list = [];
 }
 
@@ -122,7 +125,7 @@ const BEADS = 8;                                                  // the most pa
 /** A ripple lying flat on the ground at `dir`. */
 function ripple(dir, hex) {
   const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
-    color: new THREE.Color(hex), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
+    color: new THREE.Color(hex), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     blending: THREE.AdditiveBlending, toneMapped: false, fog: false,
   }));
   m.position.copy(dir).multiplyScalar(R * 1.003);

@@ -1603,7 +1603,7 @@ function air(K, S, path, sites, hill) {
     g.setAttribute('aT', new THREE.Float32BufferAttribute(tt, 1));
     g.setIndex(idx);
     const m = new THREE.ShaderMaterial({
-      vertexShader: MIST_VERT, fragmentShader: MIST_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...LIGHT_ONLY,
+      vertexShader: MIST_VERT, fragmentShader: MIST_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false, ...LIGHT_ONLY,
       uniforms: { uMap: { value: cloud }, uTime: { value: 0 }, uPower: { value: power }, uNear: { value: near }, uFar: { value: far }, uColor: { value: new THREE.Color(0.72, 0.80, 1) } },
     });
     const mesh = new THREE.Mesh(g, m);
@@ -2523,14 +2523,40 @@ const LOOKS = ['fog', 'range', 'near', 'tilt', 'tiltY', 'tiltBand', 'env'];
 const NOLOOK = { az: 0, el: [0, 0], zoom: [0, 0] };
 const AROUND = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]];
 
+// The world made ahead by the loader, until Story first opens (`rails.setup`): { key, st }.
+let kept = null;
+function dropKit(S, st) {
+  const K = st.K;
+  // The stacks' faces are the stage's own card: take the mountain out before the paper is thrown away.
+  // (Materials are dropped, not disposed, so that their programs are still there the next time: kit.js `disposeTree`.)
+  if (st.hill) { K.root.remove(st.hill.mesh); st.hill.mesh.geometry.dispose(); st.hill.mesh.dispose(); }
+  S.world.remove(K.root);
+  disposeTree(K.root, true);
+  K.owned.forEach((t) => t.dispose());
+}
+
 export const rails = {
   // A miniature: a narrow band of the frame is sharp, the rest falls away.
   lens: { tilt: 0.85, tiltY: 0.36, tiltBand: 0.13, range: 9, near: 6, bloom: 0.55, streak: 0.1, threshold: 0.62, exposure: 1.02, fog: 0.015, haze: 0.45, dust: 0.5, par: 1.0, env: 0.22 },
   fadeIn: 1.2,
 
   setup(S, p) {
-    const st = S.state;
     const stops = p.stops && p.stops.length > 1 ? p.stops : [{ id: 'depart' }, { id: 'terminus' }];
+    // Story's world is the biggest thing the stage makes (a few hundred milliseconds on a laptop, more on a phone,
+    // and as long again to send its pictures to the GPU), so the loader makes it once behind the curtain
+    // (scene.js `warm`) and it is kept, never shown, for the first time Story opens with the same stops and figure.
+    // A world that has been ridden has had pages turned and pieces moved: that one is thrown away on the way out.
+    const key = `${S.reduced ? 1 : 0}|${p.type || ''}|${JSON.stringify(stops)}`;
+    if (kept && kept.key === key && !p.warm) {
+      const st = (S.state = kept.st);
+      kept = null;
+      S.world.add(st.K.root);
+      st.warm = false;
+      return this.ready(S, p, st);
+    }
+    if (kept) { dropKit(S, kept.st); kept = null; }
+    const st = S.state;
+    st.key0 = key; st.warm = !!p.warm;
     const K = makeKit(S.reduced);
     st.K = K;
     st.n = stops.length;
@@ -2591,6 +2617,15 @@ export const rails = {
     // …who is a paper figure (walker.js): it drives the train, and gets out and walks about. What the Journey asks of
     // it: the keys held, a jump, the thing nearest it, back aboard (from a tap on the train), and Drive.
     st.fig = makeWalker(K, st, C, GAP, p.type);
+    return this.ready(S, p, st);
+  },
+
+  /** What every opening of the ride starts from, whether its world was just made or was made ahead and kept. */
+  ready(S, p, st) {
+    const K = st.K;
+    st.drop = 0; st.fit = 0;
+    st.pg = 0; st.pgAt = -1; st.read = false; st.poke = null; st.spots = []; st.spotN = 0; st.bowT = 0;
+    st.out = false; st.foot = 0; st.walk = st.walkTo = null; st.tapAt = null; st.walkBy = 0;
     st.keys = null; st.jump = false; st.useNear = false; st.wantIn = false; st.drive = null; st.hits = 0;
     st.in = 0;                                // how far the lens has gone in at this stop (0 the composed shot … 1 in)
 
@@ -2960,11 +2995,9 @@ export const rails = {
   exit(S) {
     const st = S.state, K = st.K;
     if (K) {
-      // The stacks' faces are the stage's own card: take the mountain out before the paper is thrown away.
-      if (st.hill) { K.root.remove(st.hill.mesh); st.hill.mesh.geometry.dispose(); st.hill.face.dispose(); st.hill.edge.dispose(); st.hill.mesh.dispose(); }
-      S.world.remove(K.root);
-      disposeTree(K.root);
-      K.owned.forEach((t) => t.dispose());
+      // Made ahead and never shown: kept for its first showing (see `setup`). Anything else is thrown away.
+      if (st.warm && !kept) { S.world.remove(K.root); kept = { key: st.key0, st }; }
+      else dropKit(S, st);
     }
     S.spark.intensity = 0;
     S.scene.fog.color.setHex(0x030303);
