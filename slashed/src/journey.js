@@ -11,7 +11,7 @@
 import { account, MONTHS, MONTHS_LONG } from './data.js';
 import { usd, usdCompact, num, pct, hourShort, esc, digitize, ease } from './util.js';
 
-const DWELL = 5;              // seconds a stop holds before the train moves on
+const DWELL = 8.6;            // seconds a stop holds before the train moves on: its words, then the lens goes in and its act plays out
 const HOLD = 4;               // …and how long it goes on waiting after a hand has been on the picture
 const RESUME = 1.2;           // the same, out on the line: the train stops for a hand and soon rolls again
 const STAY = 0.9;             // a press cannot send the train on before a stop has been there this long
@@ -210,7 +210,8 @@ export class Journey {
     this.tweens = [];
     this.cap = { shown: -1, out: 0 };
     this.$.cap.classList.add('out');
-    this.root.classList.remove('done', 'hint', 'grab');
+    this.root.classList.remove('done', 'hint', 'grab', 'inside');
+    this.inside = false;
     this.$.ticks.innerHTML = this.stops.map((s, i) =>
       `<button class="tick" data-act="tick" data-i="${i}" data-n="${i + 1}" role="tab" aria-label="${esc(s.kicker)}"><i><b></b></i></button>`).join('');
     this.fills = [...this.$.ticks.querySelectorAll('b')];
@@ -230,7 +231,7 @@ export class Journey {
     this.down = null;
     this.tweens = [];
     this.letGo();
-    this.root.classList.remove('hint', 'grab');
+    this.root.classList.remove('hint', 'grab', 'inside');
   }
 
   /** A hand turns the lens: so much round, so much up, so much nearer. The stage says how far this shot allows. */
@@ -377,6 +378,9 @@ export class Journey {
       S.state.span = this.move ? Math.abs(this.move.to - this.move.from) : 0;
       S.state.done = this.done;
       S.state.look = this.look;
+      // The lens has gone in at this stop (rails.js, `close`): the words step back and the picture is all there is.
+      this.inside = !!S.state.bow || (S.state.in || 0) > 0.3;
+      this.root.classList.toggle('inside', this.inside);
     }
 
     const near = clamp(Math.round(this.pos), 0, this.n - 1);
@@ -399,8 +403,8 @@ export class Journey {
 
     // How long this stop's words have been up (a press cannot leave before they have had a moment: `next`).
     if (!this.move && c.shown === this.at) this.stay += dt;
-    // Once, at the first stop: that the picture can be taken hold of.
-    if (!this.hinted && this.at === 0 && !this.move && this.stay > 1.4) { this.hinted = true; this.hintT = 4.5; this.root.classList.add('hint'); }
+    // Once, at the first stop, as the lens goes in: that the picture can be taken hold of.
+    if (!this.hinted && this.at === 0 && !this.move && (this.inside || (S && S.reduced && this.stay > 1.4))) { this.hinted = true; this.hintT = 4.5; this.root.classList.add('hint'); }
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0 || this.move) { this.hintT = 0; this.root.classList.remove('hint'); } }
 
     // Arrived and untouched, the stop holds, then the train moves on by itself.

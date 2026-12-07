@@ -42,6 +42,13 @@
 
 /* Someone has taken hold of the picture to look round: the words step back until they let go. */
 #journey.looking .jy-cap > * { opacity: 0; filter: blur(6px); transition-duration: .35s; transition-delay: 0s; }
+/* The lens has gone in at a stop: the words have been read, and they leave one after another, the way they came. The
+   dark that stood behind them lifts with them. */
+#journey.inside .jy-cap > * { opacity: 0; transform: translate3d(0, -10px, 0); filter: blur(8px); transition: opacity .6s var(--ease-io), transform .6s var(--ease-io), filter .6s var(--ease-io); }
+#journey.inside .jy-cap > :nth-child(2) { transition-delay: .05s; }
+#journey.inside .jy-cap > :nth-child(3) { transition-delay: .1s; }
+#journey::before { transition: opacity 1.4s var(--ease-io); }
+#journey.inside::before, #journey.looking::before { opacity: .35; }
 /* Said once, at the first stop, where "Ride again" stands at the last. */
 .jy-hint {
   position: absolute; left: var(--pad); bottom: calc(var(--sab) + 44px); padding: 14px 0; pointer-events: none;

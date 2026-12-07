@@ -41,6 +41,13 @@
 // strip like any other, lights are only light, and whatever slides or turns does so inside its own sheet and
 // no further than where it was cut (so `audit()` and the caption's clearance, taken as built, still hold).
 //
+// What flies. A stop also has loose paper in the air over it: planes, banknotes, cards (`K.flock`, and the courses
+// they keep to: `course`, `flow`, `wake`). None of it is hinged, so it has rules of its own: a course lies in the air
+// over its own terrace, where the mountain may not stand; it stays clear of every card as it stands, of the train
+// where it stops and of the cards under the line beyond the terrace; and what comes down comes down in a lane that
+// is left empty for it (the airfield's runway lies between row a's lights and the terminal). `auditAir()` holds
+// every course to that. A flock is in the air from when its stop's act starts until the train is well away.
+//
 // The air (`air`): the ground the mountain stands on fades out into the page's
 // dunes, a sea of mist lies round its foot and a thinner band half-way up, a
 // few clouds hang at the summit, every stop has a glow and the line is strung
@@ -52,6 +59,9 @@
 // open, a composed shot for each stop, a different travelling shot for each
 // leg, and a pull-back to the wide at the end. Cuts fall on the beats (the
 // train drawing in, the train pulling out); inside a shot every move is eased.
+// At a stop the lens does not stay up on the composed shot: once the figure has
+// landed it goes in (`close`), down to the height of the train and near, on a
+// wider lens, and from there the picture can be turned a long way round.
 
 import * as THREE from 'three';
 import { TAU, CARD, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, glowMat, disposeTree, LIGHT_ONLY } from './kit.js';
@@ -394,8 +404,170 @@ function makeKit(reduced) {
     return mesh;
   };
 
-  const K = { root, pops, spins, sways, owned, acts, reduced, paper, glow, std, edge, card, printed, sign, pop, put, lit, dot, spin, sway, act, on, climb, hands: null, stop: null, into: null };
+  // Loose paper (see "What flies" at the top): `n` pieces of one cut over the stop being built, drawn as one
+  // instanced mesh in the stop's own frame. `fn(a, t, put)` runs each frame the stop's act is on and places a piece
+  // with put(k, x, y, z, yaw, pitch, roll, size), x along the line; a piece not placed that frame is put away.
+  const flocks = [], airways = [], cutOf = new Map();
+  const flock = (n, cut, fn, calm = false) => {
+    if (!cutOf.has(cut)) cutOf.set(cut, CUTS[cut](K));
+    const [geo, mat] = cutOf.get(cut);
+    const mesh = new THREE.InstancedMesh(geo, mat, n);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.castShadow = true; mesh.frustumCulled = false; mesh.visible = false;
+    for (let k = 0; k < n; k++) mesh.setMatrixAt(k, GONE);
+    (K.into || root).add(mesh);
+    flocks.push({ mesh, n, fn, calm, si: si(), used: new Uint8Array(n) });
+  };
+  /** Say where something flies, so `auditAir()` can hold it to the rules: its course, when it is flown, the room it
+   *  needs to either side and how low it may come. */
+  const airway = (name, path, t0, t1, room = 0.2, floor = 0.2) => { airways.push({ name, path, t0, t1, room, floor, si: si() }); return path; };
+
+  const K = { root, pops, spins, sways, owned, acts, flocks, airways, reduced, paper, glow, std, edge, card, printed, sign, pop, put, lit, dot, spin, sway, act, on, climb, flock, airway, hands: null, stop: null, into: null };
   return K;
+}
+
+// ---------------------------------------------------------------- what flies
+
+const GONE = new THREE.Matrix4().makeScale(0, 0, 0);
+const FL = { F: null, k: 1 }, PIECE = new THREE.Object3D(), FA = [0, 0, 0], FB = [0, 0, 0], FC = [0, 0, 0];
+PIECE.rotation.order = 'YZX';
+/** Set one piece of the flock being drawn (`FL.F`) down in the air: where, which way it heads, nose up, banked, how big. */
+function place(k, x, y, z, yaw, pitch, roll, size) {
+  const s = size * FL.k;
+  if (!(s > 0.002)) return;
+  PIECE.position.set(x, y, z); PIECE.rotation.set(roll, yaw, pitch); PIECE.scale.setScalar(s); PIECE.updateMatrix();
+  FL.F.mesh.setMatrixAt(k, PIECE.matrix);
+  FL.F.used[k] = 1;
+}
+
+const sheetTex = (K, c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; K.owned.push(t); return t; };
+/** The cuts loose paper comes in: each gives [geometry, materials] for a flock. All lie flat, heading along +x. */
+const CUTS = {
+  // A banknote, 0.21 long: pale stock, a ruled border, the slash in a roundel.
+  bill(K) {
+    const [c, g] = canvas2d(256, 116);
+    g.fillStyle = C.cream; g.fillRect(0, 0, 256, 116);
+    g.strokeStyle = C.slate; g.lineWidth = 5; g.strokeRect(11, 11, 234, 94);
+    g.lineWidth = 2; g.strokeRect(21, 21, 214, 74);
+    g.fillStyle = C.slate; g.beginPath(); g.arc(128, 58, 27, 0, TAU); g.fill();
+    g.strokeStyle = C.bone; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(119, 74); g.lineTo(137, 42); g.stroke();
+    g.fillStyle = C.slate; for (const x of [42, 214]) { g.fillRect(x - 9, 34, 18, 5); g.fillRect(x - 9, 77, 18, 5); }
+    fibre(g, 256, 116, 0.6);
+    const face = K.std({ map: sheetTex(K, c) });
+    return [new THREE.BoxGeometry(0.21, 0.0045, 0.095), [K.edge, K.edge, face, face, K.edge, K.edge]];
+  },
+  // A card as it leaves the station, 0.3 long: foil stock, its chip, its slash.
+  slip(K) {
+    const [c, g] = canvas2d(256, 162);
+    g.fillStyle = C.gold; g.fillRect(0, 0, 256, 162);
+    g.fillStyle = C.coal; g.fillRect(28, 60, 42, 32);
+    g.strokeStyle = C.coal; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(198, 126); g.lineTo(224, 78); g.stroke();
+    fibre(g, 256, 162, 0.6);
+    const face = K.std({ map: sheetTex(K, c), roughness: 0.66, metalness: 0.28 });
+    return [new THREE.BoxGeometry(0.3, 0.006, 0.19), [K.edge, K.edge, face, face, K.edge, K.edge]];
+  },
+  // A paper dart, folded: two wings off a keel, 0.68 long and 0.62 across. (Its keel hangs 0.115 under its back.)
+  dart(K) {
+    const N = [0.36, 0, 0], KL = [-0.26, -0.115, 0], TL = [-0.3, 0.012, 0.035], TR = [-0.3, 0.012, -0.035], WL = [-0.32, 0.058, 0.31], WR = [-0.32, 0.058, -0.31];
+    const pos = [N, TL, WL, N, WR, TR, N, KL, TL, N, TR, KL].flat();
+    const uv = [];
+    for (let i = 0; i < pos.length; i += 3) uv.push((pos[i] + 0.32) / 0.68, (pos[i + 2] + 0.31) / 0.62 + pos[i + 1]);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.computeVertexNormals();
+    const mat = K.std({ map: paperTex(C.bone, 'plain'), side: THREE.DoubleSide });
+    mat.shadowSide = THREE.DoubleSide;
+    return [geo, mat];
+  },
+};
+
+/**
+ * A course through the air: keys [t, x, y, z] in a stop's own terms (x from the stop's middle), flown smoothly
+ * through every key and held at both ends. A fifth entry scales the speed the course has as it passes that key: 0
+ * brings it to rest there, [1, 0, 1] takes only the rise out of it (a touchdown: it must not sink through the ground).
+ */
+function course(keys) {
+  const n = keys.length;
+  const m = keys.map((k, i) => {
+    const a = keys[Math.max(0, i - 1)], b = keys[Math.min(n - 1, i + 1)], dt = Math.max(1e-3, b[0] - a[0]);
+    const sc = k[4] == null ? [1, 1, 1] : typeof k[4] === 'number' ? [k[4], k[4], k[4]] : k[4];
+    return [((b[1] - a[1]) / dt) * sc[0], ((b[2] - a[2]) / dt) * sc[1], ((b[3] - a[3]) / dt) * sc[2]];
+  });
+  const at = (t, o) => {
+    if (t <= keys[0][0]) { o[0] = keys[0][1]; o[1] = keys[0][2]; o[2] = keys[0][3]; return o; }
+    if (t >= keys[n - 1][0]) { o[0] = keys[n - 1][1]; o[1] = keys[n - 1][2]; o[2] = keys[n - 1][3]; return o; }
+    let i = 0;
+    while (keys[i + 1][0] < t) i++;
+    const a = keys[i], b = keys[i + 1], h = b[0] - a[0], u = (t - a[0]) / h, u2 = u * u, u3 = u2 * u;
+    const h00 = 2 * u3 - 3 * u2 + 1, h10 = u3 - 2 * u2 + u, h01 = -2 * u3 + 3 * u2, h11 = u3 - u2;
+    for (let c = 0; c < 3; c++) o[c] = h00 * a[c + 1] + h10 * h * m[i][c] + h01 * b[c + 1] + h11 * h * m[i + 1][c];
+    return o;
+  };
+  at.t0 = keys[0][0]; at.t1 = keys[n - 1][0];
+  return at;
+}
+
+/** Which way something on a course is heading at `t`: [yaw, pitch], and how hard it is turning (for the bank). It
+ *  measures with scratch of its own, so `o` may be any of the callers' (it is only written once all is read). */
+const HA = [0, 0, 0], HB = [0, 0, 0];
+function heading(path, t, o) {
+  path(t - 0.03, HA); path(t + 0.03, HB);
+  const vx = HB[0] - HA[0], vy = HB[1] - HA[1], vz = HB[2] - HA[2];
+  const yaw = Math.atan2(-vz, vx), pitch = Math.atan2(vy, Math.hypot(vx, vz) + 1e-6);
+  path(t - 0.2, HA); path(t - 0.14, HB);
+  const bx = HB[0] - HA[0], bz = HB[2] - HA[2];
+  // (A moment ago it may not have been moving yet: then it is not turning either.)
+  let d = bx * bx + bz * bz > 1e-10 ? yaw - Math.atan2(-bz, bx) : 0;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  o[0] = yaw; o[1] = pitch; o[2] = d / 0.17;
+  return o;
+}
+
+/**
+ * Pieces going down a course one behind another, `every` apart from `from` on. Each keeps a place of its own off
+ * the course (`spread`: they leave from a point, open out, and over the last `gather` of the way close up again),
+ * turns over as it goes (`tumble`; or heads the way it flies, `aim`), and is put away when it gets there. `loop`:
+ * the first leaves again that long after it first did, so the stream does not run dry.
+ */
+function flow(put, a, o) {
+  const { n, path, T, X = 0, base = 0, from = 0, every = 0.1, spread = 0.14, gather = 0.2, tumble = 1, aim = false, size = 1, loop = 0, lanes = null } = o;
+  for (let k = 0; k < n; k++) {
+    let u = a - from - k * every;
+    if (u <= 0) continue;
+    if (loop) u %= loop;
+    if (u >= T) continue;
+    const way = lanes ? lanes[k % lanes.length] : path;
+    way(u, FA);
+    const p = u / T, open = smooth(0, 0.16, p) * (gather ? 1 - smooth(1 - gather, 1, p) : 1);
+    const r1 = rnd(k + base, 11) - 0.5, r2 = rnd(k + base, 12) - 0.5, r3 = rnd(k + base, 13);
+    const x = X + FA[0] + r1 * spread * open, y = FA[1] + r2 * spread * open + Math.sin(u * (5 + 4 * r3) + r3 * 9) * 0.035 * open, z = FA[2] + (r3 - 0.5) * spread * open;
+    const s = size * smooth(0, 0.07, p) * (1 - smooth(0.88, 1, p));
+    if (aim) { heading(way, u, FB); put(base + k, x, y, z, FB[0], FB[1], clamp(-FB[2] * 0.45, -0.8, 0.8), s); }
+    else put(base + k, x, y, z, r1 * 6 + u * (2 + 3 * r3) * tumble, u * (3 + 4 * (r2 + 0.5)) * tumble, r2 * 6 + u * (2.5 + 2 * r1) * tumble, s);
+  }
+}
+
+/**
+ * The notes a plane sheds: one every `every` from `t0` to `t1` on its course, each let go where the plane was, carried
+ * on a little way, then left behind to turn over and sink until it is gone (`life`). They keep to the course's own
+ * lane (0.12 either side of it), and none comes lower than `floor`.
+ */
+function wake(put, a, o) {
+  const { n, path, X = 0, base = 0, t0, t1, every = 0.055, life = 1.5, floor = 0.06 } = o;
+  for (let k = 0; k < n; k++) {
+    const te = t0 + k * every, g = a - te;
+    if (te > t1 || g <= 0 || g >= life) continue;
+    path(te - 0.03, FB); path(te + 0.03, FC); path(te, FA);
+    const vx = (FC[0] - FB[0]) / 0.06, vy = (FC[1] - FB[1]) / 0.06, vz = (FC[2] - FB[2]) / 0.06, sp = Math.hypot(vx, vy, vz) + 1e-6;
+    const r1 = rnd(k + base, 21) - 0.5, r2 = rnd(k + base, 22) - 0.5, r3 = rnd(k + base, 23);
+    const carry = 0.2 * (1 - Math.exp(-3 * g)), open = 1 - Math.exp(-3.5 * g);
+    // Behind the tail, not in the wing: it leaves from a dart's length back along the way the plane is going.
+    const x = X + FA[0] - (vx / sp) * 0.34 + vx * carry + r1 * 0.2 * open * (Math.abs(vz) / sp);
+    const y = Math.max(floor, FA[1] - (vy / sp) * 0.34 + vy * carry + (0.05 + r2 * 0.16) * open - 0.2 * g - 0.09 * g * g + Math.sin(g * (6 + 5 * r3) + r3 * 9) * 0.03 * open);
+    const z = FA[2] - (vz / sp) * 0.34 + vz * carry + r1 * 0.2 * open * (Math.abs(vx) / sp);
+    put(base + k, x, y, z, r1 * 6 + g * (2 + 4 * r3), g * (4 + 5 * (r2 + 0.5)), r2 * 6 + g * (3 + 3 * r1), smooth(0, 0.09, g) * (1 - smooth(life * 0.55, life, g)));
+  }
 }
 
 // ---------------------------------------------------------------- small set pieces
@@ -479,6 +651,11 @@ function depart(K, X, s) {
   K.put(K.pop(X + 2.3, ROW.b, 'tree'), K.card(tree(0.36, 0.62), 'slate/scales/night/3'));
   [[-2.2, 2.5], [-0.75, 3.1], [0.8, 2.3], [2.2, 2.8]].forEach(([x, h], i) => K.put(K.pop(X + x, ROW.c, 'pine'), K.card(pine(1.05, h, h > 2.7 ? 4 : 3), i % 2 ? 'slate/pin/night/4' : 'night/pin/cobalt/4')));
   tuft(K, X - 1.5, 1); tuft(K, X + 1.2, 2);
+
+  // …and once the line is clear the cards themselves leave: out from behind the hall, up over its roof (2.2 at the
+  // lowest, the ridge is 1.8), across the line high over the train and away down it, one after another.
+  const out = K.airway('cards leaving', course([[0, -0.3, 0.5, -3.05], [0.55, -0.2, 2.3, -3.0], [1.1, 0.5, 2.8, -2.2], [1.9, 2.4, 2.35, -0.7], [2.8, 5.2, 2.5, 0.1], [3.8, 9.5, 3.4, 0.6]]), 0, 3.8, 0.3, 0.3);
+  K.flock(48, 'slip', (a, t, put) => flow(put, a, { n: 48, path: out, T: 3.8, X, from: 2.9, every: 0.13, spread: 0.3, gather: 0, tumble: 0.42, loop: 48 * 0.13 }));
   return [0, 0.9, ROW.a];
 }
 
@@ -513,6 +690,14 @@ function volume(K, X, s) {
   K.put(sun, K.card(dome(4.6, 2.5), 'orange/bars/rust/1.3'));
   K.put(sun, K.card(dome(3, 1.62), 'gold'), 0, 0, 1);
   tuft(K, X - 2.2, 3); tuft(K, X + 0.4, 4); tuft(K, X + 2.4, 5);
+
+  // …and the money goes by: a ribbon of notes down the street in front of the towers, riding as high as each month
+  // stood (half a unit out from their faces), then off down the line.
+  const ride = [[0, -2.6, 0.4, -1.95]];
+  months.forEach((v, m) => ride.push([0.5 + m * 0.2, (m - 5.5) * 0.4, 0.55 + 1.4 * clamp(v) + 0.44, -1.95]));
+  ride.push([3.25, 3.0, 1.15, -1.85], [4.3, 5.4, 2.0, -0.6], [5.4, 9.0, 3.1, 0.4]);
+  const river = K.airway('notes down the street', course(ride), 0, 5.4, 0.22, 0.2);
+  K.flock(64, 'bill', (a, t, put) => flow(put, a, { n: 64, path: river, T: 5.4, X, from: 0.5, every: 0.105, spread: 0.16, gather: 0, loop: 64 * 0.105 }));
   return [0, 1.3, ROW.b];
 }
 
@@ -523,7 +708,8 @@ function volume(K, X, s) {
 // share row a without overlapping in x (the bunting's poles are outside the lights).
 function spike(K, X, s) {
   // The act: a show. The star behind the board is spun and left to slow, the footlights catch one by one, the
-  // pinwheels spring up after the board and whirl, and two rounds of sparks go up from behind it.
+  // pinwheels spring up after the board and whirl, and rounds of sparks go up from behind it: two close together,
+  // then one every couple of seconds for as long as the train stands there.
   const b = K.pop(X, ROW.b, 'billboard');
   K.spin(K.put(b, K.card(star(1.15, 0.86, 14), 'gold'), 0, 1.25, 0), 0.12, (a) => 1 + 20 * smooth(0.2, 0.5, a) * Math.exp(-Math.max(0, a - 0.5) * 1.2));
   // Sparks are light on the star's own sheet, behind the posts and the board. Each is hung where it ends (1.45
@@ -532,11 +718,15 @@ function spike(K, X, s) {
   const sparks = [];
   for (let r = 0; r < 2; r++) for (let k = 0; k < 9; k++) {
     const ang = (22 + (k + r * 0.5) * 16) / DEG, c = Math.cos(ang), sn = Math.sin(ang);
-    sparks.push({ m: K.dot(b, 0.042, c * 1.45, 1.25 + sn * 1.45, 0, 'lit', 3.2), c, sn, at: r ? 2.75 : 1.05 });
+    sparks.push({ m: K.dot(b, 0.042, c * 1.45, 1.25 + sn * 1.45, 0, 'lit', 3.2), c, sn, r });
   }
+  // The rounds: 1.05 s in, 2.75, and then one every 2.3 s.
+  const when = (m) => (m ? 2.75 + (m - 1) * 2.3 : 1.05);
+  // The latest round to have gone by `a`, of those that fall to hand `j` when `of` hands take the rounds in turn.
+  const turn = (a, j, of) => { let m = j; while (when(m + of) <= a) m += of; return m; };
   K.act((a) => {
     for (const q of sparks) {
-      const u = span(a, q.at, 1.15), d = lerp(0.55, 1.45, ease.out(u));
+      const u = span(a, when(turn(a, q.r, 2)), 1.15), d = lerp(0.55, 1.45, ease.out(u));
       q.m.visible = !K.reduced && u > 0 && u < 1;
       q.m.position.x = q.c * d;
       q.m.position.y = 1.25 + q.sn * d - 0.22 * u * u;          // they hang, and begin to fall
@@ -570,6 +760,28 @@ function spike(K, X, s) {
     K.spin(K.put(g, K.card(pinwheel(0.48), `${ink}/diag/${ink === 'cream' ? 'gold' : 'cream'}/3`), 0, h, 1), (i % 2 ? -1 : 1) * (0.9 + i * 0.2), (a) => 1 + 5 * Math.exp(-Math.max(0, a - up - 0.6) * 0.9));
   });
   tuft(K, X - 2.3, 6); tuft(K, X + 1.6, 7);
+
+  // …and with each round of sparks a salvo of notes goes up from behind the board: straight up at first (they are
+  // over the star and its sparks, 2.9, before they come forward of it), fanning out, then turning over all the way down in
+  // front of it, and gone before they reach the footlights.
+  const shot = (k, g, o) => {
+    const r1 = rnd(k, 41) * 2 - 1, r2 = rnd(k, 42), r3 = rnd(k, 43);
+    o[0] = r1 * 1.85 * (1 - Math.exp(-2.2 * g));
+    o[1] = 0.7 + (2.6 + 0.7 * r3) * (1 - Math.exp(-3.4 * g)) - 0.4 * Math.pow(Math.max(0, g - 0.6), 1.6);
+    o[2] = -3.05 + (1.3 + 0.5 * r2) * smooth(0.5, 1.9, g);
+    return o;
+  };
+  K.airway('a salvo of notes', (t, o) => shot(7, t, o), 0, 3.2, 0.2, 0.3);
+  // (Three hands of 36 notes take the rounds in turn: a hand is in the air 3.4 s at most, and is next wanted 6.3 s on.)
+  K.flock(108, 'bill', (a, t, put) => {
+    for (let k = 0; k < 108; k++) {
+      const tt = a - rnd(k, 44) * 0.22, m = turn(tt, (k / 36) | 0, 3), g = tt - when(m);
+      if (g <= 0 || g >= 3.2) continue;
+      shot(k + 211 * m, g, FA);
+      const r1 = rnd(k, 45) - 0.5, r2 = rnd(k, 46);
+      put(k, X + FA[0], FA[1] + Math.sin(g * (5 + 4 * r2) + k) * 0.04, FA[2], r1 * 6 + g * (2 + 3 * r2), g * (4 + 4 * r2), r1 * 4 + g * 3, smooth(0, 0.1, g) * (1 - smooth(2.3, 3.2, g)));
+    }
+  });
   return [0, 1.25, ROW.b];
 }
 
@@ -613,13 +825,25 @@ function vendors(K, X, s) {
     }
   });
   tuft(K, X - 2.5, 8); tuft(K, X + 2.2, 9);
+
+  // …and they are paid: from each coach of the train a line of notes goes up over the street lamps (1.75 at the top
+  // of its arc, the lamps are 1.0) and in at a shop's door, the most to the front that took the most.
+  const pay = [[-1.125, -1.26, 40, 0.085], [-0.075, 0.46, 26, 0.13], [1.05, 2.18, 16, 0.21]].map(([sx, tx, n, every], i) => ({
+    n, every, from: 1.1 + i * 0.36,
+    path: K.airway('notes to a shop', course([[0, sx, 0.84, -0.05], [0.85, (sx + tx) / 2, 1.75, -1.1], [1.7, tx, 0.46, -2.1]]), 0, 1.7, 0.14, 0.3),
+  }));
+  K.flock(82, 'bill', (a, t, put) => {
+    let base = 0;
+    for (const p of pay) { flow(put, a, { n: p.n, path: p.path, T: 1.7, X, base, from: p.from, every: p.every, spread: 0.13, gather: 0.3, loop: p.n * p.every }); base += p.n; }
+  });
   return [0, 1, ROW.b];
 }
 
-// Clearance: hangar, windsock and finger-post share row b side by side; the
-// post is the tallest at 2.0 and the tower and the planes' stalks are hinged at
-// least 2.3 behind it. The stalks are 1.1 apart and each plane rocks inside its
-// own 0.7 of width. Runway lights (row a) are 0.16 tall.
+// Clearance: the terminal and the finger-post share row b side by side (the post is the tallest at 2.0); the tower,
+// the hangar and the windsock share row c, hinged 2.3 behind them. The runway is printed on the page between row
+// a's lights (0.12 tall) and the terminal: a lane 1.2 wide that nothing stands in or folds into further than the
+// lights' own height. The planes are loose paper (see "What flies"): they come in from down the line, high over the
+// track, turn onto the runway's middle and land along it, 0.6 across in a lane of 1.2.
 function airfield(K, X, s) {
   const places = s.places || [];
   const post = K.pop(X + 1.75, ROW.b, 'finger-post');
@@ -632,17 +856,20 @@ function airfield(K, X, s) {
     }), dir * 0.1, 1.62 - i * 0.4, 1);
   });
 
-  const hangar = K.pop(X - 1.35, ROW.b, 'hangar');
-  K.lit(hangar, 1.2, 0.8, 0, 0.04, 0, 'lit', 1.0);
-  K.put(hangar, K.card(punch(dome(2.2, 1.15), [arch(1.2, 0.82, 0, 0.05)]), 'slate/bars/night/3'));
+  // The act: the field comes alive. The terminal's windows catch down its length, the tower's cab lights and its
+  // beacon starts to turn over, the runway lights catch and then run, one swelling after another, the way approach
+  // lights do; and the planes come home with the year's money streaming off them: two land, one after the other,
+  // and roll out in front of the terminal, and the third comes down the runway low and goes round again, and again
+  // for as long as the train stands there.
+  const term = K.pop(X - 1.05, ROW.b, 'terminal');
+  const wxs = [-1.35, -1.05, -0.75, -0.45, 0.45, 0.75, 1.05, 1.35];
+  wxs.forEach((x, i) => K.on(K.lit(term, 0.24, 0.24, x, 0.32), 0.3 + i * 0.09));
+  [-0.15, 0.15].forEach((x) => K.on(K.lit(term, 0.26, 0.5, x, 0.04, 0, 'lit', 2), 0.75));
+  K.put(term, K.card(punch(poly([[-1.65, 0], [1.65, 0], [1.65, 0.7], [1.05, 0.7], [0.9, 0.98], [-0.9, 0.98], [-1.05, 0.7], [-1.65, 0.7]]),
+    [...wxs.map((x) => rect(0.18, 0.18, x, 0.35)), arch(0.2, 0.46, -0.15, 0.05), arch(0.2, 0.46, 0.15, 0.05)]), 'cream/bars/slate/3'));
+  K.put(term, K.card(rect(3.4, 0.06, 0, 0.64), 'coal'), 0, 0, 1);
+  K.put(term, K.sign(1.5, 0.2, 'coal', (g, W, H, px) => { g.fillStyle = C.gold; write(g, 'A R R I V A L S', W / 2, H * 0.56, W * 0.84, px * 0.11, 600, FONT.mono); }), 0, 0.74, 1);
 
-  const sock = K.pop(X + 0.2, ROW.b, 'windsock');
-  K.put(sock, K.card(rect(0.05, 1.5), 'bone'));
-  K.sway(K.put(sock, K.card(poly([[0, -0.1], [0.46, -0.05], [0.46, 0.05], [0, 0.1]]), 'orange/stripes/cream/7'), 0.03, 1.38, 1), 0.16, 1.3);
-
-  // The act: the field comes alive. The tower's cab lights and its beacon starts to turn over, the runway lights
-  // catch down the line and then run, one swelling after another, the way approach lights do; and the three
-  // planes take off in turn, each climbing its own stalk nose-up and levelling out at the top, the farthest last.
   const tower = K.pop(X - 1.35, ROW.c - 0.2, 'control tower');
   const cab = [-0.34, 0, 0.34].map((x) => rect(0.24, 0.3, x, 2.5));
   K.on(K.lit(tower, 1.0, 0.34, 0, 2.48, 0, 'lit', 1.7), 0.3);
@@ -650,28 +877,68 @@ function airfield(K, X, s) {
   const beacon = K.dot(tower, 0.035, 0, 3.2, 0, 'lit', 3);
   K.act((a, t) => { beacon.scale.setScalar(K.reduced ? 1 : smooth(0.3, 0.6, a) * (0.55 + 1.1 * Math.pow(0.5 + 0.5 * Math.sin(t * 3.4), 4))); });
 
-  // (A plane only ever sits lower on its stalk than where it was cut, and turns inside the circle `sway` already owns.)
-  [[0.3, ROW.c - 0.3, 2.4, 'cream', 0.7], [1.4, ROW.c - 1, 3.1, 'orange', 1.9], [2.5, ROW.c - 0.3, 2.0, 'cream', 1.3]].forEach(([x, z, h, ink, at], i) => {
-    const g = K.pop(X + x, z, 'paper plane');
-    K.put(g, K.card(rect(0.035, h), 'bone'));
-    const d = K.put(g, K.card(dart(), ink), 0, h, 1);
-    d.rotation.z = 0.32;
-    K.sway(d, 0.09, 0.8 + i * 0.2, i * 2);
-    const sw = K.sways[K.sways.length - 1];
-    K.act((a) => {
-      const u = K.reduced ? 1 : span(a, at, 1.25), k = ease.inOut(u);
-      d.position.y = lerp(0.5, h, k);
-      sw.base = 0.32 + 0.42 * Math.sin(Math.PI * u) * (1 - u * 0.4);         // nose up through the climb
-    });
-  });
+  const hangar = K.pop(X + 1.35, ROW.c - 0.2, 'hangar');
+  K.lit(hangar, 1.2, 0.8, 0, 0.04, 0, 'lit', 1.0);
+  K.put(hangar, K.card(punch(dome(2.2, 1.15), [arch(1.2, 0.82, 0, 0.05)]), 'slate/bars/night/3'));
+
+  const sock = K.pop(X + 3.1, ROW.c - 0.2, 'windsock');
+  K.put(sock, K.card(rect(0.05, 1.5), 'bone'));
+  K.sway(K.put(sock, K.card(poly([[0, -0.1], [0.46, -0.05], [0.46, 0.05], [0, 0.1]]), 'orange/stripes/cream/7'), 0.03, 1.38, 1), 0.16, 1.3);
+
+  // The runway: printed on the page (it lies under the hinges' own height, so a light folded down lies over it).
+  const RZ = -1.75, [rc, rg] = canvas2d(1240, 184);
+  rg.fillStyle = C.night; rg.fillRect(0, 0, 1240, 184);
+  rg.fillStyle = C.cream;
+  rg.fillRect(0, 9, 1240, 4); rg.fillRect(0, 171, 1240, 4);
+  for (let x = 150; x < 1010; x += 100) rg.fillRect(x, 88, 52, 8);                       // the centre line
+  for (let y = 26; y < 160; y += 22) rg.fillRect(1120, y, 86, 10);                        // the threshold, at the end they land from
+  for (const x of [1030, 940]) { rg.fillRect(x, 40, 44, 22); rg.fillRect(x, 122, 44, 22); }   // where they touch down
+  fibre(rg, 1240, 184, 0.8);
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(6.2, 0.92), K.std({ map: sheetTex(K, rc) }));
+  strip.rotation.x = -HALF;
+  strip.position.set(X + 0.1, 0.016, RZ);
+  strip.receiveShadow = true;
+  (K.into || K.root).add(strip);
+
   [-2, -1, 0, 1, 2].forEach((k) => {
     const g = K.pop(X + k * 1.05, ROW.a, 'runway light');
     K.put(g, K.card(rect(0.1, 0.12), 'coal'));
     const m = K.on(K.dot(g, 0.034, 0, 0.07, 0, 'sky', 2.6), 0.2 + (k + 2) * 0.1);
     K.act((a, t) => { m.scale.setScalar(K.reduced ? 1 : 1 + 1.1 * smooth(1.0, 1.6, a) * Math.pow(Math.max(0, Math.cos(Math.PI * ((((t * 0.8 - (k + 2) / 5) % 1) + 1) % 1 - 0.5))), 6)); });
   });
+
+  // The planes. A dart on the ground rides on its keel, 0.13 up. (Where each rolls out, a dart's length and more
+  // lies between it and the one ahead; the third passes 0.6 over their backs.)
+  const G = 0.133, land = (t, stop, hi) => course([
+    [t, 10.5, hi, 0.9], [t + 1.4, 7.2, hi - 1.3, 0.5], [t + 2.6, 4.9, 1.45, -0.9], [t + 3.4, 3.45, 0.62, RZ],
+    [t + 4.0, 2.35, G, RZ, [1, 0, 1]], [t + 5.8, stop, G, RZ, 0]]);
+  const flights = [
+    { path: land(1.6, -0.75, 3.9), down: 5.6, rest: 7.4 },
+    { path: land(3.4, 0.75, 4.1), down: 7.4, rest: 9.2 },
+    { path: course([[5.2, 10.5, 3.6, 0.7], [6.6, 7.0, 2.4, 0.3], [7.8, 4.6, 1.5, -1.0], [8.6, 3.0, 1.0, RZ], [9.4, 0.9, 0.82, RZ], [10.2, -1.2, 0.95, RZ],
+      [11.0, -2.9, 1.7, -0.9], [11.9, -3.6, 2.8, 1.0], [13.0, -2.4, 4.2, 4.5], [14.2, 1.0, 5.6, 9.0]]), down: 0, rest: 0 },
+  ];
+  flights.forEach((f, i) => K.airway(`plane ${i + 1}`, f.path, f.path.t0, f.path.t1, 0.36, 0.1));
+  // Round again: once its course is flown the one that does not land is out of sight for 0.6 s and then on it anew.
+  const again = (a, p) => (a < p.t1 ? a : p.t0 + ((a - p.t0) % (p.t1 - p.t0 + 0.6)));
+  K.flock(3, 'dart', (a, t, put) => {
+    flights.forEach((f, i) => {
+      const p = f.path, u = K.reduced ? 99 : f.rest ? a : again(a, p);
+      if (u <= p.t0 || (!f.rest && u >= p.t1)) return;
+      p(u, FA);
+      const x = X + FA[0], y = FA[1], z = FA[2], air = smooth(G + 0.02, G + 0.4, y);
+      heading(p, Math.min(u, f.rest ? f.rest - 0.25 : p.t1 - 0.1), FB);
+      // It flares as it comes over the threshold, sits down, and noses over a breath as it runs out.
+      const flare = f.down ? 0.2 * smooth(f.down - 1.1, f.down - 0.15, u) * (1 - smooth(f.down, f.down + 0.5, u)) : 0;
+      put(i, x, y, z, FB[0], FB[1] * air + flare, clamp(-FB[2] * 0.5, -0.75, 0.75) * air, smooth(p.t0, p.t0 + 0.5, u) * (f.rest ? 1 : 1 - smooth(p.t1 - 0.8, p.t1, u)));
+    });
+  }, true);
+  K.flock(330, 'bill', (a, t, put) => {
+    if (K.reduced) return;
+    flights.forEach((f, i) => wake(put, f.rest ? a : again(a, f.path), { n: 110, base: i * 110, path: f.path, X, t0: f.path.t0 + 0.3, t1: f.rest ? f.rest - 0.9 : f.path.t1 - 0.9, every: f.rest ? 0.05 : 0.075, life: 1.5, floor: 0.05 }));
+  });
   tuft(K, X - 2.4, 10); tuft(K, X + 2.6, 11);
-  return [1.2, 1.3, ROW.b];
+  return [0.5, 0.9, ROW.b];
 }
 
 // Clearance: the works and its three cogs are sheets on one hinge in row b (the
@@ -713,6 +980,13 @@ function works(K, X) {
   K.wires = wires;
   K.wireStop = Math.round(X / GAP);
   tuft(K, X - 1.2, 12); tuft(K, X + 1.7, 13);
+
+  // …and the agents go out: small darts off the back of the roof, one every seventh of a second, up over the works
+  // (2.3 where they cross it, the roof's teeth are 1.56), high over the wire and the line, and away on five
+  // headings between straight out and down the line. Nobody sends them.
+  const lanes = [[1.2, 2.5, 5.6], [3.2, 2.8, 5.2], [5.4, 3.0, 4.0], [7.2, 3.2, 2.4], [8.6, 3.4, 0.7]].map(([ex, ey, ez], i) =>
+    K.airway('an agent', course([[0, -0.9 + i * 0.45, 0.8, -2.85], [0.55, -0.8 + i * 0.45, 2.1, -2.8], [1.05, -0.4 + i * 0.5, 2.35, -1.9], [1.8, 0.2 + i * 0.7, 2.05, -0.2], [3.4, ex, ey, ez]]), 0, 3.4, 0.24, 0.3));
+  K.flock(60, 'dart', (a, t, put) => flow(put, a, { n: 60, lanes, T: 3.4, X, from: 1.3, every: 0.14, spread: 0.1, gather: 0, aim: true, size: 0.4, loop: 60 * 0.14 }));
   return [-0.1, 1, ROW.b];
 }
 
@@ -748,6 +1022,24 @@ function clock(K, X, s) {
   lamp(K, X - 0.5); lamp(K, X + 0.5);
   K.put(K.pop(X, ROW.b, 'fountain'), K.card(dome(0.7, 0.34), 'cobalt/scales/sky/4'));
   tuft(K, X - 2.4, 14); tuft(K, X + 0.5, 15);
+
+  // …and on the hour the notes go up round the tower like birds off a belfry: a ring of them wheeling about it, a
+  // unit and more out from its middle (the tower is 0.62 to each side, and they cross its sheet outside that),
+  // above the houses' roofs and under the tower's own top.
+  const ring = (k, a, o) => {
+    const r2 = rnd(k, 52), r3 = rnd(k, 53), g = a - 2.6 - r2 * 0.7;
+    const th = k * 2.399 + g * (1.25 + 0.5 * r3), rad = 1.05 + 0.5 * r2 + 0.12 * Math.sin(g * 1.7 + k);
+    o[0] = Math.cos(th) * rad; o[1] = 1.95 + 0.95 * r3 + 0.1 * Math.sin(g * 2.3 + k * 1.3); o[2] = ROW.c - Math.sin(th) * rad;
+    return g;
+  };
+  K.flock(56, 'bill', (a, t, put) => {
+    for (let k = 0; k < 56; k++) {
+      const g = ring(k, a, FA);
+      if (g <= 0) continue;
+      const r1 = rnd(k, 54) - 0.5;
+      put(k, X + FA[0], FA[1], FA[2], k * 2.399 + g * 1.5 + HALF, 0.5 * Math.sin(g * 5 + k), r1 * 2 + Math.sin(g * 3.1 + k) * 0.9, smooth(0, 0.5, g));
+    }
+  });
   return [0, 2.5, ROW.c];
 }
 
@@ -784,6 +1076,11 @@ function terminus(K, X) {
   buf.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
   buf.position.x = X + 2.35;
   (K.into || K.root).add(buf);
+
+  // …and it comes back: a long line of notes in from over the end of the line, down behind the stacks of coin
+  // (they stay 0.6 behind that row) and in at the bank's door.
+  const back = K.airway('notes coming back', course([[0, 8.5, 4.2, -0.5], [1.1, 5.2, 3.0, -1.05], [2.0, 2.7, 1.9, -1.6], [2.7, 1.2, 1.05, -1.85], [3.3, 0.12, 0.48, -2.1]]), 0, 3.3, 0.2, 0.3);
+  K.flock(84, 'bill', (a, t, put) => flow(put, a, { n: 84, path: back, T: 3.3, X, from: 1.2, every: 0.075, spread: 0.24, gather: 0.3, loop: 84 * 0.075 }));
   return [0, 1, ROW.b];
 }
 
@@ -1693,6 +1990,27 @@ function auditHill(st) {
   return out;
 }
 
+/** …and what flies: no course may come within its room of a card as it stands, of the train where it stops, or of
+ *  the cards of the mountain under it. */
+function auditAir(st) {
+  const out = [], p = [0, 0, 0];
+  for (const w of st.K.airways) {
+    const at = st.site[w.si], X = w.si * GAP;
+    let hit = null;
+    for (let t = w.t0; t <= w.t1 && !hit; t += 0.04) {
+      w.path(t, p);
+      const dx = p[0], y = p[1], z = p[2], q = rel(at, dx, 0, z), over = y - Math.max(0, st.hill.topAt(q[0], q[2]) - at.y);
+      if (over < w.floor - 0.001) hit = `comes ${over.toFixed(2)} over the ground at ${dx.toFixed(1)}, ${z.toFixed(1)}`;
+      else if (Math.abs(z) < 0.22 + w.room && y < 0.62 + w.room && dx > -3.7 && dx < 1.8) hit = `meets the train at ${dx.toFixed(1)}`;
+      else for (const c of st.tops[w.si]) {
+        if (dx > c.x0 - X - w.room && dx < c.x1 - X + w.room && Math.abs(z - c.z) < 0.1 + w.room && y < c.h + Math.min(w.room, 0.2)) { hit = `meets the ${c.name} at ${dx.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}`; break; }
+      }
+    }
+    if (hit) out.push(`${w.name} @stop ${w.si}: ${hit}`);
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- the camera
 
 // Film language only: where the lens stands, how long it is, how it moves.
@@ -1768,6 +2086,43 @@ function master(S, st, i, tall) {
   return f;
 }
 
+// Going in. `IN_AT` seconds after a stop's shot comes on (the figure has landed and been read) the lens leaves the
+// composed shot and goes in over `IN_DUR`: down to a little over the train's height, a few units off, on a wider
+// lens, looking across the train into the set from up the line. It stands on the outer side of the track still,
+// forward of every card (they all fold away from it), so nothing can meet it; and it never quite stops moving.
+// The words go first: `st.bow` tells the Journey to take them off `BOW` seconds before the lens moves (they need
+// 0.7 s to leave), so the set never comes up under type that is still on its way out.
+const IN_AT = 4.2, IN_DUR = 2.1, FOV_IN = 46, BOW = 0.8;
+// Per stop: what it looks at, from how far round (degrees from square-on; − is from up the line), how high, and
+// how far off on a wide screen and on a tall one. `tall`: what a tall screen does differently. It shows half as much
+// across, so there the lens looks at the building the stop is about and not the middle of the page, and where the
+// set is a long one (the street, the runway) it stands further up the line and looks down its length.
+const CLOSE = {
+  depart: { at: [0.5, 1.0, -1.7], th: -32, el: 9, d: [4.7, 7.8], tall: { at: [0.1, 1.0, -1.7] } },
+  volume: { at: [0.2, 1.15, -2.1], th: -27, el: 8, d: [4.9, 8.2], tall: { at: [-0.25, 1.15, -2.1] } },
+  spike: { at: [0, 1.5, -2.1], th: -22, el: 7, d: [5.0, 8.6] },
+  vendors: { at: [-0.2, 0.95, -1.9], th: -30, el: 9, d: [5.1, 8.2], tall: { at: [-0.3, 0.95, -1.9], th: -52, d: [5.1, 9.2] } },
+  map: { at: [0.7, 1.0, -1.8], th: -44, el: 11, d: [6.0, 8.6], tall: { at: [0.15, 1.0, -1.8], th: -57, d: [6.0, 8.9] } },
+  agents: { at: [0.3, 1.15, -1.8], th: -28, el: 9, d: [4.8, 8.0], tall: { at: [-0.5, 1.15, -1.8], th: -23 } },
+  clock: { at: [0, 1.75, -3.1], th: -21, el: 6, d: [5.8, 9.4] },
+  terminus: { at: [0.3, 1.0, -1.8], th: -26, el: 9, d: [4.7, 7.8], tall: { at: [-0.45, 1.0, -1.8], th: -21 } },
+};
+for (const c of Object.values(CLOSE)) c.tall = c.tall ? { ...c, ...c.tall, tall: null } : c;
+function close(S, st, i, tall) {
+  const o = st.site[i], c0 = CLOSE[st.ids[i]] || CLOSE.depart, c = tall ? c0.tall : c0, d = clamp(st.x - i * GAP, -LEVEL, LEVEL);
+  // The frame is fitted by its height; a narrow window stands further off so the set still fits across it.
+  const D = tall ? c.d[1] * clamp(0.5 / S.aspect, 0.9, 1.3) : c.d[0] * clamp(1.55 / S.aspect, 0.9, 1.4), g = st.cutT;
+  const f = { box: [0.01, 2 * D * Math.tan((FOV_IN * Math.PI) / 360)], shift: tall ? [0, -0.05] : [0, -0.02] };
+  f.at = rel(o, c.at[0], c.at[1], c.at[2]);
+  f.az = o.deg + c.th + 5 * Math.sin((g - IN_AT) * 0.17);
+  f.el = c.el + 1.3 * Math.sin((g - IN_AT) * 0.23 + 1);
+  f.focus = 0; f.fov = FOV_IN; f.tilt = 0.5; f.band = 0.26; f.stop = i;
+  f.aim = rel(o, d, 0.35, 0);
+  f.aim2 = f.at;
+  f.light = lamp3(o, d);
+  return f;
+}
+
 /** A leg: one travelling shot, set by how far along the leg the train is, so it scrubs. */
 function leg(S, st, key, tall) {
   const o = st.path.at(st.x, TR), deg = o.psi * DEG, kind = key.replace(/\d+$/, '');
@@ -1814,13 +2169,20 @@ function direct(S, st, dt) {
     // Two moves are not cuts: the pull-back that ends the ride, and one wide shot handing over to another.
     const was = st.key, soft = !!(was && st.last) && ((isWide(was) && isWide(key)) || (key === 'finale' && was === 'stop' + (n - 1)));
     st.move = soft ? { from: st.last, t: 0, dur: isWide(was) ? 2.4 : 7.5 } : null;
-    st.key = key; st.cutT = 0; st.snap = !soft;
+    st.key = key; st.cutT = 0; st.snap = !soft; st.in = 0;
     if (key === 'run') st.runFrom = clamp(pos, 0, n - 1);
   }
   st.cutT += dt;
 
   let f;
-  if (key.startsWith('stop')) f = master(S, st, near, tall);
+  st.bow = false;
+  if (key.startsWith('stop')) {
+    f = master(S, st, near, tall);
+    // …and then it goes in (see `close`), and stays in until the cut away.
+    st.bow = !S.reduced && st.act[near] > IN_AT - BOW;
+    if (!S.reduced && st.act[near] > IN_AT) st.in = Math.min(1, st.in + dt / IN_DUR);
+    if (st.in > 0) f = blend(f, close(S, st, near, tall), ease.inOut(st.in));
+  }
   // The opening: from the mountain's knees, looking up at where the train stands; the lens rises and comes round as it rolls in.
   else if (key === 'open') { const a = ease.inOut(smooth(START, -ARRIVE, pos)); f = wide(st, tall, lerp(-46, -22, a), lerp(1.1, 0.96, a), 0, lerp(0.05, 0.4, a)); }
   else if (key === 'run') { const mid = (st.runFrom + to) / 2; f = wide(st, tall, st.path.at((mid + (clamp(pos, 0, n - 1) - mid) * 0.45) * GAP, TR).psi * DEG + 10, 1, 0, 0.5); }
@@ -1879,9 +2241,11 @@ export const rails = {
     for (const q of K.pops) {
       if (q.stop == null) continue;
       const fp = footprint(q);
-      st.tops[Math.round(q.stop / GAP)].push({ x0: fp.x0, x1: fp.x1, h: fp.h, z: q.z });
+      st.tops[Math.round(q.stop / GAP)].push({ x0: fp.x0, x1: fp.x1, h: fp.h, z: q.z, name: q.name });
     }
     st.drop = 0;
+    st.ids = stops.map((s) => s.id);
+    st.in = 0;                                // how far the lens has gone in at this stop (0 the composed shot … 1 in)
 
     st.pos = p.at ?? 0;
     st.x = st.pos * GAP;
@@ -1953,9 +2317,10 @@ export const rails = {
     // A stop's act runs on a clock of its own: it starts when the stop's shot comes on (the same moment its words
     // do), holds while the train pulls out, and is wound back once the train is well away and the page is shut.
     const A = st.act;
+    // (Once started it runs on while the train pulls out, so what is in the air goes on flying behind it.)
     for (let i = 0; i < st.n; i++) {
-      if (st.zone === i) A[i] += dt;
-      else if (Math.abs(x - i * GAP) > 4.5) A[i] = 0;
+      if (Math.abs(x - i * GAP) > 4.5) A[i] = 0;
+      else if (st.zone === i || A[i] > 0) A[i] += dt;
     }
     const k = dt > 0 ? damp(14, dt) : 1;
     for (const q of K.pops) {
@@ -1966,6 +2331,19 @@ export const rails = {
       q.g.rotation.x = q.dir * (HALF * (1 - q.o) - breathe);
     }
     for (const c of K.acts) c.fn(c.si < 0 ? 0 : A[c.si], t);
+    // What flies: in the air from the moment its stop's act starts, and grown small before it is put away as the
+    // train leaves it behind, so nothing is ever taken out of a picture at its full size. (With reduced motion only
+    // what has come to rest is shown: the planes on the ground.)
+    for (const F of K.flocks) {
+      const a = F.si < 0 ? 0 : A[F.si], away = Math.abs(x - F.si * GAP), on = a > 0 && away < 4.5 && (!K.reduced || F.calm);
+      if (F.mesh.visible !== on) F.mesh.visible = on;
+      if (!on) continue;
+      FL.F = F; FL.k = 1 - smooth(3.1, 4.4, away);
+      F.used.fill(0);
+      F.fn(a, t, place);
+      for (let k = 0; k < F.n; k++) if (!F.used[k]) F.mesh.setMatrixAt(k, GONE);
+      F.mesh.instanceMatrix.needsUpdate = true;
+    }
     for (const s of K.spins) s.mesh.rotation.z += s.speed * (s.gust && !K.reduced ? s.gust(A[s.si]) : 1) * dt;
     for (const s of K.sways) s.mesh.rotation.z = s.base + Math.sin(t * s.speed + s.ph) * s.amp;
     if (K.wires) for (const w of K.wires) {
@@ -2035,7 +2413,7 @@ export const rails = {
     const gz = st.gaze, lk = st.look, live = !!(lk && lk.live);
     const lim = (st.lookMax = st.arrive != null ? NOLOOK
       : f.wide > 0.5 ? { az: 70, el: [Math.max(-8, Math.min(0, 4 - f.el)), 26], zoom: [-0.5, 0.12] }
-      : f.stop != null ? { az: 58, el: [Math.min(0, 9 - f.el), Math.max(0, 62 - f.el)], zoom: [-0.6, 0.18] }
+      : f.stop != null ? (st.in > 0.5 ? { az: 84, el: [Math.min(0, 3 - f.el), Math.max(0, 60 - f.el)], zoom: [-0.95, 0.3] } : { az: 58, el: [Math.min(0, 9 - f.el), Math.max(0, 62 - f.el)], zoom: [-0.6, 0.18] })
       : { az: 16, el: [-4, Math.max(0, Math.min(8, 86 - f.el))], zoom: [-0.2, 0.1] });
     if (st.snap && !live) gz.az = gz.el = gz.zoom = 0;                   // a cut starts from the shot as it was composed
     {
@@ -2048,13 +2426,23 @@ export const rails = {
     const gazed = (h) => { if (!turned()) return h; const z = Math.exp(gz.zoom); return { ...h, az: h.az + gz.az, el: h.el + gz.el, box: [h.box[0] * z, h.box[1] * z] }; };
     // How far the lens stands above the cards under and beside it.
     const clear = () => { const c = S.camPos; let top = 0; for (const [dx, dz] of AROUND) top = Math.max(top, st.hill.topAt(c.x + dx, c.z + dz)); return c.y - top; };
+    // …and how far it stands from this stop's paper as it stands, and from the train (close in, a hand can bring
+    // the lens right into the set: it may go between the cards, never through one).
+    const paper = () => {
+      if (f.stop == null) return 9;
+      const at = st.site[f.stop], c = S.camPos, wx = c.x - at.x, wz = c.z - at.z, cs = Math.cos(at.psi), sn = Math.sin(at.psi);
+      const lx = wx * cs - wz * sn, ly = c.y - at.y, lz = wx * sn + wz * cs, X = f.stop * GAP, tx = x - X;
+      let best = Math.hypot(Math.max(tx - 3.7 - lx, 0, lx - tx - 1.8), Math.max(ly - 0.62, 0), Math.max(Math.abs(lz) - 0.22, 0));
+      for (const q of st.tops[f.stop]) best = Math.min(best, Math.hypot(Math.max(q.x0 - X - lx, 0, lx - q.x1 + X), Math.max(ly - q.h, 0), Math.max(Math.abs(lz - q.z) - 0.1, 0)));
+      return best;
+    };
     frame(f);
     const looking = turned();
     if (looking) {
-      const need = Math.min(0.6, clear());
+      const need = Math.min(0.6, clear()), room = Math.min(0.3, paper());
       frame(gazed(f));
       let gave = false;
-      for (let i = 0; i < 10 && turned() && clear() < need; i++) { gz.az *= 0.8; gz.el *= 0.8; gz.zoom *= 0.8; gave = true; frame(gazed(f)); }
+      for (let i = 0; i < 10 && turned() && (clear() < need || paper() < room); i++) { gz.az *= 0.8; gz.el *= 0.8; gz.zoom *= 0.8; gave = true; frame(gazed(f)); }
       if (gave && live) { lk.az = gz.az; lk.el = gz.el; lk.zoom = gz.zoom; }                     // the hand goes no further that way
     }
 
@@ -2062,8 +2450,10 @@ export const rails = {
     // height; the Journey measures it). If this stop's tallest card would reach them the
     // whole set sinks a little, eased, and never so far that the train leaves the frame.
     // (While someone is looking round the words have stepped back, and the set stays where it is.)
-    let want = looking ? st.drop : 0;
-    if (!looking && tall && f.stop != null && !st.move && S.h_ && st.cap > 0) {
+    // (Nor once the lens has gone in: the words have stepped back for that too.)
+    const held = looking || st.in > 0.01;
+    let want = held ? st.drop : 0;
+    if (!held && tall && f.stop != null && !st.move && S.h_ && st.cap > 0) {
       const at = st.site[f.stop];
       let top = Infinity;
       for (const c of st.tops[f.stop]) for (const cx of [c.x0, c.x1]) {
@@ -2113,8 +2503,10 @@ export const rails = {
   },
 
   tap() { return false; },
+  /** Debug: the close shots, to be tuned by hand while looking at them. */
+  close: CLOSE,
   /** Debug: every way two pieces could meet, paper or metal (empty when the set is clean). */
-  audit(S) { return S.state.K ? [...audit(S.state.K), ...auditHill(S.state)] : ['not built']; },
+  audit(S) { return S.state.K ? [...audit(S.state.K), ...auditHill(S.state), ...auditAir(S.state)] : ['not built']; },
   /** Debug: how tall each stop's cards stand and where, to check them against the caption. */
   tops(S) {
     return !S.state.K ? [] : S.state.K.pops.filter((q) => q.stop != null).map((q) => { const f = footprint(q); return { stop: Math.round(q.stop / GAP), name: q.name, x0: f.x0, x1: f.x1, h: f.h, z: q.z }; });
