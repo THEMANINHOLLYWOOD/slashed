@@ -1,0 +1,72 @@
+/* Slashed — nudges (src/nudge.js loads this): one line of glass at the top of the screen when someone on Slash
+   asks you into a party or answers you. Same material as the glass controls (glass.css): the page behind is
+   frosted, a dark tint keeps the words readable, a hairline of light runs round the rim. It is a control, so it
+   may have a shape; the words on it stay few. */
+
+#nudge {
+  position: fixed; z-index: 80; left: 0; right: 0; top: calc(var(--sat, 0px) + 58px);
+  display: flex; justify-content: center; padding: 0 14px; pointer-events: none;
+}
+.nd {
+  position: relative; isolation: isolate; pointer-events: auto; cursor: default;
+  display: flex; align-items: center; gap: 10px; min-width: 0; max-width: min(100%, 440px);
+  padding: 7px 8px 7px 7px; border-radius: 999px;
+  background:
+    linear-gradient(180deg, rgba(242, 246, 255, .09), rgba(242, 246, 255, .02) 55%, rgba(242, 246, 255, .05)),
+    rgba(12, 11, 10, .62);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .22), 0 1px 2px rgba(0, 0, 0, .4), 0 18px 44px -14px rgba(0, 0, 0, .85);
+  animation: nd-in .8s var(--spring) both;
+}
+/* The rim: brightest top-left, where the room's light comes from. */
+.nd::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, .08) 30%, rgba(255, 255, 255, 0) 55%, rgba(255, 255, 255, .2));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.nd.out { animation: nd-out .5s var(--ease-io) both; pointer-events: none; }
+@keyframes nd-in { from { opacity: 0; transform: translate3d(0, -26px, 0) scale(.94); filter: blur(8px); } }
+@keyframes nd-out { to { opacity: 0; transform: translate3d(0, -18px, 0) scale(.97); filter: blur(6px); } }
+
+/* Who: a small disc with their initials, and a live ring that breathes once as it lands. */
+.nd-who {
+  flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  font: 600 11px/1 var(--mono); letter-spacing: .04em; color: var(--ink);
+  background: radial-gradient(120% 120% at 30% 20%, #3a3a3d, #151517 72%);
+  box-shadow: inset 0 0 0 1px var(--gold), 0 0 0 0 rgba(var(--glow), .5);
+  animation: nd-ring 1.6s var(--ease) .5s 2 both;
+}
+@keyframes nd-ring { from { box-shadow: inset 0 0 0 1px var(--gold), 0 0 0 0 rgba(var(--glow), .5); } to { box-shadow: inset 0 0 0 1px var(--gold), 0 0 0 10px rgba(var(--glow), 0); } }
+.nd-say { min-width: 0; display: flex; flex-direction: column; gap: 3px; padding-right: 2px; }
+.nd-say b { font: 600 13px/1.1 var(--sans); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nd-say span { font: 400 12.5px/1.2 var(--sans); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.nd-go, .nd-x { flex: none; height: 34px; border-radius: 999px; transition: transform .5s var(--spring), opacity .2s var(--ease), background .25s var(--ease); -webkit-tap-highlight-color: transparent; }
+.nd-go { padding: 0 16px; font: 600 13px/1 var(--sans); color: #0b0b0c; background: linear-gradient(180deg, var(--gold-hi), var(--gold)); box-shadow: 0 0 18px rgba(var(--glow), .28), inset 0 1px 0 rgba(255, 255, 255, .8); }
+.nd-x { padding: 0 10px 0 4px; font: 500 12.5px/1 var(--sans); color: var(--ink-3); }
+.nd-go:active { transform: scale(.94); }
+.nd-x:active { opacity: .5; }
+@media (hover: hover) {
+  .nd-go:hover { transform: scale(1.05); }
+  .nd-x:hover { color: var(--ink); }
+}
+.nd-go:focus-visible, .nd-x:focus-visible { outline: 1px solid var(--gold); outline-offset: 3px; }
+
+/* How long it will wait: a hair of light along the bottom, running out. */
+.nd-t {
+  position: absolute; left: 22px; right: 22px; bottom: 3px; height: 1px; border-radius: 1px; pointer-events: none;
+  background: linear-gradient(90deg, rgba(var(--glow), 0), rgba(var(--glow), .7) 20%, rgba(var(--glow), .7) 80%, rgba(var(--glow), 0));
+  transform-origin: 50% 50%; animation: nd-t var(--stay, 11s) linear both;
+}
+@keyframes nd-t { from { transform: scaleX(1); opacity: .9; } to { transform: scaleX(0); opacity: .2; } }
+
+/* On a narrow phone the name and the line stay on one row each and give way before the buttons do. */
+@media (max-width: 360px) {
+  .nd { gap: 8px; }
+  .nd-go { padding: 0 13px; }
+  .nd-who { width: 30px; height: 30px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nd, .nd.out, .nd-who { animation-duration: .01s; }
+}

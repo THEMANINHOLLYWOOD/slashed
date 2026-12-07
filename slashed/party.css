@@ -1,0 +1,285 @@
+/* Slashed Party — the live show (src/party.js, src/partyfx.js). The table itself (name, lobby, the names under the
+   cards, the awards) is in styles.css; this sheet is everything a game show adds: the players along the top who are
+   also the scoreboard, the ten-second clock, the host's words, votes and reactions in the air, the chat, and who
+   else is on Slash. Words and light only: the one box is the field you type in. */
+
+#party { --kb: 0px; }
+/* Along the bottom: the bar you talk from, and above it two lines of what people are saying. Everything else stands on that. */
+#party:not([data-phase="name"]) .party { --bottom: calc(var(--sab) + 118px); }
+#party.replay:not([data-phase="name"]) .party { --bottom: calc(var(--sab) + 74px); }
+
+/* ------------------------------------------------------------------ the players, who are the scoreboard */
+.pt-strip { position: absolute; z-index: 2; left: 8px; right: 8px; top: calc(var(--sat) + 60px); display: none; justify-content: center; gap: clamp(2px, 1.6cqw, 12px); margin: 0; padding: 0; list-style: none; }
+#party[data-phase="round"] .pt-strip { display: flex; animation: pt-drop .7s var(--ease) both; }
+@keyframes pt-drop { from { opacity: 0; transform: translate3d(0, -10px, 0); filter: blur(6px); } }
+.pc { position: relative; flex: 0 1 64px; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.pc-a {
+  width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; font-style: normal;
+  background: radial-gradient(120% 120% at 30% 20%, #34373d, #121317 70%);
+  box-shadow: inset 0 0 0 1px rgba(242, 246, 255, .18), inset 0 1px 0 rgba(255, 255, 255, .16), 0 4px 12px rgba(0, 0, 0, .5);
+  transition: box-shadow .4s var(--ease), opacity .4s var(--ease), background .4s var(--ease), transform .4s var(--spring);
+}
+.pc-a b { font: 600 10px/1 var(--mono); letter-spacing: .04em; color: var(--ink-2); transition: color .3s; }
+.pc-a.you b { color: var(--gold); }
+.pc-n { max-width: 100%; font: 500 8.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc.you .pc-n { color: var(--gold); }
+.pc-p { font: 500 11px/1 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; transition: color .4s; }
+/* Locked in: the ring lights (the page accent). Nobody sees on whom until the answer. */
+.pc.in .pc-a { box-shadow: inset 0 0 0 1.5px var(--gold), 0 0 14px rgba(var(--glow), .45), 0 4px 12px rgba(0, 0, 0, .5); animation: pc-pop .5s var(--spring); }
+.pc.in .pc-a b { color: var(--gold-hi); }
+@keyframes pc-pop { 0% { transform: scale(.72); } }
+/* Said or sent something: a little jump. */
+.pc.nudge .pc-a { animation: pc-nudge .5s var(--spring); }
+@keyframes pc-nudge { 0% { transform: translateY(-6px) scale(1.1); } }
+/* Right: the disc is bright metal. Wrong: it steps back. */
+.pc.hit .pc-a { background: radial-gradient(120% 120% at 30% 20%, var(--gold-hi), color-mix(in srgb, var(--gold) 72%, #000) 72%); box-shadow: 0 0 18px rgba(var(--glow), .55), inset 0 1px 0 rgba(255, 255, 255, .7); }
+.pc.hit .pc-a b { color: #14171c; }
+.pc.miss .pc-a { opacity: .42; box-shadow: inset 0 0 0 1px rgba(242, 246, 255, .14); }
+.pc.miss .pc-a b { color: var(--ink-3); }
+/* Whoever is ahead wears a slash of light. */
+.pc::before { content: ""; position: absolute; top: -8px; left: 50%; width: 2px; height: 8px; margin-left: -1px; border-radius: 2px; background: var(--gold); box-shadow: 0 0 8px rgba(var(--glow), .7); transform: rotate(22deg) scaleY(0); transform-origin: bottom; transition: transform .5s var(--spring); }
+.pc.lead::before { transform: rotate(22deg) scaleY(1); }
+.pc.lead .pc-p { color: var(--gold); }
+/* The points just won come up from under the score and into it. */
+.pc-g { position: absolute; top: 100%; left: 50%; font: 600 11px/1 var(--mono); font-style: normal; color: var(--gold-hi); opacity: 0; pointer-events: none; white-space: nowrap; text-shadow: 0 0 12px rgba(var(--glow), .7); }
+.pc-g.on { animation: pc-gain 1.5s var(--ease) both; }
+@keyframes pc-gain {
+  0% { opacity: 0; transform: translate(-50%, 14px) scale(.8); }
+  20% { opacity: 1; transform: translate(-50%, 5px) scale(1.12); }
+  68% { opacity: 1; transform: translate(-50%, 4px); }
+  100% { opacity: 0; transform: translate(-50%, -8px) scale(.9); }
+}
+
+/* ------------------------------------------------------------------ the clock: ten slashes, one out a second */
+.pt-timer { position: absolute; left: 0; right: 0; top: calc(var(--top) + 62px); height: 14px; display: flex; align-items: center; justify-content: center; gap: 12px; opacity: .4; transition: opacity .4s var(--ease); }
+#party.voting .pt-timer { opacity: 1; }
+#party.drum .pt-timer, #party.shown .pt-timer { opacity: 0; }
+.pt-ticks { display: flex; gap: 7px; }
+.pt-ticks i { width: 2px; height: 12px; border-radius: 2px; background: var(--gold); box-shadow: 0 0 8px rgba(var(--glow), .5); transform: rotate(22deg); transition: transform .5s var(--spring), opacity .4s var(--ease), background .3s; }
+.pt-ticks i.off { opacity: .16; background: var(--ink); box-shadow: none; transform: rotate(22deg) translateY(3px) scaleY(.5); }
+.pt-sec { min-width: 1.5em; font: 500 11px/1 var(--mono); letter-spacing: .08em; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+#party.hurry .pt-ticks i:not(.off) { background: var(--gold-hi); animation: pt-hurry .5s var(--ease-io) infinite alternate; }
+#party.hurry .pt-sec { color: var(--gold-hi); }
+@keyframes pt-hurry { to { opacity: .45; } }
+
+/* ------------------------------------------------------------------ the question, and the host's aside under it */
+.pt-ask { position: absolute; left: var(--pad); right: var(--pad); top: calc(var(--top) + 90px); text-align: center; transform-origin: 50% 0; transition: opacity .5s var(--ease), transform .7s var(--ease), filter .24s ease; }
+.pt-ask .party-q { position: static; font-size: clamp(27px, 8.2cqw, 46px); }
+.pt-tease { margin-top: 8px; font: italic 400 clamp(14px, 4cqw, 17px)/1.3 var(--display); color: var(--ink-2); transition: opacity .4s var(--ease); }
+.pt-tease.in { animation: rise .8s var(--ease) .16s both; }
+/* Once the answer is on its way the question steps back: the cards have the floor. */
+#party.shown .pt-ask { opacity: .34; transform: scale(.9); }
+#party.shown .pt-tease { opacity: 0; animation: none; }
+#party.turn .pt-ask, #party.turn .pt-timer { opacity: 0; filter: blur(5px); }
+
+/* What the host says to you: under the cards, in the display face. Gold once the answer is in. */
+.party-hint { bottom: calc(var(--bottom) + 8px); font: 400 clamp(15px, 4.4cqw, 19px)/1.3 var(--display); color: var(--ink); transition: opacity .24s ease, filter .24s ease, color .5s var(--ease); }
+#party.shown .party-hint { color: var(--gold-hi); }
+
+/* Next: a word, and a line under it that fills as the next question comes. */
+.pt-next { position: absolute; z-index: 3; right: var(--pad); bottom: calc(var(--sab) + 68px); display: grid; gap: 6px; justify-items: stretch; padding: 10px 0 8px 14px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); animation: pt-drop .5s var(--ease) both; transition: color .2s, opacity .2s; }
+.pt-next[hidden] { display: none; }
+.pt-next i { display: block; min-width: 46px; height: 1.5px; border-radius: 2px; background: var(--gold); box-shadow: 0 0 8px rgba(var(--glow), .6); transform-origin: left; transform: scaleX(0); }
+#party.replay .pt-next { bottom: calc(var(--sab) + 24px); }
+#party.turn .pt-next { opacity: 0; }
+@media (hover: hover) { .pt-next:hover { color: var(--gold-hi); } }
+.pt-next:active { opacity: .5; }
+
+/* ------------------------------------------------------------------ votes, under the card each was cast for */
+.pl-votes { display: none; justify-content: center; flex-wrap: wrap; gap: 3px; min-height: 18px; max-width: min(27cqw, 90cqw / var(--n, 3)); }
+#party.shown .pl-votes { display: flex; }
+#party.shown .pl .bdgs { display: none; }
+.pv { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-style: normal; background: radial-gradient(120% 120% at 30% 20%, #34373d, #121317 70%); box-shadow: inset 0 0 0 1px rgba(242, 246, 255, .24); opacity: 0; transform: scale(.4); }
+.pv b { font: 600 7px/1 var(--mono); color: var(--ink-2); }
+.pv.you b { color: var(--gold); }
+.pv.in { opacity: 1; transform: none; transition: transform .5s var(--spring), opacity .15s; }
+.pv.hit { box-shadow: inset 0 0 0 1px var(--gold), 0 0 10px rgba(var(--glow), .5); }
+.pv.hit b { color: var(--gold-hi); }
+/* …and on its way there. */
+.pt-fly { position: fixed; z-index: 70; display: grid; place-items: center; border-radius: 50%; pointer-events: none; font-style: normal; background: radial-gradient(120% 120% at 30% 20%, #34373d, #121317 70%); box-shadow: inset 0 0 0 1px var(--gold), 0 0 14px rgba(var(--glow), .5); will-change: transform; }
+.pt-fly b { font: 600 10px/1 var(--mono); color: var(--gold-hi); }
+
+/* ------------------------------------------------------------------ in the air: slashes of light, reactions, the host's words */
+.pt-confetti, .pt-float, .pt-call { position: absolute; inset: 0; pointer-events: none; }
+.pt-confetti { z-index: 4; width: 100%; height: 100%; }
+.pt-float { z-index: 4; overflow: hidden; }
+.pt-r { position: absolute; bottom: calc(var(--sab) + 58px); width: 72px; margin-left: -36px; display: grid; justify-items: center; gap: 3px; will-change: transform, opacity; animation: pt-rise 2.8s var(--ease) both; }
+.pt-r b { font: 400 30px/1 var(--sans); filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .5)); }
+.pt-r i { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 8px/1 var(--mono); font-style: normal; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); text-shadow: 0 1px 8px rgba(0, 0, 0, .9); }
+@keyframes pt-rise {
+  0% { opacity: 0; transform: translate3d(0, 0, 0) scale(.4); }
+  12% { opacity: 1; transform: translate3d(0, calc(var(--rise) * .1), 0) scale(1.22) rotate(var(--tilt)); }
+  26% { transform: translate3d(calc(var(--sway) * .4), calc(var(--rise) * .28), 0) scale(1) rotate(calc(var(--tilt) * -.6)); }
+  72% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--sway), var(--rise), 0) scale(.9) rotate(var(--tilt)); }
+}
+.pt-call { z-index: 3; display: grid; place-items: center; opacity: 0; font: italic 400 clamp(40px, 12vw, 84px)/1 var(--display); letter-spacing: -.02em; color: var(--gold-hi); text-shadow: 0 0 40px rgba(var(--glow), .45), 0 2px 30px rgba(0, 0, 0, .8); }
+.pt-call.say.on { animation: pt-say 1.2s var(--ease) both; }
+.pt-call.num { font: 400 min(46vh, 72vw)/1 var(--display); color: var(--gold); text-shadow: none; }
+.pt-call.num.on { animation: pt-num .95s var(--ease) both; }
+@keyframes pt-say {
+  0% { opacity: 0; transform: scale(.86); filter: blur(10px); letter-spacing: .08em; }
+  24% { opacity: 1; transform: none; filter: blur(0); letter-spacing: -.02em; }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.06); filter: blur(6px); }
+}
+@keyframes pt-num {
+  0% { opacity: 0; transform: scale(1.5); filter: blur(14px); }
+  18% { opacity: .22; transform: scale(1); filter: blur(0); }
+  100% { opacity: 0; transform: scale(.9); }
+}
+
+/* ------------------------------------------------------------------ talk: two lines of what is being said, and the bar */
+.pt-feed { position: absolute; z-index: 2; left: var(--pad); right: 104px; bottom: calc(var(--sab) + 66px + var(--kb)); min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; pointer-events: none; transition: bottom .25s var(--ease); }
+.pt-feed p { margin: 0; font: 400 13.5px/1.3 var(--sans); color: var(--ink); text-shadow: 0 1px 14px rgba(0, 0, 0, .9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: pt-feed-in .45s var(--ease) both, pt-feed-out .7s var(--ease) 6.2s forwards; }
+.pt-feed p:nth-last-child(n+3) { display: none; }
+.pt-feed b { margin-right: .55em; font: 500 9.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.pt-feed .you b { color: var(--gold); }
+@keyframes pt-feed-in { from { opacity: 0; transform: translate3d(0, 10px, 0); filter: blur(4px); } }
+@keyframes pt-feed-out { to { opacity: 0; transform: translate3d(0, -6px, 0); filter: blur(4px); } }
+#party.replay .pt-feed { bottom: calc(var(--sab) + 26px); }
+
+.pt-bar { position: absolute; z-index: 3; left: 12px; right: 12px; bottom: calc(var(--sab) + 12px + var(--kb)); height: 44px; display: flex; align-items: center; gap: 6px; transition: bottom .25s var(--ease), opacity .3s var(--ease); }
+.pt-say {
+  flex: 1; min-width: 0; height: 44px; padding: 0 18px; border: 0; outline: 0; border-radius: 22px;
+  background: rgba(242, 246, 255, .055); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2), inset 0 1px 0 rgba(255, 255, 255, .07);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  font: 400 16px/1.2 var(--sans); color: var(--ink); caret-color: var(--gold);
+  -webkit-user-select: text; user-select: text; touch-action: manipulation;
+  transition: box-shadow .3s var(--ease), background .3s var(--ease);
+}
+.pt-say::placeholder { color: var(--ink-3); }
+.pt-say:focus { background: rgba(242, 246, 255, .075); box-shadow: inset 0 0 0 .5px rgba(var(--glow), .55), inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 4px rgba(var(--glow), .07); }
+.pt-emos { flex: none; display: flex; }
+.pt-emo { width: 38px; height: 44px; display: grid; place-items: center; font: 400 21px/1 var(--sans); transition: transform .4s var(--spring); }
+.pt-emo:active { transform: scale(.8); }
+.pt-emo.pop { animation: pt-emo .45s var(--spring); }
+@keyframes pt-emo { 0% { transform: scale(1.5) translateY(-8px); } }
+@media (hover: hover) { .pt-emo:hover { transform: scale(1.2) translateY(-2px) rotate(-6deg); } }
+/* A narrow phone keeps the field wide enough to read: fewer reactions beside it. */
+@media (max-width: 359px) { .pt-emo:nth-child(n+5) { display: none; } }
+@media (max-width: 319px) { .pt-emo:nth-child(n+4) { display: none; } }
+/* While you type on a phone the field has the whole bar. */
+@media (pointer: coarse) { .pt-bar:focus-within .pt-emos { display: none; } }
+#party[data-phase="name"] .pt-feed, #party[data-phase="name"] .pt-bar, #party.replay .pt-bar { display: none; }
+#party.leaving .pt-bar { opacity: .4; }
+
+/* The lists that stand under the row of cards (the lobby's, the final's) may come up to the cards and no further:
+   party.js measures where the row ends (--row) and moves the row up first when a full table needs the room. What
+   still does not fit scrolls inside its list, which fades at the edge it runs under. */
+#party .party-lobby, #party .party-awards { top: max(var(--top), var(--row, 0px)); }
+/* A full table on a short screen: everything a little closer, so six names fit before anything has to scroll. */
+#party.tight .party-lobby, #party.tight .party-awards { gap: 8px; }
+#party.tight .party-h { font-size: clamp(26px, 7.4cqw, 40px); }
+#party.tight .party-h { margin-top: 4px !important; }   /* (the house rule under an eyebrow is !important) */
+#party.tight .party-roster.dense li { padding: 3px 0; }
+#party.tight .pt-people { margin-top: 6px !important; }
+#party.tight .party-list li { gap: 2px; padding: 3px 0; }
+#party.tight .party-list .aw-t { font-size: clamp(16px, 5cqw, 20px); }
+/* …and where even that is not enough and the screen is wide (a short laptop window), the names stand in two
+   columns: the roster across, the final's ranking down the first column and then the second. */
+#party.cols .party-roster, #party.cols .party-list { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 36px; align-content: start; }
+#party.cols .party-list { grid-auto-flow: column; grid-template-rows: repeat(var(--half, 3), auto); }
+#party.cols .party-roster.dense li { grid-template-columns: 1fr auto; gap: 0 10px; }
+#party.cols .pr-r { display: none; }                      /* (your own name is the one in the accent) */
+#party.cols .pr-n, #party.cols .aw-t { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#party.cols .aw-n { white-space: nowrap; }
+#party.cols .party-roster.dense .bdgs { --tile: 20px; }
+#party.tight .party .actions { margin-top: 2px; }
+.party-roster.runs, .party-list.runs { -webkit-mask: linear-gradient(180deg, transparent, #000 14px, #000 calc(100% - 22px), transparent); mask: linear-gradient(180deg, transparent, #000 14px, #000 calc(100% - 22px), transparent); }
+
+/* Once the answer is shown the mark under the name you picked has done its work: the winner's light says the rest. */
+#party.shown .pl::after { opacity: 0; transform: scale(.2); }
+
+/* ------------------------------------------------------------------ the lobby: who else is on Slash right now */
+.pt-on { display: flex; align-items: center; gap: 8px; margin-top: 2px; color: var(--ink-2); animation: rise .9s var(--ease) .3s both; }
+.pt-on::before { content: none; }
+.pt-on b { color: var(--gold); font-weight: 500; font-variant-numeric: tabular-nums; }
+.pt-live { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); animation: pt-live 1.8s var(--ease) infinite; }
+@keyframes pt-live { from { box-shadow: 0 0 0 0 rgba(var(--glow), .6); } to { box-shadow: 0 0 0 9px rgba(var(--glow), 0); } }
+.pt-people {
+  display: flex; gap: 4px; margin: -4px calc(var(--pad) * -1) 0; padding: 4px var(--pad) 4px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; overscroll-behavior-x: contain;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent); mask: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent);
+}
+.pt-people::-webkit-scrollbar { display: none; }
+.pp { flex: none; width: 78px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 0 2px; animation: pp-in .6s var(--ease) both; animation-delay: calc(var(--i) * 50ms + 260ms); transition: opacity .3s; }
+.pp .pc-a { width: 38px; height: 38px; }
+.pp .pc-a b { font-size: 12px; }
+.pp-n { max-width: 100%; font: 500 11px/1.2 var(--sans); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-w { max-width: 100%; font: 500 8px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--gold); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp.busy .pp-w { color: var(--ink-3); }
+.pp.busy .pc-a { opacity: .55; }
+.pp.asked .pc-a { box-shadow: inset 0 0 0 1.5px var(--gold); animation: pt-live 1.1s var(--ease) infinite; }
+.pp.asked .pp-w { color: var(--ink-2); }
+.pp.no { animation: pp-no .4s var(--ease-io); }
+.pp.no .pp-w { color: var(--ink-3); }
+@keyframes pp-in { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.9); } }
+@keyframes pp-no { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+.pt-people.full .pp { opacity: .35; pointer-events: none; }
+@media (hover: hover) { .pp:not(.asked):hover .pc-a { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--gold), 0 8px 18px rgba(0, 0, 0, .5); } }
+.pp:active { opacity: .55; }
+/* Someone who just said yes takes their place at the table. */
+.party-roster li.new { animation: pr-new .9s var(--spring) both; }
+.party-roster li.new .pr-n { animation: pr-gold 1.4s var(--ease) both; }
+@keyframes pr-new { from { opacity: 0; transform: translate3d(0, 16px, 0) scale(.96); } }
+@keyframes pr-gold { 0%, 30% { color: var(--gold-hi); text-shadow: 0 0 18px rgba(var(--glow), .6); } }
+.party-lobby .party-note { min-height: 1.45em; }
+
+/* ------------------------------------------------------------------ the final: in order of points */
+.pt-won.in { animation: rise .9s var(--ease) both; }
+.party-list.scored li { grid-template-columns: 1.5em minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
+.party-list.scored .aw-r { grid-row: 1 / span 2; font: 400 clamp(20px, 6cqw, 28px)/1 var(--display); color: var(--ink-3); }
+.party-list.scored .aw-n, .party-list.scored .aw-t { grid-column: 2; }
+.party-list.scored .aw-t { font-size: min(clamp(20px, 6.2cqw, 32px), calc((100vh - 400px) / var(--n, 3) * .42)); }
+.party-list.scored .aw-p { grid-column: 3; grid-row: 1 / span 2; font: 500 clamp(14px, 4.2cqw, 18px)/1 var(--mono); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.party-list.scored .top .aw-r, .party-list.scored .top .aw-p { color: var(--gold); }
+.party-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; }
+.pt-read { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); padding: 6px 0; transition: opacity .2s; }
+.pt-read[hidden] { display: none; }
+.pt-read:active { opacity: .5; }
+
+/* ------------------------------------------------------------------ the chat, to read through */
+.pt-log {
+  position: absolute; z-index: 6; inset: 0; display: flex; flex-direction: column; padding: calc(var(--sat) + 11px) var(--pad) calc(var(--sab) + 16px);
+  background: rgba(7, 4, 2, .88); -webkit-backdrop-filter: blur(26px) saturate(1.3); backdrop-filter: blur(26px) saturate(1.3);
+  opacity: 0; transform: translate3d(0, 18px, 0); pointer-events: none; touch-action: pan-y; text-shadow: none;
+  transition: opacity .35s var(--ease), transform .5s var(--ease);
+}
+.pt-log[hidden] { display: none; }
+.pt-log.on { opacity: 1; transform: none; pointer-events: auto; }
+.pt-log header { flex: none; height: 44px; display: flex; align-items: center; justify-content: space-between; padding-right: 52px; }
+.pt-log-x { padding: 14px 0 14px 14px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.pt-log-in {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 10px 0 26px; -webkit-user-select: text; user-select: text;
+  -webkit-mask: linear-gradient(transparent, #000 16px, #000 calc(100% - 26px), transparent); mask: linear-gradient(transparent, #000 16px, #000 calc(100% - 26px), transparent);
+}
+.pt-log-in::-webkit-scrollbar { display: none; }
+.pt-line-k { margin: 24px 0 8px; }
+.pt-line-k:first-child { margin-top: 4px; }
+.pt-line { display: grid; grid-template-columns: minmax(0, 9em) minmax(0, 1fr); gap: 14px; align-items: baseline; margin: 0; padding: 8px 0; border-top: .5px solid var(--hair); }
+.pt-line b { font: 500 10px/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-line.you b { color: var(--gold); }
+.pt-line span { font: 400 15px/1.4 var(--sans); color: var(--ink); overflow-wrap: anywhere; }
+.pt-line.emo span { font-size: 20px; line-height: 1.1; }
+.pt-none { font: 400 15px/1.4 var(--sans); color: var(--ink-3); }
+.pt-log.on .pt-line, .pt-log.on .pt-line-k { animation: rise .6s var(--ease) both; }
+@media (min-width: 820px) and (min-aspect-ratio: 1/1) {
+  .pt-log { inset: calc(var(--sat) + 64px) 0 calc(var(--sab) + 12px); padding: 8px 26px 14px; border-radius: 26px; box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2), 0 30px 70px -24px rgba(0, 0, 0, .85); }
+  .pt-log header { padding-right: 0; }
+}
+
+@media (max-height: 700px) {
+  .pt-timer { top: calc(var(--top) + 56px); }
+  .pt-ask { top: calc(var(--top) + 78px); }
+  .pt-ask .party-q { font-size: clamp(24px, 7.4cqw, 40px); }
+  .pt-tease { margin-top: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pt-r { animation-duration: 1.6s; }
+  .pt-call.on, .pc.in .pc-a, .pc.nudge .pc-a, .pc-g.on, .pp, .party-roster li.new, .pt-log.on .pt-line, .pt-log.on .pt-line-k, #party[data-phase="round"] .pt-strip { animation: none; }
+  .pt-call.on { opacity: .9; }
+  .pt-call.num.on { opacity: .18; }
+  .pc-g.on { opacity: 1; transform: translate(-50%, 4px); }
+  .pt-log { transition: opacity .2s; transform: none; }
+}

@@ -1,9 +1,14 @@
-// Slashed Party: your year against other people's, played as a short game.
+// Slashed Party: your year against other people's, played as a live game show.
 //
-// Modelled on how Spotify's Wrapped Party plays: you say who you are, a lobby
-// shows whoever is in, then a handful of rounds, each a question ("who moved the
-// most?") you answer by picking a player before the numbers count up and the
-// cards answer in that round's own way, then a title for everyone at the end.
+// You say who you are, a lobby shows whoever is in (and who else is on Slash right
+// now, to ask in), then five rounds. Each asks a question ("who moved the most
+// money?") and gives everyone ten seconds to lock in an answer: you see the others
+// lock in as they do. Then the numbers count up, the cards answer in that round's
+// own way, every vote flies to the card it was cast for, and points go to whoever
+// was right (more for being quick, more again for a run of right answers). The
+// players along the top are the scoreboard: they change places as the points land.
+// All the way through people can talk and send reactions. Nothing waits for a tap:
+// the next question asks itself.
 //
 // Who the players are, for now. Nobody has a year of their own yet (the app
 // runs on one demo account), so two people playing would bring the same numbers
@@ -20,9 +25,10 @@
 // party, and sends theirs back the same way. Until two real players have
 // joined, two made-up businesses fill the other seats so the game can be played.
 //
-// What is kept. A finished game is saved on the device (the players, what you
-// picked each round, how many you called). The overview lists them as cards;
-// opening one plays the game back, round by round, on its own.
+// What is kept. A finished game is saved on the device: the players, what everyone
+// picked each round and when, the points, and everything that was said and sent.
+// The overview lists them as cards; opening one plays the game back on its own,
+// with the chat arriving when it did, and the whole chat can be read through.
 //
 // What is shared is only what goes in a party: five totals, a type, badges and
 // a name. No merchants, no wires, no vendors. A finished game can be posted as
@@ -31,14 +37,18 @@
 
 import { friends, TYPES } from './data.js';
 import { usd, usdShort, num, esc, digitize, ease } from './util.js';
+import { crowd, persona, line } from './crowd.js';
+import { Fx } from './partyfx.js';
+import { TYPE_MARK, markSvg } from './marks.js';
 
 // `move` is how the cards answer on stage (shot `podium` in shots.js).
+// `tease` is the host's aside under the question.
 const ROUNDS = [
-  { key: 'spend', ask: 'Who moved the most?', fmt: usdShort, move: 'rise', award: 'The Heavyweight', why: (v) => `${usdShort(v)} moved` },
-  { key: 'cards', ask: 'Who issued the most cards?', fmt: num, move: 'stack', award: 'The Card Minter', why: (v) => `${num(v)} cards issued` },
-  { key: 'miles', ask: 'Whose money travelled furthest?', fmt: (v) => `${num(v)} mi`, move: 'glide', award: 'The Long Hauler', why: (v) => `${num(v)} miles from home` },
-  { key: 'hours', ask: 'Who spent the longest in Slash?', fmt: (v) => `${num(v)} hrs`, move: 'wind', award: 'The Regular', why: (v) => `${num(v)} hours inside` },
-  { key: 'returned', ask: 'Who got the most back?', fmt: usd, move: 'flip', award: 'The Collector', why: (v) => `${usd(v)} came back` },
+  { key: 'spend', ask: 'Who moved the most money?', tease: 'Follow the money.', fmt: usdShort, move: 'rise', award: 'The Heavyweight', why: (v) => `${usdShort(v)} moved` },
+  { key: 'cards', ask: 'Who minted the most cards?', tease: 'One for every vendor, probably.', fmt: num, move: 'stack', award: 'The Card Minter', why: (v) => `${num(v)} cards issued` },
+  { key: 'miles', ask: 'Whose money flew the furthest?', tease: 'From home, in a straight line.', fmt: (v) => `${num(v)} mi`, move: 'glide', award: 'The Long Hauler', why: (v) => `${num(v)} miles from home` },
+  { key: 'hours', ask: 'Who practically lives in Slash?', tease: 'Hours inside. No judgment.', fmt: (v) => `${num(v)} hrs`, move: 'wind', award: 'The Regular', why: (v) => `${num(v)} hours inside` },
+  { key: 'returned', ask: 'Who clawed the most back?', tease: 'Money that came home.', fmt: usd, move: 'flip', award: 'The Collector', why: (v) => `${usd(v)} came back` },
 ];
 const KEYS = ROUNDS.map((r) => r.key);
 const ME = 'slashed.me';            // { name, seed }: who this device is in a party
@@ -64,14 +74,8 @@ const BADGE = {
   agents: () => 'Agent-run',
   since: (v) => `Since ${v}`,
 };
-const KIND = {
-  globetrotter: '<circle cx="6" cy="6" r="4.4"/><path d="M1.6 6h8.8M6 1.6c-2.1 2.5-2.1 6.3 0 8.8M6 1.6c2.1 2.5 2.1 6.3 0 8.8"/>',   // a globe
-  admachine: '<circle cx="6" cy="6" r="4.4"/><circle class="f" cx="6" cy="6" r="1.6"/>',                                        // a target
-  saas: '<rect x="1.7" y="1.7" width="3.5" height="3.5" rx=".9"/><rect x="6.8" y="1.7" width="3.5" height="3.5" rx=".9"/><rect x="1.7" y="6.8" width="3.5" height="3.5" rx=".9"/><rect class="f" x="6.8" y="6.8" width="3.5" height="3.5" rx=".9"/>',   // a shelf of apps
-  nightshift: '<path d="M10 7.4A4.5 4.5 0 0 1 4.6 2 4.5 4.5 0 1 0 10 7.4z"/>',                                                   // a moon
-  rocket: '<path d="M3.9 8.1 9.6 2.4M5.5 2.4h4.1v4.1M2.2 9.8l.5-.5"/>',                                                          // up and to the right
-  operator: '<path d="M6 1.5 9.9 3.75v4.5L6 10.5 2.1 8.25v-4.5z"/><circle class="f" cx="6" cy="6" r="1.3"/>',                    // a nut: the machine runs
-};
+// (The six type marks are marks.js's: the same ones the mint cuts into a card.)
+const KIND = Object.fromEntries(Object.entries(TYPE_MARK).map(([k, m]) => [k, markSvg(m)]));
 const HOURS = [
   '<path d="M1.4 8.7h9.2M3.5 8.7a2.5 2.5 0 0 1 5 0M6 2.4v1.3M2.6 4.3l.9.9M9.4 4.3l-.9.9"/>',     // the sun coming up
   '<circle cx="6" cy="6" r="4.4"/><path d="M6 3.4V6l1.9 1.2"/>',                                 // a clock
@@ -125,6 +129,12 @@ const me = () => read(ME, null);
 const setMe = (name) => { const m = me() || { seed: Math.random().toString(36).slice(2, 10) }; m.name = name; write(ME, m); return m; };
 const tidy = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
 
+/** The name this device goes by (in a party, and wherever else a name is shown); '' before one is chosen. */
+export const myName = () => ((me() || {}).name || '');
+/** Change it (the slash menu offers this everywhere). Returns the name kept, or '' if there was nothing to keep. */
+export function setMyName(raw) { const n = tidy(raw); if (n) setMe(n); return n; }
+export { NAME_MAX };
+
 /** A player, as text that fits in a link. */
 export function encodePlayer(p) {
   const raw = JSON.stringify([p.name, p.type, ...KEYS.map((k) => Math.round(p[k] || 0)), (p.badges || []).filter((b) => b[0] !== 'type')]);
@@ -159,16 +169,37 @@ export const savedGames = () => read(GAMES, []).filter((g) => g && Array.isArray
 const day = (at) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const others = (g) => g.players.filter((p) => !p.you).map((p) => p.name);
 
-/** Games as cards for the overview (the same metal cards the chapters use). */
-export function partyCards(list) {
-  return `<div class="cc-grid">${list.map((g, i) => {
-    const big = `${g.right} of ${ROUNDS.length}`, who = others(g);
-    return `
-    <button class="cc" data-act="replay" data-id="${esc(g.id)}" style="--i:${i};--len:${Math.max(5, big.length)}" aria-label="Party on ${esc(day(g.at))} with ${esc(who.join(', '))}: you called ${esc(big)}. Watch it again.">
-      <span class="cc-k"><i class="eng-g">${esc(day(g.at))}</i><span class="eng">${esc(who[0] || 'Party')}${who.length > 1 ? ` +${who.length - 1}` : ''}</span></span>
-      <b class="cc-v eng">${esc(big)}</b>
+const ORD = ['1st', '2nd', '3rd', '4th', '5th', '6th'];
+
+/**
+ * What a game's card says: the day, how many you called, who you played, where you came. One card per game and
+ * nothing else on it; the rest (the ranking, the titles, the chat, watching it back) is inside, on its final.
+ * The overview strikes this in metal (hub.js, mint.js); `partyCard` is the same thing in CSS until it has.
+ */
+export function partySpec(g) {
+  const who = others(g), you = g.players.findIndex((p) => p.you);
+  const place = Array.isArray(g.scores) && you >= 0 ? g.scores.filter((v) => v > g.scores[you]).length : -1;
+  return {
+    n: day(g.at), kicker: 'Party', big: `${g.right} of ${ROUNDS.length}`,
+    left: who.length ? `${who[0]}${who.length > 1 ? ` +${who.length - 1}` : ''}` : 'Party',
+    right: place >= 0 ? ORD[place] || '' : '',
+  };
+}
+
+// The same two marks the chapter cards carry (chapters.js keeps its own copies): the Slash stroke, the contactless waves.
+const MARK = '<svg class="cc-mark eng-s" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6 5.4 13.4"/></svg>';
+const WAVES = '<svg class="cc-nfc eng-s" viewBox="0 0 16 16" aria-hidden="true">' +
+  [3.2, 6, 8.8, 11.6].map((r, i) => `<path d="M${(2.2 + i * 2.8).toFixed(1)} ${(8 - r * 0.62).toFixed(2)}a${r} ${r} 0 0 1 0 ${(r * 1.24).toFixed(2)}"/>`).join('') + '</svg>';
+
+/** One game as a card for the overview: the same card a chapter gets. Opening it lands on that game's final. */
+export function partyCard(g, i = 0) {
+  const s = partySpec(g), who = others(g);
+  return `
+    <button class="cc full" data-act="replay" data-id="${esc(g.id)}" style="--i:${i};--len:${Math.max(5, s.big.length)};--kl:${Math.max(10, s.n.length + s.kicker.length + 1)}" aria-label="Party on ${esc(s.n)} with ${esc(who.join(', '))}: you called ${esc(s.big)}${s.right ? ` and came ${esc(s.right)}` : ''}. Open it.">
+      <span class="cc-top"><span class="cc-k"><i class="eng-g">${esc(s.n)}</i><span class="eng">${esc(s.kicker)}</span></span>${MARK}</span>
+      <span class="cc-mid"><b class="cc-v eng">${esc(s.big)}</b>${WAVES}</span>
+      <span class="cc-foot"><span class="eng">${esc(s.left)}</span>${s.right ? `<span class="eng cc-yr">${esc(s.right)}</span>` : ''}</span>
     </button>`;
-  }).join('')}</div>`;
 }
 
 /** Who leaves with which title: the round each won, or came closest to winning; no title twice while others are left. */
@@ -203,6 +234,37 @@ export function partyFacts(game, year) {
 
 // ------------------------------------------------------------------ the game
 
+const LIMIT = 10;                       // seconds everyone has to lock in
+const REST = 5.4;                       // seconds an answer stays up before the next question asks itself
+const REACTIONS = ['🔥', '👏', '😂', '😮', '💸'];
+const SAY_MAX = 80;
+
+const pickOf = (list) => list[Math.floor(Math.random() * list.length)];
+/** Two letters for a player's disc: "Kestrel Supply" → KS, "Ada" → AD. */
+const mono = (name) => {
+  const w = String(name).trim().split(/\s+/).filter(Boolean);
+  const a = [...(w[0] || '?')], b = w.length > 1 ? [...w[w.length - 1]] : a.slice(1);
+  return (a[0] + (b[0] || '')).toUpperCase();
+};
+const disc = (p, cls = 'pc-a') => `<i class="${cls}${p.you ? ' you' : ''}"><b>${esc(mono(p.name))}</b></i>`;
+/** Points for a right answer locked in at `t` seconds, the `run`-th in a row. */
+const award = (t, run) => 500 + Math.round(500 * (1 - Math.min(LIMIT, Math.max(0, t || 0)) / LIMIT)) + Math.min(300, 100 * (run - 1));
+
+/** Everything said and sent in a game, to read through: grouped under the question it was said at. */
+function transcript(game, players) {
+  const chat = (game && game.chat) || [];
+  if (!chat.length) return '<p class="pt-none">Nobody said a word.</p>';
+  const head = (r) => (r < 0 ? 'Before the first question' : r >= ROUNDS.length ? 'After the last answer' : `Round ${r + 1} · ${ROUNDS[r].ask}`);
+  let out = '', at = null;
+  for (const c of chat) {
+    const p = players[c.p];
+    if (!p) continue;
+    if (c.r !== at) { at = c.r; out += `<p class="eyebrow pt-line-k">${esc(head(c.r))}</p>`; }
+    out += `<p class="pt-line${p.you ? ' you' : ''}${c.e ? ' emo' : ''}"><b>${esc(p.you ? 'You' : p.name)}</b><span>${esc(c.e || c.m || '')}</span></p>`;
+  }
+  return out;
+}
+
 export class Party {
   constructor(root, cb) {
     this.root = root;
@@ -210,12 +272,19 @@ export class Party {
     this.stage = null;
     this.active = false;
     this.tweens = [];
+    this.rolls = [];
+    this.cues = [];
+    this.guests = [];                    // people from the crowd who said yes, this visit
+    this.now = 0;
+    this.token = 0;
     this.reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     root.innerHTML = `
       <div class="party">
         <header class="party-top">
           <span class="party-step" aria-live="polite"></span>
         </header>
+
+        <ol class="pt-strip" aria-label="Players and their points"></ol>
 
         <section class="party-name" data-phase="name">
           <p class="eyebrow">Slashed Party</p>
@@ -229,8 +298,10 @@ export class Party {
 
         <section class="party-lobby" data-phase="lobby">
           <p class="eyebrow">Slashed Party</p>
-          <h2 class="party-h">See how your year compares.</h2>
+          <h2 class="party-h">Who’s in?</h2>
           <ol class="party-roster"></ol>
+          <p class="eyebrow pt-on"><i class="pt-live"></i>On Slash now <b class="pt-count"></b></p>
+          <div class="pt-people" role="list"></div>
           <div class="actions">
             <button class="link gold" data-act="start">Start</button>
             <button class="link" data-act="invite">Invite</button>
@@ -239,47 +310,62 @@ export class Party {
         </section>
 
         <section class="party-round" data-phase="round">
-          <p class="eyebrow"></p>
-          <h2 class="party-q"></h2>
-          <p class="party-hint"></p>
+          <div class="pt-timer" aria-hidden="true"><span class="pt-ticks">${'<i></i>'.repeat(LIMIT)}</span><b class="pt-sec"></b></div>
+          <div class="pt-ask"><h2 class="party-q"></h2><p class="pt-tease"></p></div>
           <div class="party-labels"></div>
-          <div class="actions">
-            <button class="link gold" data-act="next">Reveal</button>
-          </div>
+          <p class="party-hint" aria-live="polite"></p>
+          <button class="pt-next" data-act="next" hidden><span>Next</span><i></i></button>
         </section>
 
         <section class="party-awards" data-phase="awards">
-          <p class="eyebrow">Awards</p>
+          <p class="eyebrow">Final</p>
+          <h2 class="party-h pt-won"></h2>
           <ol class="party-list"></ol>
-          <p class="party-score"></p>
+          <p class="party-score"><span></span><button class="pt-read" data-act="log" hidden></button></p>
           <div class="actions">
             <button class="link gold" data-act="again">Again</button>
             <button class="link" data-act="share">Share</button>
             <button class="link" data-act="close">Done</button>
           </div>
         </section>
+
+        <div class="pt-feed" aria-live="polite"></div>
+        <form class="pt-bar" autocomplete="off" novalidate>
+          <input class="pt-say" type="text" maxlength="${SAY_MAX}" placeholder="Say something" aria-label="Say something to the party" enterkeyhint="send" autocapitalize="sentences" autocorrect="on">
+          <span class="pt-emos">${REACTIONS.map((e) => `<button type="button" class="pt-emo" data-act="react" data-e="${e}" aria-label="React ${e}">${e}</button>`).join('')}</span>
+        </form>
+
+        <section class="pt-log" aria-label="The party chat" hidden>
+          <header><p class="eyebrow"></p><button class="pt-log-x" data-act="log-close" aria-label="Close the chat">Close</button></header>
+          <div class="pt-log-in"></div>
+        </section>
       </div>
 `;
     const $ = (s) => root.querySelector(s);
     this.el = {
       step: $('.party-step'), form: $('.party-form'), input: $('.party-input'), hello: $('.party-name .party-note'),
-      roster: $('.party-roster'), note: $('.party-lobby .party-note'),
-      kicker: $('.party-round .eyebrow'), q: $('.party-q'), hint: $('.party-hint'),
-      labels: $('.party-labels'), next: $('[data-act="next"]'),
-      list: $('.party-list'), score: $('.party-score'), awardsK: $('.party-awards .eyebrow'),
+      roster: $('.party-roster'), note: $('.party-lobby .party-note'), people: $('.pt-people'), count: $('.pt-count'),
+      strip: $('.pt-strip'), ticks: [...root.querySelectorAll('.pt-ticks i')], sec: $('.pt-sec'),
+      q: $('.party-q'), tease: $('.pt-tease'), hint: $('.party-hint'),
+      labels: $('.party-labels'), next: $('.pt-next'), nextBar: $('.pt-next i'), nextWord: $('.pt-next span'),
+      list: $('.party-list'), score: $('.party-score span'), read: $('.pt-read'), awardsK: $('.party-awards .eyebrow'), won: $('.pt-won'), again: $('[data-act="again"]'),
+      feed: $('.pt-feed'), bar: $('.pt-bar'), say: $('.pt-say'),
+      log: $('.pt-log'), logK: $('.pt-log .eyebrow'), logIn: $('.pt-log-in'),
     };
+    this.fx = new Fx(root, { reduced: this.reduced });
     this.bind();
+    crowd.on('change', () => { if (this.active && this.phase === 'lobby') this.drawPeople(); });
   }
 
   bind() {
     const r = this.root;
     let down = null;
-    r.addEventListener('pointerdown', (e) => { if (!e.target.closest('button, input')) down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    r.addEventListener('pointerdown', (e) => { if (!e.target.closest('button, input, .pt-log')) down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
     r.addEventListener('pointerup', (e) => {
       if (!down) return;
       const tap = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12 && performance.now() - down.t < 450;
       down = null;
-      if (tap && this.stage && this.phase === 'round' && !this.replay) this.stage.tapAt(e.clientX, e.clientY);
+      if (tap && this.stage && this.voting && !this.replay) this.stage.tapAt(e.clientX, e.clientY);
     });
     r.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
@@ -293,12 +379,33 @@ export class Party {
       else if (a === 'rename') this.askName();
       else if (a === 'next') this.advance(true);
       else if (a === 'guess' && !this.replay) this.guess(Number(b.dataset.i));
+      else if (a === 'react') this.react(b);
+      else if (a === 'ask') this.ask(b.dataset.id, b);
+      else if (a === 'log') this.showLog(true);
+      else if (a === 'log-close') this.showLog(false);
     });
     this.el.form.addEventListener('submit', (e) => { e.preventDefault(); this.join(); });
+    this.el.bar.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = this.el.say.value.replace(/\s+/g, ' ').trim().slice(0, SAY_MAX);
+      this.el.say.value = '';
+      if (text && !this.replay) this.say(0, text);
+    });
+    // On a phone the bar rides up on the keyboard, so what is being typed is never under it.
+    const vv = window.visualViewport;
+    if (vv) {
+      const lift = () => this.root.style.setProperty('--kb', `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`);
+      vv.addEventListener('resize', lift); vv.addEventListener('scroll', lift);
+    }
     window.addEventListener('keydown', (e) => {
       if (!this.active || document.querySelector('.sheet-backdrop')) return;
-      if (e.key === 'Escape') return this.cb.onClose();
-      if (e.target === this.el.input) return;                       // typing a name: Enter is the form's
+      if (e.key === 'Escape') {
+        if (!this.el.log.hidden) return this.showLog(false);
+        if (e.target === this.el.say) return this.el.say.blur();
+        return this.cb.onClose();
+      }
+      if (e.target === this.el.input || e.target === this.el.say) return;       // typing: the keys are the field's
+      if (this.voting && !this.replay && e.key >= '1' && e.key <= '6') { e.preventDefault(); return this.guess(Number(e.key) - 1); }
       if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
         if (e.target.closest && e.target.closest('button') && e.key !== 'ArrowRight') return;   // a focused button answers for itself
         e.preventDefault();
@@ -313,51 +420,101 @@ export class Party {
     if (this.active) this.setStage();
   }
 
-  /** Open the party; `watch` (a saved game's id) plays that game back instead. */
-  open(Y, { watch = null } = {}) {
+  /** The stage, when it is showing the row of cards and ready to be told things. */
+  onStage() {
+    const S = this.stage;
+    return S && S.shotName === 'podium' && !S.pending ? S : null;
+  }
+
+  /** True while a pick still counts: the question is up and the clock has not run out. */
+  get voting() {
+    return this.phase === 'round' && !!this.clock && (this.clock.stage === 'ask' || this.clock.stage === 'vote');
+  }
+
+  /**
+   * Open the party; `watch` (a saved game's id) plays that game back, or with `final` opens it on its last
+   * screen; `host` is someone who asked you in.
+   */
+  open(Y, { watch = null, host = null, final = false } = {}) {
     this.Y = Y;
     this.active = true;
     this.replay = null;
     this.phase = null;
-    this.root.classList.remove('leaving', 'turn', 'shown', 'replay');
+    this.clock = null;
+    this.cues = [];
+    this.token++;
+    this.chat = [];
+    this.fx.clear();
+    this.showLog(false);
+    this.el.feed.textContent = '';
+    this.root.classList.remove('leaving', 'turn', 'shown', 'replay', 'voting', 'hurry', 'drum');
     this.right = 0;
+    crowd.quiet = true;
     const game = watch ? savedGames().find((g) => g.id === watch) : null;
-    if (game) return this.watch(game);
+    if (game) return final ? this.finalOf(game) : this.watch(game);
+    if (host && !this.guests.some((g) => g.id === host.id)) this.guests.push(this.guestOf(host));
     this.seat();
     const m = me();
     if (m && m.name) this.lobby(); else this.askName();
+    if (host) this.later(0.9, () => { this.el.note.textContent = `${host.name} asked you in.`; this.say(this.players.findIndex((p) => p.id === host.id), line('hello')); });
   }
 
-  /** What the slash in the corner offers at the party (menu.js): Ask, and the other ways through the year. */
+  /** What the slash in the corner offers at the party (menu.js): Ask, the chat, and the other ways through the year. */
   menuModel() {
-    const cb = this.cb;
+    const cb = this.cb, said = ((this.replay ? this.replay.chat : this.chat) || []).length;
     return {
-      actions: cb.onAsk ? [{ label: 'Ask about your year', fn: () => cb.onAsk() }] : [],
+      actions: [
+        ...(cb.onAsk ? [{ label: 'Ask about your year', fn: () => cb.onAsk() }] : []),
+        ...(said ? [{ label: 'Read the chat', hint: String(said), fn: () => this.showLog(true) }] : []),
+      ],
       links: [
         ...(cb.onReel ? [{ label: 'The reel', fn: () => cb.onReel() }] : []),
         ...(cb.onStory ? [{ label: 'Story', fn: () => cb.onStory() }] : []),
+        ...(cb.onSpace ? [{ label: 'Spatial', fn: () => cb.onSpace() }] : []),
         { label: 'Overview', fn: () => cb.onClose() },
       ],
     };
   }
 
-  close() {
-    this.active = false;
-    this.tweens = [];
-    this.replay = null;
-    this.wait = null;
-    clearTimeout(this.swapT); clearTimeout(this.turnT);
-    this.el.input.blur();
+  /** The name was changed elsewhere (the slash menu): the table says the new one. */
+  renamed() {
+    if (!this.active || this.replay || !this.players) return;
+    const n = myName();
+    if (!n) return;
+    this.players[0].name = n;
+    this.labelsFor = null;
+    if (this.phase === 'lobby') this.lobby();
+    else if (this.phase === 'name') { this.seat(); this.lobby(); }
+    else if (this.phase === 'round') { this.drawStrip(true); }
   }
 
-  /** Who is playing: you, anyone who joined by link, and stand-ins up to three. */
+  close() {
+    this.active = false;
+    this.tweens = []; this.rolls = []; this.cues = [];
+    this.token++;
+    this.replay = null;
+    this.clock = null;
+    clearTimeout(this.swapT); clearTimeout(this.turnT);
+    this.el.input.blur(); this.el.say.blur();
+    this.fx.clear();
+    this.guests = [];
+    crowd.release();
+    crowd.quiet = false;
+  }
+
+  /** Something to do a little later, on the game's own clock. It is dropped if the game has moved on by then. */
+  later(sec, fn) { this.cues.push({ at: this.now + sec, fn, token: this.token }); }
+
+  guestOf(person) { return { id: person.id, name: person.name, joined: true, crowd: true, ...spoof(this.Y, person.id) }; }
+
+  /** Who is playing: you, anyone who joined by link or said yes when asked, and stand-ins up to three. */
   seat() {
     const m = me() || { name: '', seed: 'nobody' };
     const you = { id: 'you', you: true, name: m.name || 'You', ...spoof(this.Y, `me:${m.seed}`) };
     const joined = saved().map((p) => ({ ...p, badges: cleanBadges(p.badges, p.type) }));
-    const fill = friends(this.Y).slice(0, Math.max(0, 2 - joined.length))
+    const fill = friends(this.Y).slice(0, Math.max(0, 2 - joined.length - this.guests.length))
       .map((f) => ({ ...f, badges: [['type', f.type], ...spoof(this.Y, f.id).badges.slice(1)] }));
-    this.players = [you, ...joined, ...fill].slice(0, 6);
+    this.players = [you, ...joined, ...this.guests, ...fill].slice(0, 6);
   }
 
   /** One screen at a time: the one that is up leaves first, then the next rises. */
@@ -375,8 +532,64 @@ export class Party {
   setStage() {
     const S = this.stage, parked = this.phase !== 'round';
     if (!S) return;
-    if (S.shotName !== 'podium' || S.pending || S.state.n !== this.players.length) S.go('podium', { count: this.players.length, parked });
-    else { S.shot.show(S, null); S.shot.park(S, parked); }
+    this.fitFor = '';
+    const room = parked ? this.room() : null;
+    if (S.shotName !== 'podium' || S.pending || S.state.n !== this.players.length) S.go('podium', { count: this.players.length, parked, room });
+    else { S.shot.show(S, null); S.shot.park(S, parked, room); }
+  }
+
+  /**
+   * Where the list under the cards begins, for the row to stand clear of (shots.js, parkFor): the top of everything
+   * the screen that is up has to show, measured as if nothing squeezed it, and the bar the cards may not pass.
+   * Null on a screen with no list.
+   */
+  room() {
+    const pane = this.root.querySelector(this.phase === 'lobby' ? '.party-lobby' : this.phase === 'awards' ? '.party-awards' : '.none');
+    if (!pane || !pane.offsetParent) return null;
+    const kids = [...pane.children].filter((el) => el.offsetParent);
+    const gap = parseFloat(getComputedStyle(pane).rowGap) || 0;
+    // A list that scrolls counts for all of its lines: what matters is the room it would like.
+    const tall = kids.reduce((sum, el) => {
+      const cs = getComputedStyle(el);
+      return sum + (el === this.el.roster || el === this.el.list ? el.scrollHeight : el.offsetHeight) + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
+    }, 0) + gap * Math.max(0, kids.length - 1);
+    const bar = this.root.querySelector('.party-top').getBoundingClientRect().bottom;
+    const rise = this.phase === 'awards' && this.final ? this.climb()[1] : 0;
+    return { above: pane.getBoundingClientRect().bottom - tall - 12, top: bar + 6, rise, tall: Math.round(tall) };
+  }
+
+  /**
+   * Keep the row and the list apart as things change under them (someone joins, the window is resized, the stage
+   * arrives late): the row is told where the list begins, and the list where the row ends (`--row`, which the
+   * stylesheet takes as the highest the list may start; past that the roster scrolls).
+   */
+  fit() {
+    const S = this.onStage();
+    if (!S || (this.phase !== 'lobby' && this.phase !== 'awards')) return;
+    const key = `${this.phase}|${this.players.length}|${innerWidth}x${innerHeight}|${this.el.roster.childElementCount}|${this.el.list.childElementCount}|${this.final ? 1 : 0}`;
+    if (key === this.fitFor) return;
+    // Measured loose first. If the list would still run under the cards with the row as high as it goes, the
+    // final's ranked row climbs less (`low`); if that is not enough, or there is no climb to give up, the screen
+    // is set tighter (smaller heading, closer lines: `tight` in party.css); and if a full table still does not
+    // fit and the screen is wide (a short laptop window), the names go in two columns (`cols`). Measured again
+    // after each.
+    this.root.classList.remove('tight', 'cols');
+    this.low = false;
+    let room = this.room();
+    if (!room) return;
+    this.fitFor = key;
+    S.shot.park(S, true, room);
+    const under = () => S.state.band && room.above < S.state.band.bottom - 3;
+    if (under() && room.rise) { this.low = true; room = this.room(); S.shot.park(S, true, room); }
+    if (under()) { this.root.classList.add('tight'); room = this.room(); S.shot.park(S, true, room); }
+    if (under() && this.players.length > 3 && this.root.querySelector('.party').clientWidth >= 460) {
+      this.el.list.style.setProperty('--half', Math.ceil(this.players.length / 2));
+      this.root.classList.add('cols'); room = this.room(); S.shot.park(S, true, room);
+    }
+    if (this.phase === 'awards' && this.posed) this.pose();
+    const band = S.state.band;
+    if (band) this.root.style.setProperty('--row', `${Math.round(band.bottom + 10)}px`);
+    for (const el of [this.el.roster, this.el.list]) el.classList.toggle('runs', el.scrollHeight > el.clientHeight + 2);
   }
 
   // ---------------------------------------------------------------- name
@@ -409,36 +622,233 @@ export class Party {
 
   // ---------------------------------------------------------------- lobby
 
-  lobby() {
+  lobby(fresh = null) {
     this.setPhase('lobby');
+    this.clock = null;
     this.el.step.textContent = '';
     this.el.note.textContent = '';
-    // A full table has a line each: the name, then the plates with their marks alone.
-    const dense = this.players.length > 4;
+    // A line each: the name, then the plates with their marks alone (what each mark says is in its title).
+    const dense = true;
     this.el.roster.classList.toggle('dense', dense);
     this.el.roster.innerHTML = this.players.map((p, i) => `
-      <li style="--i:${i}">
+      <li class="${p.id === fresh ? 'new' : ''}" style="--i:${p.id === fresh ? 0 : i}">
         ${p.you ? `<button class="pr-n" data-act="rename" aria-label="${esc(p.name)}. Change your name">${esc(p.name)}</button>` : `<b class="pr-n">${esc(p.name)}</b>`}
-        <span class="pr-r">${p.you ? 'You' : p.joined ? 'Joined' : 'Stand-in'}</span>
+        <span class="pr-r">${p.you ? 'You' : p.joined && !p.crowd ? 'Joined' : 'Stand-in'}</span>
         ${badges(p, dense)}
       </li>`).join('');
+    this.peopleFor = null;
+    this.drawPeople();
     this.setStage();
   }
 
-  async invite() {
-    const url = new URL(location.href);
-    url.search = '';
+  /** Who else is on Slash right now: a row to ask people in from. Rebuilt only when the faces change. */
+  drawPeople() {
+    const seated = new Set(this.players.map((p) => p.id));
+    const list = crowd.online().filter((p) => !seated.has(p.id)).slice(0, 12);
+    this.el.count.textContent = String(crowd.count);
+    const sig = list.map((p) => p.id).join('|');
+    const full = this.players.length >= 6;
+    this.el.people.classList.toggle('full', full);
+    if (sig !== this.peopleFor) {
+      const keep = new Map([...this.el.people.children].map((el) => [el.dataset.id, el]));
+      const frag = document.createDocumentFragment();
+      list.forEach((p, i) => {
+        let el = keep.get(p.id);
+        if (!el) {
+          el = document.createElement('button');
+          el.className = 'pp'; el.dataset.act = 'ask'; el.dataset.id = p.id; el.setAttribute('role', 'listitem');
+          el.style.setProperty('--i', this.peopleFor == null ? i : 0);
+          el.innerHTML = `${disc(p)}<span class="pp-n">${esc(p.name)}</span><span class="pp-w"></span>`;
+        }
+        frag.appendChild(el);
+      });
+      this.el.people.replaceChildren(frag);
+      this.peopleFor = sig;
+    }
+    for (const el of this.el.people.children) {
+      const p = list.find((x) => x.id === el.dataset.id);
+      if (!p || el.classList.contains('asked') || el.classList.contains('no')) continue;
+      el.querySelector('.pp-w').textContent = p.busy ? p.where : 'Ask in';
+      el.classList.toggle('busy', p.busy);
+      el.setAttribute('aria-label', `${p.name}. ${p.where}. Ask them into your party`);
+    }
+  }
+
+  /** Ask someone from the row into the party. They answer in a second or two. */
+  ask(id, el) {
+    if (!el || el.classList.contains('asked') || this.phase !== 'lobby') return;
+    if (this.players.length >= 6) { this.el.note.textContent = 'The table is full: six is the most.'; return; }
+    const person = crowd.online().find((p) => p.id === id);
+    if (!person) return;
+    el.classList.remove('no'); el.classList.add('asked');
+    el.querySelector('.pp-w').textContent = 'Asked';
+    const token = this.token;
+    crowd.invite(id).then(({ ok, line: said }) => {
+      if (token !== this.token || !this.active) return;
+      if (!ok || this.players.length >= 6) {
+        el.classList.remove('asked'); el.classList.add('no');
+        el.querySelector('.pp-w').textContent = ok ? 'Table full' : 'Busy';
+        if (!ok && this.phase === 'lobby') this.el.note.textContent = `${person.name}: ${said}`;
+        setTimeout(() => { el.classList.remove('no'); this.peopleFor = ''; if (this.active && this.phase === 'lobby') this.drawPeople(); }, 3200);
+        return;
+      }
+      const g = this.guestOf(person);
+      this.guests.push(g);
+      this.seat();
+      this.cb.onLock && this.cb.onLock(0);
+      if (this.phase === 'lobby') { this.lobby(g.id); this.el.note.textContent = `${person.name} is in.`; }
+      this.later(0.5 + Math.random(), () => this.say(this.players.findIndex((p) => p.id === g.id), said));
+    });
+  }
+
+  /** The link that brings someone to your table. It opens on a page of its own, so what it shows when pasted is the party's. */
+  inviteLink() {
+    const url = new URL('party/', new URL('.', location.href));
     url.searchParams.set('join', encodePlayer(this.players[0]));
-    const link = url.toString();
+    return url.toString();
+  }
+
+  async invite() {
+    const link = this.inviteLink();
+    // Where the device has a share sheet, the invite goes out through it (Messages, Slack, wherever).
+    if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ title: 'Let’s Slash', text: `${this.players[0].name} wants to see whose year was bigger.`, url: link }); this.el.note.textContent = 'Sent. They land at your table.'; return; }
+      catch (err) { if (err && err.name === 'AbortError') return; }
+    }
     try {
       await navigator.clipboard.writeText(link);
-      this.el.note.textContent = 'Link copied. Whoever opens it gets you in their party; ask for theirs back.';
+      this.el.note.textContent = 'Link copied. Whoever opens it gets you at their table; ask for theirs back.';
     } catch (_) {
       this.el.note.innerHTML = `Send this link: <span class="party-link">${esc(link)}</span>`;
     }
   }
 
+  // ---------------------------------------------------------------- talk
+
+  /** Player `j` says something: it rises in the corner, and is kept with the game. */
+  say(j, text, note = true) {
+    const p = this.players && this.players[j];
+    if (!p || !text) return;
+    const el = document.createElement('p');
+    el.className = p.you ? 'you' : '';
+    el.innerHTML = `<b>${esc(p.you ? 'You' : p.name)}</b> ${esc(text)}`;
+    el.addEventListener('animationend', (e) => { if (e.animationName === 'pt-feed-out') el.remove(); });
+    this.el.feed.appendChild(el);
+    while (this.el.feed.childElementCount > 3) this.el.feed.firstElementChild.remove();
+    if (this.reduced) setTimeout(() => el.remove(), 6500);
+    this.nudge(j);
+    if (note) this.note({ p: j, m: text });
+  }
+
+  /** Player `j` sends a reaction: it drifts up the side with their name under it. */
+  emote(j, emoji, from = null, note = true) {
+    const p = this.players && this.players[j];
+    if (!p || !emoji) return;
+    this.fx.react(emoji, p.you ? '' : p.name.split(' ')[0], from);
+    this.nudge(j);
+    if (note) this.note({ p: j, e: emoji });
+  }
+
+  /** Your own reaction, from the button it was sent with. A few a second at most. */
+  react(btn) {
+    if (this.replay) return;
+    const t = performance.now();
+    this.sent = (this.sent || []).filter((x) => t - x < 2000);
+    if (this.sent.length >= 8) return;
+    this.sent.push(t);
+    const box = this.fx.root.getBoundingClientRect(), r = btn.getBoundingClientRect();
+    btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
+    this.emote(0, btn.dataset.e, r.left + r.width / 2 - box.left);
+  }
+
+  /** Keep a line or a reaction with the game: which question it came at, and how far into it. */
+  note(entry) {
+    if (this.replay || !this.chat) return;
+    const r = this.phase === 'round' ? this.i : this.phase === 'awards' ? ROUNDS.length : -1;
+    const c = this.clock;
+    this.chat.push({ r, s: c ? c.stage : '', t: c ? Math.round(c.t * 10) / 10 : 0, ...entry });
+    if (this.chat.length > 160) this.chat.shift();
+    if (this.phase === 'awards' && this.last) { this.last.chat = this.chat.slice(); write(GAMES, [this.last, ...savedGames().filter((g) => g.id !== this.last.id)].slice(0, 12)); this.drawRead(); }
+  }
+
+  /** A player's disc gives a little jump: they just did something. */
+  nudge(j) {
+    const c = this.chip(j);
+    if (!c) return;
+    c.classList.remove('nudge'); void c.offsetWidth; c.classList.add('nudge');
+  }
+
+  /** In a replay: whatever was said at this point of the game is said again now. */
+  echo() {
+    const g = this.replay, c = this.clock;
+    if (!g || !g.chat || !c) return;
+    const r = this.phase === 'awards' ? ROUNDS.length : this.i;
+    g.chat.forEach((x, n) => {
+      if (this.said.has(n) || x.r !== r || (x.s && x.s !== c.stage) || c.t < (x.t || 0)) return;
+      this.said.add(n);
+      if (x.e) this.emote(x.p, x.e, null, false); else this.say(x.p, x.m, false);
+    });
+  }
+
+  /** The whole chat of this game (or the one being watched), to read through. */
+  showLog(on) {
+    const L = this.el.log;
+    if (!on) { L.classList.remove('on'); clearTimeout(this.logT); this.logT = setTimeout(() => { L.hidden = true; }, 420); return; }
+    clearTimeout(this.logT);
+    const g = this.replay || { chat: this.chat, at: Date.now() };
+    this.el.logK.textContent = `Chat · ${day(g.at)}`;
+    this.el.logIn.innerHTML = transcript(g, this.players || []);
+    L.hidden = false; void L.offsetWidth; L.classList.add('on');
+    this.el.logIn.scrollTop = 0;
+  }
+
+  drawRead() {
+    const n = ((this.replay ? this.replay.chat : this.chat) || []).length;
+    this.el.read.hidden = !n;
+    this.el.read.textContent = n ? `Read the chat · ${n}` : '';
+  }
+
   // ---------------------------------------------------------------- rounds
+
+  /** A new game: nobody has a point. */
+  begin() {
+    this.right = 0; this.picks = []; this.allVotes = [];
+    this.scores = this.players.map(() => 0);
+    this.streak = this.players.map(() => 0);
+    this.said = new Set();
+    if (!this.replay) this.chat = (this.chat || []).filter((c) => c.r < 0);   // what was said in the lobby stays with the game
+    this.el.feed.textContent = '';
+    this.drawStrip(true);
+  }
+
+  /** The players along the top: a disc, a name, their points. The row is the scoreboard. */
+  drawStrip(force = false) {
+    const sig = this.players.map((p) => p.id + p.name).join('|');
+    if (!force && sig === this.stripFor) return;
+    this.stripFor = sig;
+    this.el.strip.style.setProperty('--n', this.players.length);
+    this.el.strip.innerHTML = this.players.map((p, j) => `
+      <li class="pc${p.you ? ' you' : ''}" data-j="${j}" style="order:${j}">
+        ${disc(p)}<span class="pc-n">${esc(p.you ? 'You' : p.name)}</span><b class="pc-p">${num(this.scores ? this.scores[j] : 0)}</b><em class="pc-g"></em>
+      </li>`).join('');
+    this.rank(false);
+  }
+
+  chip(j) { return this.el.strip.querySelector(`.pc[data-j="${j}"]`); }
+
+  /** Put the row in order of points; whoever moves slides to their new place. */
+  rank(move = true) {
+    const chips = [...this.el.strip.children];
+    if (!chips.length || !this.scores) return;
+    const before = new Map(chips.map((c) => [c, c.getBoundingClientRect().left]));
+    const order = this.players.map((_, j) => j).sort((a, b) => this.scores[b] - this.scores[a] || a - b);
+    order.forEach((j, r) => { const c = this.chip(j); if (c) { c.style.order = r; c.classList.toggle('lead', r === 0 && this.scores[j] > 0); } });
+    if (!move || this.reduced) return;
+    chips.forEach((c) => {
+      const dx = before.get(c) - c.getBoundingClientRect().left;
+      if (Math.abs(dx) > 1) c.animate([{ transform: `translate3d(${dx}px, 0, 0)` }, { transform: 'none' }], { duration: 760, easing: 'cubic-bezier(.16, .84, .24, 1)' });
+    });
+  }
 
   /** The names under the cards: built once for a table of players, then only their figures change. */
   labels() {
@@ -447,103 +857,348 @@ export class Party {
       this.labelsFor = sig;
       this.el.labels.style.setProperty('--n', this.players.length);
       this.el.labels.innerHTML = this.players.map((p, k) => `
-        <button class="pl" data-act="guess" data-i="${k}" aria-label="${esc(p.name)}"><b class="pl-v">&nbsp;</b><span class="pl-n">${esc(p.name)}</span>${badges(p, true)}</button>`).join('');
+        <button class="pl" data-act="guess" data-i="${k}" aria-label="${esc(p.name)}"><b class="pl-v">&nbsp;</b><span class="pl-n">${esc(p.name)}</span>${badges(p, true)}<span class="pl-votes"></span></button>`).join('');
     }
-    this.el.labels.querySelectorAll('.pl').forEach((b) => { b.classList.remove('picked', 'won'); b.querySelector('.pl-v').innerHTML = '&nbsp;'; });
+    this.el.labels.querySelectorAll('.pl').forEach((b) => {
+      b.classList.remove('picked', 'won');
+      b.querySelector('.pl-v').innerHTML = '&nbsp;';
+      b.querySelector('.pl-votes').textContent = '';
+    });
+  }
+
+  /** When each of the others locks in this round, and on whom. (In a replay: when everyone did, you included.) */
+  planFor(i) {
+    const P = this.players, R = ROUNDS[i];
+    const vals = P.map((p) => p[R.key] || 0), win = vals.indexOf(Math.max(...vals));
+    if (this.replay) {
+      const kept = (this.replay.votes || [])[i];
+      return P.map((p, j) => {
+        const v = kept ? kept[j] : (p.you && this.replay.picks[i] >= 0 ? { k: this.replay.picks[i], t: 2 } : null);
+        return v && v.k >= 0 && P[v.k] ? { at: Math.max(0.6, v.t ?? 2), k: v.k } : null;
+      });
+    }
+    return P.map((p, j) => {
+      if (p.you) return null;
+      const Q = persona(p.id);
+      let k = win;
+      if (Math.random() > Q.sharp) {
+        if (Q.cocky && Math.random() < 0.6) k = j;
+        else { const rest = P.map((_, n) => n).filter((n) => n !== win); k = pickOf(rest); }
+      }
+      return { at: Math.min(9.3, 1.2 + (1 - Q.speed) * 5 + Math.random() * 2.2), k };
+    });
   }
 
   /** Ask round `i`. */
   round(i, fresh = false) {
     if (!this.players) return;                                 // nobody seated yet (the party has never opened)
-    if (fresh) { this.right = 0; this.picks = []; }
+    this.token++;
+    this.cues = [];
+    if (fresh) this.begin();
     const turning = this.phase === 'round' && !fresh && !this.reduced;   // the next question, on the same screen
     this.i = i;
     this.picked = -1;
     this.revealed = false;
-    this.after = null;
     this.tweens = [];
+    this.spent = -1;
+    this.votes = this.players.map(() => ({ k: -1, t: null }));
+    this.plan = this.planFor(i);
+    this.clock = { stage: 'ask', t: 0 };
     const R = ROUNDS[i];
     this.cb.onRound && this.cb.onRound(i);
     this.root.classList.toggle('replay', !!this.replay);
+    this.fx.say('');
     const fill = () => {
-      this.root.classList.remove('shown', 'turn');
+      this.root.classList.remove('shown', 'turn', 'voting', 'hurry', 'drum');
       this.el.step.textContent = `${this.replay ? 'Replay · ' : ''}${i + 1} / ${ROUNDS.length}`;
-      this.el.kicker.textContent = this.replay ? `${day(this.replay.at)} · Round ${i + 1}` : `Round ${i + 1}`;
       this.el.q.textContent = R.ask;
-      this.el.hint.textContent = this.replay ? '' : 'Pick who you think it is.';
-      this.el.next.textContent = this.replay ? 'Next' : 'Reveal';
+      this.el.tease.textContent = R.tease;
+      this.el.hint.textContent = '';
+      this.el.next.hidden = !this.replay;
+      this.el.nextWord.textContent = this.replay ? 'Skip' : 'Next';
+      this.el.nextBar.style.transform = 'scaleX(0)';
+      this.el.ticks.forEach((t) => t.classList.remove('off'));
+      this.el.sec.textContent = String(LIMIT);
       this.labels();
-      this.el.q.classList.remove('in'); void this.el.q.offsetWidth; this.el.q.classList.add('in');
+      this.el.strip.querySelectorAll('.pc').forEach((c) => c.classList.remove('in', 'hit', 'miss'));
+      [this.el.q, this.el.tease].forEach((el) => { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); });
+      if (this.picked >= 0) this.mark(this.picked);            // a pick made while the last question was still leaving
     };
     clearTimeout(this.turnT);
     if (turning) { this.root.classList.add('turn'); this.turnT = setTimeout(fill, 260); } else fill();
     this.setPhase('round');
     this.setStage();
-    if (this.replay) this.wait = 2.0;                              // a replay moves itself along (see tick)
+    const S = this.onStage();
+    if (S && S.shot.frame) S.shot.frame(S, 'ask', i);
+    if (!this.replay && i === 0) this.later(1.2, () => { const b = this.bots(); if (b.length) this.say(pickOf(b), line('ask')); });
   }
 
-  guess(k, shown = false) {
-    if (this.phase !== 'round' || this.revealed || !this.players[k]) return;
-    this.picked = k;
-    if (this.stage && this.stage.shotName === 'podium' && !this.stage.pending) this.stage.state.pick = k;
+  bots() { return this.players.map((p, j) => (p.you ? -1 : j)).filter((j) => j >= 0); }
+
+  /** Your pick. It can be changed until the clock runs out; the points go by when it was last made. */
+  guess(k) {
+    if (!this.voting || this.replay || !this.players[k]) return;
+    this.lock(0, k, this.clock.stage === 'vote' ? this.clock.t : 0);
+  }
+
+  mark(k) {
+    const S = this.onStage();
+    if (S) S.state.pick = k;
     this.el.labels.querySelectorAll('.pl').forEach((b, j) => b.classList.toggle('picked', j === k));
-    this.el.hint.textContent = shown ? `You said ${this.players[k].name}.` : `You say ${this.players[k].name}.`;
   }
 
-  /** Count every player's number up, let the cards answer, name the winner. */
+  /** Player `j` locks in on player `k`, `t` seconds into the ten. Everyone sees that they have, not on whom. */
+  lock(j, k, t) {
+    const p = this.players[j];
+    if (!p || !this.players[k]) return;
+    const first = this.votes[j].k < 0;
+    this.votes[j] = { k, t: Math.round(t * 10) / 10 };
+    const c = this.chip(j);
+    if (c) { c.classList.remove('in'); void c.offsetWidth; c.classList.add('in'); }
+    const S = this.onStage();
+    if (S && S.shot.lock) S.shot.lock(S, j);
+    if (first) this.cb.onLock && this.cb.onLock(j);
+    if (p.you) {
+      this.picked = k;
+      this.mark(k);
+      const who = this.players[k];
+      this.el.hint.textContent = this.replay ? `You said ${who.you ? 'yourself' : who.name}.` : who.you ? 'Backing yourself. Bold.' : `Locked in: ${who.name}.`;
+    } else if (!this.replay && first && Math.random() < persona(p.id).chatty * 0.2) this.later(0.3, () => this.say(j, line('locked')));
+  }
+
+  /** The clock starts: ten seconds. */
+  toVote() {
+    this.clock = { stage: 'vote', t: 0 };
+    this.root.classList.add('voting');
+    if (this.picked < 0 && !this.replay) this.el.hint.textContent = 'Ten seconds. Tap a card.';
+  }
+
+  /** The clock, drawn: one slash goes out a second, and the last three are counted aloud. */
+  drawClock(left) {
+    const gone = Math.min(LIMIT, Math.floor(LIMIT - left + 1e-4));
+    if (gone === this.spent) return;
+    this.spent = gone;
+    this.el.ticks.forEach((el, k) => el.classList.toggle('off', k < gone));
+    const s = Math.max(0, Math.ceil(left - 1e-4));
+    this.el.sec.textContent = String(s);
+    if (s <= 3 && s >= 1) {
+      this.root.classList.add('hurry');
+      this.fx.say(String(s), 'num');
+      this.cb.onTick && this.cb.onTick(s);
+      const S = this.onStage();
+      if (S && S.shot.tension) { S.shot.tension(S, 0.4 + (3 - s) * 0.3); if (s === 3 && S.shot.frame) S.shot.frame(S, 'tense'); }
+      if (s === 3 && this.picked < 0 && !this.replay) { const b = this.bots(); if (b.length && Math.random() < 0.5) this.say(pickOf(b), line('slow', { you: this.players[0].name })); }
+    }
+  }
+
+  /** Votes are closed. A held breath, and then the answer. */
+  toDrum(word) {
+    this.clock = { stage: 'drum', t: 0 };
+    this.root.classList.remove('voting', 'hurry');
+    this.root.classList.add('drum');
+    this.el.ticks.forEach((t) => t.classList.add('off'));
+    this.el.sec.textContent = '';
+    this.fx.say(word, 'say');
+    const S = this.onStage();
+    if (S && S.shot.tension) S.shot.tension(S, 1);
+    if (this.picked < 0 && !this.replay) this.el.hint.textContent = 'Too slow.';
+  }
+
+  /** Count every player's number up, and let the cards answer. */
   reveal() {
     const R = ROUNDS[this.i];
     const vals = this.players.map((p) => p[R.key] || 0);
     const max = Math.max(...vals, 1);
     const win = vals.indexOf(Math.max(...vals));
     this.revealed = true;
-    if (!this.replay) this.picks[this.i] = this.picked;
+    this.clock = { stage: 'count', t: 0 };
+    this.root.classList.remove('drum');
     this.root.classList.add('shown');
-    if (this.stage && this.stage.shotName === 'podium' && !this.stage.pending) this.stage.shot.show(this.stage, vals.map((v) => v / max), win, R.move);
+    this.fx.say('');
+    const S = this.onStage();
+    if (S) {
+      if (S.shot.tension) S.shot.tension(S, 0);
+      S.shot.show(S, vals.map((v) => v / max), win, R.move);
+      if (S.shot.frame) S.shot.frame(S, 'win', win);
+    }
     const out = this.el.labels.querySelectorAll('.pl-v');
     vals.forEach((v, k) => this.tweens.push({ el: out[k], to: v, fmt: R.fmt, t: 0, dur: 1.5, done: false }));
-    this.el.next.textContent = this.i < ROUNDS.length - 1 ? 'Next' : 'Awards';
-    this.after = () => {
-      this.el.labels.querySelectorAll('.pl').forEach((b, j) => b.classList.toggle('won', j === win));
-      const name = this.players[win].you ? 'It was you' : this.players[win].name;
-      if (this.picked === win) { if (!this.replay) this.right++; this.el.hint.textContent = `${name}. You called it.`; }
-      else this.el.hint.textContent = this.picked < 0 ? `${name}.` : `${name}. Not this time.`;
-      if (!this.replay && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(this.picked === win ? [14, 40, 14] : 10);
-    };
   }
 
-  /** One step on. In a replay the steps are: show what was picked, reveal, move on. */
-  advance(byHand = false) {
-    if (this.phase !== 'round' || this.root.classList.contains('turn')) return;
-    if (this.replay) {
-      const pick = this.replay.picks[this.i];
-      if (!this.revealed && this.picked < 0 && pick >= 0 && !byHand) { this.guess(pick, true); this.wait = 1.3; return; }
-      if (!this.revealed) { if (pick >= 0 && this.picked < 0) this.guess(pick, true); this.reveal(); this.wait = 4.4; return; }
-    } else if (!this.revealed) return this.reveal();
-    if (this.tweens.some((t) => !t.done)) return;              // let the count finish
+  /** The numbers are in: name the winner, send every vote to the card it was for, and hand out the points. */
+  verdict() {
+    const R = ROUNDS[this.i], P = this.players;
+    const vals = P.map((p) => p[R.key] || 0), win = vals.indexOf(Math.max(...vals));
+    this.clock = { stage: 'verdict', t: 0 };
+    this.el.labels.querySelectorAll('.pl').forEach((b, j) => b.classList.toggle('won', j === win));
+    const led = this.leader();
+    const gained = P.map((_, j) => {
+      if (this.votes[j].k !== win) { this.streak[j] = 0; return 0; }
+      return award(this.votes[j].t, ++this.streak[j]);
+    });
+    gained.forEach((g, j) => { this.scores[j] += g; });
+    if (!this.replay) { this.picks[this.i] = this.votes[0].k; this.allVotes[this.i] = this.votes.map((v) => ({ k: v.k, t: v.t })); }
+    // What the host says to you.
+    const mine = this.votes[0].k, name = P[win].you ? 'It was you' : P[win].name;
+    if (mine === win) {
+      if (!this.replay) this.right++;
+      const run = this.streak[0];
+      this.el.hint.textContent = `${name}. You called it${run > 2 ? `: ${run} in a row` : run === 2 ? ', twice running' : ''}. +${num(gained[0])}`;
+    } else this.el.hint.textContent = mine < 0 ? `${name}.` : `${name}. Not this time.`;
+    if (!this.replay && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(mine === win ? [14, 40, 14] : 10);
+    this.cb.onVerdict && this.cb.onVerdict(mine === win);
+    // Light in the air over the winner's card.
+    const S = this.onStage();
+    if (S && S.state.under) {
+      const a = S.state.under[win], at = S.project(a[0], a[1] + 1.1, a[2]), box = this.fx.root.getBoundingClientRect();
+      this.fx.burst(at.x - box.left, at.y - box.top, mine === win ? 56 : 30, mine === win ? 1.1 : 0.85);
+    }
+    this.flyVotes(win, gained);
+    this.later(1.3, () => this.rank());
+    if (!this.replay) this.chatter(win, gained, this.leader() === 0 && led !== 0);
+    const last = this.i >= ROUNDS.length - 1;
+    this.el.next.hidden = false;
+    this.el.nextWord.textContent = last ? 'Final' : 'Next';
+  }
+
+  /** Who is ahead (the earliest seat wins a tie); -1 before anyone has a point. */
+  leader() {
+    let best = -1;
+    this.scores.forEach((s, j) => { if (s > 0 && (best < 0 || s > this.scores[best])) best = j; });
+    return best;
+  }
+
+  /** Each vote leaves its player's disc and lands under the card it was cast for; then the points go up. */
+  flyVotes(win, gained) {
+    const P = this.players, slots = this.el.labels.querySelectorAll('.pl-votes');
+    const order = P.map((_, j) => j).filter((j) => this.votes[j].k >= 0).sort((a, b) => (this.votes[a].t || 0) - (this.votes[b].t || 0));
+    order.forEach((j, n) => {
+      const k = this.votes[j].k, slot = slots[k], chip = this.chip(j);
+      if (!slot || !chip) return;
+      const mini = document.createElement('i');
+      mini.className = `pv${P[j].you ? ' you' : ''}${k === win ? ' hit' : ''}`;
+      mini.innerHTML = `<b>${esc(mono(P[j].name))}</b>`;
+      slot.appendChild(mini);
+      this.later(0.1 + n * 0.09, () => {
+        const from = chip.querySelector('.pc-a').getBoundingClientRect(), to = mini.getBoundingClientRect();
+        this.fx.fly(`<b>${esc(mono(P[j].name))}</b>`, from, to).then(() => mini.classList.add('in'));
+      });
+    });
+    P.forEach((_, j) => this.later(0.75 + j * 0.06, () => {
+      const c = this.chip(j);
+      if (!c) return;
+      c.classList.add(gained[j] ? 'hit' : 'miss');
+      if (!gained[j]) return;
+      const g = c.querySelector('.pc-g');
+      g.textContent = `+${num(gained[j])}`;
+      g.classList.remove('on'); void g.offsetWidth; g.classList.add('on');
+      this.rolls.push({ el: c.querySelector('.pc-p'), from: this.scores[j] - gained[j], to: this.scores[j], t: 0, dur: 0.9 });
+    }));
+  }
+
+  /** What the others have to say about it. */
+  chatter(win, gained, youLead) {
+    const P = this.players, you = P[0].name, bots = this.bots();
+    bots.forEach((j) => {
+      const Q = persona(P[j].id), at = 0.5 + Math.random() * 2.6, right = gained[j] > 0;
+      if (j === win && Math.random() < 0.7) this.later(at, () => this.say(j, line('mine')));
+      else if (Math.random() < Q.chatty) this.later(at, () => (Math.random() < 0.55 ? this.say(j, line(right ? 'right' : 'wrong')) : this.emote(j, right ? Q.faves[0] : pickOf(['💀', '😮', '😂']))));
+      else if (Math.random() < 0.5) this.later(at, () => this.emote(j, pickOf(Q.faves)));
+    });
+    if (bots.length && Math.random() < 0.6) {
+      const j = pickOf(bots);
+      this.later(1.7 + Math.random() * 1.8, () => this.say(j, line(youLead ? 'youLead' : gained[0] ? 'youRight' : 'youWrong', { you })));
+    }
+  }
+
+  /** On to the next question, or to the final. */
+  onward() {
     if (this.i < ROUNDS.length - 1) this.round(this.i + 1);
     else this.awards();
   }
 
-  /** Everyone leaves with a title: the round they won, or came closest to winning. */
-  awards() {
-    this.setPhase('awards');
-    this.wait = null;
-    this.el.step.textContent = this.replay ? 'Replay' : '';
-    this.el.awardsK.textContent = this.replay ? `Awards · ${day(this.replay.at)}` : 'Awards';
-    const rows = titles(this.players);
-    this.el.list.innerHTML = rows.map(({ p, R }, i) => `
-      <li class="${p.you ? 'you' : ''}" style="--i:${i}"><span class="aw-n">${esc(p.name)}${badges(p, true)}</span><b class="aw-t">${esc(R.award)}</b><span class="aw-w">${esc(R.why(p[R.key] || 0))}</span></li>`).join('');
-    this.el.list.style.setProperty('--n', rows.length);
-    this.el.list.classList.toggle('dense', rows.length > 4);   // a full table: the title says it, the figure behind it stays off
-    const right = this.replay ? this.replay.right : this.right;
-    this.el.score.textContent = `You called ${right} of ${ROUNDS.length}.`;
-    if (!this.replay) this.keep();
-    const S = this.stage;
-    if (S && S.shotName === 'podium' && !S.pending) {
-      S.shot.show(S, this.players.map((p) => (p.you ? 0.55 : 0.25)), this.players.findIndex((p) => p.you), 'rise');
-      S.shot.park(S, true);
+  /** One step on, by hand (Next, or a key). A replay can be skipped ahead; a live game cannot be hurried past a vote. */
+  advance() {
+    if (this.phase !== 'round' || this.root.classList.contains('turn') || !this.clock) return;
+    const s = this.clock.stage;
+    if (s === 'verdict') return this.onward();
+    if (!this.replay) return;
+    if (s === 'ask' || s === 'vote') {
+      this.plan.forEach((pl, j) => { if (pl && !pl.done) { pl.done = true; this.lock(j, pl.k, pl.at); } });
+      this.toDrum('');
+    } else if (s === 'drum') this.reveal();
+    else if (s === 'count') this.tweens.forEach((t) => { t.t = t.dur; });
+  }
+
+  /** The round's own clock: question, ten seconds, a held breath, the count, the verdict, on. */
+  run(dt) {
+    const c = this.clock;
+    if (c.stage === 'ask') {
+      c.t += dt;
+      if (c.t >= (this.replay ? 1.0 : 1.5)) this.toVote();
+    } else if (c.stage === 'vote') {
+      c.t += dt * (this.replay ? 2 : 1);                         // a replay's ten seconds pass in five
+      this.plan.forEach((pl, j) => { if (pl && !pl.done && c.t >= pl.at) { pl.done = true; this.lock(j, pl.k, pl.at); } });
+      this.drawClock(LIMIT - c.t);
+      const all = this.votes.every((v, j) => v.k >= 0 || (this.replay && !this.plan[j]));
+      if (all) { c.all = (c.all || 0) + dt; if (c.all > 0.75) return this.toDrum(this.replay ? '' : 'All in.'); }
+      if (c.t >= LIMIT) return this.toDrum('Time.');
+    } else if (c.stage === 'drum') {
+      c.t += dt;
+      if (c.t >= 0.95) this.reveal();
+    } else if (c.stage === 'count') {
+      c.t += dt;
+      if (this.tweens.length && this.tweens.every((t) => t.done)) this.verdict();
+    } else if (c.stage === 'verdict') {
+      c.t += dt;
+      const rest = this.replay ? 3.8 : REST;
+      this.el.nextBar.style.transform = `scaleX(${Math.min(1, c.t / rest).toFixed(3)})`;
+      if (c.t >= rest) return this.onward();
     }
+    this.echo();
+  }
+
+  /** The final: everyone in order of points, each with the title their year earns them. */
+  awards() {
+    this.token++;
+    this.cues = [];
+    this.setPhase('awards');
+    this.clock = { stage: 'final', t: 0 };
+    this.root.classList.remove('voting', 'hurry', 'drum');
+    this.fx.say('');
+    const P = this.players, g = this.replay;
+    const scored = !g || Array.isArray(g.scores);              // games kept before there were points have none to show
+    if (g && scored) this.scores = P.map((_, j) => g.scores[j] || 0);
+    const order = P.map((_, j) => j);
+    if (scored) order.sort((a, b) => this.scores[b] - this.scores[a] || a - b);
+    const top = order[0], tie = scored && order.length > 1 && this.scores[order[1]] === this.scores[top];
+    this.el.step.textContent = g ? 'Replay' : '';
+    this.el.awardsK.textContent = g ? `Final · ${day(g.at)}` : 'Final';
+    this.el.won.textContent = !scored ? 'Everyone leaves with a title.' : tie ? 'A dead heat.' : P[top].you ? 'You take it.' : `${P[top].name} takes it.`;
+    this.el.won.classList.remove('in'); void this.el.won.offsetWidth; this.el.won.classList.add('in');
+    const T = titles(P);
+    this.el.list.innerHTML = order.map((j, r) => {
+      const p = P[j], R = T[j].R;
+      return `<li class="${p.you ? 'you' : ''}${scored && r === 0 && !tie ? ' top' : ''}" style="--i:${r}">
+        ${scored ? `<span class="aw-r">${r + 1}</span>` : ''}<span class="aw-n">${esc(p.name)}${badges(p, true)}</span><b class="aw-t">${esc(R.award)}</b>${scored ? '<b class="aw-p">0</b>' : `<span class="aw-w">${esc(R.why(p[R.key] || 0))}</span>`}</li>`;
+    }).join('');
+    this.el.list.style.setProperty('--n', order.length);
+    this.el.list.classList.toggle('scored', scored);
+    this.el.list.classList.toggle('dense', order.length > 4);
+    if (scored) this.el.list.querySelectorAll('.aw-p').forEach((el, r) => this.rolls.push({ el, from: 0, to: this.scores[order[r]], t: -0.25 - r * 0.12, dur: 1.1 }));
+    const right = g ? g.right : this.right;
+    this.el.score.textContent = `You called ${right} of ${ROUNDS.length}.`;
+    if (!g) this.keep();
+    this.drawRead();
+    this.el.again.textContent = g ? 'Watch' : 'Again';
+    this.final = { scored, top };
+    this.posed = this.pose();                                  // (a game opened on its final poses once the row is on stage: tick)
+    if (scored && !tie) {
+      if (P[top].you) { this.fx.rain(80); this.later(0.5, () => this.fx.burst(this.fx.w / 2, this.fx.h * 0.42, 60, 1.2)); }
+      else this.later(0.4, () => this.fx.burst(this.fx.w / 2, this.fx.h * 0.36, 34, 0.9));
+      this.cb.onVerdict && this.cb.onVerdict(!!P[top].you);
+    }
+    if (!g) this.bots().forEach((j) => { if (Math.random() < 0.75) this.later(0.8 + Math.random() * 3.4, () => (Math.random() < 0.6 ? this.say(j, line('end')) : this.emote(j, pickOf(persona(P[j].id).faves)))); });
   }
 
   /** Save the game that just ended, so it can be watched again from the overview. */
@@ -552,12 +1207,15 @@ export class Party {
     const game = {
       id: at.toString(36), at, right: this.right, picks: ROUNDS.map((_, i) => (this.picks[i] ?? -1)),
       players: this.players.map((p) => ({ id: p.id, you: !!p.you, joined: !!p.joined, name: p.name, type: p.type, badges: p.badges, ...Object.fromEntries(KEYS.map((k) => [k, p[k] || 0])) })),
+      votes: ROUNDS.map((_, i) => this.allVotes[i] || this.players.map(() => ({ k: -1, t: null }))),
+      scores: this.scores.slice(),
+      chat: (this.chat || []).slice(),
     };
     write(GAMES, [game, ...savedGames()].slice(0, 12));
     this.last = game;
   }
 
-  /** Play a saved game back: the same table, the same picks, moving on by itself. Next skips ahead. */
+  /** Play a saved game back: the same table, the same votes at the moments they were cast, the same chat. Skip moves it along. */
   watch(game) {
     this.replay = game;
     this.players = game.players.map((p) => ({ ...p, badges: cleanBadges(p.badges, TYPES[p.type] ? p.type : 'operator') }));
@@ -565,8 +1223,51 @@ export class Party {
     this.round(0, true);
   }
 
+  /**
+   * A saved game opened on its last screen (its card on the overview): who took it, the points, the titles, the
+   * chat to read. Watch plays it from the top.
+   */
+  finalOf(game) {
+    this.replay = game;
+    this.players = game.players.map((p) => ({ ...p, badges: cleanBadges(p.badges, TYPES[p.type] ? p.type : 'operator') }));
+    this.labelsFor = null;
+    this.token++;
+    this.cues = []; this.tweens = []; this.rolls = [];
+    this.i = ROUNDS.length - 1;
+    this.begin();
+    // What was said during the game is there to read, not said again; what was said on this screen is.
+    (game.chat || []).forEach((x, n) => { if (x.r < ROUNDS.length) this.said.add(n); });
+    this.root.classList.add('replay');
+    this.awards();
+    this.setStage();
+  }
+
+  /** On the final the cards stand by points, with the light on whoever took it. False until the row is on stage. */
+  /** How high the final's cards stand, lowest and highest (0…1): less where the list under them needs the room (fit). */
+  climb() { return this.low ? [0.08, 0.38] : [0.15, 0.7]; }
+
+  pose() {
+    const S = this.onStage(), P = this.players, f = this.final;
+    if (!S || !f) return false;
+    const max = Math.max(...this.scores, 1), [lo, hi] = this.climb();
+    S.shot.show(S, P.map((p, j) => (f.scored ? lo + (hi - lo) * (this.scores[j] / max) : p.you ? lo + (hi - lo) * 0.75 : lo + (hi - lo) * 0.2)), f.scored ? f.top : P.findIndex((p) => p.you), 'rise');
+    S.shot.park(S, true);
+    return true;
+  }
+
   tick(dt) {
     if (!this.active) return;
+    this.now += dt;
+    if (this.phase === 'awards' && !this.posed) this.posed = this.pose();
+    this.fit();
+    if (this.cues.length) {
+      const due = this.cues.filter((c) => c.at <= this.now);
+      if (due.length) {
+        this.cues = this.cues.filter((c) => c.at > this.now);
+        for (const c of due) if (c.token === this.token) c.fn();
+      }
+    }
+    this.fx.tick(dt);
     // Numbers count up together; the verdict waits for them.
     let running = false, landed = false;
     for (const tw of this.tweens) {
@@ -580,15 +1281,22 @@ export class Party {
       if (p >= 1) { tw.done = true; landed = true; } else running = true;
     }
     if (landed && !running) this.cb.onLand && this.cb.onLand();
-    if (this.after && this.revealed && !running && this.tweens.length) { this.after(); this.after = null; }
-    // A replay keeps its own time.
-    if (this.replay && this.phase === 'round' && this.wait != null) {
-      this.wait -= dt;
-      if (this.wait <= 0) { this.wait = 0.4; this.advance(); }   // a step that could not be taken yet is tried again shortly
+    // Points roll up on the scoreboard.
+    if (this.rolls.length) {
+      for (const r of this.rolls) {
+        r.t += dt;
+        const p = Math.min(1, Math.max(0, r.t) / r.dur);
+        r.el.textContent = num(r.from + (r.to - r.from) * ease.outCubic(p));
+        r.done = p >= 1;
+      }
+      this.rolls = this.rolls.filter((r) => !r.done);
     }
+    const live = this.phase === 'round' && this.root.dataset.phase === 'round';
+    if (live && this.clock && !this.root.classList.contains('turn')) this.run(dt);
+    else if (this.phase === 'awards' && this.clock) { this.clock.t += dt; this.echo(); }
     // Each player's name sits under their card.
-    const S = this.stage;
-    if (this.phase === 'round' && this.root.dataset.phase === 'round' && S && S.shotName === 'podium' && !S.pending && S.state.under) {
+    const S = this.onStage();
+    if (live && S && S.state.under) {
       const off = this.el.labels.getBoundingClientRect();
       this.el.labels.querySelectorAll('.pl').forEach((b, k) => {
         const a = S.state.under[k];

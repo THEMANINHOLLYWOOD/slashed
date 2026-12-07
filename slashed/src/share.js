@@ -21,7 +21,20 @@ export const BG = '#060504';
 const INK = '#f5efe2';
 const INK2 = 'rgba(245,239,226,.6)';
 const INK3 = 'rgba(245,239,226,.38)';
-export const GOLD = '#f0bf52';
+export const GOLD = '#dde2ea';   // the accent: silver now (the name is kept so its users do not change)
+
+// The shared links that have a page of their own (written by dev/pages.py, pictures by dev/og.js): what such a
+// link shows when it is pasted is that page's picture, the party's, the type's or the chapter's. Anything not
+// listed here goes out as the site itself, so a new chapter never sends anyone to a page that is not there.
+const PAGES = {
+  t: ['globetrotter', 'admachine', 'saas', 'nightshift', 'rocket', 'operator'],
+  c: ['volume', 'spike', 'issued', 'vendors', 'mix', 'clock', 'map', 'agents', 'hours', 'field', 'twin', 'thanks', 'returned'],
+};
+/** The address to send with a share: `party` for a finished party, else a chapter id, else a type id. */
+export function shareLink({ party = false, chapter = null, type = null } = {}) {
+  const page = party ? 'party/' : PAGES.c.includes(chapter) ? `c/${chapter}/` : PAGES.t.includes(type) ? `t/${type}/` : '';
+  return new URL(page, new URL('.', location.href)).href;
+}
 
 export const FORMATS = {
   story: { w: 1080, h: 1920, label: 'Story' },
@@ -30,7 +43,7 @@ export const FORMATS = {
 
 // ------------------------------------------------------------------ drawing
 
-// Near-black, dim gold dunes lit from the side the card sits on, heavy vignette.
+// Near-black, dim silver dunes lit from the side the card sits on, heavy vignette.
 const bgCache = new Map();
 export function background(w, h, seed, focus) {
   const key = `${w}x${h}:${seed}`;
@@ -46,11 +59,11 @@ export function background(w, h, seed, focus) {
   if (dunes.dead) {
     const cx = w * (0.5 + focus[0]), cy = h * (0.5 - focus[1]);
     const gr = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.5);
-    gr.addColorStop(0, 'rgba(120,86,16,.34)'); gr.addColorStop(0.5, 'rgba(60,42,9,.14)'); gr.addColorStop(1, 'rgba(6,5,4,0)');
+    gr.addColorStop(0, 'rgba(92,100,116,.34)'); gr.addColorStop(0.5, 'rgba(44,48,58,.14)'); gr.addColorStop(1, 'rgba(6,5,4,0)');
     g.fillStyle = gr; g.fillRect(0, 0, w, h);
   } else {
     dunes.resize(w, h);
-    dunes.mood({ horizon: 0.72, swell: 1.05, sun: focus[0] < 0 ? -0.6 : 0.6, gain: 0.34 }, true);
+    dunes.mood({ horizon: 0.72, swell: 1.05, sun: focus[0] < 0 ? -0.6 : 0.6, gain: 0.54 }, true);
     dunes.render(30 + seed * 9, 0);
     g.drawImage(gl, 0, 0);
     dunes.destroy();
@@ -117,7 +130,7 @@ function drawCard(g, env, type, cx, cy, w, h) {
   g.save();
   // a faint pool of light under the card, so it sits in the dark rather than on it
   const gr = g.createRadialGradient(cx, cy + h * 0.08, 0, cx, cy + h * 0.08, w * 0.6);
-  gr.addColorStop(0, 'rgba(255,206,120,.10)'); gr.addColorStop(1, 'rgba(255,206,120,0)');
+  gr.addColorStop(0, 'rgba(214,222,234,.10)'); gr.addColorStop(1, 'rgba(214,222,234,0)');
   g.fillStyle = gr; g.fillRect(cx - w, cy - h, w * 2, h * 2);
   if (snap) {
     g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = w * 0.06; g.shadowOffsetY = w * 0.035;
@@ -447,7 +460,7 @@ export function openShare({ Y, type = null, card = null, loop = null, chapter = 
   const caption = party ? party.caption : ch
     ? `${ch.spec.kicker}: ${ch.spec.big}. My ${facts.year} on Slash. #Slashed${facts.year}`
     : `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}`;
-  const site = `${location.origin}${location.pathname}`;
+  const site = shareLink({ party: !!party, chapter: ch ? ch.spec.id : null, type: facts.type });
   const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   // The chapter's piece: one player for its stills and its loop.
   const chapterLoop = async (scale) => {
@@ -572,7 +585,7 @@ export function openShare({ Y, type = null, card = null, loop = null, chapter = 
       live.L.canvas.setAttribute('role', 'img');
       live.L.canvas.setAttribute('aria-label', ch
         ? `Preview of your ten-second share video: ${ch.spec.kicker}, ${ch.spec.big}`
-        : `Preview of your ten-second share video: the ${facts.name} card over gold dunes`);
+        : `Preview of your ten-second share video: the ${facts.name} card over silver dunes`);
       preview.insertBefore(live.L.canvas, img);
       // Someone who has asked for less motion gets the first frame, and the loop when they ask for it.
       live.still = calm;

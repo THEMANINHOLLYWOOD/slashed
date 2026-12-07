@@ -99,6 +99,24 @@
 .fine { margin: 64px var(--pad) 0; font: 500 10px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
 
 .hub-cards { padding: 0 var(--pad); }
+/* Two cards across, each exactly half the column whatever is written on it (a bare `1fr` lets a long word
+   push its column wider than the page). */
+.hub-cards .cc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* Struck cards (mint.js): the face is a photograph of the card modelled in metal, laid over the CSS card,
+   which stays underneath as what a reader hears and what shows if the mint cannot run. All of its light is
+   in the photograph, so the CSS streak is put away. */
+.cc > .cc-face { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; animation: cc-face .5s var(--ease) both; }
+@keyframes cc-face { from { opacity: 0; } }
+.cc.struck > :not(.cc-face) { opacity: 0; }
+.cc.struck::after { display: none; }
+.cc.struck { box-shadow: 0 1px 1px rgba(0, 0, 0, .55), 0 calc(12px + var(--lift) * 16px) calc(26px + var(--lift) * 26px) -12px rgba(0, 0, 0, calc(.6 + var(--lift) * .2)); }
+.cc-ghost > .cc-face { animation: none; }
+
+/* The rest of the games, when there are more than a row or two. */
+.more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); transition: opacity .2s; }
+.more span::before { content: "/"; margin-right: .65em; opacity: .6; }
+.more:active { opacity: .5; }
 
 /* Charts are strokes, not blocks. */
 .chart { display: flex; align-items: flex-end; height: 168px; padding: 0 var(--pad); }
@@ -140,7 +158,9 @@
   /* Whatever the window, what is in it lines up with the column above. */
   padding: 54px max(12px, calc((100% - var(--hub-w)) / 2 + 12px)) calc(var(--sab) + 12px) max(var(--pad), calc((100% - var(--hub-w)) / 2 + var(--pad)));
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  background: linear-gradient(180deg, rgba(6, 5, 4, 0), rgba(6, 5, 4, .95) 56%);
+  /* Solid by the time its own words begin (the 54px above them is the fade), so nothing that scrolls under them
+     can be read through them. */
+  background: linear-gradient(180deg, rgba(6, 5, 4, 0), rgba(6, 5, 4, .8) 30px, rgb(6, 5, 4) 54px);
 }
 .dock > * { pointer-events: auto; }
 .dock-main { flex: 1; min-width: 0; display: flex; align-items: baseline; text-align: left; }
@@ -216,7 +236,7 @@
   .month-head { padding-top: 96px; }
   .month-fig { font-size: 132px; }
   .sec { margin-top: 96px; margin-bottom: 28px; }
-  .hub-cards .cc-grid { grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .hub-cards .cc-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
   .chart { height: 260px; }
   .chart button { font-size: 11px; }
   .types { display: grid; grid-template-columns: 1.25fr 1fr; column-gap: 72px; row-gap: 10px; align-items: start; }
@@ -229,6 +249,7 @@
   .fine { margin-top: 88px; }
 }
 @media (hover: hover) {
+  .more:hover { opacity: .7; }
   .months button:hover { color: var(--ink-2); }
   .months button.on:hover { color: var(--ink); }
   .menu button:hover { color: var(--ink); }
