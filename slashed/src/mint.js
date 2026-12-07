@@ -11,8 +11,9 @@
 //   · shade    a cut is a cavity, so it takes a little less of the room (0.84 of it)
 // The small print on the real card's back (the number, the name, the contactless waves) is made another way:
 // pressed in as well, but filled with a dark, matt ink (roughness 0.52, hardly metal).
-// What a card here says is drawn as a stencil, the figure and the wordmark as cuts and the small print as
-// print, and turned into those same maps with those same numbers. A card-shaped sheet carrying them is then
+// What a card here says is drawn as a stencil, the wordmark as a cut, the small print as print, and the figure and
+// its pictogram as a cut filled with ink (a bare cut read too faintly at this size: see FILL_INK), and turned into
+// those same maps with those same numbers. A card-shaped sheet carrying them is then
 // photographed in the stage's room (kit.js, roomEnv: the thin strips of light the metal reflects), face-on,
 // at the size it is shown. So the lettering has a shadow under the top of each cut, its lower lip catching
 // the lamp, and a shine of its own that moves when the card is leaned — which is how "Slash" and "VISA" sit
@@ -47,9 +48,13 @@ const SHADE_CUT = 214;
 const INK = 44 / 225, ROUGH_INK = 133, METAL_INK = 0;
 const GRAIN = 3.8;                 // the bead-blast, as the spread of the normal's x and y
 const WALL = 3.1;                  // how steep a cut's wall is: tuned so its normal leans as far as the real one's (±0.66)
-const WALL_INK = 2.0;              // the print is pressed in less deep: small letters stay letters
-// In the stencil, red is what is cut and green is what is printed.
-const CUT = '#ff0000', PRINT = '#00ff00';
+const WALL_INK = 1.3;              // the print is pressed in less deep: small letters stay letters, not outlines
+// What the card says (the figure, and its pictogram) is cut and then filled: a shallow recess with ink in it, the
+// way the number is on the front of a real card. A bare cut in silver reads only by its walls, and at the size a
+// card is shown here that is a double hairline round each letter, not a letter.
+const FILL_INK = 26 / 225, WALL_FILL = 1.1;
+// In the stencil, red is what is cut, green is what is printed and blue is what is cut and filled.
+const CUT = '#ff0000', PRINT = '#00ff00', FILL = '#0000ff';
 
 /** Where the lamp is when nobody is touching the card: high, a little to the left. */
 export const REST = { x: -0.3, y: 0.45 };
@@ -125,7 +130,7 @@ export class Mint {
   constructor() {
     const n = MW * MH;
     [this.cutC, this.cut] = canvas(MW, MH);                 // what is written, as a stencil: white where the metal is cut
-    this.H = new Float32Array(n); this.P = new Float32Array(n); this.T = new Float32Array(n); this.Z = new Float32Array(n);
+    this.H = new Float32Array(n); this.P = new Float32Array(n); this.F = new Float32Array(n); this.T = new Float32Array(n); this.Z = new Float32Array(n);
 
     // Its own small renderer, set up as the stage's is (scene.js): the same tone curve, the same room.
     const el = document.createElement('canvas');
@@ -275,7 +280,7 @@ export class Mint {
     const nfc = (mark ? 0.132 : 0.078) * MW;
     const midY = (PAD_T + ks + (fy - fs)) / 2 + MW * 0.004;
     if (mark) {
-      ink(CUT);
+      ink(FILL);
       g.save();
       g.translate(MW - PAD_X - nfc, midY - nfc / 2);
       g.scale(nfc / 12, nfc / 12);
@@ -290,7 +295,7 @@ export class Mint {
         g.beginPath(); g.arc(x - Math.cos(half) * r * k, midY, r * k, -half, half); g.stroke();
       });
     }
-    ink(CUT);
+    ink(FILL);
     let bs = Math.min(0.2 * MW, (1.36 * MW) / Math.max(5, [...big].length));
     g.font = `600 ${bs}px ${FONT.sans}`;
     while (bs > MW * 0.05 && widthOf(g, big, bs * 0.012) > inner - nfc - MW * 0.04) { bs -= 2; g.font = `600 ${bs}px ${FONT.sans}`; }
@@ -300,22 +305,24 @@ export class Mint {
 
   /** From the stencil to the three maps (colour, finish, relief). */
   bake(set) {
-    const { H, P, T, Z, gx, gy, gr, edge } = this, { col, orm, nor } = set, n = MW * MH;
+    const { H, P, F, T, Z, gx, gy, gr, edge } = this, { col, orm, nor } = set, n = MW * MH;
     const c = this.cut.getImageData(0, 0, MW, MH).data;
-    for (let i = 0; i < n; i++) { H[i] = c[i * 4] / 255; P[i] = c[i * 4 + 1] / 255; }
-    // Soften the stencil, so a cut has a wall and not a cliff (the print less: its letters are small).
+    for (let i = 0; i < n; i++) { H[i] = c[i * 4] / 255; P[i] = c[i * 4 + 1] / 255; F[i] = c[i * 4 + 2] / 255; }
+    // Soften the stencil, so a cut has a wall and not a cliff (the print and the fill less: their edges are what
+    // is read, and they stay sharp).
     blur(H, T, MW, MH, 1, 2);
     blur(P, T, MW, MH, 1, 1);
+    blur(F, T, MW, MH, 1, 1);
     const EDGE = 2.6;
     for (let i = 0; i < n; i++) {
-      const h = H[i], p = P[i], o = i * 4;
-      Z[i] = -WALL * h - WALL_INK * p + EDGE * edge[i];
+      const h = H[i], p = P[i], f = F[i], o = i * 4, ink = Math.max(p, f);
+      Z[i] = -WALL * h - WALL_INK * p - WALL_FILL * f + EDGE * edge[i];
       // colour: one silver (the material's), darkened only where there is ink
-      col[o] = col[o + 1] = col[o + 2] = 255 * (1 - (1 - INK) * p);
+      col[o] = col[o + 1] = col[o + 2] = 255 * Math.min(1 - (1 - INK) * p, 1 - (1 - FILL_INK) * f);
       // finish: R how much of the room it takes, G roughness, B metal
       orm[o] = 255 - (255 - SHADE_CUT) * h;
-      orm[o + 1] = ROUGH + (ROUGH_CUT - ROUGH) * h + (ROUGH_INK - ROUGH) * p + gr[i] * (1 - h);
-      orm[o + 2] = 255 - (255 - METAL_INK) * p;
+      orm[o + 1] = ROUGH + (ROUGH_CUT - ROUGH) * h + (ROUGH_INK - ROUGH) * ink + gr[i] * (1 - Math.max(h, f));
+      orm[o + 2] = 255 - (255 - METAL_INK) * ink;
       orm[o + 3] = 255;
     }
     // relief: the slope of all of it, plus the grain on the face (the floor of a cut is polished flat)
@@ -325,7 +332,7 @@ export class Mint {
         const i = row + x, xa = x > 0 ? x - 1 : 0, xb = x < MW - 1 ? x + 1 : x;
         // The surface normal of a height field is (-dz/dx, -dz/dy, 1); v runs down the card like y, so no flip.
         const nx = -(Z[row + xb] - Z[row + xa]) * 0.5, ny = -(Z[yb + x] - Z[ya + x]) * 0.5;
-        const l = 1 / Math.sqrt(nx * nx + ny * ny + 1), flat = 1 - H[i], o = i * 4;
+        const l = 1 / Math.sqrt(nx * nx + ny * ny + 1), flat = 1 - Math.max(H[i], F[i]), o = i * 4;
         nor[o] = Math.max(0, Math.min(255, 128 + nx * l * 127 + gx[i] * flat));
         nor[o + 1] = Math.max(0, Math.min(255, 128 + ny * l * 127 + gy[i] * flat));
         nor[o + 2] = 128 + l * 127;
