@@ -896,6 +896,9 @@ const twins = {
 // way over, and almost none once flat, so it never reaches past 0.9. The piles
 // lie in the same columns, long edge across, turned at most 0.07 (reaching
 // 0.83) and all tipped toward the lens by the same 0.2 so their faces show.
+// Locked in, your card steps forward out of the row, toward the lens, and turns
+// to face it: forward is out of every column's way, so it meets nothing. A slash
+// knocks each card once round about its own column's axis, like the turns above.
 // They are parallel sheets a tenth of the full lift apart (0.157 between their
 // planes, against a card's 0.01 of thickness), and each appears only once the
 // card it raises has cleared the height of its middle, which is where it crosses
@@ -947,6 +950,9 @@ const podium = {
     st.mode = 'rise'; st.next = 'rise'; st.shown = false; st.t0 = 0;
     st.win = -1; st.pick = -1; st.hot = -1;
     st.hop = new Float32Array(n); st.hopV = new Float32Array(n);    // a card's little jump when its player locks in
+    st.fwd = new Float32Array(n); st.fwdV = new Float32Array(n);    // how far your locked-in card has stepped out of the row
+    st.knockT = new Float32Array(n).fill(-9); st.knockD = new Float32Array(n).fill(1);   // when a slash knocked it round, and which way
+    st.flash = new Float32Array(n);                                 // light off a card the moment something happens to it
     st.tense = 0; st.tenseTo = 0;                                   // the last seconds: the row cannot keep still
     st.under = Array.from({ length: n }, () => [0, 0, 0]);          // where each player's name goes
     const w = n * st.pitch;
@@ -968,6 +974,38 @@ const podium = {
   lock(S, i) {
     const st = S.state;
     if (st.hopV && i >= 0 && i < st.n) st.hopV[i] = 3.4;
+  },
+  /** Your pick: the card you picked steps forward and flashes (a spring, so it lands with a little give). */
+  picked(S, k) {
+    const st = S.state;
+    if (!st.fwdV || k < 0 || k >= st.n) return;
+    st.fwdV[k] += 7;
+    st.flash[k] = 1;
+  },
+  /** A slash crossed the row: each card is knocked once round, `delay` s apart along the stroke (`dir` ±1 the way it went). */
+  knock(S, dir = 1, delay = 0.05, from = 0) {
+    const st = S.state;
+    if (!st.knockT) return;
+    for (let i = 0; i < st.n; i++) {
+      const k = dir > 0 ? i : st.n - 1 - i;
+      st.knockT[i] = S.el + from + k * delay;
+      st.knockD[i] = dir;
+    }
+  },
+  /** Where each card is on the screen this frame (client pixels): its box, for whatever is laid over it. */
+  rects(S) {
+    const st = S.state, out = [];
+    for (let i = 0; i < st.n; i++) {
+      const s = S.S[i];
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        va.set(u * CARD.w * 0.5 * s, v * CARD.h * 0.5 * s, 0).applyQuaternion(S.Q[i]).add(S.P[i]);
+        const p = S.project(va.x, va.y, va.z);
+        x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y);
+      }
+      out.push({ x: x0, y: y0, w: x1 - x0, h: y1 - y0 });
+    }
+    return out;
   },
   /** How on edge the row is, 0…1 (the clock is running out; votes are closed and the answer has not come). */
   tension(S, v) { S.state.tenseTo = v; },
@@ -1026,6 +1064,16 @@ const podium = {
       // A jump is a spring on the card's own height: up, and back down onto its place, never below it.
       st.hopV[i] += (-st.hop[i] * 140 - st.hopV[i] * 11) * dt;
       st.hop[i] = Math.max(0, st.hop[i] + st.hopV[i] * dt);
+      // Your pick steps forward on a spring and stays out of the row until the answer starts to come.
+      const out = i === st.pick && !st.shown ? 1 : 0;
+      st.fwdV[i] += ((out - st.fwd[i]) * 120 - st.fwdV[i] * 13) * dt;
+      st.fwd[i] = Math.max(-0.1, st.fwd[i] + st.fwdV[i] * dt);
+      const fw = Math.max(0, st.fwd[i]);
+      yaw *= 1 - 0.85 * Math.min(1, fw);
+      // Knocked round by a slash: one whole turn, fast out of the blow and settling, so it ends as it began.
+      const kt = el - st.knockT[i];
+      if (kt > 0 && kt < 1.2) { yaw += st.knockD[i] * TAU * ease.out(clamp(kt / 1.05)); if (kt < 0.05) st.flash[i] = Math.max(st.flash[i], 1.2); }
+      st.flash[i] *= Math.exp(-4.5 * dt);
       let tip = -0.06, bank = 0;
       // Lying back, a card passes the angle that mirrors the lamp into the lens (about 0.5), and no amount of turning it down
       // survives that: so the row peels away from the lamp as it goes over, all the same way, and straightens once past.
@@ -1036,8 +1084,8 @@ const podium = {
       qa.setFromAxisAngle(AY, yaw);
       qa.multiply(qb.setFromAxisAngle(AX, tip));
       if (bank) qa.multiply(qb.setFromAxisAngle(AZ, bank));
-      S.put(i, x, y, 0, qa, a > 0.001 ? s : 0);
-      const glow = (i === st.win ? 0.6 : st.win >= 0 ? -0.35 : i === st.pick ? 0.4 : i === hot ? 0.3 : 0) - (st.mode === 'glide' ? 0.3 * e : 0);
+      S.put(i, x, y + 0.08 * fw, 0.42 * fw, qa, a > 0.001 ? s * (1 + 0.04 * fw) : 0);
+      const glow = (i === st.win ? 0.6 : st.win >= 0 ? -0.35 : i === st.pick ? 0.4 : st.pick >= 0 && !st.shown ? -0.18 : i === hot ? 0.3 : 0) - (st.mode === 'glide' ? 0.3 * e : 0) + st.flash[i];
       S.G[i] = lerp(S.G[i], glow, damp(7, dt));
       // The pile under this player's card: each sheet appears as the card clears the place it lies in.
       for (let j = 0; j < PILE; j++) {

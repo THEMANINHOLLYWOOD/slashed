@@ -49,7 +49,7 @@ export class Blade {
     this.pts = [];
     this.p = { x: -100, y: -100, on: false, down: false, over: false, touch: false };
     this.ang = REST; this.sp = 0; this.show = 0;
-    this.flash = null; this.ghost = null;
+    this.cuts = []; this.ghost = null;
     this.dirty = false;
     this.L = []; this.R = [];             // the two edges of whatever ribbon is being drawn
 
@@ -99,8 +99,17 @@ export class Blade {
     const t = (mx - ax) * dx + (my - ay) * dy;
     const cx = ax + dx * t, cy = ay + dy * t;
     const half = Math.max(len * 0.7, reach);
-    this.flash = { x0: cx - dx * half, y0: cy - dy * half, x1: cx + dx * half, y1: cy + dy * half, t0: performance.now(), hold: hold * 1000 };
+    this.cuts.push({ x0: cx - dx * half, y0: cy - dy * half, x1: cx + dx * half, y1: cy + dy * half, t0: performance.now(), hold: hold * 1000, k: 1, w: 1 });
     this.ghost = null;
+  }
+
+  /**
+   * Another cut, straight from a to b, `delay` s from now, at `k` of the light and `w` of the width: several can be
+   * in the air at once (the party: everyone at the table slashes the row).
+   */
+  strike(ax, ay, bx, by, { delay = 0, k = 1, w = 1, hold = 0.08 } = {}) {
+    if (this.reduced) return;
+    this.cuts.push({ x0: ax, y0: ay, x1: bx, y1: by, t0: performance.now() + delay * 1000, hold: hold * 1000, k, w });
   }
 
   /** The hint: a ghost of the blade crosses from a to b. */
@@ -172,7 +181,7 @@ export class Blade {
     const mark = this.armed && this.fine && p.on && !p.over && !p.touch ? 1 : 0;
     this.show += (mark - this.show) * (1 - Math.exp(-dt * 14));
 
-    const live = this.flash || this.ghost || (this.armed && (pts.length > 1 || this.show > 0.01));
+    const live = this.cuts.length || this.ghost || (this.armed && (pts.length > 1 || this.show > 0.01));
     if (!live) {
       if (this.dirty) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.c.width, this.c.height); this.dirty = false; }
       return;
@@ -220,11 +229,12 @@ export class Blade {
       }
     }
 
-    // The cut.
-    if (this.flash) {
-      const F = this.flash, ms = now - F.t0;
+    // The cuts.
+    for (let n = this.cuts.length - 1; n >= 0; n--) {
+      const F = this.cuts[n], ms = now - F.t0;
       const T = 62, H = Math.max(T + 30, F.hold), END = H + 300;
-      if (ms >= END) this.flash = null;
+      if (ms < 0) continue;
+      if (ms >= END) this.cuts.splice(n, 1);
       else {
         const head = outCubic(clamp(ms / T));
         // It lands whole, holds, then drains away the way the hand was going.
@@ -232,11 +242,11 @@ export class Blade {
         const x0 = F.x0 + (F.x1 - F.x0) * tail, y0 = F.y0 + (F.y1 - F.y0) * tail;
         const x1 = F.x0 + (F.x1 - F.x0) * head, y1 = F.y0 + (F.y1 - F.y0) * head;
         const settle = smooth(T, T + 70, ms);
-        const w = (ms < T ? 5.2 : 5.2 - 2.4 * smooth(T, H, ms)) * (1 - smooth(H, END, ms)) * unit;
+        const w = (ms < T ? 5.2 : 5.2 - 2.4 * smooth(T, H, ms)) * (1 - smooth(H, END, ms)) * unit * F.w;
         const [fp, fw] = this.lens(x0, y0, x1, y1, w, 0.86 - 0.36 * settle + 0.3 * smooth(H, H + 160, ms));
-        const k = 1 - smooth(H + 60, END, ms);
+        const k = (1 - smooth(H + 60, END, ms)) * F.k;
         // A breath of light off the blade over the whole frame, gone in a few frames.
-        const wash = 0.06 * (1 - clamp(ms / 130));
+        const wash = 0.06 * F.k * (1 - clamp(ms / 130));
         if (wash > 0.002) { g.shadowBlur = 0; g.fillStyle = `rgba(214, 222, 234, ${wash.toFixed(3)})`; g.fillRect(0, 0, this.w, this.h); }
         this.ribbon(fp, fw, 7, `rgba(170, 192, 232, ${(0.07 * k).toFixed(3)})`, 30, `rgba(170, 192, 232, ${(0.7 * k).toFixed(3)})`);
         this.light(fp, fw, k);
