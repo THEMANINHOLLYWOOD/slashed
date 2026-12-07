@@ -11,6 +11,9 @@ It also answers POST /api/ask the way the deployed site does, with the same code
 the Anthropic SDK (`python3 -m pip install --user anthropic`) and a key: put ANTHROPIC_API_KEY=... in .env.local
 next to this file (it is never committed), or export it before starting the server. Without either, the chat
 says it isn't set up and everything else works as before.
+
+And GET /api/sfx, which makes one of the app's sounds from its brief (slashed/api/sfx.py; tools/sfx.py is what calls
+it). That needs ELEVENLABS_API_KEY in .env.local or the environment, and the caller's token; without them it refuses.
 """
 import functools
 import http.server
@@ -48,8 +51,17 @@ def load_ask():
         return None
 
 
+def load_sfx():
+    """The sound endpoint (standard library only, so it always loads)."""
+    spec = importlib.util.spec_from_file_location("slashed_sfx", os.path.join(ROOT, "api", "sfx.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 load_env(os.path.join(HERE, ".env.local"))
 ASK = load_ask()
+SFX = load_sfx()
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -59,6 +71,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".mjs": "text/javascript",
         ".webmanifest": "application/manifest+json",
     }
+
+    def do_GET(self):
+        if self.path.split("?")[0] == "/api/sfx":
+            return SFX.serve(self)
+        super().do_GET()
 
     def do_POST(self):
         if self.path.split("?")[0] != "/api/ask":

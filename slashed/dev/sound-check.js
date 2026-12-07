@@ -16,9 +16,13 @@ import { toWav } from '/src/score.js';
 const outExpo = (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x));
 let last = null;
 
-export async function check({ sampleRate = 48000, seconds = 38 } = {}) {
+// `made: true` plays the same visit with the made-to-order sounds that have been rendered (assets/sfx), so the
+// two can be compared part by part: check() and then check({ made: true }).
+export async function check({ sampleRate = 48000, seconds = 38, made = false } = {}) {
   const ctx = new OfflineAudioContext(2, sampleRate * seconds, sampleRate);
-  const s = new Sound({ ctx, store: false });
+  let kit = null;
+  if (made) { kit = new (await import('/src/sfx.js')).Samples(); await kit.load(); }
+  const s = new Sound({ ctx, store: false, kit });
   const at = (t, fn) => ctx.suspend(t).then(() => { fn(); ctx.resume(); });
   const plan = [];
   const on = (t, fn) => plan.push([t, fn]);

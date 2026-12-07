@@ -1,0 +1,5 @@
+{
+  "functions": {
+    "api/sfx.py": { "maxDuration": 60 }
+  }
+}

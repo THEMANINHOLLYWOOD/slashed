@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#070402">
+  <title>Slashed · Sounds</title>
+  <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif&family=Inter:wght@400..600&display=swap">
+  <!--
+    Every sound of Slashed, to be judged by ear: what it is for, the brief it was made from (api/sfx.py), and
+    the file itself, played the way the app plays it (src/sfx.js: from where it really starts, the notes brought
+    into the key, the loops going round). One that has not been made yet says so.
+
+    Nothing here is part of the app. Open /dev/sounds.html.
+  -->
+  <style>
+    :root {
+      --bg: #070402; --ink: #f5efe2; --ink-2: rgba(245, 239, 226, .62); --ink-3: rgba(245, 239, 226, .36);
+      --silver: #d3d8e0; --hair: rgba(245, 239, 226, .1);
+      --display: "ivypresto-display", "Instrument Serif", ui-serif, "New York", Georgia, serif;
+      --sans: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif;
+      --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+      --ease: cubic-bezier(.16, .84, .24, 1);
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
+    body { margin: 0; padding: calc(env(safe-area-inset-top, 0px) + 56px) 24px calc(env(safe-area-inset-bottom, 0px) + 96px); }
+    main { max-width: 760px; margin: 0 auto; }
+    h1, h2, p, ol { margin: 0; padding: 0; font-weight: inherit; }
+    ol { list-style: none; }
+    .eyebrow { font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+    h1 { font: 400 clamp(40px, 9vw, 68px)/1 var(--display); letter-spacing: -.01em; margin-top: 18px; }
+    .count { margin-top: 18px; font: 400 15px/1.5 var(--sans); color: var(--ink-2); max-width: 44ch; }
+    .count b { font-weight: 500; color: var(--silver); }
+    .count code { font: 400 13px/1 var(--mono); color: var(--ink); }
+    h2 { font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); margin: 56px 0 6px; }
+    li { border-bottom: 1px solid var(--hair); }
+    .row {
+      display: grid; grid-template-columns: 22px minmax(0, 1fr) 132px; column-gap: 14px; align-items: start;
+      width: 100%; padding: 18px 0; text-align: left;
+      font: inherit; color: inherit; background: none; border: 0; cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .row:disabled { cursor: default; }
+    .row:focus-visible { outline: 1px solid var(--silver); outline-offset: 4px; border-radius: 4px; }
+    .glyph { width: 14px; height: 14px; margin-top: 8px; fill: var(--silver); transition: opacity .3s var(--ease), transform .3s var(--ease); }
+    .glyph .stop { opacity: 0; }
+    .row.on .glyph .go { opacity: 0; }
+    .row.on .glyph .stop { opacity: 1; }
+    .row:disabled .glyph { opacity: .18; }
+    .row:not(:disabled):active .glyph { transform: scale(.86); }
+    .name, .for, .brief { display: block; }
+    .name { font: 400 26px/1.1 var(--display); transition: color .3s var(--ease); }
+    .row:disabled .name { color: var(--ink-3); }
+    .row.on .name { color: #fff; }
+    .for { margin-top: 5px; font: 400 14px/1.35 var(--sans); color: var(--ink-2); }
+    .row:disabled .for { color: var(--ink-3); }
+    .brief { margin-top: 6px; font: 400 12.5px/1.45 var(--sans); color: var(--ink-3); max-width: 60ch; }
+    .side { display: grid; justify-items: end; row-gap: 8px; padding-top: 2px; }
+    canvas { width: 132px; height: 30px; display: block; }
+    .fact { font: 400 11px/1 var(--mono); letter-spacing: .04em; color: var(--ink-3); white-space: nowrap; }
+    @media (max-width: 520px) {
+      .row { grid-template-columns: 20px minmax(0, 1fr); row-gap: 12px; }
+      .side { grid-column: 2; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 0; }
+      canvas { flex: 0 1 132px; min-width: 0; width: auto; }
+      .name { font-size: 24px; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Slashed · Sounds</p>
+    <h1>Every sound, made to order.</h1>
+    <p class="count" id="count">&nbsp;</p>
+    <div id="list"></div>
+  </main>
+
+  <script type="module">
+    import { Samples, NOTES, tuning } from '../src/sfx.js';
+
+    // The order of the list is the order of the briefs; these only say where each part begins.
+    const PARTS = { tick: 'The opening', whoosh: 'The reel', tap: 'The controls', round: 'The party', whistle: 'The story', wind: 'The room' };
+    const NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+    const title = (id) => id[0].toUpperCase() + id.slice(1);
+    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    const kit = new Samples();
+    const rows = new Map();          // id → { btn, canvas, fact, bars, voice, until, from }
+    let ctx = null, bus = null, all = {}, have = [];
+
+    const $count = document.getElementById('count'), $list = document.getElementById('list');
+
+    function build() {
+      let html = '', open = false;
+      for (const [id, s] of Object.entries(all)) {
+        if (PARTS[id]) { html += `${open ? '</ol>' : ''}<h2>${PARTS[id]}</h2><ol>`; open = true; }
+        html += `<li><button class="row" data-id="${id}" disabled aria-label="${title(id)}: ${esc(s.for)}. Not made yet.">
+          <svg class="glyph" viewBox="0 0 14 14" aria-hidden="true"><path class="go" d="M2.5 1.2v11.6L12.5 7z"/><path class="stop" d="M2.5 2.5h9v9h-9z"/></svg>
+          <span><span class="name">${title(id)}</span><span class="for">${esc(s.for)}</span><span class="brief">${esc(s.text)}</span></span>
+          <span class="side"><canvas width="264" height="60" aria-hidden="true"></canvas><span class="fact">not made yet</span></span>
+        </button></li>`;
+      }
+      $list.innerHTML = html + (open ? '</ol>' : '');
+      for (const btn of $list.querySelectorAll('.row')) {
+        rows.set(btn.dataset.id, { btn, canvas: btn.querySelector('canvas'), fact: btn.querySelector('.fact'), bars: null, voice: null });
+        btn.addEventListener('click', () => toggle(btn.dataset.id));
+      }
+      for (const id of rows.keys()) draw(id, 0);
+      say();
+    }
+
+    function say() {
+      const n = [...rows.keys()].filter((id) => kit.has(id)).length, of = rows.size;
+      $count.innerHTML = have.length
+        ? `<b>${n} of ${of}</b> made${n < have.length ? ', loading' : ''}. Each plays the way the app plays it.`
+        : `<b>None of the ${of}</b> has been made yet. With the key in place, <code>python3 tools/sfx.py</code> makes them all.`;
+    }
+
+    // A sound as a row of bars: how loud it is, moment by moment, from where it starts to where it ends.
+    function shape(m, n = 44) {
+      const { buffer } = m, sr = buffer.sampleRate, a = Math.round(m.start * sr), b = Math.round(m.end * sr), per = (b - a) / n;
+      const out = new Float32Array(n);
+      for (let c = 0; c < buffer.numberOfChannels; c++) {
+        const d = buffer.getChannelData(c);
+        for (let k = 0; k < n; k++) {
+          let pk = 0;
+          for (let i = Math.floor(a + k * per), e = Math.floor(a + (k + 1) * per); i < e; i += 3) { const v = Math.abs(d[i]); if (v > pk) pk = v; }
+          if (pk > out[k]) out[k] = pk;
+        }
+      }
+      return out.map((v) => Math.pow(v / m.peak, 0.6));
+    }
+
+    function draw(id, p) {
+      const r = rows.get(id), g = r.canvas.getContext('2d'), W = r.canvas.width, H = r.canvas.height, n = 44, step = W / n;
+      g.clearRect(0, 0, W, H);
+      for (let k = 0; k < n; k++) {
+        const v = r.bars ? r.bars[k] : 0, h = Math.max(2, v * (H - 4));
+        g.fillStyle = !r.bars ? 'rgba(245, 239, 226, .1)' : k / n < p ? '#ffffff' : 'rgba(211, 216, 224, .5)';
+        g.fillRect(Math.round(k * step) + 1, Math.round((H - h) / 2), 2, Math.round(h));
+      }
+    }
+
+    function ready(id) {
+      const r = rows.get(id), m = kit.got.get(id);
+      if (!r || !m) return;
+      r.bars = shape(m);
+      const bits = [`${(m.end - m.start).toFixed(1)} s`];
+      if (all[id].loop) bits.push('loop');
+      if (NOTES.includes(id)) {
+        const t = m.tune || (m.tune = tuning(m));
+        if (t.hz) { const n = Math.round(69 + 12 * Math.log2((t.hz * t.rate) / 440)); bits.push(`in ${NOTE[((n % 12) + 12) % 12]}`); }
+      }
+      r.fact.textContent = bits.join(' · ');
+      r.btn.disabled = false;
+      r.btn.setAttribute('aria-label', `Play ${title(id)}: ${all[id].for}`);
+      draw(id, 0);
+      say();
+    }
+
+    function stop(id) {
+      const r = rows.get(id);
+      if (!r || !r.btn.classList.contains('on')) return;
+      r.btn.classList.remove('on');
+      if (all[id].loop) kit.loop(ctx, bus, id, 0, 0.08);
+      else if (r.voice) kit.drop(r.voice, ctx.currentTime);
+      r.voice = null;
+      draw(id, 0);
+    }
+
+    function toggle(id) {
+      if (!kit.has(id)) return;
+      if (!ctx) {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const out = ctx.createGain(); out.connect(ctx.destination);
+        bus = { out, send: ctx.createGain() };                       // no room here: the sound as it is
+      }
+      if (ctx.state === 'suspended') ctx.resume();
+      const r = rows.get(id), m = kit.got.get(id);
+      if (r.btn.classList.contains('on')) return stop(id);
+      for (const other of rows.keys()) stop(other);                  // one at a time
+      r.btn.classList.add('on');
+      if (all[id].loop) { kit.loop(ctx, bus, id, 0.09, 0.1); r.from = ctx.currentTime; r.len = m.end - m.start; r.until = Infinity; }
+      else {
+        r.voice = kit.play(ctx, bus, id, { level: 0.6 });
+        r.len = (m.end - m.start) / (NOTES.includes(id) && m.tune ? m.tune.rate : 1);
+        r.from = ctx.currentTime; r.until = r.from + r.len;
+      }
+      tick();
+    }
+
+    let raf = 0;
+    function tick() {
+      cancelAnimationFrame(raf);
+      let any = false;
+      for (const [id, r] of rows) {
+        if (!r.btn.classList.contains('on')) continue;
+        const t = ctx.currentTime;
+        if (t >= r.until + 0.05) { stop(id); continue; }
+        draw(id, ((t - r.from) % r.len) / r.len);
+        any = true;
+      }
+      if (any) raf = requestAnimationFrame(tick);
+    }
+
+    const list = await fetch(new URL('../assets/sfx/index.json', import.meta.url), { cache: 'no-cache' }).then((r) => r.json()).catch(() => null);
+    if (!list) $count.textContent = 'The list of sounds is missing: python3 tools/sfx.py --list writes it.';
+    else {
+      all = list.all || {}; have = list.have || [];
+      build();
+      kit.onReady = ready;
+      await kit.load();
+      say();
+    }
+    // For checks from the console.
+    window.__sounds = { kit, rows, toggle };
+  </script>
+</body>
+</html>

@@ -1,0 +1,196 @@
+{
+ "v": 1796626914,
+ "have": [
+  "blade",
+  "bloom",
+  "brake",
+  "close",
+  "coins",
+  "count",
+  "hit",
+  "invite",
+  "land",
+  "named",
+  "open",
+  "ping",
+  "reveal",
+  "riffle",
+  "right",
+  "rise",
+  "round",
+  "tap",
+  "tear",
+  "tick",
+  "tock",
+  "train",
+  "whistle",
+  "whoosh",
+  "win",
+  "wind",
+  "wrong"
+ ],
+ "all": {
+  "tick": {
+   "text": "Single soft mechanical clock tick, one-shot, close and dry",
+   "seconds": 0.5,
+   "loop": false,
+   "for": "The clock while the pack waits to be cut"
+  },
+  "tock": {
+   "text": "Single soft clock tock, lower and rounder than a tick, a small wooden click, one-shot, close and dry",
+   "seconds": 0.5,
+   "loop": false,
+   "for": "…and its answer"
+  },
+  "blade": {
+   "text": "Fast thin sword slash through the air, sharp metallic shing, short airy tail",
+   "seconds": 1.0,
+   "loop": false,
+   "for": "The stroke that cuts the pack"
+  },
+  "tear": {
+   "text": "Clear plastic cellophane wrapper torn open in one quick pull, crisp crackling rip, close",
+   "seconds": 0.9,
+   "loop": false,
+   "for": "The film of the pack giving way under the blade"
+  },
+  "hit": {
+   "text": "A big cinematic impact, one-shot: a sharp crack on the attack, a punchy low drum hit and a short boomy tail",
+   "seconds": 2.5,
+   "loop": false,
+   "for": "The pack lets go"
+  },
+  "named": {
+   "text": "High-quality interface sound: a soft magical glass chime sparkle, gentle and bright",
+   "seconds": 1.2,
+   "loop": false,
+   "for": "The card turns and their name is on it"
+  },
+  "whoosh": {
+   "text": "Bright airy swoosh passing by, a quick silky breath of air, high and light, one-shot",
+   "seconds": 1.2,
+   "loop": false,
+   "for": "One chapter gives way to the next"
+  },
+  "count": {
+   "text": "Short dry tick of a fingernail tapping a drinking glass once, bright and clear, close microphone",
+   "seconds": 0.5,
+   "loop": false,
+   "for": "A number climbing a step (played higher as it goes)"
+  },
+  "land": {
+   "text": "Soft weighty thump of a metal plate landing on a padded surface, short, close microphone",
+   "seconds": 1.2,
+   "loop": false,
+   "for": "A number lands"
+  },
+  "riffle": {
+   "text": "A deck of thin metal cards riffled quickly, crisp fluttering flicks ending in one neat tap, close and dry",
+   "seconds": 1.5,
+   "loop": false,
+   "for": "Cards issued: the stack builds"
+  },
+  "ping": {
+   "text": "A single soft sonar ping, one clean round tone with a short watery echo, calm",
+   "seconds": 1.5,
+   "loop": false,
+   "for": "The globe: a payment reaches a country"
+  },
+  "rise": {
+   "text": "High-quality trailer sound effect: a soft white-noise riser swelling upward and ending suddenly",
+   "seconds": 2.0,
+   "loop": false,
+   "for": "The breath before their type is revealed"
+  },
+  "reveal": {
+   "text": "A soft deep drum hit and a bright silver bell chord struck together, the bells ring out and fade slowly, cinematic",
+   "seconds": 3.0,
+   "loop": false,
+   "for": "Their type is revealed: the low hit"
+  },
+  "bloom": {
+   "text": "A shimmering silver bell swell that blooms and fades out slowly, bright and magical, one-shot",
+   "seconds": 3.0,
+   "loop": false,
+   "for": "…and the chime that opens above it"
+  },
+  "coins": {
+   "text": "A handful of coins cascading into a metal dish, bright jingling, settling at the end",
+   "seconds": 3.0,
+   "loop": false,
+   "for": "The finale: cashback comes back"
+  },
+  "tap": {
+   "text": "Single soft wooden button click, short and round, interface sound, one-shot",
+   "seconds": 0.5,
+   "loop": false,
+   "for": "Any button"
+  },
+  "open": {
+   "text": "A soft airy swish rising in pitch, a sheet of frosted glass sliding open, short and smooth",
+   "seconds": 0.7,
+   "loop": false,
+   "for": "The menu opens"
+  },
+  "close": {
+   "text": "A soft airy swish falling in pitch, a sheet of frosted glass sliding shut, short and smooth",
+   "seconds": 0.6,
+   "loop": false,
+   "for": "The menu closes"
+  },
+  "invite": {
+   "text": "A gentle notification chime, two soft bright glass taps close together, friendly",
+   "seconds": 1.0,
+   "loop": false,
+   "for": "Someone on Slash asks you into a party"
+  },
+  "round": {
+   "text": "Short modern game-show sting: one tight soft drum hit with a bright metallic shimmer, minimal",
+   "seconds": 1.2,
+   "loop": false,
+   "for": "A round of the party begins"
+  },
+  "right": {
+   "text": "A bright success chime, two quick rising glass bell notes, clean and short",
+   "seconds": 1.0,
+   "loop": false,
+   "for": "You called it"
+  },
+  "wrong": {
+   "text": "One soft muted knock on a hollow wooden box, low-mid pitched, short and dull, one-shot",
+   "seconds": 0.6,
+   "loop": false,
+   "for": "You did not"
+  },
+  "win": {
+   "text": "An elegant win flourish: shimmering rising chimes ending in a soft warm boom, cinematic",
+   "seconds": 3.0,
+   "loop": false,
+   "for": "The final: the winner is named"
+  },
+  "whistle": {
+   "text": "Far-off steam locomotive whistle, a single soft sustained toot echoing across a valley",
+   "seconds": 2.5,
+   "loop": false,
+   "for": "The train leaves the station"
+  },
+  "brake": {
+   "text": "A small train easing to a stop: a soft brake hiss, then one gentle metal clunk, close and calm",
+   "seconds": 1.8,
+   "loop": false,
+   "for": "The train comes to a stop"
+  },
+  "train": {
+   "text": "Steam train wheels clattering over rail joints, clear rhythmic clickety-clack at a steady tempo, mid-range, close",
+   "seconds": 8.0,
+   "loop": true,
+   "for": "The train rolling, under the story"
+  },
+  "wind": {
+   "text": "Soft night wind moving over desert dunes, airy and calm, a faint hiss of fine sand, constant and steady",
+   "seconds": 10.0,
+   "loop": true,
+   "for": "The dunes at night, under everything"
+  }
+ }
+}
