@@ -4,12 +4,14 @@ A year-in-review for Slash. You slash a sealed pack open, your card comes out
 with your name on it, and a reel of up to fourteen chapters plays on a dark 3D
 stage built around Slash's real card. Each figure says where it puts you among
 everyone else on Slash. It ends on a shelf of cards in clear cases, one per
-chapter, to pick from. There is also an overview page, a share poster with a
-ten-second looping video of it, a score that plays under the whole thing, and Slashed
+chapter, to pick from. There is also an overview page with the last chapter's
+wreath of cards playing at its head, a share picture and ten-second looping video of
+your card in that wreath, a score that plays under the whole thing, and Slashed
 Party: your year against other people's, played as a short game.
 
 The version before the party, the setup sentences and the three newer chapters
-is kept, untouched, in `slashed/classic/` (http://localhost:4173/classic/).
+is kept, untouched, in `slashed/classic/` (http://localhost:4173/classic/). The
+overview no longer links to it; the address still works.
 
 Dark first: the room is black, one light comes from above, and what glows is
 the cards. Mobile first.
@@ -51,12 +53,19 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   year, every chapter (or stop) to go straight to, the other ways through the
   year and the way out. Along the bottom a thin glass rail with a silver fill
   shows how far through you are; a tap on it goes to that part of the year.
-- **Angle.** On the reel the panel also has a row of chips for where the lens
-  stands: Default (the reel as it was cut), Orbit, Overhead, Low, Macro, Tilt.
-  The lit chip tapped again goes back to Default, and so does the first chip.
-  An angle lasts one sitting: closing the reel puts the lens back, so it opens
-  on Default the next time. Ask understands "default", "reset", "normal" and
-  "how it was" (`ANGLE_NAMES` in `scene.js`, `menuModel` in `story.js`).
+- **Angle.** On the reel the panel keeps one quiet line for the lens,
+  "Angle · Default +". Pressed, it opens in place into the angles as plain
+  words: Default (the reel as it was cut), Orbit, Overhead, Low, Macro, Tilt,
+  and Spatial last, after a slash. The lit angle pressed again goes back to
+  Default, and so does Default. Inside Spatial the same line is the seat, with
+  Leave Spatial last. An angle lasts one sitting: closing the reel puts the lens
+  back, so it opens on Default the next time. Ask understands "default",
+  "reset", "normal" and "how it was" (`ANGLE_NAMES` in `scene.js`, `menuModel`
+  in `story.js`).
+- **Going into Spatial and out of it** fades through black: the window goes
+  dark, the stage changes over under it, and the picture comes back up on the
+  same chapter. A second press while it changes is ignored. On the overview,
+  Spatial is one of the glass buttons under the hero.
 - **Ask about your year.** From the slash menu: a question in, the answer
   written in as it comes (`src/ask.js`, `ask.css`, and the server side in
   `api/ask.py`). It answers only from the year on screen, which the page sends
@@ -123,13 +132,34 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   view turns with it (iPhone asks for permission on the tap that opens it).
   Dragging still works, and is all there is on a desk.
 - **Everything on stage can be touched.** Hover or drag to play with it, tap it
-  for its own reaction (see the table below). A tap that lands on nothing moves
-  the reel on. A card that is being touched is asked for by where
+  for its own reaction (see the table below). **A tap on the design never skips
+  ahead**: the stage asks what is under the finger (`onDesign` in `scene.js`),
+  and a tap on the design itself (the globe, the tower, a card) is the design's.
+  The shot answers as it can, the globe turns a little under the finger, and the
+  chapter waits. Only a tap on the empty room moves the reel on; the floor, the
+  shaft of light, dust, glow and the agents' code wall count as room. A card that is being touched is asked for by where
   it rests, not where it has moved to (`overStream`, `overSheets` in
   `shots.js`), so it stays held instead of flickering as it turns or slides.
 - **The last screen** is a shelf: one Slash card per chapter, each sealed in a
   clear case with a printed label (chapter, figure, and its rank). Swipe along
-  it; tap the middle one to open that chapter.
+  it; press the middle one, for any length of time, to open that chapter. The
+  case comes forward toward the lens while its neighbours slide aside along the
+  arc, and the picture dissolves into the chapter, which starts on its own clock
+  (it is not held as if a hand were still on it, and a double click does not
+  skip past it). Any jump through the year moves the slashes and the line there
+  instead of snapping (`cases.js`, `story.js`).
+- **The overview's hero** has the last chapter's wreath playing in its head:
+  your card turning in its ring of the year's cards, a ripple running round it
+  every two beats, then letting go and closing again with a ring of light
+  (`src/hubring.js` plays `wreath.js` on the live stage, set into the page).
+  On a phone it stands above the hero's words, on a wide screen beside them;
+  its box has a feathered edge, so the light round it has none. It is still
+  while it is scrolled out of sight or a month is open, holds its first frame
+  for anyone who has asked for less motion, and lends the stage to the share
+  sheet and takes it back. Any other view gets the stage back from black.
+  Without a 3D stage the hero is words over the dunes, as before. Remove
+  `hubring.js`, its lines in `main.js` (`HubRing`, `hubRing`, `ring:` on the
+  Hub) and the `.ring-art` box in `hub.js` and `hub.css` to go back to that.
 - **Sound** is on. It starts with the first tap, swipe or key (a browser will
   not play a note before that) and there is no switch on screen. The M key
   mutes it and brings it back, and that choice is remembered. See "Sound"
@@ -150,7 +180,7 @@ Copy and rules live in `src/chapters.js`; the shot behind each is in `src/shots.
 | 7 | Countries | A globe; arcs to every country; the card flies the longest | Point at a landing: the figure becomes the miles. Drag to turn the globe |
 | 8 | Agents | A wall of requests scrolling by | Press "API" or "MCP": the wall shows only those calls and the figure follows |
 | 9 | Your type | One card, with the type cut into the metal where the Slash wordmark normally is | Tap the card: it flips and says one more fact. Drag to turn it |
-| 10 | Returned | Coins spiralling back into the card, then the wordmark | Tap the card: it flips, and the total splits into cashback, then yield |
+| 10 | Returned | The Slash card turns out of the dark; a wreath of 44 of the year's cards closes round it from the top, both ways at once, while coins come home to it; the ends meet under the card as the count lands and a ring of light goes out (`finale.js`) | Tap the card: it flips, and the total splits into cashback, then yield |
 
 While a hand is on something the chapter waits (up to 12 seconds; a picked
 month holds for up to a minute), so nobody is moved on mid-look.
@@ -383,7 +413,10 @@ glints · Drag to look around" once.
 never more, and after a stop's last page by one stop: while the train is
 already on its way, more taps only hurry it (up to 2.2 times); at a stop the
 first tap lands a figure that is still counting, and neither the page nor the
-train moves until the words have had 0.9 s on screen.
+train moves until the words have had 0.9 s on screen. A tap on the set that
+misses every marked piece is answered by the nearest one within a thumb's
+reach or, with none near, marks what can be touched and holds the train
+(`journey.js`, `rails.js`). A tap on the sky still turns the page.
 Jumping is still there for anyone who means it: the slashes at the top, the
 number keys and the list in the menu go straight to a stop.
 
@@ -646,9 +679,35 @@ waves.
 
 ## Sharing
 
-One poster, in 9:16 and 1:1: the type, the rank (only inside the top quarter),
-cards issued, top category and cashback, with the card and its scene. Merchant
-names and wire amounts never reach it (`posterFacts()` in `chapters.js`).
+The year is shared as the reel's last picture: your card, with your type cut
+into it, in its wreath of the year's cards, as a 9:16 image, a 1:1 image and a
+ten-second loop with the score. Under the ring: the type, the rank (only inside
+the top quarter), cards issued, top category and cashback. Merchant names and
+wire amounts never reach it (`posterFacts()` in `chapters.js`).
+
+### The year: your card in its wreath
+
+- **How it is made** (`src/ringloop.js`): the stage is lent to the sheet, as
+  for a chapter, and plays `wreath` (`src/wreath.js`), the finale made into a
+  round. The card breathes in its wreath; every two beats a ripple runs down
+  both halves like a hand along a harp, and twice the card turns over and back,
+  while the wreath turns slowly as one. At 6.1 s it lets go: it opens a little
+  and the two halves run back up to the top. On the hit (7.5 s) the card is
+  knocked once round, the halves race out both ways, meet under the card at
+  8.75 s and send out a ring of light. By ten seconds it is the first frame
+  again. Every frame is a pure function of where it is in the round
+  (`wreathAt`), so the film asks for any frame and the still is the first one.
+- **The frame**: the wordmark at the top, the ring in the room between it and
+  the words, the type block and the footer at the bottom, inside the part of
+  the frame the apps leave uncovered (`LOOP` in `loop.js`). Nothing is laid over
+  the ring. The same wreath stands at the head of the overview.
+- **Closing the sheet** gives the stage back to the view that lent it: the reel
+  plays its chapter again, Story's ride picks up where it was, the overview's
+  wreath comes back up.
+- **Without a 3D stage** the year is the poster (`renderPoster()` in
+  `share.js`), stills only. Remove `ringloop.js` and its lines in `share.js`
+  (`ring`, `rg`) and `main.js` (`ring:`) and the year is the poster and its
+  card over dunes (`loop.js`) again.
 
 ### A chapter of its own
 
@@ -715,8 +774,11 @@ of a party.
 
 ### The loop
 
-The type poster's third format is a ten-second video of the poster that ends
-on the frame it starts on: 1080×1920, 30 frames a second, with a score.
+The year's share and a chapter's each have a third format, a ten-second video
+that ends on the frame it starts on: 1080×1920, 30 frames a second, with a score. The year's is the
+wreath (above). `src/loop.js` is the earlier one, the poster's card over dunes,
+kept for when the wreath is taken out; its `LOOP` still sets the size, the rate,
+the safe area and the hit that every loop keeps to.
 
 - **Picture** (`src/loop.js`): the poster's own type, set inside the part of a
   9:16 frame that Reels, TikTok and Stories leave uncovered (250 px at the top,
@@ -949,6 +1011,10 @@ slashed/
     share.js        the share poster and sheet
     chapterloop.js  one chapter as a share: its still and its ten-second loop, from the live stage
     loop.js         the share loop: ten seconds of the poster, any frame on demand
+    finale.js       the last chapter: the card, its wreath of the year's cards, the coins
+    wreath.js       the finale as a ten-second round that loops (the year's share, the overview)
+    ringloop.js     the year as a share: the card in its wreath, still and loop, from the live stage
+    hubring.js      the overview's wreath: the live stage set into the hero
     score.js        the loop's score, and the instruments the app's sound plays
     film.js         the loop as an MP4, encoded in the browser
     sound.js        the app's own sound: the music, and when each made sound plays
@@ -1032,8 +1098,8 @@ height is what limits: the globe's box is tall enough to keep the whole globe
 in frame, the type chapter's close-up holds the card higher so its chip clears
 the headline, and the agents wall stands beside the figure instead of behind
 it. The overview is the one page with a second layout: from 1000 px wide the
-hero runs across the page, chapter cards go four to a row, and the types and a
-month's merchants sit in two columns.
+hero runs across the page with the wreath beside its words, chapter cards go
+four to a row, and the types and a month's merchants sit in two columns.
 
 ## Performance
 
