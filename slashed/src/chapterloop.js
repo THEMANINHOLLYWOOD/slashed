@@ -76,6 +76,8 @@ function wrap(g, text, maxW) {
 export class ChapterLoop {
   /**
    * @param spec   what the chapter says: { id, kicker, big, line, chip?, unit?, count?: (p) => string, shot: [name, params] }
+   *               (and for a stop of Story: `again(stage)`, which starts the shot over without a cut, and `link`, the
+   *               chapter whose page the shared link goes to)
    * @param year   for the wordmark
    * @param stage  the CardScene, lent for as long as this lives
    * @param fmt    'story' | 'square'
@@ -306,8 +308,12 @@ export class ChapterLoop {
   seek(to) {
     const S = this.stage;
     if (this.now == null || to < this.now - 1e-4) {
-      S.pending = { name: this.spec.shot[0], params: this.spec.shot[1] };
-      S.cut();
+      // (A shot that can begin again by itself does: `again` on the spec. Story's stops, where a cut would build the
+      // whole ride anew on every round of the loop.)
+      if (this.now == null || !this.spec.again || !this.spec.again(S)) {
+        S.pending = { name: this.spec.shot[0], params: this.spec.shot[1] };
+        S.cut();
+      }
       S.fade = 0;
       S.time = 0;                       // so everything that drifts with the stage's clock is where it was a loop ago
       this.now = 0;

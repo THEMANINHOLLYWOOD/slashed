@@ -460,7 +460,7 @@ export function openShare({ Y, type = null, card = null, loop = null, chapter = 
   const caption = party ? party.caption : ch
     ? `${ch.spec.kicker}: ${ch.spec.big}. My ${facts.year} on Slash. #Slashed${facts.year}`
     : `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}`;
-  const site = shareLink({ party: !!party, chapter: ch ? ch.spec.id : null, type: facts.type });
+  const site = shareLink({ party: !!party, chapter: ch ? ch.spec.link || ch.spec.id : null, type: facts.type });
   const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   // The chapter's piece: one player for its stills and its loop.
   const chapterLoop = async (scale) => {
@@ -477,7 +477,7 @@ export function openShare({ Y, type = null, card = null, loop = null, chapter = 
   const wrapEl = document.createElement('div');
   wrapEl.className = 'sheet-backdrop';
   wrapEl.innerHTML = `
-    <div class="sheet" role="dialog" aria-modal="true" aria-label="${party ? 'Share this party' : ch ? 'Share this chapter' : 'Share your type'}">
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="${party ? 'Share this party' : ch ? (ch.spec.what || 'Share this chapter') : 'Share your type'}">
       <div class="sheet-head">
         <h3>Share</h3>
         <button class="link quiet" data-act="close">Done</button>
