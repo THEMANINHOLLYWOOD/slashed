@@ -28,6 +28,9 @@
 //     than it. A stack is only as tall as the lowest the terrain gets anywhere
 //     in its cell, and the terrain is held down over every terrace and under
 //     the line, so no stack stands up into a page, a folded card or the girder.
+//   • Between two terraces the line is a real one on a bridge: a ballasted deck on a plate girder, carried by
+//     steel trestle piers. A pier's leg comes down to the highest card under its foot and stands on it; the
+//     cards keep UNDER below the line, well clear of the girder, so the piers stand in open air.
 //   `audit()` checks all of this against the set that was actually built.
 //
 // The air (`air`): the ground the mountain stands on fades out into the page's
@@ -60,8 +63,18 @@ const FALL = 1.2;               // how steeply the cards fall away from a terrac
 const WALL = 2.6;               // the steepest they may rise behind one
 const SHOULDER = 1.0;           // level ground either side of the line
 const BED = 1.0;                // away from the line the slope lies this far below it, so the line rides a ledge
-const UNDER = 0.62;             // between terraces the cards stay this far below the bed…
-const GIRDER = 0.34;            // …and the girder hangs this far below it
+const UNDER = 0.95;             // between terraces the cards stay this far below the bed…
+const GIRDER = 0.34;            // …the girder hangs this far below it, and the piers stand in the daylight between
+// The track, built like a real one at about 1:3.6 (standard gauge, 1.435 m between the rails, is 0.396 here).
+const GAUGE = 0.198;            // half the distance between the rails: the wheels' own track (buildTrain)
+const FORM = 0.011;             // the formation the ballast lies on: the deck's top, or the page's on a terrace
+const SLEEPER = 0.15;           // sleeper spacing (55 cm)
+const DECK = 0.5;               // half the deck's width, to the outside of its edge beams
+const PARAPET = 0.035;          // how far the edge beams stand above the deck
+const BANK = 0.1;               // the most the track leans into a curve (cant, 5.7°)
+const SINK = 0.04;              // how far the deck lies lower where it leans, so the sleepers' inner ends keep their ballast
+const PIER = 2.2;               // between two piers
+const JOINT = 3.3;              // one length of rail (12 m): the wheels knock at every joint
 const METAL = 2.2;              // how much of the room the stacks reflect, against the paper's 0.3
 const DEG = 180 / Math.PI;
 const T = 0.034;                // card stock
@@ -684,7 +697,7 @@ const BUILD = { depart, volume, spike, vendors, map: airfield, agents: works, cl
  */
 function makePath(n) {
   const ds = 0.05, s0 = -LEAD, s1 = (n - 1) * GAP + 2.4, N = Math.ceil((s1 - s0) / ds) + 2;
-  const X = new Float32Array(N), Y = new Float32Array(N), Z = new Float32Array(N), A = new Float32Array(N), B = new Float32Array(N);
+  const X = new Float32Array(N), Y = new Float32Array(N), Z = new Float32Array(N), A = new Float32Array(N), B = new Float32Array(N), Q = new Float32Array(N);
   const arc = GAP - 2 * LEVEL, top = (n - 1) * DROP;
   // A leg that runs r from the axis turns GAP / r: tight under the summit, broad at the foot.
   const turn = (i) => GAP / (R0 + i * DR), head = [0];
@@ -695,12 +708,16 @@ function makePath(n) {
     const u = clamp((s - i * GAP - LEVEL) / arc), e = u * u * (3 - 2 * u);
     X[k] = x; Z[k] = z; Y[k] = top - (i + e) * DROP; A[k] = head[i] + e * turn(i);
     B[k] = -Math.atan((DROP * 6 * u * (1 - u)) / arc);
+    // Cant: the track leans into the bend in step with how sharply it turns, so it comes on and goes off as gently
+    // as the curve itself (which is what a transition curve is for); the level at a stop is straight and flat.
+    // (It waits until the line is clear of the terrace, as the deck under it does: `formAt`.)
+    Q[k] = Math.min(BANK, 0.8 * turn(i) * 6 * u * (1 - u) / arc) * smooth(LEVEL + 0.3, LEVEL + 1.1, between(s, n));
     x += Math.cos(A[k]) * ds; z -= Math.sin(A[k]) * ds;
   }
   const at = (s, o) => {
     const f = clamp((s - s0) / ds, 0, N - 1.001), k = Math.floor(f), t = f - k;
     o.x = lerp(X[k], X[k + 1], t); o.y = lerp(Y[k], Y[k + 1], t); o.z = lerp(Z[k], Z[k + 1], t);
-    o.psi = lerp(A[k], A[k + 1], t); o.pitch = lerp(B[k], B[k + 1], t);
+    o.psi = lerp(A[k], A[k + 1], t); o.pitch = lerp(B[k], B[k + 1], t); o.bank = lerp(Q[k], Q[k + 1], t);
     return o;
   };
   // The mountain's axis. Each leg turns about the point where the inward normals of its two stops meet; those
@@ -737,6 +754,19 @@ const between = (s, n) => (s <= 0 || s >= (n - 1) * GAP ? -1 : Math.abs(s - Math
 const girderAt = (path, s, n) => Math.min(GIRDER * smooth(LEVEL + 1.2, LEVEL + 2.2, between(s, n)), path.at(s, {}).y);
 /** How far the cards stay below the rail bed at s: always further than the girder reaches. */
 const underAt = (s, n) => UNDER * smooth(LEVEL + 0.3, LEVEL + 1.1, between(s, n));
+const BK = {};
+/**
+ * A point of the track's cross-section [towards the viewer, up], leaned by the cant `c` about the line's middle.
+ * The sleepers, the rails and the train all lean by this one rule, so the wheels stay on the rails in a bend.
+ */
+const lean = (lz, y, c) => (c ? [lz * Math.cos(c) - y * Math.sin(c), y * Math.cos(c) + lz * Math.sin(c)] : [lz, y]);
+/** The formation at s: the deck's top, lying a little lower where the track leans (so the ballast under the low
+ *  ends of the sleepers stays deep), and the page's own top on a terrace. */
+const formAt = (path, s) => FORM - SINK * (path.at(s, BK).bank / BANK);
+/** The deck's underside at s: the girder's between two terraces, a slab's thickness under the formation elsewhere. */
+const deckAt = (path, s, n) => Math.min(formAt(path, s) - 0.008, 0.004 - girderAt(path, s, n));
+/** How tall the deck's edge beams stand at s: their full height wherever there is a girder, nothing on a terrace. */
+const parapetAt = (path, s, n) => PARAPET * smooth(0.02, GIRDER, girderAt(path, s, n));
 
 /** Paper that follows the line. Each strip is two edges, given as [towards the viewer, up] from the bed at s. */
 function strips(path, s0, s1, list, per = 1) {
@@ -1063,9 +1093,13 @@ function air(K, S, path, sites, hill) {
   const dusk = sprite(halo, 0xffc874, 0, 0, 0, hill.rad * 4.4, hill.peak * 2.5);
   dusk.renderOrder = 1;
 
-  // The lamps along the line, on its outer edge.
-  const lp = [], ls = [], o = {};
-  for (let s = path.s0 + 0.6; s <= path.s1; s += 1.3) { path.at(s, o); const q = rel(o, 0, 0.07, 0.5); lp.push(q[0], q[1], q[2]); ls.push(s); }
+  // The lamps along the line, on its outer edge beam (on a terrace, at the edge of the ballast).
+  const lp = [], ls = [], o = {}, n = sites.length;
+  for (let s = path.s0 + 0.6; s <= path.s1; s += 1.3) {
+    path.at(s, o);
+    const q = rel(o, 0, formAt(path, s, n) + parapetAt(path, s, n) + 0.024, DECK - 0.015);
+    lp.push(q[0], q[1], q[2]); ls.push(s);
+  }
   const lg = new THREE.BufferGeometry();
   lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
   lg.setAttribute('aS', new THREE.Float32BufferAttribute(ls, 1));
@@ -1103,6 +1137,70 @@ function air(K, S, path, sites, hill) {
 
 // ---------------------------------------------------------------- the world around them
 
+/** Ballast: crushed stone in a few greys warmed to the page, each stone lit from above. Its bump is its own height. */
+function ballastTex(K) {
+  const n = 256, [c, g] = canvas2d(n, n), [b, bg] = canvas2d(n, n);
+  g.fillStyle = '#1f1a15'; g.fillRect(0, 0, n, n);
+  bg.fillStyle = '#000'; bg.fillRect(0, 0, n, n);
+  const tones = ['#3b342c', '#4a4238', '#5a5045', '#2e2822', '#6a5e4e', '#433a30', '#55493a'];
+  for (let i = 0; i < 1700; i++) {
+    const x = rnd(i, 41) * n, y = rnd(i, 42) * n, r = 2.4 + rnd(i, 43) * 3.8, k = 5 + Math.floor(rnd(i, 44) * 3), a0 = rnd(i, 45) * TAU;
+    const pts = [];
+    for (let j = 0; j < k; j++) { const a = a0 + (j / k) * TAU, q = r * (0.68 + 0.32 * rnd(i * 7 + j, 46)); pts.push([Math.cos(a) * q, Math.sin(a) * q]); }
+    // Stones over an edge are drawn again on the far side, so the sheet tiles.
+    for (const dx of [-n, 0, n]) for (const dy of [-n, 0, n]) {
+      const cx = x + dx, cy = y + dy;
+      if (cx < -9 || cx > n + 9 || cy < -9 || cy > n + 9) continue;
+      const shape = (G, k2 = 1, ox = 0, oy = 0) => { G.beginPath(); pts.forEach(([px, py], j) => (j ? G.lineTo(cx + ox + px * k2, cy + oy + py * k2) : G.moveTo(cx + ox + px * k2, cy + oy + py * k2))); G.closePath(); };
+      shape(g); g.fillStyle = tones[Math.floor(rnd(i, 47) * tones.length)]; g.fill();
+      g.lineWidth = 1; g.strokeStyle = 'rgba(0,0,0,.55)'; g.stroke();
+      shape(g, 0.5, -r * 0.22, -r * 0.24); g.fillStyle = `rgba(255,236,204,${0.08 + rnd(i, 48) * 0.1})`; g.fill();
+      shape(bg); bg.fillStyle = `rgb(${110 + Math.floor(rnd(i, 49) * 140)},0,0)`; bg.fill();
+      shape(bg, 0.55, -r * 0.1, -r * 0.1); bg.fillStyle = '#fff'; bg.globalAlpha = 0.35; bg.fill(); bg.globalAlpha = 1;
+    }
+  }
+  const map = new THREE.CanvasTexture(c), bump = new THREE.CanvasTexture(b);
+  map.colorSpace = THREE.SRGBColorSpace;
+  for (const t of [map, bump]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; K.owned.push(t); }
+  return { map, bump };
+}
+
+/** Sleeper timber: dark, creosoted, the grain running the length of it. */
+function timberTex(K) {
+  const [c, g] = canvas2d(32, 256);
+  g.fillStyle = '#3b2c1f'; g.fillRect(0, 0, 32, 256);
+  for (let i = 0; i < 46; i++) {
+    const x = rnd(i, 61) * 32;
+    g.strokeStyle = rnd(i, 62) < 0.55 ? `rgba(0,0,0,${0.12 + rnd(i, 63) * 0.18})` : `rgba(255,214,160,${0.05 + rnd(i, 63) * 0.07})`;
+    g.lineWidth = 0.6 + rnd(i, 64) * 1.4;
+    g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 3, 80, x - 3, 170, x + 1, 256); g.stroke();
+  }
+  fibre(g, 32, 256, 0.9);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  K.owned.push(t);
+  return t;
+}
+
+/** A plate girder's web: flanges along its edges, a stiffener every 30 cm, rivets down the flanges. */
+function girderTex(K) {
+  const W = 128, H = 64, [c, g] = canvas2d(W, H);
+  g.fillStyle = '#2a231c'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#4d4133'; g.fillRect(0, 0, W, 6); g.fillRect(0, H - 6, W, 6);
+  for (const x of [20, 84]) {
+    g.fillStyle = '#463a2e'; g.fillRect(x, 0, 6, H);
+    g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x + 6, 0, 3, H);
+    g.fillStyle = 'rgba(255,230,190,.14)'; g.fillRect(x, 0, 1, H);
+  }
+  g.fillStyle = 'rgba(255,232,196,.32)';
+  for (let x = 3; x < W; x += 8) { g.fillRect(x, 2, 1.5, 1.5); g.fillRect(x, H - 3.5, 1.5, 1.5); }
+  fibre(g, W, H, 0.5);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8;
+  K.owned.push(t);
+  return t;
+}
+
 // Clearance: the ground, the pages and the bed lie flat and thin under the
 // hinges (which sit LIFT above them). The girder hangs GIRDER below the bed
 // between two terraces, where the cards keep UNDER below it.
@@ -1136,28 +1234,129 @@ function land(K, path, sites) {
     s.inner.add(page);
   }
 
-  // The line: a printed bed, two folded rails, and a girder where it leaves the ground.
-  const [c, g] = canvas2d(64, 128);
-  g.fillStyle = C.night; g.fillRect(0, 0, 64, 128);
-  g.fillStyle = C.coal; g.fillRect(18, 8, 28, 112);
-  fibre(g, 64, 128);
-  const bt = new THREE.CanvasTexture(c);
-  bt.colorSpace = THREE.SRGBColorSpace; bt.wrapS = bt.wrapT = THREE.RepeatWrapping; bt.anisotropy = 4;
-  K.owned.push(bt);
-  const add = (geo, mat, cast) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; K.root.add(m); };
-  const s0 = path.s0, s1 = path.s1, low = (s) => 0.004 - girderAt(path, s, n);
-  add(strips(path, s0, s1, [[() => [-0.42, 0.012], () => [0.42, 0.012]]], 0.26), K.std({ map: bt }), false);
-  const irons = [];
-  for (const z of [-0.15, 0.15]) {
-    irons.push([() => [z - 0.0175, 0.047], () => [z + 0.0175, 0.047]], [() => [z + 0.0175, 0.047], () => [z + 0.0175, 0.012]], [() => [z - 0.0175, 0.012], () => [z - 0.0175, 0.047]]);
-  }
-  add(strips(path, s0, s1, irons), K.paper('bone'), true);
+  // The line, built the way a real one is (the numbers are a standard-gauge track's, at the scale above):
+  //   • between two terraces a ballasted deck on a steel plate girder, with an edge beam either side that holds
+  //     the ballast in, carried on trestle piers that stand on the cards below (`piers`, once the mountain is up);
+  //     on a terrace there is no deck, and the ballast lies on the page;
+  //   • a bank of crushed stone, a timber sleeper in it every 55 cm, and two rails with a head, a web and a foot,
+  //     the head's top polished bright by the wheels and the rest of the rail dark with rust;
+  //   • through a curve the outer rail stands higher (cant): the sleepers, the rails and the train lean into the
+  //     bend together (`lean`) while the deck under them stays level, so the ballast is deeper on the high side.
+  const s0 = path.s0, s1 = path.s1, Q = {};
+  const add = (geo, mat, cast = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = cast; m.receiveShadow = true; K.root.add(m); return m; };
+  const leaned = (lz, y) => (s) => lean(lz, y, path.at(s, Q).bank);
+  const at = (lz, f) => (s) => [lz, f(s)];
+  const form = (s) => formAt(path, s, n), under = (s) => deckAt(path, s, n), top = (s) => form(s) + parapetAt(path, s, n);
+
+  // The deck. (Strips run clockwise round the section, so each face looks outwards.)
+  const E = DECK - 0.03;
+  const web = K.std({ map: girderTex(K), metalness: 0.55, roughness: 0.5, envMapIntensity: 0.9 });
+  const steel = K.std({ color: 0x3a3027, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.9 });
+  add(strips(path, s0, s1, [[at(DECK, top), at(DECK, under)], [at(-DECK, under), at(-DECK, top)]], 0.6), web);
   add(strips(path, s0, s1, [
-    [() => [0.42, 0.012], (s) => [0.42, low(s)]],
-    [(s) => [-0.42, low(s)], () => [-0.42, 0.012]],
-    [(s) => [0.42, low(s)], (s) => [-0.42, low(s)]],
-  ], 1.4), K.paper('slate/pin/coal/3'), true);
+    [at(E, form), at(E, top)], [at(E, top), at(DECK, top)],
+    [at(-DECK, top), at(-E, top)], [at(-E, top), at(-E, form)],
+    [at(DECK, under), at(-DECK, under)],
+  ]), steel);
+
+  // The ballast: a bank between the edge beams, its top following the sleepers' lean.
+  const bt = ballastTex(K);
+  add(strips(path, s0, s1, [
+    [at(-E, form), leaned(-0.38, 0.018)],
+    [leaned(-0.38, 0.018), leaned(0.38, 0.018)],
+    [leaned(0.38, 0.018), at(E, form)],
+  ], 0.76), K.std({ map: bt.map, bumpMap: bt.bump, bumpScale: 1.4, roughness: 0.95, envMapIntensity: 0.25 }), false);
+
+  // The sleepers: no two quite alike, none quite square to the line.
+  const list = [];
+  for (let s = s0 + 0.04; s <= s1; s += SLEEPER) list.push(s);
+  const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.052, 0.011, 0.66), K.std({ map: timberTex(K), roughness: 0.86 }), list.length);
+  const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YZX'), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
+  list.forEach((s, k) => {
+    path.at(s + (rnd(k, 51) - 0.5) * 0.014, Q);
+    const [lz, y] = lean((rnd(k, 52) - 0.5) * 0.01, 0.0185, Q.bank);
+    v.set(Q.x + Math.sin(Q.psi) * lz, Q.y + y, Q.z + Math.cos(Q.psi) * lz);
+    eu.set(-Q.bank, Q.psi + (rnd(k, 53) - 0.5) * 0.026, Q.pitch);
+    sleepers.setMatrixAt(k, m4.compose(v, qt.setFromEuler(eu), one));
+    const tone = 0.7 + 0.38 * rnd(k, 54);
+    sleepers.setColorAt(k, col.setRGB(tone, tone * 0.96, tone * 0.9));
+  });
+  sleepers.castShadow = sleepers.receiveShadow = true;
+  sleepers.frustumCulled = false;
+  K.root.add(sleepers);
+
+  // The rails, on the sleepers: foot, web and head (a light flat-bottomed rail).
+  const RAIL = [[-0.016, 0.024], [-0.016, 0.027], [-0.003, 0.0305], [-0.003, 0.0385], [-0.0085, 0.04], [-0.0085, 0.0455], [-0.006, 0.047],
+    [0.006, 0.047], [0.0085, 0.0455], [0.0085, 0.04], [0.003, 0.0385], [0.003, 0.0305], [0.016, 0.027], [0.016, 0.024]];
+  const head = [], body = [];
+  for (const z of [-GAUGE, GAUGE]) for (let j = 0; j < RAIL.length - 1; j++) {
+    const a = RAIL[j], b = RAIL[j + 1];
+    (j === 6 ? head : body).push([leaned(z + a[0], a[1]), leaned(z + b[0], b[1])]);
+  }
+  add(strips(path, s0, s1, head), K.std({ color: 0xf3e9d6, metalness: 1, roughness: 0.16, envMapIntensity: 1.8 }));
+  add(strips(path, s0, s1, body), K.std({ color: 0x5c4231, metalness: 0.45, roughness: 0.68, envMapIntensity: 0.7 }));
 }
+
+/**
+ * The piers: a steel trestle bent under the girder every PIER between two terraces, standing on whatever is under
+ * each leg. A leg comes down until it meets the highest card anywhere under its foot (five soundings across a
+ * footprint wider than a seam, so it never drops into one) and stands on a plate there: it rests on the cards and
+ * never passes into them, and nothing else stands under the deck (the cards keep UNDER below the line). Each bent
+ * is braced across in panels, a strut and a cross to each, and carries the girder on a cap beam.
+ */
+function piers(K, path, n, hill) {
+  const o = {}, LEG = 0.34, parts = [];
+  const sound = (lz) => {
+    let h = 0;
+    for (const [dx, dz] of [[0, 0], [-0.042, -0.042], [0.042, -0.042], [-0.042, 0.042], [0.042, 0.042]]) {
+      const p = rel(o, dx, 0, lz + dz);
+      h = Math.max(h, hill.topAt(p[0], p[2]));
+    }
+    return h;
+  };
+  const member = (lz0, y0, lz1, y1, w, d = w) => parts.push({ a: rel(o, 0, y0 - o.y, lz0), b: rel(o, 0, y1 - o.y, lz1), w, d, psi: o.psi });
+  for (let i = 0; i < n - 1; i++) {
+    const a = i * GAP + LEVEL + 2.3, b = (i + 1) * GAP - LEVEL - 2.3, k = Math.max(1, Math.round((b - a) / PIER));
+    for (let j = 0; j <= k; j++) {
+      const s = lerp(a, b, j / k);
+      path.at(s, o);
+      const cap = o.y + deckAt(path, s, n), y1 = cap - 0.05;
+      const feet = [sound(-LEG), sound(LEG)];
+      if (y1 - Math.max(...feet) < 0.12) continue;
+      member(-0.43, cap - 0.025, 0.43, cap - 0.025, 0.05, 0.09);
+      feet.forEach((f, side) => {
+        const lz = side ? LEG : -LEG;
+        member(lz, f, lz, y1, 0.058);
+        member(lz - 0.055, f + 0.006, lz + 0.055, f + 0.006, 0.012, 0.11);     // the plate it stands on
+      });
+      // Panels of bracing, from the top down to just above the higher of the two feet.
+      const lv = [], low = Math.max(...feet) + 0.1;
+      for (let y = y1 - 0.08; y > low + 0.12; y -= 0.5) lv.push(y);
+      if (lv.length && lv[lv.length - 1] - low > 0.2) lv.push(low);
+      lv.forEach((y, q) => {
+        member(-LEG, y, LEG, y, 0.026);
+        if (q) { member(-LEG, lv[q - 1], LEG, y, 0.016); member(LEG, lv[q - 1], -LEG, y, 0.016); }
+      });
+    }
+  }
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), K.std({ color: 0x3d3229, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.9 }), Math.max(1, parts.length));
+  const m4 = new THREE.Matrix4(), A = new THREE.Vector3(), B = new THREE.Vector3(), f = new THREE.Vector3(), d = new THREE.Vector3(), z = new THREE.Vector3();
+  parts.forEach((p, k) => {
+    A.fromArray(p.a); B.fromArray(p.b);
+    const len = A.distanceTo(B);
+    f.set(Math.cos(p.psi), 0, -Math.sin(p.psi));
+    d.subVectors(B, A).normalize();
+    z.crossVectors(f, d).normalize();
+    m4.makeBasis(f, d, z).scale(v3(p.d, len, p.w)).setPosition(A.add(B).multiplyScalar(0.5));
+    mesh.setMatrixAt(k, m4);
+  });
+  mesh.count = parts.length;
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.frustumCulled = false;
+  K.root.add(mesh);
+  return { count: parts.length, parts };
+}
+const v3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // Clearance: the train is 0.46 wide (wheels included) and rides in the corridor,
 // where nothing else is built. Each of its three cars follows the line on its
@@ -1194,7 +1393,10 @@ function buildTrain(K) {
   })();
   const wheelMats = [K.edge, K.std({ map: wheelTex }), K.std({ map: wheelTex })];
   const wheelGeo = new THREE.CylinderGeometry(WHEEL, WHEEL, 0.03, 22);
-  const wheel = (x) => { const m = new THREE.Mesh(wheelGeo, wheelMats); m.position.set(x, WHEEL + 0.047, WID / 2 + 0.022); m.rotation.x = HALF; m.castShadow = true; train.add(m); wheels.push(m); };
+  // A wheel each side, each on its rail (GAUGE): the tread on the head, the flange just inside it.
+  const wheel = (x) => {
+    for (const z of [1, -1]) { const m = new THREE.Mesh(wheelGeo, wheelMats); m.position.set(x, WHEEL + 0.047, z * (WID / 2 + 0.022)); m.rotation.x = HALF; m.castShadow = true; train.add(m); wheels.push(m); }
+  };
 
   const coal = K.paper('coal'), cream = K.paper('cream');
   // Two coaches.
@@ -1240,11 +1442,21 @@ function buildTrain(K) {
   head.position.set(1.573, BASE + 0.17, 0);
   train.add(head);
 
-  // Smoke: seven scalloped rounds, each its own sheet, let go one at a time.
-  const puffs = [];
-  for (let i = 0; i < 7; i++) {
-    const m = K.card(blob(0.1, 7), i % 2 ? 'bone' : 'cream', 0.016);
-    m.castShadow = false;
+  // Smoke: soft rounds of steam, let go one at a time. Each is a little cloud of its own (a few lobes, no two
+  // alike), so the plume is lumpy as real smoke is and never a row of the same disc.
+  const puffs = [], W = 64;
+  for (let i = 0; i < 16; i++) {
+    const [c, g] = canvas2d(W, W);
+    for (let j = 0; j < 4; j++) {
+      const x = 20 + rnd(i * 5 + j, 81) * 24, y = 20 + rnd(i * 5 + j, 82) * 24, r = 12 + rnd(i * 5 + j, 83) * 10;
+      const q = g.createRadialGradient(x, y, 0, x, y, r);
+      q.addColorStop(0, 'rgba(255,255,255,.55)'); q.addColorStop(0.55, 'rgba(255,255,255,.22)'); q.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = q; g.fillRect(0, 0, W, W);
+    }
+    const map = new THREE.CanvasTexture(c);
+    K.owned.push(map);
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: 0xb3a691, transparent: true, depthWrite: false, opacity: 0 }));
+    m.renderOrder = 4;
     m.visible = false;
     K.root.add(m);
     puffs.push({ m, born: -99, x: 0 });
@@ -1256,7 +1468,24 @@ function buildTrain(K) {
     m.position.x -= g.userData.at;
     g.add(m);
   }
-  return { cars, wheels, puffs, stackX: 1.4 - 1.05, top: BASE + 0.48 };
+  // The motion, on both sides of the engine (the far side a quarter turn behind, as a real engine's cranks are
+  // set): a coupling rod joining the three drivers' crank pins, and a main rod from the middle one to a crosshead
+  // that slides in and out of the cylinder. All of it turns with the wheels (`rods` in the update).
+  const steel = K.std({ color: 0xe6dac4, metalness: 0.9, roughness: 0.3, envMapIntensity: 1.4 });
+  const rods = [];
+  for (const side of [1, -1]) {
+    const z = side * (WID / 2 + 0.022);
+    // (The cylinder stands just clear of the leading driver, which reaches 0.455.)
+    const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.08, 14), coal);
+    cyl.rotation.z = HALF; cyl.position.set(0.5, WHEEL + 0.047, side * (WID / 2 + 0.008)); cyl.castShadow = true;
+    const couple = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.016, 0.008), steel);
+    const main = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.014, 0.008), steel);
+    const cross = new THREE.Mesh(new THREE.BoxGeometry(0.034, 0.022, 0.012), steel);
+    couple.position.z = z + side * 0.023; main.position.z = cross.position.z = z + side * 0.033;
+    for (const m of [cyl, couple, main, cross]) { m.castShadow = true; cars[0].add(m); }
+    rods.push({ couple, main, cross, phase: side > 0 ? 0 : HALF });
+  }
+  return { cars, wheels, puffs, rods, stackX: 1.4 - 1.05, top: BASE + 0.48 };
 }
 
 // ---------------------------------------------------------------- folding
@@ -1339,13 +1568,23 @@ function auditHill(st) {
   let worst = 0, where = 0;
   for (let s = st.path.s0; s <= st.path.s1; s += 0.1) {
     st.path.at(s, o);
-    const under = o.y + 0.004 - girderAt(st.path, s, st.n);
-    for (const z of [-0.46, -0.23, 0, 0.23, 0.46]) {
+    const under = o.y + deckAt(st.path, s, st.n);
+    if (lean(-0.33, 0.013, o.bank)[1] < formAt(st.path, s, st.n) - 0.0005) out.push(`the sleepers dip into the deck at ${s.toFixed(1)}`);
+    for (const z of [-0.53, -0.36, -0.18, 0, 0.18, 0.36, 0.53]) {
       const p = rel(o, 0, 0, z), d = hill.topAt(p[0], p[2]) - under;
       if (d > worst) { worst = d; where = s; }
     }
   }
   if (worst > 0.0005) out.push(`the cards reach ${worst.toFixed(3)} into the line at ${where.toFixed(1)}`);
+  // A pier's leg stands on the highest card under it: none may stand above its foot plate.
+  if (st.piers) for (const p of st.piers.parts) {
+    if (Math.abs(p.a[0] - p.b[0]) > 1e-4 || Math.abs(p.a[2] - p.b[2]) > 1e-4 || p.w < 0.05) continue;     // the legs only
+    const foot = Math.min(p.a[1], p.b[1]);
+    for (const [dx, dz] of [[-0.03, -0.03], [0.03, -0.03], [-0.03, 0.03], [0.03, 0.03], [0, 0]]) {
+      const d = hill.topAt(p.a[0] + dx, p.a[2] + dz) - foot;
+      if (d > 0.0005) { out.push(`a pier leg passes ${d.toFixed(3)} into the cards at ${p.a[0].toFixed(1)},${p.a[2].toFixed(1)}`); break; }
+    }
+  }
   return out;
 }
 
@@ -1520,6 +1759,7 @@ export const rails = {
     land(K, path, st.site);
     Object.assign(st, buildTrain(K));
     st.hill = mountain(K, S, path, st.site);
+    st.piers = piers(K, path, st.n, st.hill);
     st.air = air(K, S, path, st.site, st.hill);
     S.world.add(K.root);
     // Where each stop's cards top out once they stand (the caption above has to stay clear of them).
@@ -1533,7 +1773,8 @@ export const rails = {
 
     st.pos = p.at ?? 0;
     st.x = st.pos * GAP;
-    st.vel = 0; st.lead = 0; st.puffT = 0; st.puffI = 0;
+    st.vel = 0; st.vel0 = 0; st.lead = 0; st.puffT = 0; st.puffI = 0; st.chuff = 0;
+    st.slack = st.cars.map(() => ({ x: 0, v: 0 }));
     st.key = null; st.cutT = 0; st.zone = -1; st.move = null; st.last = null;
     // Arriving from the overview, the ride fades up slowly and the first shot is a crane down onto the mountain.
     st.arrive = p.arrive && !S.reduced ? 0 : null;
@@ -1556,14 +1797,38 @@ export const rails = {
     st.vel += (v - st.vel) * damp(5, dt);
     st.x = x;
 
-    // The train: each car sits on its own spot of the line and takes its heading and its slope; wheels roll with the ground.
-    const bob = Math.sin(x * 9) * 0.0035 * clamp(Math.abs(st.vel) * 0.3);
-    for (const g of st.cars) {
-      path.at(x + g.userData.at, O);
-      g.position.set(O.x, O.y + bob, O.z);
-      g.rotation.set(0, O.psi, O.pitch);
-    }
+    // The train. Each car sits on its own spot of the line and takes its heading, its slope and the track's lean,
+    // and on top of that does what a real one does: the couplings stretch as it pulls away and close up as it
+    // brakes (each car on a spring, a little under-damped, so it settles with one small surge), every wheelset
+    // dips at the rail joints, and at speed the cars rock a little on their springs.
+    const acc = dt > 0 ? (st.vel - st.vel0) / dt : 0, pace = clamp(Math.abs(st.vel) / 3);
+    st.vel0 = st.vel;
+    st.cars.forEach((g, i) => {
+      const sp = st.slack[i];
+      if (dt > 0) {
+        const want = i * clamp(-acc * 0.004, -0.03, 0.03);
+        sp.v += ((want - sp.x) * 70 - sp.v * 7) * Math.min(dt, 1 / 30);
+        sp.x += sp.v * Math.min(dt, 1 / 30);
+      }
+      const s = x + g.userData.at + sp.x;
+      path.at(s, O);
+      const knock = (d) => { const j = (((s + d) % JOINT) + JOINT) % JOINT, q = Math.min(j, JOINT - j) / 0.045; return Math.exp(-q * q) * pace; };
+      const kf = knock(0.3), kr = knock(-0.3);
+      g.position.set(O.x, O.y - 0.004 * (kf + kr), O.z);
+      g.rotation.set(-O.bank + Math.sin(t * 2.6 + i * 1.9) * 0.009 * pace, O.psi, O.pitch + 0.009 * (kr - kf));
+    });
     for (const w of st.wheels) w.rotation.y = -x / WHEEL;
+    // The rods: the crank pins go round with the drivers (0.045 out from the axle), the coupling rod rides them
+    // level, and the main rod runs from the middle pin to the crosshead sliding on the cylinder's line.
+    const ax = WHEEL + 0.047, crank = 0.045;
+    for (const r of st.rods) {
+      const th = -x / WHEEL + r.phase, cx = Math.cos(th) * crank, cy = Math.sin(th) * crank;
+      r.couple.position.x = cx; r.couple.position.y = ax + cy;
+      const px = 0.03 + cx, xh = px + Math.sqrt(0.36 * 0.36 - cy * cy);
+      r.main.position.set((px + xh) / 2, ax + cy / 2, r.main.position.z);
+      r.main.rotation.z = Math.atan2(-cy, xh - px);
+      r.cross.position.set(xh, ax, r.cross.position.z);
+    }
     st.cars[0].updateMatrixWorld();
 
     // Where the train is decides which cards should stand; each then takes its
@@ -1592,22 +1857,34 @@ export const rails = {
       H.minute.rotation.z = -H.k * H.h * TAU;
     }
 
-    // Smoke: a round is let go every half second, rises above the roofs, trails back down the line and closes up again.
+    // Smoke. The engine chuffs with its drivers, four beats to a turn of them (and never more than six a second,
+    // when the beats run together into one plume); standing, it lets go a slow round every second and a half. A
+    // round stays where it was let go and the train runs out from under it; it leaves the stack fast, slows,
+    // opens out and thins away, drifting back over the mountain on a light air (away from every lens).
+    const moving = Math.abs(st.vel) > 0.08;
+    st.chuff += Math.abs(st.vel) * dt;
     st.puffT += dt;
-    if (st.puffT > 0.55) {
-      st.puffT = 0;
-      const q = st.puffs[st.puffI++ % st.puffs.length];
-      st.cars[0].localToWorld(V.set(st.stackX, st.top + 0.08, (st.puffI % 7) * 0.02 - 0.06));
+    if (moving ? st.chuff >= Math.max((TAU * WHEEL) / 4, Math.abs(st.vel) / 6) : st.puffT > 1.5) {
+      st.chuff = 0; st.puffT = 0;
+      const i = st.puffI++, q = st.puffs[i % st.puffs.length], k = moving ? clamp(Math.abs(st.vel) / 6) : 0;
+      st.cars[0].localToWorld(V.set(st.stackX, st.top + 0.06, 0));
       path.at(x + 1.4, O);
-      q.born = t; q.x = V.x; q.y = V.y; q.z = V.z; q.dx = -Math.cos(O.psi) * 0.5; q.dz = Math.sin(O.psi) * 0.5;
-      q.m.rotation.y = O.psi;
+      q.born = t; q.x = V.x; q.y = V.y; q.z = V.z;
+      // At speed a round is gone within a few car lengths; standing, it hangs over the engine a while.
+      q.life = lerp(3.2, 1.3, k); q.rise = lerp(0.5, 0.7, k); q.size = lerp(0.7, 0.95, k) * (0.85 + 0.3 * rnd(i, 71));
+      q.dx = -Math.sin(O.psi) * 0.2; q.dz = -Math.cos(O.psi) * 0.2; q.spin = (rnd(i, 72) - 0.5) * 0.8;
+      q.m.material.rotation = rnd(i, 73) * TAU;
     }
     for (const q of st.puffs) {
-      const a = (t - q.born) / 3.4;
+      const a = (t - q.born) / (q.life || 3);
       q.m.visible = a > 0 && a < 1;
       if (!q.m.visible) continue;
-      q.m.position.set(q.x + q.dx * a, q.y + a * 1.5, q.z + q.dz * a);
-      q.m.scale.setScalar(ease.out(span(a, 0, 0.2)) * (1 - ease.inOut(span(a, 0.4, 0.6))) * (0.8 + a * 0.6) + 0.0001);
+      const up = 1 - Math.exp(-3 * a);
+      q.m.position.set(q.x + q.dx * a, q.y + q.rise * up, q.z + q.dz * a);
+      q.m.material.rotation += q.spin * dt;
+      const w = q.size * 0.36 * ease.out(span(a, 0, 0.12)) * (0.45 + 1.2 * up) + 0.0001;
+      q.m.scale.set(w, w, 1);
+      q.m.material.opacity = 0.62 * (1 - ease.inOut(span(a, 0.12, 1)));
     }
 
     // The camera. At speed it leads the train a little.

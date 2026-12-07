@@ -272,6 +272,16 @@ so nothing touches (`rails.audit(S)` checks the set that was actually built
 and returns an empty list). The gullies and treads only ever lower the slope,
 so they cannot put a card in front of a lens.
 
+**The line** is a railway on a viaduct, not a stripe laid on the cards: a
+plate-girder deck with riveted webs and edge beams, a ballast bed with timber
+sleepers and steel rails (polished heads, rusted webs), canted into the curves,
+carried on braced steel trestles that stand on the card stacks below (`land()`
+and `piers()` in `rails.js`). Lamps sit on the edge beams. The train's wheels sit
+on both rails, its coupling and connecting rods turn with them, the cars take up
+slack between them, knock over rail joints and lean into the cant, and the
+engine puffs soft smoke in time with its beat. `rails.audit(S)` also checks
+the sleepers clear the deck and every trestle leg reaches the ground.
+
 **The air** (`air()` in `rails.js`) is light only, added to the picture and
 faded out close to the lens: three drifting sheets of mist round the foot and
 two thinner bands part of the way up, streaks of cloud beyond the summit, a
@@ -558,7 +568,7 @@ slashed/
     sealed.js       the vacuum-sealed pouch and its symbols
     cases.js        the last screen: cards in clear cases
     journey.js      Story: where the train is, and what each stop says
-    rails.js        Story: the paper line, the train and the pop-up stops
+    rails.js        Story: the viaduct, the train and the pop-up stops
     menu.js         the one control: the slash in the corner and its panel
     dive.js         the deep dive: every figure behind the chapter on screen
     glass.js        liquid glass, applied to the controls by selector
