@@ -33,6 +33,14 @@
 //     cards keep UNDER below the line, well clear of the girder, so the piers stand in open air.
 //   `audit()` checks all of this against the set that was actually built.
 //
+// The acts. A page that has opened does not then stand still: every stop performs its figure while the train
+// waits (`K.act`, and the three things built on it: `K.on`, a light that catches; `K.climb`, light that fills a
+// wall of windows from the ground up; and a hinge told to wait, `after`, so a row of cards stands up one by one
+// in time with the number counting above it). An act is on a clock of its own, which starts when the stop's
+// shot comes on. None of it moves a card out of the ground it was built over: a late card stands in its own
+// strip like any other, lights are only light, and whatever slides or turns does so inside its own sheet and
+// no further than where it was cut (so `audit()` and the caption's clearance, taken as built, still hold).
+//
 // The air (`air`): the ground the mountain stands on fades out into the page's
 // dunes, a sea of mist lies round its foot and a thinner band half-way up, a
 // few clouds hang at the summit, every stop has a glow and the line is strung
@@ -90,15 +98,15 @@ const HALF = Math.PI / 2;
 const WHEEL = 0.085;
 const WIRE = 0.95;              // where the telegraph wires leave their poles
 
-// Night paper, all in the gold family: umber ground, cream and charcoal stock,
-// gold foil, gold light, bronze for the far things. (The papers keep the names
-// they were cut under: `orange` and `rust` are golds now, `cobalt` is bronze,
-// `sky` is pale gold, and `night` and `page` are umber.)
+// Night paper, all in the silver family: graphite ground, white and charcoal stock,
+// silver foil, cool light, pewter for the far things. (The papers keep the names
+// they were cut under: `gold`, `orange` and `rust` are silvers now, `cobalt` is pewter,
+// `sky` is pale silver, and `night` and `page` are graphite.)
 const C = {
-  ground: '#150f09', page: '#20170d', night: '#2a1e11', cream: '#efe5cf', bone: '#f8f4ea',
-  coal: '#2b2722', slate: '#544a3c', gold: '#e6b34a', orange: '#ffc23d', rust: '#b47a16',
-  cobalt: '#9a6a17', sky: '#dcb869',
-  lit: '#ffb52e',               // light seen through a cut window
+  ground: '#0c0d10', page: '#16181d', night: '#1e2128', cream: '#e4e7ee', bone: '#f4f5f8',
+  coal: '#26282d', slate: '#474c57', gold: '#c9cfda', orange: '#e3e8f1', rust: '#8b93a3',
+  cobalt: '#6f7889', sky: '#b9c1d0',
+  lit: '#eef3ff',               // light seen through a cut window
 };
 
 // ---------------------------------------------------------------- paper
@@ -280,7 +288,9 @@ function makeKit(reduced) {
   const mats = new Map();
   const std = (o) => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.3, ...o });
   const edge = std({ color: C.bone });            // the white core every cut shows
-  const pops = [], spins = [], sways = [], owned = [];
+  const pops = [], spins = [], sways = [], owned = [], acts = [];
+  // Which stop is being built (-1 between stops).
+  const si = () => (K.stop == null ? -1 : Math.round(K.stop / GAP));
 
   /** Card stock by name: 'cream', or 'cream/stripes/coal/3' for a printed sheet. */
   const paper = (spec) => {
@@ -328,16 +338,17 @@ function makeKit(reduced) {
   const sign = (w, h, base, draw) => printed(rect(w, h), [-w / 2, 0, w, h], base, draw);
 
   /**
-   * A hinge on the ground at (x, z). It folds back (dir −1) or forward (+1).
+   * A hinge on the ground at (x, z). It folds back (dir −1) or forward (+1). `after` keeps it down until its
+   * stop's act has run that many seconds: a row of them stands up one at a time.
    */
-  const pop = (x, z, name, dir = -1) => {
+  const pop = (x, z, name, dir = -1, after = null) => {
     const g = new THREE.Group();
     g.position.set(x, dir < 0 ? LIFT : LIFT + T, z);
     (K.into || root).add(g);
     const i = pops.length, stop = K.stop;
     // A stop's cards answer to the stop (so the whole page opens as the train
     // pulls in); anything between stops answers to the train passing it.
-    pops.push({ g, x, z, dir, name, stop, u: stop == null ? 0 : x - stop, lag: z < ROW.b - 0.5 ? 2 * ROW_LAG : z < ROW.a - 0.5 ? ROW_LAG : 0, r: 0, o: 0, j: rnd(i, 3) * 0.4, j2: rnd(i, 4) * 0.4, ph: rnd(i, 5) * TAU });
+    pops.push({ g, x, z, dir, name, stop, after, si: si(), u: stop == null ? 0 : x - stop, lag: z < ROW.b - 0.5 ? 2 * ROW_LAG : z < ROW.a - 0.5 ? ROW_LAG : 0, r: 0, o: 0, j: rnd(i, 3) * 0.4, j2: rnd(i, 4) * 0.4, ph: rnd(i, 5) * TAU });
     return g;
   };
   /** Stand a card on a hinge. Layer 0 is the back sheet; each layer is one sheet nearer the viewer. */
@@ -356,10 +367,34 @@ function makeKit(reduced) {
     g.add(m);
     return m;
   };
-  const spin = (mesh, speed) => { mesh.userData.turns = true; spins.push({ mesh, speed }); return mesh; };
+  /** `gust(a)` scales the speed by how far into its stop's act it is: a wheel that is spun, then left to slow. */
+  const spin = (mesh, speed, gust = null) => { mesh.userData.turns = true; spins.push({ mesh, speed, gust, si: si() }); return mesh; };
   const sway = (mesh, amp, speed, ph = 0) => { mesh.userData.turns = true; sways.push({ mesh, amp, speed, ph, base: mesh.rotation.z }); return mesh; };
 
-  const K = { root, pops, spins, sways, owned, reduced, paper, glow, std, edge, card, printed, sign, pop, put, lit, dot, spin, sway, hands: null, stop: null, into: null };
+  /**
+   * Something a stop performs while the train stands at it: fn(a, t), where `a` is how many seconds the stop's
+   * shot has been on (0 before it, and again once the train is well away) and `t` is the clock.
+   */
+  const act = (fn) => { acts.push({ si: si(), fn }); };
+  /** A light that comes on `at` seconds in, the way a tube catches: twice, then steady. */
+  const on = (mesh, at = 0.2) => {
+    const ph = rnd(acts.length, 31) * TAU;
+    act((a) => { mesh.visible = reduced || (a >= at && !(a < at + 0.26 && Math.sin((a - at) * 58 + ph) > 0.3)); });
+    return mesh;
+  };
+  /** Light that climbs: a lit wall of windows fills from its foot, from `at`, over `dur`. */
+  const climb = (mesh, at, dur = 0.55) => {
+    const h = mesh.geometry.parameters.height, y0 = mesh.position.y - h / 2;
+    act((a) => {
+      const k = reduced ? 1 : ease.out(span(a, at, dur));
+      mesh.visible = k > 0.002;
+      mesh.scale.y = Math.max(k, 0.002);
+      mesh.position.y = y0 + (h * k) / 2;
+    });
+    return mesh;
+  };
+
+  const K = { root, pops, spins, sways, owned, acts, reduced, paper, glow, std, edge, card, printed, sign, pop, put, lit, dot, spin, sway, act, on, climb, hands: null, stop: null, into: null };
   return K;
 }
 
@@ -369,7 +404,24 @@ function makeKit(reduced) {
 function lamp(K, x, z = ROW.a, h = 1) {
   const g = K.pop(x, z, 'lamp');
   K.put(g, K.card(poly([[-0.03, 0], [0.03, 0], [0.03, h - 0.13], [0.14, h - 0.13], [0.14, h], [-0.14, h], [-0.14, h - 0.13], [-0.03, h - 0.13]]), 'coal'));
-  K.dot(g, 0.05, 0, h - 0.065, 0, 'lit', 2.6);
+  K.on(K.dot(g, 0.05, 0, h - 0.065, 0, 'lit', 2.6), 0.1 + rnd(Math.round(x * 7), 33) * 0.3);
+}
+
+// Clearance: a post and its arm on one hinge, the arm in the sheet in front. The arm turns about its own end and
+// sweeps a circle 0.37 across, so the whole piece keeps inside the 0.76 of row a that a lamp's place allows it,
+// and stands 1.21 at most: short of row b's ground.
+// The starting signal: its arm stands level while the train waits, and drops `at` seconds in, lamp lit: line clear.
+function signal(K, x, at) {
+  const g = K.pop(x, ROW.a, 'signal');
+  K.put(g, K.card(rect(0.06, 0.92), 'coal'));
+  const arm = K.put(g, K.card(poly([[-0.05, -0.05], [0.36, -0.05], [0.36, 0.05], [-0.05, 0.05]]), 'cream/stripes/coal/9'), 0, 0.84, 1);
+  arm.userData.turns = true;
+  K.on(K.dot(g, 0.045, 0, 0.84, 1, 'lit', 2.8), at + 0.25);
+  // It falls, bounces once on its stop and rests.
+  K.act((a) => {
+    const u = span(a, at, 0.7), fall = K.reduced ? (a >= at ? 1 : 0) : ease.out(span(u, 0, 0.55)) - 0.09 * Math.sin(Math.PI * span(u, 0.55, 0.45));
+    arm.rotation.z = -0.92 * fall;
+  });
 }
 
 // Clearance: the only row in front of the track. Each tuft is under 0.4 tall,
@@ -413,11 +465,12 @@ function depart(K, X, s) {
     g.fillStyle = C.coal; write(g, s.sign || 'Slash', W / 2, H * 0.43, W * 0.86, px * 0.28, 400, FONT.display);
     g.fillStyle = C.rust; write(g, (s.sub || '').toUpperCase(), W / 2, H * 0.8, W * 0.86, px * 0.092, 600, FONT.mono);
   }), 0, 0.5, 1);
-  lamp(K, X - 2.1); lamp(K, X + 2.1);
+  // The act: the hall's windows come on one at a time down its length, then the starting signal drops.
+  lamp(K, X - 2.1); signal(K, X + 2.1, 2.5);
 
   const hall = K.pop(X, ROW.b, 'station hall');
-  const wins = [-1.1, -0.55, 0, 0.55, 1.1].map((x) => arch(0.3, 0.58, x, 0.26));
-  K.lit(hall, 2.7, 0.66, 0, 0.22);
+  const wx = [-1.1, -0.55, 0, 0.55, 1.1], wins = wx.map((x) => arch(0.3, 0.58, x, 0.26));
+  wx.forEach((x, i) => K.on(K.lit(hall, 0.38, 0.62, x, 0.24), 0.4 + i * 0.2));
   K.put(hall, K.card(punch(gable(3, 1.15, 0.62, 0.14), wins), 'cream/pin/slate/4'));
   K.put(hall, K.card(rect(3.3, 0.09, 0, 1.15), 'coal'), 0, 0, 1);
   K.put(hall, K.card(disc(0.17, 0, 1.46), 'gold'), 0, 0, 1);
@@ -441,18 +494,22 @@ function volume(K, X, s) {
       write(g, ch, W / 2 + (m - 5.5) * 0.4 * px, H * 0.54, px * 0.3, px * 0.15, 500, FONT.mono);
     });
   }));
+  // The act: the year fills in. Month by month, January first, each tower's windows light from the street up as
+  // the figure above counts; the best month, lit brightest, then runs its pennant up; and the sun rises last.
   months.forEach((v, m) => {
     const h = 0.55 + 1.4 * clamp(v), g = K.pop(X + (m - 5.5) * 0.4, ROW.b, 'month tower');
     const holes = [];
     for (let y = 0.2; y < h - 0.24; y += 0.3) holes.push(rect(0.12, 0.15, 0, y));
-    K.lit(g, 0.2, h - 0.3, 0, 0.12);
+    K.climb(K.lit(g, 0.2, h - 0.3, 0, 0.12, 0, 'lit', m === s.peak ? 2.6 : 1.5), 0.35 + m * 0.11);
     K.put(g, K.card(punch(rect(0.32, h), holes), m === s.peak ? 'gold' : ['cream', 'coal/pin/slate/6', 'slate', 'cream/bars/slate/5'][m % 4]));
     if (m === s.peak) {
       K.put(g, K.card(rect(0.03, 0.32, 0, h), 'bone'), 0, 0, 1);
-      K.put(g, K.card(poly([[0.015, h + 0.17], [0.2, h + 0.245], [0.015, h + 0.32]]), 'orange'), 0, 0, 2);
+      const flag = K.put(g, K.card(poly([[0.015, h + 0.17], [0.2, h + 0.245], [0.015, h + 0.32]]), 'orange'), 0, 0, 2);
+      // (It only ever sits lower on its pole than where it was cut.)
+      K.act((a) => { flag.position.y = K.reduced ? 0 : -0.15 * (1 - ease.out(span(a, 1.9, 0.6))); });
     }
   });
-  const sun = K.pop(X, ROW.c - 0.7, 'sun');
+  const sun = K.pop(X, ROW.c - 0.7, 'sun', -1, 1.75);
   K.put(sun, K.card(dome(4.6, 2.5), 'orange/bars/rust/1.3'));
   K.put(sun, K.card(dome(3, 1.62), 'gold'), 0, 0, 1);
   tuft(K, X - 2.2, 3); tuft(K, X + 0.4, 4); tuft(K, X + 2.4, 5);
@@ -465,8 +522,27 @@ function volume(K, X, s) {
 // the board; the outer ones stand clear of its width. Bunting and footlights
 // share row a without overlapping in x (the bunting's poles are outside the lights).
 function spike(K, X, s) {
+  // The act: a show. The star behind the board is spun and left to slow, the footlights catch one by one, the
+  // pinwheels spring up after the board and whirl, and two rounds of sparks go up from behind it.
   const b = K.pop(X, ROW.b, 'billboard');
-  K.spin(K.put(b, K.card(star(1.15, 0.86, 14), 'gold'), 0, 1.25, 0), 0.12);
+  K.spin(K.put(b, K.card(star(1.15, 0.86, 14), 'gold'), 0, 1.25, 0), 0.12, (a) => 1 + 20 * smooth(0.2, 0.5, a) * Math.exp(-Math.max(0, a - 0.5) * 1.2));
+  // Sparks are light on the star's own sheet, behind the posts and the board. Each is hung where it ends (1.45
+  // from the star's middle, never under 22° from level) and only ever flies between there and the middle, so the
+  // hinge's strip as built holds all of it: 2.7 back, still short of the inner pinwheels' ground.
+  const sparks = [];
+  for (let r = 0; r < 2; r++) for (let k = 0; k < 9; k++) {
+    const ang = (22 + (k + r * 0.5) * 16) / DEG, c = Math.cos(ang), sn = Math.sin(ang);
+    sparks.push({ m: K.dot(b, 0.042, c * 1.45, 1.25 + sn * 1.45, 0, 'lit', 3.2), c, sn, at: r ? 2.75 : 1.05 });
+  }
+  K.act((a) => {
+    for (const q of sparks) {
+      const u = span(a, q.at, 1.15), d = lerp(0.55, 1.45, ease.out(u));
+      q.m.visible = !K.reduced && u > 0 && u < 1;
+      q.m.position.x = q.c * d;
+      q.m.position.y = 1.25 + q.sn * d - 0.22 * u * u;          // they hang, and begin to fall
+      q.m.scale.setScalar(1.3 * (1 - u * u) + 0.01);
+    }
+  });
   K.put(b, K.card(rect(0.09, 0.76, -1.05), 'coal'), 0, 0, 1);
   K.put(b, K.card(rect(0.09, 0.76, 1.05), 'coal'), 0, 0, 1);
   K.put(b, K.card(rect(3.08, 1.38, 0, 0.53), 'gold'), 0, 0, 2);
@@ -479,7 +555,7 @@ function spike(K, X, s) {
   [-0.9, 0, 0.9].forEach((x) => {
     const g = K.pop(X + x, ROW.a, 'footlight');
     K.put(g, K.card(poly([[-0.1, 0], [0.1, 0], [0.06, 0.15], [-0.06, 0.15]]), 'coal'));
-    K.dot(g, 0.04, 0, 0.09, 0, 'cream', 2.4);
+    K.on(K.dot(g, 0.04, 0, 0.09, 0, 'cream', 2.4), 0.25 + (x + 0.9) * 0.14);
   });
   for (const side of [-1, 1]) {
     const g = K.pop(X + side * 2.2, ROW.a, 'bunting');
@@ -488,9 +564,10 @@ function spike(K, X, s) {
     K.put(g, K.card(slung(-0.55, 0.55, 1.06, 0.16, 0.03, 0.15, 8), side < 0 ? 'orange/stripes/cream/6' : 'cobalt/stripes/cream/6'), 0, 0, 1);
   }
   [[-2.35, ROW.c, 2.2, 'orange'], [2.35, ROW.c, 2.5, 'cobalt'], [-1, ROW.c - 1.2, 3, 'cream'], [1.05, ROW.c - 1.2, 2.7, 'orange']].forEach(([x, z, h, ink], i) => {
-    const g = K.pop(X + x, z, 'pinwheel');
+    const up = 0.55 + [0, 3, 1, 2][i] * 0.22;                    // outside in, one side then the other
+    const g = K.pop(X + x, z, 'pinwheel', -1, up);
     K.put(g, K.card(rect(0.045, h), 'bone'));
-    K.spin(K.put(g, K.card(pinwheel(0.48), `${ink}/diag/${ink === 'cream' ? 'gold' : 'cream'}/3`), 0, h, 1), (i % 2 ? -1 : 1) * (0.9 + i * 0.2));
+    K.spin(K.put(g, K.card(pinwheel(0.48), `${ink}/diag/${ink === 'cream' ? 'gold' : 'cream'}/3`), 0, h, 1), (i % 2 ? -1 : 1) * (0.9 + i * 0.2), (a) => 1 + 5 * Math.exp(-Math.max(0, a - up - 0.6) * 0.9));
   });
   tuft(K, X - 2.3, 6); tuft(K, X + 1.6, 7);
   return [0, 1.25, ROW.b];
@@ -506,9 +583,13 @@ function vendors(K, X, s) {
     { wall: gable(1.5, 1.32, 0.55), paper: 'coal/pin/slate/5', awn: 'cream/stripes/cobalt/6', board: 'cream', ink: C.coal },
     { wall: poly([[-0.75, 0], [0.75, 0], [0.75, 1.36], [0.42, 1.36], [0.3, 1.72], [-0.3, 1.72], [-0.42, 1.36], [-0.75, 1.36]]), paper: 'cobalt/dots/sky/4', awn: 'gold/stripes/cream/6', board: 'coal', ink: C.gold },
   ];
+  // The act: the street opens for business in the order the money went. The front that took the most stands up
+  // first and burns brightest, then the next, and the next; the blocks behind follow, and each one's lights catch
+  // as it stands.
   fronts.forEach((f, i) => {
-    const g = K.pop(X + (i - 1) * 1.72, ROW.b, 'shopfront');
-    K.lit(g, 1.24, 0.84, 0, 0.04);
+    const up = 0.15 + i * 0.36;
+    const g = K.pop(X + (i - 1) * 1.72, ROW.b, 'shopfront', -1, up);
+    K.on(K.lit(g, 1.24, 0.84, 0, 0.04, 0, 'lit', i === 0 ? 2.5 : 1.5), up + 0.8);
     K.put(g, K.card(punch(f.wall, [rect(0.64, 0.5, -0.3, 0.26), rect(0.3, 0.74, 0.46, 0.06)]), f.paper));
     K.put(g, K.card(awning(1.36, 0.14, 6), f.awn), 0, 0.96, 1);
     K.put(g, K.sign(1.3, 0.24, f.board, (c, W, H, px) => {
@@ -517,10 +598,11 @@ function vendors(K, X, s) {
   });
   lamp(K, X - 0.86); lamp(K, X + 0.86);
   [[-0.86, 2.75, 'slate/pin/night/5', 3], [0.86, 2.5, 'cream/bars/slate/4', 4]].forEach(([x, h, spec, k]) => {
-    const g = K.pop(X + x, ROW.c - 0.2, 'block');
+    const up = 0.15 + k * 0.36;
+    const g = K.pop(X + x, ROW.c - 0.2, 'block', -1, up);
     const holes = [];
     for (let r = 0; r * 0.42 + 0.9 < h - 0.3; r++) for (let q = -1; q <= 1; q++) if (rnd(k * 9 + r, q + 2) > 0.3) holes.push(rect(0.16, 0.24, q * 0.36, 0.9 + r * 0.42));
-    K.lit(g, 1.0, h - 1.1, 0, 0.84);
+    K.climb(K.lit(g, 1.0, h - 1.1, 0, 0.84), up + 0.75, 0.9);
     K.put(g, K.card(punch(rect(1.24, h), holes), spec));
     if (shops[k]) {
       K.put(g, K.card(rect(0.05, 0.1, -0.4, h), 'coal'), 0, 0, 1);
@@ -558,23 +640,35 @@ function airfield(K, X, s) {
   K.put(sock, K.card(rect(0.05, 1.5), 'bone'));
   K.sway(K.put(sock, K.card(poly([[0, -0.1], [0.46, -0.05], [0.46, 0.05], [0, 0.1]]), 'orange/stripes/cream/7'), 0.03, 1.38, 1), 0.16, 1.3);
 
+  // The act: the field comes alive. The tower's cab lights and its beacon starts to turn over, the runway lights
+  // catch down the line and then run, one swelling after another, the way approach lights do; and the three
+  // planes take off in turn, each climbing its own stalk nose-up and levelling out at the top, the farthest last.
   const tower = K.pop(X - 1.35, ROW.c - 0.2, 'control tower');
   const cab = [-0.34, 0, 0.34].map((x) => rect(0.24, 0.3, x, 2.5));
-  K.lit(tower, 1.0, 0.34, 0, 2.48, 0, 'lit', 1.7);
+  K.on(K.lit(tower, 1.0, 0.34, 0, 2.48, 0, 'lit', 1.7), 0.3);
   K.put(tower, K.card(punch(poly([[-0.24, 0], [0.24, 0], [0.24, 2.3], [0.56, 2.42], [0.62, 2.92], [0.05, 2.92], [0.05, 3.25], [-0.05, 3.25], [-0.05, 2.92], [-0.62, 2.92], [-0.56, 2.42], [-0.24, 2.3]]), cab), 'cream/bars/slate/3'));
-  K.dot(tower, 0.035, 0, 3.2, 0, 'lit', 3);
+  const beacon = K.dot(tower, 0.035, 0, 3.2, 0, 'lit', 3);
+  K.act((a, t) => { beacon.scale.setScalar(K.reduced ? 1 : smooth(0.3, 0.6, a) * (0.55 + 1.1 * Math.pow(0.5 + 0.5 * Math.sin(t * 3.4), 4))); });
 
-  [[0.3, ROW.c - 0.3, 2.4, 'cream'], [1.4, ROW.c - 1, 3.1, 'orange'], [2.5, ROW.c - 0.3, 2.0, 'cream']].forEach(([x, z, h, ink], i) => {
+  // (A plane only ever sits lower on its stalk than where it was cut, and turns inside the circle `sway` already owns.)
+  [[0.3, ROW.c - 0.3, 2.4, 'cream', 0.7], [1.4, ROW.c - 1, 3.1, 'orange', 1.9], [2.5, ROW.c - 0.3, 2.0, 'cream', 1.3]].forEach(([x, z, h, ink, at], i) => {
     const g = K.pop(X + x, z, 'paper plane');
     K.put(g, K.card(rect(0.035, h), 'bone'));
     const d = K.put(g, K.card(dart(), ink), 0, h, 1);
     d.rotation.z = 0.32;
     K.sway(d, 0.09, 0.8 + i * 0.2, i * 2);
+    const sw = K.sways[K.sways.length - 1];
+    K.act((a) => {
+      const u = K.reduced ? 1 : span(a, at, 1.25), k = ease.inOut(u);
+      d.position.y = lerp(0.5, h, k);
+      sw.base = 0.32 + 0.42 * Math.sin(Math.PI * u) * (1 - u * 0.4);         // nose up through the climb
+    });
   });
   [-2, -1, 0, 1, 2].forEach((k) => {
     const g = K.pop(X + k * 1.05, ROW.a, 'runway light');
     K.put(g, K.card(rect(0.1, 0.12), 'coal'));
-    K.dot(g, 0.034, 0, 0.07, 0, 'sky', 2.6);
+    const m = K.on(K.dot(g, 0.034, 0, 0.07, 0, 'sky', 2.6), 0.2 + (k + 2) * 0.1);
+    K.act((a, t) => { m.scale.setScalar(K.reduced ? 1 : 1 + 1.1 * smooth(1.0, 1.6, a) * Math.pow(Math.max(0, Math.cos(Math.PI * ((((t * 0.8 - (k + 2) / 5) % 1) + 1) % 1 - 0.5))), 6)); });
   });
   tuft(K, X - 2.4, 10); tuft(K, X + 2.6, 11);
   return [1.2, 1.3, ROW.b];
@@ -586,16 +680,20 @@ function airfield(K, X, s) {
 // behind it, 1.6 apart, each with its smoke on its own sheets. The telegraph
 // (row a) is one piece: three poles, their wires in front, the pulses in front of those.
 function works(K, X) {
+  // The act: the shift starts. The windows come on down the shop floor, the cogs are thrown into gear together
+  // (fast, then down to their working speed, in mesh throughout), the stacks go up behind and the first pulses
+  // leave on the wire.
   const f = K.pop(X - 0.1, ROW.b, 'works');
-  const wins = [-1.25, -0.75, -0.25, 0.25, 0.75, 1.25].map((x) => rect(0.26, 0.26, x, 0.16));
-  K.lit(f, 2.9, 0.34, 0, 0.12);
+  const wxs = [-1.25, -0.75, -0.25, 0.25, 0.75, 1.25], wins = wxs.map((x) => rect(0.26, 0.26, x, 0.16));
+  wxs.forEach((x, i) => K.on(K.lit(f, 0.32, 0.32, x, 0.13), 0.3 + i * 0.13));
   K.put(f, K.card(punch(sawtooth(3.2, 1.2, 4, 0.36), wins), 'coal/brick/slate/3'));
-  K.spin(K.put(f, K.card(cog(0.38, 10), 'gold'), -0.92, 0.8, 1), 0.5);
-  K.spin(K.put(f, K.card(cog(0.42, 12), 'cobalt/pin/sky/5'), 0.66, 0.8, 1), 0.5 * (10 / 12));
-  K.spin(K.put(f, K.card(cog(0.28, 8), 'cream'), -0.16, 0.76, 2), -0.5 * (10 / 8));
+  const gear = (a) => smooth(0.25, 1.0, a) * (1 + 3.4 * Math.exp(-Math.max(0, a - 1.0) * 1.1));
+  K.spin(K.put(f, K.card(cog(0.38, 10), 'gold'), -0.92, 0.8, 1), 0.5, gear);
+  K.spin(K.put(f, K.card(cog(0.42, 12), 'cobalt/pin/sky/5'), 0.66, 0.8, 1), 0.5 * (10 / 12), gear);
+  K.spin(K.put(f, K.card(cog(0.28, 8), 'cream'), -0.16, 0.76, 2), -0.5 * (10 / 8), gear);
 
   [[-1.15, 2.7], [0.45, 2.3]].forEach(([x, h], i) => {
-    const g = K.pop(X + x, ROW.c - 0.2, 'stack');
+    const g = K.pop(X + x, ROW.c - 0.2, 'stack', -1, 0.8 + i * 0.35);
     K.put(g, K.card(poly([[-0.22, 0], [0.22, 0], [0.16, h], [-0.16, h]]), 'cream/bars/rust/2.5'));
     K.sway(K.put(g, K.card(blob(0.26, 7), 'bone'), 0.14, h + 0.24, 1), 0.2, 0.5, i);
     K.sway(K.put(g, K.card(blob(0.18, 6), 'cream'), 0.44, h + 0.62, 2), 0.3, 0.6, i + 2);
@@ -613,6 +711,7 @@ function works(K, X) {
     for (let k = 0; k < 2; k++) wires.push({ m: K.dot(t, 0.032, 0, 0, 2, 'lit', 3), a, b, ph: k / 2 + (a < 0 ? 0 : 0.27) });
   }
   K.wires = wires;
+  K.wireStop = Math.round(X / GAP);
   tuft(K, X - 1.2, 12); tuft(K, X + 1.7, 13);
   return [-0.1, 1, ROW.b];
 }
@@ -621,8 +720,10 @@ function works(K, X) {
 // taller than 1.75; the tower is hinged 2.3 behind them. Its rim, face, two hands
 // and hub are five parallel sheets, each hand turning in its own.
 function clock(K, X, s) {
+  // The act: the tower stands first and its hands run round to the hour; while they do the square's houses stand
+  // up one by one and light, and as the hands arrive the tower's own windows come on.
   const tw = K.pop(X, ROW.c, 'clock tower');
-  K.lit(tw, 0.4, 1.3, 0, 0.4);
+  K.on(K.lit(tw, 0.4, 1.3, 0, 0.4), 2.5);
   K.put(tw, K.card(punch(poly([[-0.45, 0], [0.45, 0], [0.45, 2.05], [0.62, 2.05], [0.62, 3.06], [0.36, 3.06], [0, 3.62], [-0.36, 3.06], [-0.62, 3.06], [-0.62, 2.05], [-0.45, 2.05]]), [arch(0.22, 0.46, 0, 0.5), arch(0.22, 0.46, 0, 1.2)]), 'cream/brick/slate/3'));
   K.put(tw, K.card(disc(0.5, 0, 2.56), 'gold'), 0, 0, 1);
   K.put(tw, K.printed(disc(0.43), [-0.43, -0.43, 0.86, 0.86], 'bone', (g, W, H) => {
@@ -637,10 +738,11 @@ function clock(K, X, s) {
   K.hands = { hour, minute, pop: K.pops.find((q) => q.g === tw), h: (s.hour ?? 14) % 12 || 12, k: 0 };
 
   [[-2.25, 0.92, 0.42, 'cream/pin/slate/5'], [-1.2, 1.3, 0.45, 'coal/brick/slate/3'], [1.2, 1.12, 0.5, 'slate/pin/night/5'], [2.25, 0.82, 0.42, 'cream/bars/slate/4']].forEach(([x, h, roof, spec], i) => {
-    const g = K.pop(X + x, ROW.b, 'house');
+    const up = 0.35 + [1, 0, 2, 3][i] * 0.3;                     // from the square outwards
+    const g = K.pop(X + x, ROW.b, 'house', -1, up);
     const holes = [rect(0.18, 0.24, -0.2, 0.2), rect(0.18, 0.24, 0.2, 0.2)];
     if (h > 1) holes.push(rect(0.18, 0.24, i % 2 ? -0.2 : 0.2, 0.68));
-    K.lit(g, 0.7, h - 0.2, 0, 0.12);
+    K.on(K.lit(g, 0.7, h - 0.2, 0, 0.12), up + 0.85);
     K.put(g, K.card(punch(gable(0.92, h, roof, 0.06), holes), spec));
   });
   lamp(K, X - 0.5); lamp(K, X + 0.5);
@@ -654,9 +756,11 @@ function clock(K, X, s) {
 // a, 0.44 apart and 0.3 wide. The buffer is the one thing in the corridor: it
 // stands still, 0.7 beyond where the train's nose stops.
 function terminus(K, X) {
+  // The act: what came back is counted out. The bank lights, the stacks of coin stand up one after another from
+  // the smallest to the tallest in time with the figure, and the moon comes up behind it all.
   const bank = K.pop(X, ROW.b, 'bank');
   const cols = [-1.02, -0.6, 0.6, 1.02].map((x) => rect(0.2, 0.72, x, 0.14));
-  K.lit(bank, 2.4, 0.86, 0, 0.06, 0, 'lit', 1.6);
+  K.on(K.lit(bank, 2.4, 0.86, 0, 0.06, 0, 'lit', 1.6), 0.25);
   K.put(bank, K.card(punch(poly([[-1.35, 0], [1.35, 0], [1.35, 1.14], [1.5, 1.14], [1.5, 1.27], [0, 1.88], [-1.5, 1.27], [-1.5, 1.14], [-1.35, 1.14]]), [...cols, arch(0.36, 0.8, 0, 0.06)]), 'cream/pin/gold/4'));
   K.put(bank, K.sign(2.5, 0.16, 'coal', (g, W, H, px) => { g.fillStyle = C.gold; write(g, 'T E R M I N U S', W / 2, H * 0.56, W * 0.8, px * 0.1, 600, FONT.mono); }), 0, 0.96, 1);
   K.put(bank, K.card(disc(0.2, 0, 1.46), 'gold'), 0, 0, 1);
@@ -664,9 +768,9 @@ function terminus(K, X) {
 
   for (let i = 0; i < 7; i++) {
     const h = 0.24 + 0.84 * ease.out((i + 1) / 7) * (0.9 + 0.1 * (i % 2));
-    K.put(K.pop(X + (i - 3) * 0.44, ROW.a, 'coins'), K.card(pill(0.3, h), 'gold/bars/rust/9'));
+    K.put(K.pop(X + (i - 3) * 0.44, ROW.a, 'coins', -1, 0.3 + i * 0.2), K.card(pill(0.3, h), 'gold/bars/rust/9'));
   }
-  const moon = K.pop(X, ROW.c - 0.2, 'moon');
+  const moon = K.pop(X, ROW.c - 0.2, 'moon', -1, 2.0);
   K.put(moon, K.card(dome(4, 2.2), 'cream/scales/gold/1.6'));
   K.put(K.pop(X - 2.75, ROW.c, 'pine'), K.card(pine(1.0, 2.6), 'night/pin/cobalt/4'));
   K.put(K.pop(X + 2.75, ROW.c, 'pine'), K.card(pine(1.05, 3.0, 4), 'slate/pin/night/4'));
@@ -794,7 +898,7 @@ function strips(path, s0, s1, list, per = 1) {
 
 /** The edge of a stack: one ruled line for every card in it, and a deeper one between decks of eleven. */
 function stackEdge() {
-  const m = new THREE.MeshStandardMaterial({ color: 0xcdc4b2, metalness: 1, roughness: 0.3, envMapIntensity: METAL });
+  const m = new THREE.MeshStandardMaterial({ color: 0xc6cad2, metalness: 1, roughness: 0.3, envMapIntensity: METAL });
   m.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vStackY;')
@@ -945,9 +1049,9 @@ function mountain(K, S, path, sites) {
     mesh.setMatrixAt(k, m4.makeScale(1, list[k * 3 + 2], 1).setPosition(list[k * 3], 0, list[k * 3 + 1]));
     // Polished a little brighter than the card on the reel, and no two stacks quite alike: lit by one lamp in a
     // dark room, bare metal would otherwise sit darker than the paper around it.
-    // (Warmed a touch as well: the room's cool fill would turn bare silver blue, and this page is gold.)
+    // (Left as bare silver, a breath cool: this page is silver.)
     const v = 1.02 + 0.26 * rnd(k, 2);
-    mesh.setColorAt(k, col.setRGB(v, v * 0.95, v * 0.84));
+    mesh.setColorAt(k, col.setRGB(v * 0.97, v * 0.985, v));
   }
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
@@ -1054,7 +1158,7 @@ function air(K, S, path, sites, hill) {
     g.setIndex(idx);
     const m = new THREE.ShaderMaterial({
       vertexShader: MIST_VERT, fragmentShader: MIST_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...LIGHT_ONLY,
-      uniforms: { uMap: { value: cloud }, uTime: { value: 0 }, uPower: { value: power }, uNear: { value: near }, uFar: { value: far }, uColor: { value: new THREE.Color(1, 0.72, 0.38) } },
+      uniforms: { uMap: { value: cloud }, uTime: { value: 0 }, uPower: { value: power }, uNear: { value: near }, uFar: { value: far }, uColor: { value: new THREE.Color(0.72, 0.80, 1) } },
     });
     const mesh = new THREE.Mesh(g, m);
     mesh.position.y = y; mesh.renderOrder = 2; mesh.frustumCulled = false;
@@ -1085,12 +1189,12 @@ function air(K, S, path, sites, hill) {
   const clouds = [];
   for (let i = 0; i < 7; i++) {
     const r = 14 + rnd(i, 31) * 24, w = 30 + rnd(i, 33) * 22;
-    clouds.push({ sp: sprite(puff, 0xffd9a0, 0, path.top + 1 + rnd(i, 32) * (SUMMIT - 6), 0, w, w * 0.24), r, a: (i / 7) * TAU + rnd(i, 34), w: (0.008 + rnd(i, 35) * 0.008) * (i % 2 ? 1 : -1), k: 0.14 + rnd(i, 36) * 0.12 });
+    clouds.push({ sp: sprite(puff, 0xd5dded, 0, path.top + 1 + rnd(i, 32) * (SUMMIT - 6), 0, w, w * 0.24), r, a: (i / 7) * TAU + rnd(i, 34), w: (0.008 + rnd(i, 35) * 0.008) * (i % 2 ? 1 : -1), k: 0.14 + rnd(i, 36) * 0.12 });
   }
   // Each stop has a glow of its own, brighter once the train has been there.
-  const glows = sites.map((o) => { const q = rel(o, 0, 0.9, -1.4); return sprite(halo, 0xffc061, q[0], q[1], q[2], 11, 6.5); });
+  const glows = sites.map((o) => { const q = rel(o, 0, 0.9, -1.4); return sprite(halo, 0xc9d4ea, q[0], q[1], q[2], 11, 6.5); });
   // …and behind all of it the last of the day: a low glow the mountain stands against, always on the far side of it from the lens.
-  const dusk = sprite(halo, 0xffc874, 0, 0, 0, hill.rad * 4.4, hill.peak * 2.5);
+  const dusk = sprite(halo, 0xc2cee6, 0, 0, 0, hill.rad * 4.4, hill.peak * 2.5);
   dusk.renderOrder = 1;
 
   // The lamps along the line, on its outer edge beam (on a terrace, at the edge of the ballast).
@@ -1105,7 +1209,7 @@ function air(K, S, path, sites, hill) {
   lg.setAttribute('aS', new THREE.Float32BufferAttribute(ls, 1));
   const lm = new THREE.ShaderMaterial({
     vertexShader: LAMP_VERT, fragmentShader: LAMP_FRAG, transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY,
-    uniforms: { uAt: { value: 0 }, uTime: { value: 0 }, uPx: { value: 800 }, uSize: { value: 0.2 }, uMin: { value: 3 }, uNear: { value: 26 }, uFar: { value: 70 }, uPower: { value: 2.4 }, uColor: { value: new THREE.Color(1, 0.72, 0.3) } },
+    uniforms: { uAt: { value: 0 }, uTime: { value: 0 }, uPx: { value: 800 }, uSize: { value: 0.2 }, uMin: { value: 3 }, uNear: { value: 26 }, uFar: { value: 70 }, uPower: { value: 2.4 }, uColor: { value: new THREE.Color(0.72, 0.80, 1) } },
   });
   const lamps = new THREE.Points(lg, lm);
   lamps.frustumCulled = false; lamps.renderOrder = 3;
@@ -1137,12 +1241,12 @@ function air(K, S, path, sites, hill) {
 
 // ---------------------------------------------------------------- the world around them
 
-/** Ballast: crushed stone in a few greys warmed to the page, each stone lit from above. Its bump is its own height. */
+/** Ballast: crushed stone in a few cool greys, each stone lit from above. Its bump is its own height. */
 function ballastTex(K) {
   const n = 256, [c, g] = canvas2d(n, n), [b, bg] = canvas2d(n, n);
-  g.fillStyle = '#1f1a15'; g.fillRect(0, 0, n, n);
+  g.fillStyle = '#17191d'; g.fillRect(0, 0, n, n);
   bg.fillStyle = '#000'; bg.fillRect(0, 0, n, n);
-  const tones = ['#3b342c', '#4a4238', '#5a5045', '#2e2822', '#6a5e4e', '#433a30', '#55493a'];
+  const tones = ['#32353b', '#40444b', '#4f535b', '#272a2f', '#5d626b', '#393d44', '#494d55'];
   for (let i = 0; i < 1700; i++) {
     const x = rnd(i, 41) * n, y = rnd(i, 42) * n, r = 2.4 + rnd(i, 43) * 3.8, k = 5 + Math.floor(rnd(i, 44) * 3), a0 = rnd(i, 45) * TAU;
     const pts = [];
@@ -1154,7 +1258,7 @@ function ballastTex(K) {
       const shape = (G, k2 = 1, ox = 0, oy = 0) => { G.beginPath(); pts.forEach(([px, py], j) => (j ? G.lineTo(cx + ox + px * k2, cy + oy + py * k2) : G.moveTo(cx + ox + px * k2, cy + oy + py * k2))); G.closePath(); };
       shape(g); g.fillStyle = tones[Math.floor(rnd(i, 47) * tones.length)]; g.fill();
       g.lineWidth = 1; g.strokeStyle = 'rgba(0,0,0,.55)'; g.stroke();
-      shape(g, 0.5, -r * 0.22, -r * 0.24); g.fillStyle = `rgba(255,236,204,${0.08 + rnd(i, 48) * 0.1})`; g.fill();
+      shape(g, 0.5, -r * 0.22, -r * 0.24); g.fillStyle = `rgba(232,238,250,${0.08 + rnd(i, 48) * 0.1})`; g.fill();
       shape(bg); bg.fillStyle = `rgb(${110 + Math.floor(rnd(i, 49) * 140)},0,0)`; bg.fill();
       shape(bg, 0.55, -r * 0.1, -r * 0.1); bg.fillStyle = '#fff'; bg.globalAlpha = 0.35; bg.fill(); bg.globalAlpha = 1;
     }
@@ -1168,10 +1272,10 @@ function ballastTex(K) {
 /** Sleeper timber: dark, creosoted, the grain running the length of it. */
 function timberTex(K) {
   const [c, g] = canvas2d(32, 256);
-  g.fillStyle = '#3b2c1f'; g.fillRect(0, 0, 32, 256);
+  g.fillStyle = '#2a2c31'; g.fillRect(0, 0, 32, 256);
   for (let i = 0; i < 46; i++) {
     const x = rnd(i, 61) * 32;
-    g.strokeStyle = rnd(i, 62) < 0.55 ? `rgba(0,0,0,${0.12 + rnd(i, 63) * 0.18})` : `rgba(255,214,160,${0.05 + rnd(i, 63) * 0.07})`;
+    g.strokeStyle = rnd(i, 62) < 0.55 ? `rgba(0,0,0,${0.12 + rnd(i, 63) * 0.18})` : `rgba(214,224,242,${0.05 + rnd(i, 63) * 0.07})`;
     g.lineWidth = 0.6 + rnd(i, 64) * 1.4;
     g.beginPath(); g.moveTo(x, 0); g.bezierCurveTo(x + 3, 80, x - 3, 170, x + 1, 256); g.stroke();
   }
@@ -1185,14 +1289,14 @@ function timberTex(K) {
 /** A plate girder's web: flanges along its edges, a stiffener every 30 cm, rivets down the flanges. */
 function girderTex(K) {
   const W = 128, H = 64, [c, g] = canvas2d(W, H);
-  g.fillStyle = '#2a231c'; g.fillRect(0, 0, W, H);
-  g.fillStyle = '#4d4133'; g.fillRect(0, 0, W, 6); g.fillRect(0, H - 6, W, 6);
+  g.fillStyle = '#202328'; g.fillRect(0, 0, W, H);
+  g.fillStyle = '#3c4048'; g.fillRect(0, 0, W, 6); g.fillRect(0, H - 6, W, 6);
   for (const x of [20, 84]) {
-    g.fillStyle = '#463a2e'; g.fillRect(x, 0, 6, H);
+    g.fillStyle = '#363a42'; g.fillRect(x, 0, 6, H);
     g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(x + 6, 0, 3, H);
-    g.fillStyle = 'rgba(255,230,190,.14)'; g.fillRect(x, 0, 1, H);
+    g.fillStyle = 'rgba(226,234,250,.14)'; g.fillRect(x, 0, 1, H);
   }
-  g.fillStyle = 'rgba(255,232,196,.32)';
+  g.fillStyle = 'rgba(228,236,250,.32)';
   for (let x = 3; x < W; x += 8) { g.fillRect(x, 2, 1.5, 1.5); g.fillRect(x, H - 3.5, 1.5, 1.5); }
   fibre(g, W, H, 0.5);
   const t = new THREE.CanvasTexture(c);
@@ -1251,7 +1355,7 @@ function land(K, path, sites) {
   // The deck. (Strips run clockwise round the section, so each face looks outwards.)
   const E = DECK - 0.03;
   const web = K.std({ map: girderTex(K), metalness: 0.55, roughness: 0.5, envMapIntensity: 0.9 });
-  const steel = K.std({ color: 0x3a3027, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.9 });
+  const steel = K.std({ color: 0x2c2f35, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.9 });
   add(strips(path, s0, s1, [[at(DECK, top), at(DECK, under)], [at(-DECK, under), at(-DECK, top)]], 0.6), web);
   add(strips(path, s0, s1, [
     [at(E, form), at(E, top)], [at(E, top), at(DECK, top)],
@@ -1279,7 +1383,7 @@ function land(K, path, sites) {
     eu.set(-Q.bank, Q.psi + (rnd(k, 53) - 0.5) * 0.026, Q.pitch);
     sleepers.setMatrixAt(k, m4.compose(v, qt.setFromEuler(eu), one));
     const tone = 0.7 + 0.38 * rnd(k, 54);
-    sleepers.setColorAt(k, col.setRGB(tone, tone * 0.96, tone * 0.9));
+    sleepers.setColorAt(k, col.setRGB(tone * 0.94, tone * 0.97, tone));
   });
   sleepers.castShadow = sleepers.receiveShadow = true;
   sleepers.frustumCulled = false;
@@ -1293,8 +1397,8 @@ function land(K, path, sites) {
     const a = RAIL[j], b = RAIL[j + 1];
     (j === 6 ? head : body).push([leaned(z + a[0], a[1]), leaned(z + b[0], b[1])]);
   }
-  add(strips(path, s0, s1, head), K.std({ color: 0xf3e9d6, metalness: 1, roughness: 0.16, envMapIntensity: 1.8 }));
-  add(strips(path, s0, s1, body), K.std({ color: 0x5c4231, metalness: 0.45, roughness: 0.68, envMapIntensity: 0.7 }));
+  add(strips(path, s0, s1, head), K.std({ color: 0xe9edf5, metalness: 1, roughness: 0.16, envMapIntensity: 1.8 }));
+  add(strips(path, s0, s1, body), K.std({ color: 0x3d4149, metalness: 0.45, roughness: 0.68, envMapIntensity: 0.7 }));
 }
 
 /**
@@ -1339,7 +1443,7 @@ function piers(K, path, n, hill) {
       });
     }
   }
-  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), K.std({ color: 0x3d3229, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.9 }), Math.max(1, parts.length));
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), K.std({ color: 0x2e3138, metalness: 0.6, roughness: 0.5, envMapIntensity: 0.9 }), Math.max(1, parts.length));
   const m4 = new THREE.Matrix4(), A = new THREE.Vector3(), B = new THREE.Vector3(), f = new THREE.Vector3(), d = new THREE.Vector3(), z = new THREE.Vector3();
   parts.forEach((p, k) => {
     A.fromArray(p.a); B.fromArray(p.b);
@@ -1406,7 +1510,7 @@ function buildTrain(K) {
     for (let i = 0; i < 4; i++) {
       const x = W * (0.09 + i * 0.22), y = H * 0.26, w = W * 0.16, h = H * 0.3;
       g.fillStyle = C.orange; g.fillRect(x, y, w, h);
-      e.fillStyle = '#ffb22a'; e.fillRect(x, y, w, h);
+      e.fillStyle = '#eef3ff'; e.fillRect(x, y, w, h);
     }
   });
   for (const x of [-0.075, -1.125]) {
@@ -1423,7 +1527,7 @@ function buildTrain(K) {
   });
   const cab = side(0.42, 0.52, C.coal, (g, e, W, H) => {
     g.fillStyle = C.orange; g.fillRect(W * 0.2, H * 0.14, W * 0.6, H * 0.3);
-    e.fillStyle = '#ffb22a'; e.fillRect(W * 0.2, H * 0.14, W * 0.6, H * 0.3);
+    e.fillStyle = '#eef3ff'; e.fillRect(W * 0.2, H * 0.14, W * 0.6, H * 0.3);
     g.strokeStyle = C.gold; g.lineWidth = W * 0.09; g.lineCap = 'round';
     g.beginPath(); g.moveTo(W * 0.4, H * 0.86); g.lineTo(W * 0.6, H * 0.58); g.stroke();        // the slash
     g.fillStyle = C.gold; g.fillRect(0, H * 0.91, W, H * 0.04);
@@ -1455,7 +1559,7 @@ function buildTrain(K) {
     }
     const map = new THREE.CanvasTexture(c);
     K.owned.push(map);
-    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: 0xb3a691, transparent: true, depthWrite: false, opacity: 0 }));
+    const m = new THREE.Sprite(new THREE.SpriteMaterial({ map, color: 0xa3a9b5, transparent: true, depthWrite: false, opacity: 0 }));
     m.renderOrder = 4;
     m.visible = false;
     K.root.add(m);
@@ -1471,7 +1575,7 @@ function buildTrain(K) {
   // The motion, on both sides of the engine (the far side a quarter turn behind, as a real engine's cranks are
   // set): a coupling rod joining the three drivers' crank pins, and a main rod from the middle one to a crosshead
   // that slides in and out of the cylinder. All of it turns with the wheels (`rods` in the update).
-  const steel = K.std({ color: 0xe6dac4, metalness: 0.9, roughness: 0.3, envMapIntensity: 1.4 });
+  const steel = K.std({ color: 0xdde1ea, metalness: 0.9, roughness: 0.3, envMapIntensity: 1.4 });
   const rods = [];
   for (const side of [1, -1]) {
     const z = side * (WID / 2 + 0.022);
@@ -1518,11 +1622,12 @@ function footprint(p) {
     if (!m.geometry) return;
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
     b.copy(m.geometry.boundingBox);
-    let ax0 = b.min.x, ax1 = b.max.x, ay0 = b.min.y, ay1 = b.max.y;
+    // (At the size it is now: a light that an act has yet to switch on is a sliver, not its full pane.)
+    let ax0 = b.min.x * m.scale.x, ax1 = b.max.x * m.scale.x, ay0 = b.min.y * m.scale.y, ay1 = b.max.y * m.scale.y;
     if (m.userData.turns || m.rotation.z) {
       // Anything that turns sweeps the circle around its own pivot.
       if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
-      const sp = m.geometry.boundingSphere, r = Math.hypot(sp.center.x, sp.center.y) + sp.radius;
+      const sp = m.geometry.boundingSphere, r = (Math.hypot(sp.center.x, sp.center.y) + sp.radius) * Math.max(m.scale.x, m.scale.y);
       ax0 = ay0 = -r; ax1 = ay1 = r;
     }
     x0 = Math.min(x0, m.position.x + ax0); x1 = Math.max(x1, m.position.x + ax1);
@@ -1776,11 +1881,13 @@ export const rails = {
     st.vel = 0; st.vel0 = 0; st.lead = 0; st.puffT = 0; st.puffI = 0; st.chuff = 0;
     st.slack = st.cars.map(() => ({ x: 0, v: 0 }));
     st.key = null; st.cutT = 0; st.zone = -1; st.move = null; st.last = null;
+    st.act = new Float32Array(st.n);          // each stop's own clock: seconds its shot has been on
     // Arriving from the overview, the ride fades up slowly and the first shot is a crane down onto the mountain.
     st.arrive = p.arrive && !S.reduced ? 0 : null;
     if (p.arrive) S.fadeIn = S.reduced ? 1.2 : 2.4;
     // Start folded as this spot on the line would have it, so the first frame is already true.
-    for (const q of K.pops) { q.r = q.o = standing(q, st.x) ? 1 : 0; q.g.rotation.x = q.dir * HALF * (1 - q.o); }
+    // (A card that waits for its stop's act starts down: the act has yet to play.)
+    for (const q of K.pops) { q.r = q.o = standing(q, st.x) && (q.after == null || K.reduced) ? 1 : 0; q.g.rotation.x = q.dir * HALF * (1 - q.o); }
     S.floorAt(null);
     // The wide shot stands far back: the key light's shadow has to reach across the whole mountain.
     S.key.shadow.camera.far = 320;
@@ -1834,20 +1941,29 @@ export const rails = {
     // Where the train is decides which cards should stand; each then takes its
     // own time to get there, so a fast scrub still folds softly and a card caught
     // half-way simply turns back.
+    // A stop's act runs on a clock of its own: it starts when the stop's shot comes on (the same moment its words
+    // do), holds while the train pulls out, and is wound back once the train is well away and the page is shut.
+    const A = st.act;
+    for (let i = 0; i < st.n; i++) {
+      if (st.zone === i) A[i] += dt;
+      else if (Math.abs(x - i * GAP) > 4.5) A[i] = 0;
+    }
     const k = dt > 0 ? damp(14, dt) : 1;
     for (const q of K.pops) {
-      q.r = standing(q, x) ? Math.min(1, q.r + dt / UP) : Math.max(0, q.r - dt / DOWN);
+      const up = standing(q, x) && (q.after == null || K.reduced || A[q.si] >= q.after);
+      q.r = up ? Math.min(1, q.r + dt / UP) : Math.max(0, q.r - dt / DOWN);
       q.o += (openAt(q.r, K.reduced) - q.o) * k;
       const breathe = K.reduced ? 0 : Math.sin(t * 0.8 + q.ph) * 0.011 * clamp(q.o);
       q.g.rotation.x = q.dir * (HALF * (1 - q.o) - breathe);
     }
-    for (const s of K.spins) s.mesh.rotation.z += s.speed * dt;
+    for (const c of K.acts) c.fn(c.si < 0 ? 0 : A[c.si], t);
+    for (const s of K.spins) s.mesh.rotation.z += s.speed * (s.gust && !K.reduced ? s.gust(A[s.si]) : 1) * dt;
     for (const s of K.sways) s.mesh.rotation.z = s.base + Math.sin(t * s.speed + s.ph) * s.amp;
     if (K.wires) for (const w of K.wires) {
       const u = (t * 0.22 + w.ph) % 1;
       w.m.position.x = lerp(w.a, w.b, u);
       w.m.position.y = WIRE - 0.18 * 4 * u * (1 - u) - 0.009;
-      w.m.scale.setScalar(smooth(0, 0.08, u) * (1 - smooth(0.92, 1, u)));
+      w.m.scale.setScalar(smooth(0, 0.08, u) * (1 - smooth(0.92, 1, u)) * (K.reduced ? 1 : smooth(0.9, 1.5, A[K.wireStop])));
     }
     // The clock's hands run from twelve to the hour once the tower stands, and back as it folds.
     if (K.hands) {
@@ -1934,8 +2050,8 @@ export const rails = {
     const ra = (f.az + 155) / DEG, fa = (f.az - 28) / DEG;
     S.light({ ...f.light, rim: f.rim ?? RIM, rimFrom: f.rimFrom || [Math.sin(ra) * 10.8, 3, Math.cos(ra) * 10.8], fill: f.fill ?? FILL });
     S.fill.position.set(Math.sin(fa) * 10, 1, Math.cos(fa) * 10);
-    // Far off it is the last of the day that lights the mountain, and that light is gold.
-    S.key.color.setRGB(1, lerp(0.871, 0.72, f.wide || 0), lerp(0.716, 0.4, f.wide || 0));
+    // Far off it is moonlight that lights the mountain, and that light is silver, a little bluer with distance.
+    S.key.color.setRGB(lerp(0.945, 0.80, f.wide || 0), lerp(0.957, 0.86, f.wide || 0), 1);
     // …and the engine's own.
     S.spark.position.copy(st.cars[0].localToWorld(V.set(0.95, 0.34, 0.05)));
     S.spark.intensity = 2.4;
@@ -1943,8 +2059,8 @@ export const rails = {
     // The air and the sharp band follow the distance: close in it is a miniature, far off the whole mountain holds.
     const L = S.lens, D = S.camDist;
     L.fog = f.fog ?? Math.min(0.015, 0.5 / D);
-    // From far off the air has a colour: the far side of the mountain sinks into warm dusk, not into black.
-    S.scene.fog.color.setRGB(lerp(0.012, 0.085, f.wide || 0), lerp(0.012, 0.058, f.wide || 0), lerp(0.012, 0.03, f.wide || 0));
+    // From far off the air has a colour: the far side of the mountain sinks into a cold haze, not into black.
+    S.scene.fog.color.setRGB(lerp(0.012, 0.050, f.wide || 0), lerp(0.012, 0.056, f.wide || 0), lerp(0.012, 0.070, f.wide || 0));
     st.air.update(st, t, dt, f);
     L.range = Math.max(9, D * 0.55);
     L.near = Math.max(6, D * 0.5);
@@ -1979,7 +2095,7 @@ export const rails = {
     }
     S.spark.intensity = 0;
     S.scene.fog.color.setHex(0x030303);
-    S.key.color.setHex(0xfff0dc);
+    S.key.color.setHex(0xf1f4ff);
     // Hand the stage back as it was lent.
     S.fill.position.set(-6, 1, 8);
     S.key.shadow.camera.far = 60;

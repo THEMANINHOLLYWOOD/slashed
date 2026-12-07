@@ -2,7 +2,8 @@
    this is the caption, the progress slashes and the way out. Words only — no
    boxes — as everywhere else in Slashed. Type and tokens come from styles.css. */
 
-#journey { touch-action: none; -webkit-user-select: none; user-select: none; }
+#journey { touch-action: none; -webkit-user-select: none; user-select: none; cursor: grab; }
+#journey.grab { cursor: grabbing; }
 /* The room is dark above the set, where the caption stands, and at the very foot. (The mountain rises behind
    every stop now, so the dark holds a little further down than it did over open ground.) */
 #journey::before {
@@ -39,6 +40,16 @@
 }
 #journey.done .jy-again { opacity: 1; pointer-events: auto; }
 
+/* Someone has taken hold of the picture to look round: the words step back until they let go. */
+#journey.looking .jy-cap > * { opacity: 0; filter: blur(6px); transition-duration: .35s; transition-delay: 0s; }
+/* Said once, at the first stop, where "Ride again" stands at the last. */
+.jy-hint {
+  position: absolute; left: var(--pad); bottom: calc(var(--sab) + 44px); padding: 14px 0; pointer-events: none;
+  font: 500 11px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2);
+  opacity: 0; transform: translate3d(0, 6px, 0); transition: opacity .7s var(--ease), transform .7s var(--ease);
+}
+#journey.hint .jy-hint { opacity: 1; transform: none; }
+
 /* Wide screens: the set sits right of centre and the caption stands to its left. */
 @media (min-aspect-ratio: 9/10) {
   #journey::before {
@@ -47,7 +58,7 @@
       linear-gradient(180deg, rgba(var(--scrim), .5) 0, rgba(var(--scrim), 0) 22%, rgba(var(--scrim), 0) 86%, rgba(var(--scrim), .4) 100%);
   }
   .jy-cap { left: max(var(--pad), 5vw); right: auto; width: min(31vw, 430px); top: max(calc(var(--sat) + 92px), 21vh); }
-  .jy-again { left: max(var(--pad), 5vw); }
+  .jy-again, .jy-hint { left: max(var(--pad), 5vw); }
 }
 
 @media (prefers-reduced-motion: reduce) {

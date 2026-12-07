@@ -212,6 +212,7 @@ export class Journey {
       links: [
         ...(cb.onReel ? [{ label: 'The reel', fn: () => cb.onReel() }] : []),
         ...(cb.onParty ? [{ label: 'Party', fn: () => cb.onParty() }] : []),
+        ...(cb.onSpace ? [{ label: 'Spatial', fn: () => cb.onSpace() }] : []),
         { label: 'Overview', fn: () => cb.onClose() },
       ],
       pause: (on) => { this.overlay = on; },
