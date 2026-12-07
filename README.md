@@ -268,7 +268,11 @@ sent anywhere and nobody real is behind them; the lobby says "Stand-in" beside
 each one at the table. An invite shows as one line of glass at the top of the
 screen wherever you are (`src/nudge.js`, `nudge.css`): who, "wants you in a
 party", Join, Later. It waits if you are in a party, the share sheet, Ask or
-the menu, and goes by itself after eleven seconds. Remove the one `import` of
+the menu, or out of the train in Story, and goes by itself after eleven
+seconds. On a tall screen the ride and the reel set their words where it
+lands, so there it takes the row of the slashes instead; Story's "Get out"
+gives it that room while it is up. It takes no tap for its first 0.45 s, so a
+finger already on its way to something else does not land on "Join". Remove the one `import` of
 `nudge.js` in `main.js` and it is gone. A real room replaces `crowd.js`.
 
 **Games are kept.** A finished game is saved on the device (`slashed.parties`,
@@ -372,13 +376,14 @@ train (`paper()`). While a hand is
 on the picture, and for four seconds after at a stop (1.2 s on the line), the
 train waits: on the line it draws to a halt and its sound with it, at a stop the
 dwell stands still. Then the lens eases back to the shot and the ride goes on.
-The caption steps aside while someone looks, and the first stop says "Drag to
-look around" once.
+The caption steps aside while someone looks, and the first stop says "Tap what
+glints · Drag to look around" once.
 
-**Pressing on cannot skip a stop.** A tap on the right goes on by one stop and
-never more: while the train is already on its way, more taps only hurry it (up
-to 2.2 times); at a stop the first tap lands a figure that is still counting,
-and the train will not leave until the stop's words have had 0.9 s on screen.
+**Pressing on cannot skip a page.** A tap on the right goes on by one page and
+never more, and after a stop's last page by one stop: while the train is
+already on its way, more taps only hurry it (up to 2.2 times); at a stop the
+first tap lands a figure that is still counting, and neither the page nor the
+train moves until the words have had 0.9 s on screen.
 Jumping is still there for anyone who means it: the slashes at the top, the
 number keys and the list in the menu go straight to a stop.
 
@@ -421,19 +426,87 @@ train and every standing card of its stop (`auditAir`). Pieces grow from
 nothing and shrink to nothing; when the train leaves, what is in the air goes
 on flying behind it and is grown small before it is put away.
 
+**Each stop is a book** (`book()` in `rails.js`; the further pages are built
+in `src/spreads.js`). A stop has up to three pages. The first is the stop's own
+set; the others are bound behind it on leaves hinged along a spine that runs
+beside the line (`SPINE`). A leaf goes over away from the viewer in 1.25 s: the
+standing cards fold flat first, the leaf turns, and the next page's cards,
+which were lying on its underside, stand up. Each page has its own caption (the
+kicker shows "2/3"), its own act and its own things in the air.
+
+| Stop | Page 2 | Page 3 |
+| --- | --- | --- |
+| Departure | Busiest month: the ticket hall, a ticket for every month under the departures board | Every day: the card works, a press and a belt of cards |
+| Volume | On last year: two towers, steps and a balloon (first year: After June) | By wire: a cableway across the front of the bank, and a vault (no wires: Best quarter) |
+| Biggest day | Against a normal day: the fairground, a high striker, a tent and the big wheel | Of its month: the month's calendar with the day ringed, and the week around it |
+| Main street | Where it went: the market, a stall for each kind of spend (no kinds on file: The top five) | The regular: one shopfront, and a lamp for each month it was paid |
+| Airfield | Abroad: a finger-post for each of the three places most went, and a globe | Top destination: its name on the arrivals board, a radar dish, that city's skyline |
+| The works | Through the API: the exchange, a switchboard, two desks of reels and a mast | Ran itself: two arms picking and placing, pallets, racks and a crane (no such figure: Every week) |
+| Peak hour | Longest streak: a run of dominoes, the tally, a sundial and an hourglass (no streak: Hardest quarter) | Busiest week: an office lit late, two towers and the moon |
+| Terminus | Cashback: the mint, coins down a rail from its press | Treasury yield: an orchard and a glasshouse (no yield: On every dollar) |
+
+A page whose figure the year does not have is replaced by another, or left
+out, by the same rules as stops (`stopsFor()` in `journey.js`). `spreads.js`
+can be taken out again: delete its import in `rails.js` and every stop has one
+page. Its pieces keep the rule every card keeps (a strip of its own, nothing
+across the spine), and `rails.audit(S)` checks every page as built.
+
+**Things on a page can be touched.** Once a page's words have been up 2.4 s,
+whatever on it has something to say glints (a small light on each, `K.touch`
+in `rails.js`). Tap one and it does something of its own (a ticket tips
+and springs back, a tower lights, the wheel turns, an awning shakes, lights
+go up off a mast) and the
+caption gives its fact for 4.6 s in the same three lines: a kicker, a figure
+that counts, a line. There are about 110 of them across the eight stops
+(`facts` on each page in `stopsFor()`). The lens comes back out to the
+composed shot while a fact is read, so the words always have their room, and
+the page holds at least 3.6 s longer after one.
+
+**Getting out of the train** (`foot()` in `rails.js`, `getOut()` / `getIn()`
+in `journey.js`). At a stop, "Get out" stands on the row of the slashes beside
+the menu (key G). The words leave and the lens comes down in 1.7 s to stand by
+the line, 0.7 above the ground, on a 50° lens (58° on a tall screen). Out
+there:
+
+- drag looks round, 112° either way and from the ground up to 62°;
+- a tap on the ground or on the back wall walks there (inside the stop, never
+  through a card: the same `paper()` rule holds the lens off everything);
+  ← → walk along the stop and ↑ ↓ go nearer and further off;
+- a tap on something that glints shows its fact from the composed shot, then
+  the lens comes back down beside that piece;
+- the page can still be turned (space, or a flick);
+- the train waits. "Get back in" (G or Esc) takes 1.3 s. Twenty seconds with
+  no hand on anything and the visitor is brought back aboard, so the ride never
+  waits on a tap. An invite to a party is held until they are back in.
+
+It is a camera beside the train, not a walk through the paper. With reduced
+motion getting out and back in are cuts.
+
+**A short phone** has little room between the words and the set. On a tall
+screen the set first sinks towards the foot of the frame (`st.drop`), and where
+that is not enough the lens backs off, by up to 42% (`st.fit` in `rails.js`):
+on a 320 × 568 screen the big wheel is drawn about 7% smaller, and on
+375 × 812 nothing changes. The hint is one line on every phone.
+
 Cuts fall on the beats (the train drawing in, the train pulling out); inside a
 shot every move is eased. A jump of more than a stop and a half plays as one
 wide following shot. With reduced motion the legs are the wide shot only.
 
-The train moves on by itself (seven seconds a leg, 8.6 at a stop: long enough
-to read the figure and then be inside the set for a few seconds; about two
-minutes for eight stops), and is never dragged: the line runs
-itself, stop to stop. Tap the right side to go on and the left to go back, or
-tap a slash at the top to ride straight to that stop. Keys: W ↑ → D or space
-forward, S ↓ ← A back, 1–9 straight to that stop, Esc out. Each stop has one caption: a label, a figure
-that counts up, one line. Code: `src/journey.js` (the ride and its words),
-`src/rails.js` (the set, the mountain and the camera; shot `rails`),
-`journey.css`.
+The train moves on by itself (seven seconds a leg; at a stop 8.6 s on the
+first page and 7.6 s on each page after it, long enough to read the figure and
+then be inside the set for a few seconds; about four and a half minutes for
+eight stops of three pages), and is never dragged: the line runs itself, page
+to page and stop to stop. Tap the right side to go on and the left to go back,
+flick sideways to turn a page, or tap a slash at the top to ride straight to
+that stop. Keys: → D or space turn the page on and ← A turn it back (past a
+stop's last page, or its first, the train moves); W ↑ go straight on to the
+next stop and S ↓ back to the last; 1–9 straight to that stop; G out of the
+train and back in; Esc out. Each page has one caption: a label, a figure that
+counts up, one line. With reduced motion nothing moves on by itself.
+
+Code: `src/journey.js` (the ride and its words), `src/rails.js` (the set, the
+mountain and the camera; shot `rails`), `src/spreads.js` (pages two and
+three), `journey.css`.
 
 ## Links
 
@@ -605,6 +678,23 @@ ten-second loop with the score.
 
 Checking it: `dev/share-check.js` (every chapter's still side by side, any
 frame of one chapter's loop).
+
+### A stop of Story
+
+At a stop the menu offers "Share this stop": the same sheet (9:16, 1:1, the
+ten-second loop) for the page that is open. The picture is the stop itself,
+posed for the frame (`posed()` in `rails.js`: fitted to the tallest card
+standing on that page), with the page's kicker, figure and line. The loop does
+not rebuild the ride each time round: the stop's act starts again in place
+(`again` on the piece, `chapterloop.js`). A page that names a vendor or a wire
+amount (`priv` in `stopsFor()`: Main street, The regular, By wire) is never
+shared: the stop's first page that names neither goes instead. The link goes
+to the matching chapter's page (`LINKS` in `journey.js`). Closing the sheet
+puts the ride back where it was, on the same page.
+
+Sharing one stop sends a picture or a film of it. Riding the same train
+together, live, would need a server with rooms: the party's links carry
+numbers, not a session.
 
 ### A party's result
 
@@ -903,11 +993,29 @@ const k = await import('/dev/ride-step.js'); k.install();
 __sweep();     // every stop, from its shot coming on until its words leave
 ```
 
-For each stop it gives the largest share of the picture behind each line of
-type that was ever bright paper. A few thousandths is dust in the air; a card
-or a flying note behind the type shows as several hundredths or more. `__stop(4,
-7.5)` goes to a stop and a moment of its act, `__ride(2)` runs on from there,
-`__audit()` is `rails.audit`, `__thaw()` gives the page its own clock back.
+For each page of each stop it gives the largest share of the picture behind
+each line of type that was ever bright. A few thousandths is dust in the air; a
+card or a flying note behind the type shows as several hundredths or more. The
+lit side of the mountain behind the first stop can read 0.02 to 0.06 on a phone
+at the default threshold: `__under(120)` tells paper (200 and up) from that.
+`__stop(4, 7.5)` goes to a stop and a moment of its act, `__page(1, 3)` turns
+its book, `__ride(2)` runs on from there, `__facts()` touches everything that
+glints on every page and measures the same way, `__out()`, `__walk(x, y)` and
+`__turn(az, el)` get out, walk and look round, `__audit()` is `rails.audit`,
+and `__thaw()` gives the page its own clock back (the share sheet steps the
+stage itself, so thaw before opening it). On a big window sweep a few stops at
+a time: `__sweep(5.4, 0.3, 0, 4)`.
+
+The reel has the same rule and its own check (`slashed/dev/fit-check.js`): no
+type over the subject at any window shape. A framing that names a `band` (the
+heights of the set that matter) is held to the room the words leave
+(`banded()` in `scene.js`): used as written where it already stands clear,
+slid clear where it reaches into the words, and backed off where the room is
+too short. Open `/?debug=1&view=reel` and run:
+
+```js
+const { fit } = await import('/dev/fit-check.js'); const r = await fit(); r.hits
+```
 
 ## Phone and desktop
 
