@@ -2288,7 +2288,14 @@ function foot(S, st, i, tall) {
 // (each card's strip and a little round it, up to a little over its top), so the standpoint itself meets nothing.
 function follow(S, st, i, tall) {
   const o = st.site[i], F = st.fig, w = st.walk, g = st.cutT, X = i * GAP, dt = st.dt || 0;
-  const th = -22 + 4 * Math.sin(g * 0.11), ct = Math.cos(th / DEG), tt = Math.tan(th / DEG), fy = F.y + 0.24;
+  // Something it has just hit is answering: the lens opens out and up to take the card in, then comes back.
+  const wa = F.watch, wk = wa ? Math.sin(Math.PI * clamp(wa.t / 2.6)) : 0;
+  // Left standing (and finding something to do with itself), it is the subject: the lens comes round to its side
+  // and in close, low enough to see its face and what it is holding.
+  const nt = Math.max(F.fidK || 0, smooth(1.0, 2.2, F.still || 0)) * (1 - wk), cc = F.cam || { near: 0 };
+  cc.near = (cc.near || 0) + (nt - (cc.near || 0)) * (dt > 0 ? damp(1.6, dt) : 1);
+  const near = ease.inOut(clamp(cc.near));
+  const th = lerp(-22 + 4 * Math.sin(g * 0.11), -54, near), ct = Math.cos(th / DEG), tt = Math.tan(th / DEG), fy = F.y + lerp(0.24, 0.2, near);
   const over = (x0, x1, z, h) => {
     const dz = z - w.z, x = w.x + dz * tt;
     return dz > 0.03 && x > x0 - 0.15 && x < x1 + 0.15 ? Math.atan2(h + 0.1 - fy, dz / ct) * DEG : 0;
@@ -2298,19 +2305,18 @@ function follow(S, st, i, tall) {
   for (const q of st.tops[i]) need = Math.max(need, over(q.x0 - X, q.x1 - X, q.z + 0.06, q.h));
   const tx = st.x - X;
   need = Math.max(Math.min(need, 50), over(tx - 1.7, tx + 1.66, 0.24, 0.66));
-  const el = clamp(need + 2, 16, 54), ce = Math.cos(el / DEG), se = Math.sin(el / DEG), sx = Math.sin(th / DEG) * ce, sz = ct * ce;
-  const free = (D) => {
-    const cx = w.x + D * sx, cy = fy + D * se, cz = w.z + D * sz;
+  const el = clamp(lerp(need + 2, Math.max(need + 2, 20), near), 16, 54);
+  const free = (D, e) => {
+    const ce = Math.cos(e / DEG), cx = w.x + D * Math.sin(th / DEG) * ce, cy = fy + D * Math.sin(e / DEG), cz = w.z + D * ct * ce;
     if (cz > -0.5 && cz < 0.5 && cy < 1.0 && cx > tx - 1.95 && cx < tx + 1.95) return false;
     for (const q of st.tops[i]) if (cx > q.x0 - X - 0.25 && cx < q.x1 - X + 0.25 && cz > q.z - 0.3 && cz < q.z + 0.4 && cy < q.h + 0.3) return false;
     return true;
   };
-  // Something it has just hit is answering: the lens opens out and up to take the card in, then comes back.
-  const wa = F.watch, wk = wa ? Math.sin(Math.PI * clamp(wa.t / 2.6)) : 0;
-  let D = (tall ? 2.0 : 1.7) * (1 + (wa ? clamp((wa.at[1] + 0.5) / 1.2, 0.4, 1.6) : 0) * wk);
-  while (D < 9 && !free(D)) D += 0.08;
-  const cam = F.cam || (F.cam = { el, D }), k = dt > 0 ? damp(2.2, dt) : 1;
-  cam.el += (el - cam.el) * k; cam.D += (D - cam.D) * k;
+  // (Close in, it would rather rise a little than stand back.)
+  let D = (tall ? 2.0 : 1.7) * (1 + (wa ? clamp((wa.at[1] + 0.5) / 1.2, 0.4, 1.6) : 0) * wk) * lerp(1, 0.6, near), E = el;
+  while (D < 9 && !free(D, E)) { if (near > 0.05 && E < el + 14) E += 2; else D += 0.08; }
+  const cam = F.cam || (F.cam = { el: E, D, near: cc.near }), k = dt > 0 ? damp(2.2, dt) : 1;
+  cam.el += (E - cam.el) * k; cam.D += (D - cam.D) * k;
   const fov = tall ? 54 : 46;
   const f = { box: [0.01, 2 * cam.D * Math.tan((fov * Math.PI) / 360)], shift: [0, tall ? -0.12 : -0.08] };
   f.at = rel(o, w.x, wa ? lerp(fy, fy + wa.at[1] * 0.4, wk) : fy, w.z);
@@ -2584,7 +2590,7 @@ export const rails = {
     st.out = false; st.foot = 0; st.walk = st.walkTo = null; st.tapAt = null; st.walkBy = 0;   // a visitor off the train (see `foot`)
     // …who is a paper figure (walker.js): it drives the train, and gets out and walks about. What the Journey asks of
     // it: the keys held, a jump, the thing nearest it, back aboard (from a tap on the train), and Drive.
-    st.fig = makeWalker(K, st, C, GAP);
+    st.fig = makeWalker(K, st, C, GAP, p.type);
     st.keys = null; st.jump = false; st.useNear = false; st.wantIn = false; st.drive = null; st.hits = 0;
     st.in = 0;                                // how far the lens has gone in at this stop (0 the composed shot … 1 in)
 

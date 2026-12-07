@@ -550,11 +550,12 @@ export class Journey {
 
   attach(stage) {
     this.stage = stage;
-    if (this.active) stage.go('rails', { stops: this.stops, at: this.pos, arrive: this.arrive });
+    if (this.active) stage.go('rails', { stops: this.stops, at: this.pos, arrive: this.arrive, type: this.type });
   }
 
-  open(Y, { arrive = false } = {}) {
+  open(Y, { arrive = false, type = null } = {}) {
     this.stops = stopsFor(Y);
+    this.type = type || Y.type || null;           // who climbs out at the stops (cast.js)
     this.n = this.stops.length;
     this.active = true;
     this.pos = this.goal = START;
@@ -581,7 +582,7 @@ export class Journey {
     this.root.classList.toggle('arriving', arrive);
     clearTimeout(this.arriveT);
     if (arrive) this.arriveT = setTimeout(() => this.root.classList.remove('arriving'), 4200);
-    if (this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos, arrive });
+    if (this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos, arrive, type: this.type });
   }
 
   close() {

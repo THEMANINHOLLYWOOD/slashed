@@ -264,7 +264,7 @@ setTimeout(() => import('./nudge.js').then(({ nudges }) => nudges({
 // comes up with the lens coming down onto it (rails.js, `arrive`). From anywhere else it simply opens.
 let leavingT = 0;
 function showJourney() {
-  const open = () => { show('journey'); journey.open(getYear(state.year), { arrive: true }); };
+  const open = () => { show('journey'); journey.open(getYear(state.year), { arrive: true, type: state.type }); };
   clearTimeout(leavingT);
   if (state.view === 'hub' && !reduced) { hub.recede(); leavingT = setTimeout(open, 460); } else open();
 }

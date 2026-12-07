@@ -16,6 +16,7 @@
 
 import * as THREE from 'three';
 import { TAU, clamp, lerp, smooth, damp, ease, canvas2d } from './kit.js';
+import { CAST, coatOf, printer, spring, BY, LEAN, ROLL, TWIST, SQ, HY, HZ, HIP, SPREAD, KNEE, ANK, SW, OUT, ELB, WIND, FWD, NP } from './cast.js';
 
 const HALF = Math.PI / 2;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -37,19 +38,23 @@ const ENGINE = 1.05, CAB = { x: -0.29, y: 0.2, z: 0.05 }, GAP_X = -0.595, DOOR_Z
 const FRONT = -0.38, SIDE = 3.15;
 
 // A pose is every joint's angle in one row of numbers, so two can be mixed.
-const BY = 0, LEAN = 1, ROLL = 2, TWIST = 3, SQ = 4, HY = 5, HZ = 6, HIP = 7, SPREAD = 9, KNEE = 11, ANK = 13, SW = 15, OUT = 17, ELB = 19, WIND = 21, FWD = 22, NP = 23;
 const mixP = (P, Q, w) => { if (w <= 0) return; if (w >= 1) { P.set(Q); return; } for (let k = 0; k < NP; k++) P[k] += (Q[k] - P[k]) * w; };
 
 const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), PJ = { x: 0, y: 0 }, PJ2 = { x: 0, y: 0 };
 const GA = new THREE.Vector3(), GB = new THREE.Vector3(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), B1 = new THREE.Box3();
 const RC = new THREE.Raycaster();
+const QI = new THREE.Quaternion();
+/** How each of the cast carries itself when it has no style of its own (the visitor). */
+const PLAIN = { pace: 1, stride: 1, bounce: 1, swing: 1, twist: 1, lean: 0, droop: 0, knees: 1 };
 
 /** The figure, built at rest: feet on y = 0, facing +x. Joints are groups; `pose` turns them. */
-function buildFigure(C) {
+function buildFigure(C, cast, owned) {
   const geos = [], mats = [];
   const mat = (color, o = {}) => { const m = new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0, flatShading: true, envMapIntensity: 0.35, ...o }); mats.push(m); return m; };
+  const look = cast ? cast.look : { coat: 'rust', face: 'sky', leg: 'cobalt' };
+  const k = { C, mat, geos, mats, print: printer(owned) };
   const M = {
-    coat: mat(C.rust), face: mat(C.sky), leg: mat(C.cobalt), ink: mat(C.coal),
+    coat: coatOf(k, look), face: mat(C[look.face]), leg: mat(C[look.leg]), ink: mat(C.coal),
     foil: mat(C.gold, { roughness: 0.38, metalness: 0.6 }),
     scarf: mat(C.cream, { side: THREE.DoubleSide }),
   };
@@ -91,28 +96,39 @@ function buildFigure(C) {
     add(prism(0.0105, 0.0095, 0.048), M.coat, sh);
     const el = joint(sh, 0, -0.048, 0);
     add(prism(0.0095, 0.0085, 0.042), M.coat, el);
-    add(new THREE.IcosahedronGeometry(0.0135, 0), M.face, el, 0, -0.05, 0);
-    return { sh, el };
+    const hand = joint(el, 0, -0.05, 0);
+    add(new THREE.IcosahedronGeometry(0.0135, 0), M.face, hand);
+    return { sh, el, hand };
   });
   const head = joint(chest, 0, TORSO + NECK, 0);
   add(new THREE.BoxGeometry(0.08, 0.084, 0.09), M.face, head, 0, 0.042, 0);
-  for (const s of [1, -1]) add(new THREE.BoxGeometry(0.004, 0.02, 0.011), M.ink, head, 0.0405, 0.047, s * 0.019, false);
-  // A hat folded from one sheet, its crown across the head, a band of card at its foot.
-  const hat = add(new THREE.CylinderGeometry(0.046, 0.046, 0.104, 3), M.foil, head, 0, 0.111, 0);
-  hat.rotation.x = -HALF;
-  add(new THREE.BoxGeometry(0.088, 0.011, 0.11), M.coat, head, 0, 0.0895, 0);
-  // The scarf: once round the neck, and its end out behind on whatever wind there is.
-  add(new THREE.CylinderGeometry(0.03, 0.034, 0.018, 6, 1, true).scale(0.8, 1, 1), M.scarf, chest, 0, TORSO - 0.004, 0, false);
-  const tail = [];
-  let at = joint(chest, -0.024, TORSO - 0.008, 0.012);
-  for (let k = 0; k < 3; k++) {
-    const seg = k ? joint(at, 0, -0.03, 0) : at;
-    const strip = add(new THREE.PlaneGeometry(0.016, 0.031).translate(0, -0.0155, 0), M.scarf, seg, 0, 0, 0, false);
-    strip.rotation.y = 0.9;
-    tail.push(seg);
-    at = seg;
+  // Its eyes (they blink: `pose`), as open as the character keeps them.
+  const eye = look.eye ?? 1;
+  const eyes = [1, -1].map((s) => { const g = joint(head, 0.0405, 0.047 - (1 - eye) * 0.004, s * 0.019); add(new THREE.BoxGeometry(0.004, 0.02, 0.011), M.ink, g, 0, 0, 0, false); g.scale.y = eye; return g; });
+  if (!cast) {
+    // A hat folded from one sheet, its crown across the head, a band of card at its foot.
+    const hat = add(new THREE.CylinderGeometry(0.046, 0.046, 0.104, 3), M.foil, head, 0, 0.111, 0);
+    hat.rotation.x = -HALF;
+    add(new THREE.BoxGeometry(0.088, 0.011, 0.11), M.coat, head, 0, 0.0895, 0);
   }
-  return { root, body, chest, legs, arms, head, tail, geos, mats, M };
+  // The scarf: once round the neck, and its end out behind on whatever wind there is.
+  const tail = [];
+  if (!cast || cast.scarf) {
+    add(new THREE.CylinderGeometry(0.03, 0.034, 0.018, 6, 1, true).scale(0.8, 1, 1), M.scarf, chest, 0, TORSO - 0.004, 0, false);
+    let at = joint(chest, -0.024, TORSO - 0.008, 0.012);
+    for (let n = 0; n < 3; n++) {
+      const seg = n ? joint(at, 0, -0.03, 0) : at;
+      const strip = add(new THREE.PlaneGeometry(0.016, 0.031).translate(0, -0.0155, 0), M.scarf, seg, 0, 0, 0, false);
+      strip.rotation.y = 0.9;
+      tail.push(seg);
+      at = seg;
+    }
+  }
+  const F = { root, body, chest, legs, arms, head, eyes, eye, tail, geos, mats, M };
+  // What this one wears and carries (cast.js).
+  k.add = add; k.joint = joint;
+  F.gear = cast ? cast.build(k, F) : {};
+  return F;
 }
 
 /** Where a ray (from p, along d) first meets an axis-aligned box, or Infinity. */
@@ -129,9 +145,17 @@ function rayBox(p, d, b) {
 }
 
 class Walker {
-  constructor(K, st, C, GAP) {
+  constructor(K, st, C, GAP, type) {
     this.K = K; this.st = st; this.GAP = GAP;
-    this.fig = buildFigure(C);
+    this.cast = CAST[type] || null;
+    this.style = { ...PLAIN, ...(this.cast ? this.cast.walk : {}) };
+    this.fig = buildFigure(C, this.cast, K.owned);
+    this.gear = this.fig.gear;
+    // How it moves between the poses: its speed a moment ago and how fast that is changing (it leans into a start
+    // and rocks back from a stop), how fast it is turning, what it does when left standing, and its blinks.
+    this.acc = 0; this.vPrev = 0; this.yawRate = 0; this.yawPrev = 0; this.turnE = 0; this.sway = { x: 0, v: 0 };
+    this.still = 0; this.fid = null; this.fidLast = null; this.fidK = 0; this.fidN = 0;
+    this.blinkT = 2; this.blink = 9; this.S = null;
     this.P = new Float32Array(NP); this.Q = new Float32Array(NP);
     this.mode = 'cab';          // 'cab' at the controls, 'script' climbing in or out, 'out' on the set
     this.i = -1; this.X = 0;
@@ -220,6 +244,7 @@ class Walker {
     this.mode = 'cab';
     this.path = this.act = this.script = this.then = null;
     this.boarding = false; this.air = false; this.vy = 0; this.v = 0; this.crouch = 0; this.i = -1; this.watch = null;
+    this.fid = null; this.still = 0;
     this.mark.m.visible = false;
     this.blob.visible = false;
     this.unbump();
@@ -422,7 +447,7 @@ class Walker {
   }
   goTo(x, z, run, then = null) {
     this.path = this.route(x, z) || [{ x, z }];
-    this.pace = run ? RUN : WALK;
+    this.pace = (run ? RUN : WALK) * this.style.pace;
     this.then = then;
   }
   /** Stop what it was going to do (a touch it has not yet reached; a walk back to the train). */
@@ -435,7 +460,7 @@ class Walker {
 
   jump(boost = 1) {
     if (this.mode !== 'out' || this.air || this.crouch > 0) return;
-    this.crouch = 0.075; this.boost = boost;
+    this.crouch = 0.075; this.boost = boost * ((this.cast && this.cast.jump) || 1);
   }
   /**
    * Go up to something that can be touched and have a go at it; the card answers when it is hit (`fire`). What it
@@ -448,9 +473,10 @@ class Walker {
     c.goes = (c.goes || 0) + 1;
     let h = c.goes;
     for (const ch of c.key) h = (h * 31 + ch.charCodeAt(0)) % 9973;
-    const kind = ['push', 'leap', 'kick'][h % 3];
+    // The character's own move the first time, and every other time after; the plain ones in between.
+    const sig = this.cast && this.cast.sig, kind = sig && c.goes % 2 === 1 ? 'sig' : ['push', 'leap', 'kick'][h % 3];
     this.cancel();
-    this.act = { c, B, kind, t: -1, fired: false, went: false, end: kind === 'leap' ? 0.62 : 0.72 };
+    this.act = { c, B, kind, t: -1, fired: false, went: false, end: kind === 'sig' ? sig.end : kind === 'leap' ? 0.62 : 0.72 };
     this.goTo(sx, sz, Math.hypot(sx - this.x, sz - this.z) > 1.3);
     return true;
   }
@@ -551,6 +577,7 @@ class Walker {
   // ------------------------------------------------------------------ each frame
 
   update(S, st, dt, t) {
+    this.S = S;
     const still = Math.abs(st.vel) < 0.05;
     if (this.mode === 'cab') {
       if (st.out && st.zone >= 0 && still && dt > 0) this.alight(st.zone);
@@ -603,7 +630,7 @@ class Walker {
       const l = Math.hypot(fx, fz) || 1;
       fx /= l; fz /= l;
       dir = { x: fx * keys.y - fz * keys.x, z: fz * keys.y + fx * keys.x };
-      want = keys.run ? RUN : WALK;
+      want = (keys.run ? RUN : WALK) * this.style.pace;
       if (this.path || (this.act && !this.act.fired)) this.cancel();
     } else if (this.path) {
       let w = this.path[0];
@@ -643,15 +670,17 @@ class Walker {
       } else {
         A.t += dt;
         if (A.kind === 'leap' && !A.went && A.t >= 0.02) { A.went = true; this.crouch = 0; this.jump(1.1); }
-        const hit = A.kind === 'push' ? 0.25 : A.kind === 'kick' ? 0.21 : -1;
+        const hit = A.kind === 'push' ? 0.25 : A.kind === 'kick' ? 0.21 : A.kind === 'sig' ? this.cast.sig.hit : -1;
         if (!A.fired && (hit > 0 ? A.t >= hit : A.went && this.air && this.vy <= 0)) this.fire(A);
         if (A.t >= A.end && !this.air && this.crouch <= 0 && (A.kind !== 'leap' || this.landT > 0.2)) { this.gaze = { at: A.c.at, t: 1.6 }; this.act = null; }
       }
     }
 
     // Turning and pace. It turns towards where it is going before it gets up speed in that direction.
+    this.turnE = 0;
     if (dir) {
       const e = wrap(Math.atan2(-dir.z, dir.x) - this.yaw);
+      this.turnE = e;
       this.yaw += e * damp(this.air ? 4 : 13, dt);
       want *= 0.2 + 0.8 * Math.max(0, Math.cos(e));
     }
@@ -681,6 +710,22 @@ class Walker {
     this.landT += dt;
     if (this.gaze && (this.gaze.t -= dt) <= 0) this.gaze = null;
     if (this.watch && (this.watch.t += dt) > 2.6) this.watch = null;
+    // How it is moving, for the pose: the change in its speed and its heading.
+    this.acc += ((this.v - this.vPrev) / dt - this.acc) * damp(14, dt);
+    this.vPrev = this.v;
+    this.yawRate += (wrap(this.yaw - this.yawPrev) / dt - this.yawRate) * damp(12, dt);
+    this.yawPrev = this.yaw;
+    // Left standing, it finds something to do (cast.js `fidgets`); anything asked of it, it stops.
+    const busy = this.path || this.act || this.air || this.crouch > 0 || this.v > 0.06 || (keys && (keys.x || keys.y)) || st.jump;
+    if (busy || !this.cast) { this.still = 0; this.fid = null; }
+    else {
+      this.still += dt;
+      if (this.fid) { if ((this.fid.t += dt) >= this.fid.f.dur) { this.fid = null; this.still = 0.4; } }
+      else if (this.still > (this.fidN ? 3.2 : 1.6) && !this.watch) {
+        const L = this.cast.fidgets;
+        this.fid = this.fidLast = { f: L[this.fidN++ % L.length], t: 0 };
+      }
+    }
     this.follow(st);
   }
 
@@ -746,7 +791,9 @@ class Walker {
         P[SW] = lerp(P[SW], 2.75, k); P[ELB] = lerp(P[ELB], 0.3, k); P[OUT] = lerp(P[OUT], -0.12, k); P[HZ] += 0.2 * k;
       }
       if (this.lever) this.lever.rotation.z = 0.3 - 0.75 * this.thr;
+      this.blinks(dt);
       this.apply(P, t);
+      if (this.cast) this.cast.tick(this.gear, this, P, dt, t);
       return;
     }
     if (this.lever) this.lever.rotation.z = 0.3;
@@ -754,9 +801,21 @@ class Walker {
     const sp = this.air ? 0 : this.v;
     this.amt += (clamp(sp / (WALK * 0.6)) - this.amt) * damp(10, dt);
     this.runK += (smooth(WALK * 1.05, RUN * 0.9, this.v) - this.runK) * damp(6, dt);
-    if (!this.air) this.phase += (sp / lerp(STRIDE[0], STRIDE[1], this.runK)) * TAU * dt;
+    const S = this.style;
+    if (!this.air) this.phase += (sp / (lerp(STRIDE[0], STRIDE[1], this.runK) * S.stride)) * TAU * dt;
     rest(P, t);
-    gait(P, this.phase, this.amt, this.runK);
+    // Standing, it is never quite still: its weight goes from foot to foot, its shoulders rise and fall.
+    const idle = 1 - this.amt;
+    P[ROLL] += 0.022 * Math.sin(t * 0.7) * idle;
+    P[HIP] += 0.03 * Math.sin(t * 0.7) * idle; P[HIP + 1] -= 0.03 * Math.sin(t * 0.7) * idle;
+    P[OUT] -= 0.03 * Math.sin(t * 2.2) * idle; P[OUT + 1] += 0.03 * Math.sin(t * 2.2) * idle;
+    P[HZ] += S.droop; P[LEAN] -= S.lean * 0.5;
+    gait(P, this.phase, this.amt, this.runK, S);
+    // It leans into setting off and rocks back as it pulls up (a spring, so it settles past and back), and its head
+    // goes round to where it is turning before its body does.
+    P[LEAN] += spring(this.sway, clamp(-this.acc * 0.045, -0.16, 0.16), dt, 140, 9);
+    P[HY] += clamp(this.turnE, -0.9, 0.9) * 0.5; P[TWIST] += clamp(this.turnE, -0.9, 0.9) * 0.15;
+    if (this.cast && this.cast.carry) this.cast.carry(P, this.gear, this);
     // Where it looks: at what it has just hit, or something near it that can be touched, or about.
     const B = st.books[this.i], X = this.X;
     let tgt = this.gaze ? this.gaze.at : this.act ? this.act.c.at : null;
@@ -805,6 +864,15 @@ class Walker {
       P[HIP] += 0.55 * c; P[HIP + 1] += 0.55 * c; P[KNEE] += 1.05 * c; P[KNEE + 1] += 1.05 * c;
       P[LEAN] -= 0.3 * c; P[SW] -= 0.55 * c; P[SW + 1] -= 0.55 * c; P[SQ] *= 1 - 0.08 * c; P[HZ] += 0.25 * c;
     }
+    // Left standing: what it does with itself (cast.js `fidgets`), eased in, and out again if it is called away.
+    this.fidK += ((this.fid ? 1 : 0) - this.fidK) * damp(this.fid ? 6 : 9, dt);
+    const FL = this.fid || this.fidLast;
+    if (this.fidK > 0.002 && FL) {
+      Q.set(P);
+      FL.f.pose(Q, FL.t, this.gear, this, t);
+      mixP(P, Q, this.fidK);
+      if (this.fid && FL.f.props) FL.f.props(FL.t, this.gear, this);
+    }
     // Having a go at something.
     const A = this.act, aw = A && A.t >= 0 ? smooth(0, 0.06, A.t) * (A.kind === 'leap' ? 1 - smooth(0.1, 0.32, this.landT * (this.air ? 0 : 1)) * (A.fired ? 1 : 0) : 1 - smooth(A.end - 0.3, A.end, A.t)) : 0;
     this.actK += (aw - this.actK) * damp(A ? 30 : 10, dt);
@@ -817,6 +885,9 @@ class Walker {
         Q[HIP] = lerp(0.05, 0.62, go); Q[KNEE] = lerp(0.3 * wind, 0.58, go); Q[HIP + 1] = lerp(0, -0.4, go); Q[KNEE + 1] = 0.08;
         Q[SW] = Q[SW + 1] = lerp(-0.45 * wind, 1.5, go); Q[ELB] = Q[ELB + 1] = lerp(1.3 * wind + 0.2, 0.1, go);
         Q[OUT] = -0.06; Q[OUT + 1] = 0.06; Q[FWD] = 0.024 * go; Q[HZ] = 0.15; Q[HY] = 0;
+      } else if (A.kind === 'sig') {
+        this.cast.sig.pose(Q, tt, this.gear, this, t);
+        if (this.cast.sig.props) this.cast.sig.props(tt, this.gear, this);
       } else if (A.kind === 'kick') {
         const wind = smooth(0, 0.14, tt), go = smooth(0.13, 0.24, tt);
         Q[HIP + 1] = lerp(-0.6 * wind, 1.35, go); Q[KNEE + 1] = lerp(1.0 * wind, 0.05, go);
@@ -834,9 +905,26 @@ class Walker {
       mixP(P, Q, this.actK);
     }
     P[WIND] = Math.max(P[WIND], clamp(this.v / RUN) * 0.9, this.air ? 0.45 : 0);
+    this.blinks(dt);
     this.apply(P, t);
     this.fig.root.position.set(this.X + this.x, this.y, this.z);
     this.fig.root.rotation.set(0, this.yaw, 0);
+    if (this.cast) this.cast.tick(this.gear, this, P, dt, t);
+  }
+  /** Its eyes: a blink every few seconds, now and then two together. */
+  blinks(dt) {
+    const E = this.fig.eyes;
+    if ((this.blinkT -= dt) <= 0) { this.blink = 0; this.blinkT = 2.2 + Math.random() * 3.4; if (Math.random() < 0.2) this.blinkT = 0.28; }
+    this.blink += dt;
+    const shut = this.blink < 0.16 ? Math.sin((Math.PI * this.blink) / 0.16) : 0;
+    for (const e of E) e.scale.y = this.fig.eye * (1 - 0.9 * shut);
+  }
+  /** Turn something of the figure's (a Z over its head) to face the lens. */
+  faceLens(m) {
+    const cam = this.S && this.S.camera;
+    if (!cam) return;
+    this.fig.root.getWorldQuaternion(QI).invert();
+    m.quaternion.copy(QI).multiply(cam.quaternion);
   }
 
   apply(P, t) {
@@ -907,16 +995,20 @@ function rest(P, t) {
 }
 
 /** Walking (`a`, 0…1) and how much of it is a run (`r`): the legs swing and fold through, the arms swing against them. */
-function gait(P, ph, a, r) {
+function gait(P, ph, a, r, S = PLAIN) {
   if (a < 1e-3) return;
   const s = Math.sin(ph), c = Math.cos(ph);
-  const A = lerp(0.42, 0.9, r), kb = lerp(0.45, 1.6, r), k0 = lerp(0.04, 0.22, r), sw = lerp(0.34, 1.0, r), el = lerp(0.12, 1.25, r);
+  const A = lerp(0.42, 0.9, r) * S.stride, kb = lerp(0.45, 1.6, r) * S.knees, k0 = lerp(0.04, 0.22, r), sw = lerp(0.34, 1.0, r) * S.swing, el = lerp(0.12, 1.25, r);
+  // Its own carriage: how high it bounces off each step, how far it sways onto the foot it stands on, how it leans.
+  P[BY] += 0.0035 * S.bounce * Math.abs(c) * a;
+  P[ROLL] += 0.035 * s * a * S.bounce * (1 - 0.6 * r);
+  P[LEAN] -= S.lean * a;
   P[HIP] += A * s * a; P[HIP + 1] -= A * s * a;
   P[KNEE] += (kb * Math.max(0, c) + k0) * a; P[KNEE + 1] += (kb * Math.max(0, -c) + k0) * a;
   P[ANK] -= 0.25 * Math.max(0, -s) * a; P[ANK + 1] -= 0.25 * Math.max(0, s) * a;      // the trailing foot comes up on its toes
   P[BY] += lerp(0, 0.012, r) * Math.abs(c) * a;                                         // (running, it is off the ground between strides)
   P[LEAN] -= lerp(0.07, 0.34, r) * a;
-  P[TWIST] += 0.13 * s * a;
+  P[TWIST] += 0.13 * s * a * S.twist;
   P[SW] -= sw * s * a; P[SW + 1] += sw * s * a;
   P[ELB] += el * a; P[ELB + 1] += el * a;
   P[OUT] -= 0.06 * r * a; P[OUT + 1] += 0.06 * r * a;
@@ -924,6 +1016,6 @@ function gait(P, ph, a, r) {
   P[HY] -= 0.1 * s * a;
 }
 
-export function makeWalker(K, st, C, GAP) {
-  return new Walker(K, st, C, GAP);
+export function makeWalker(K, st, C, GAP, type) {
+  return new Walker(K, st, C, GAP, type);
 }
