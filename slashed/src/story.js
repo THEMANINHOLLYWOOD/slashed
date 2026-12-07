@@ -972,9 +972,10 @@ export class Story {
       [{ opacity: 1, transform: 'none', filter: 'none' }, { opacity: 0, transform: 'translate3d(0,-6px,0)', filter: 'blur(5px)' }],
       { duration: 280, delay, easing: 'cubic-bezier(.66,0,.2,1)', fill: 'both' });
     n._out.onfinish = () => {
+      const out = n._out;
+      if (!out) return;                                        // (told twice that it has finished: a stepped clock can do that)
       n.innerHTML = n._next;
       this.band();                                             // the stage hears of the new words before they show
-      const out = n._out;
       n._out = null;
       n.animate(
         [{ opacity: 0, transform: 'translate3d(0,9px,0)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'none' }],

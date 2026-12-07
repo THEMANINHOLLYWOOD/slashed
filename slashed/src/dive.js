@@ -433,7 +433,7 @@ export class Dive {
   /** Lift the stage clear of the sheet (phone) or slide it left of the panel (wide), so what it points at is seen. */
   makeRoom() {
     const st = this.story.stage;
-    if (!st || !this.open) return;
+    if (!st || !st.room || !this.open) return;
     // Where the panel rests once it is in (its layout box: the slide-in transform is not counted).
     const p = this.$.panel, W = innerWidth, H = innerHeight;
     if (p.offsetLeft > 1) st.room(-(W - p.offsetLeft) / 2, 0, 1);   // a panel on the right
