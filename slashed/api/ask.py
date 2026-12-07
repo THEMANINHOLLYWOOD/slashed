@@ -141,7 +141,7 @@ TOOLS = [
                "the cards. angle: another camera on the scene behind the chat. online: list who is on Slash now. "
                "message: send a line to someone on Slash. invite: ask someone into a party."},
         "chapter": {"type": "string", "enum": CHAPTERS + [""], "description": "With chapter: which one (map is Countries, issued is Cards, clock is Peak hour, standing is Your type, returned is Cashback and yield). Otherwise empty."},
-        "angle": {"type": "string", "enum": ANGLES + [""], "description": "With angle: which camera. Otherwise empty."},
+        "angle": {"type": "string", "enum": ANGLES + [""], "description": "With angle: which camera. cinema is the default one: use it when they ask for default, reset, normal or how it was, and call it Default. Otherwise empty."},
         "to": {"type": "string", "description": "With message or invite: the name they gave. Otherwise empty."},
         "text": {"type": "string", "description": "With message: the line to send, as they worded it, under 200 characters. Otherwise empty."},
     }),

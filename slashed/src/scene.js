@@ -66,7 +66,8 @@ export const ANGLES = {
   macro: (f, t) => { f.box = [f.box[0] * 0.5, f.box[1] * 0.5]; f.az += Math.sin(t * 0.22) * 10; f.el += 3; f.shift = [f.shift[0] * 0.4, f.shift[1] * 0.4]; },
   tilt: (f) => { f.roll += 9; f.az += 18; f.el += 5; },
 };
-export const ANGLE_NAMES = [['cinema', 'Cinema'], ['orbit', 'Orbit'], ['overhead', 'Overhead'], ['low', 'Low'], ['macro', 'Macro'], ['tilt', 'Tilt']];
+// (`cinema`, the reel as it was cut, is the one to come back to: the menu and Ask call it Default.)
+export const ANGLE_NAMES = [['cinema', 'Default'], ['orbit', 'Orbit'], ['overhead', 'Overhead'], ['low', 'Low'], ['macro', 'Macro'], ['tilt', 'Tilt']];
 const turn = (d) => ((((d + 180) % 360) + 360) % 360) - 180;                     // the short way round, in degrees
 
 // Spatial mode (WebXR / look-around preview): one unit becomes 30 cm and the

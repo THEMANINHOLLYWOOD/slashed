@@ -235,7 +235,7 @@ function waysOn(Y, id, mem, deeper, played = false) {
 }
 
 /** Something to do, if that is what was asked for. */
-function action(q, Y) {
+function action(q, Y, mem) {
   const go = /take me|go to|open|jump to|bring me|watch|play the|show me the .*chapter|start the reel/.test(q);
   if (/who('s| is| are)? ?(online|on slash|here|around)|anyone (on|online|here|around)|who can i (message|invite)/.test(q)) return { do: 'online' };
   let m = q.match(/^(?:please )?(?:message|dm|text|tell|say to|write to|ping)\s+(.+?)(?:\s*[:,]\s*|\s+that\s+|\s+saying\s+|\s+“|\s+")(.+)$/);
@@ -251,6 +251,12 @@ function action(q, Y) {
   if (/\bstory\b|the ride|the mountain|journey/.test(q) && (go || /start|ride/.test(q))) return { do: 'story' };
   const angle = ANGLES.find((a) => new RegExp(`\\b${a}\\b`).test(q));
   if (angle && /angle|camera|view|shot|look|from|\bset\b|switch|change/.test(q)) return { do: 'angle', angle };
+  // "Default", "reset", "normal", "how it was": the camera the reel was cut for (its id is still `cinema`). After
+  // another angle was asked for here, "back to normal" or "undo" alone means the same.
+  const back = /\b(default|reset|normal|original|usual|regular)\b|how it was|the way it was|put it back/.test(q);
+  if (/^(please )?(reset|default|normal)( it| that)?( please)?$/.test(q)
+    || (back && /angle|camera|\bview\b|\bshot\b|\blens\b/.test(q))
+    || ((back || /\bundo\b/.test(q)) && mem && mem.angle && mem.angle !== 'cinema' && q.split(' ').length < 9)) return { do: 'angle', angle: 'cinema' };
   if (go) {
     for (const [id, [, re]] of Object.entries(CHAPTERS)) if (re.test(q)) return { do: 'chapter', chapter: id };
     if (/reel|my year|the year|beginning|start/.test(q)) return { do: 'chapter', chapter: 'volume' };
@@ -268,11 +274,12 @@ export function answerLocal(question, Y, mem = { seen: new Set(), last: null, qu
   const q = ` ${String(question).toLowerCase().replace(/[?!.]+$/g, '')} `.replace(/\s+/g, ' ').trim();
 
   // ---- something to do
-  const act = action(q, Y);
+  const act = action(q, Y, mem);
   if (act) {
+    if (act.do === 'angle') mem.angle = act.angle;
     const id = mem.last || 'compare';
     if (act.do === 'chapter') return { text: `Opening “${CHAPTERS[act.chapter][0]}”.`, act, paths: [], topic: null };
-    if (act.do === 'angle') return { text: `Switching the camera to ${act.angle[0].toUpperCase()}${act.angle.slice(1)}. It applies on the reel.`, act, paths: waysOn(Y, id, mem, null), topic: null };
+    if (act.do === 'angle') return { text: act.angle === 'cinema' ? 'Back to the Default camera. It applies on the reel.' : `Switching the camera to ${act.angle[0].toUpperCase()}${act.angle.slice(1)}. It applies on the reel.`, act, paths: waysOn(Y, id, mem, null), topic: null };
     if (act.do === 'message' || act.do === 'invite' || act.do === 'online') return { text: '', act, paths: waysOn(Y, id, mem, null), topic: null };
     return { text: DONE[act.do], act, paths: [], topic: null };
   }

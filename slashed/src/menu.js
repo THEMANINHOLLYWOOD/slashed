@@ -61,7 +61,12 @@ export class Menu {
       const fn = k[0] === 'a' ? m.actions[i].fn : k[0] === 'l' ? m.list.items[i].fn : k[0] === 'c' ? m.chips.items[i].fn : m.links[i].fn;
       // The one chosen lights for a breath, then the menu leaves and it happens.
       b.classList.add('picked');
-      if (k[0] === 'c') b.parentNode.querySelectorAll('.mn-chip').forEach((x) => x.classList.toggle('on', x === b));
+      if (k[0] === 'c') {
+        // Among the chips, the one that will be lit afterwards: the one tapped, or the one a tap puts it back to.
+        const to = m.chips.items[i].to, lit = (to != null && b.parentNode.querySelector(`[data-k="c${to}"]`)) || b;
+        b.parentNode.querySelectorAll('.mn-chip').forEach((x) => { x.classList.toggle('on', x === lit); x.toggleAttribute('aria-pressed', false); });
+        lit.setAttribute('aria-pressed', 'true');
+      }
       this.picking = true;
       setTimeout(() => { this.picking = false; this.hide(); fn && fn(); }, this.reduced ? 0 : 130);
     });

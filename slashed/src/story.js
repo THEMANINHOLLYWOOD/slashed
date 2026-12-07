@@ -1116,6 +1116,9 @@ export class Story {
 
   close() {
     if (this.dive) this.dive.hide();
+    // An angle is for this sitting: the reel opens on Default the next time. (One asked for from the overview is
+    // not undone here: nothing was open to close.)
+    if (this.active && this.stage && this.stage.setAngle) this.stage.setAngle('cinema');
     this.active = false;
     for (const l of this.leavings) this.gone(l.el, l.anims);
     this.leavings = [];
@@ -1259,7 +1262,15 @@ export class Story {
       // In Spatial it is where you sit instead (SEATS): the set glides to you, or away.
       chips: !S || !S.setAngle ? null
         : inSpace ? { kicker: 'Seat', items: S.seats.map(([id, label]) => ({ label, on: (S.seatName || 'front') === id, fn: () => S.setSeat(id) })) }
-          : { kicker: 'Angle', items: S.angles.map(([id, label]) => ({ label, on: S.angleName === id, fn: () => S.setAngle(id) })) },
+          : {
+            kicker: 'Angle',
+            // The first is the reel as it was cut. The lit one, tapped again, goes back to it (`to`: the chip that
+            // lights instead), so there is always a way back to how it was.
+            items: S.angles.map(([id, label]) => {
+              const back = S.angleName === id && id !== 'cinema';
+              return { label, on: S.angleName === id, to: back ? 0 : null, fn: () => S.setAngle(back ? 'cinema' : id) };
+            }),
+          },
       links: [
         ...(cb.onStory && !inSpace ? [{ label: 'Story', fn: () => cb.onStory() }] : []),
         ...(cb.onParty && !inSpace ? [{ label: 'Party', fn: () => cb.onParty() }] : []),
