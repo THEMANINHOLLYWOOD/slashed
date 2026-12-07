@@ -202,10 +202,6 @@
 .row b { flex: none; font: 500 12px/1 var(--mono); letter-spacing: .04em; color: var(--ink-2); }
 
 .hub-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 30px; margin: 72px var(--pad) 0; }
-.space-link { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; text-align: left; transition: opacity .2s; }
-.space-link b { font: 400 clamp(26px, 7.4vw, 36px)/1.1 var(--display); letter-spacing: -.01em; }
-.space-link span { font: 400 13px/1.45 var(--sans); color: var(--ink-3); max-width: 34ch; }
-.space-link:active { opacity: .5; }
 
 /* Bottom of the hub: two words and two glyphs over a fade. No bar. */
 .dock {
@@ -314,7 +310,7 @@
   .months button:hover { color: var(--ink-2); }
   .months button.on:hover { color: var(--ink); }
   .menu button:hover { color: var(--ink); }
-  .hero:hover .hero-play, .dock-btn:hover, .dock-main:hover, .space-link:hover { opacity: .7; }
+  .hero:hover .hero-play, .dock-btn:hover, .dock-main:hover { opacity: .7; }
   .chart button:hover { color: var(--ink); }
   .chart button:hover i { background: rgba(245, 239, 226, .5); }
   .chart button.pk:hover i { background: var(--gold-hi); }

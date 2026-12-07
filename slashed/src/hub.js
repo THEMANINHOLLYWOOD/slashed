@@ -91,10 +91,10 @@ export function yearBody(Y, space, parties = []) {
       <button class="cta" data-act="story" data-rv><span>Story</span></button>
       <button class="cta gold" data-act="party" data-rv style="--i:1"><span>Play Slashed Party</span></button>
       <button class="cta" data-act="share" data-rv style="--i:2"><span>Share your type</span></button>
-      <button class="space-link" data-act="space" data-rv style="--i:3"><b>${esc(space.title)}</b><span>${esc(space.sub)}</span></button>
+      <button class="cta" data-act="space" data-rv style="--i:3" title="${esc(space.sub)}"><span>${esc(space.title)}</span></button>
     </div>
 
-    <p class="fine" data-rv>Demo data for ${esc(account.business)}. Calendar year ${Y.year}. <a href="classic/">Previous version</a></p>`;
+    <p class="fine" data-rv>Demo data for ${esc(account.business)}. Calendar year ${Y.year}.</p>`;
 }
 
 /**

@@ -199,7 +199,7 @@ const hub = new Hub($('#hub'), {
   onSpace: () => enterSpace(),
   space: () => (xr.mode
     ? { title: 'View in space', sub: 'Step inside your year. Pinch to move through it.' }
-    : { title: 'Spatial preview', sub: matchMedia('(pointer: coarse)').matches
+    : { title: 'Spatial', sub: matchMedia('(pointer: coarse)').matches
       ? 'Move your phone to look around your year. Fully immersive on Apple Vision Pro.'
       : 'Look around your year in 360°. Fully immersive on Apple Vision Pro.' }),
   onYear: (y) => { setYear(y); hub.show(getYear(y)); },
