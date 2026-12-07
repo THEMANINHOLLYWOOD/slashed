@@ -324,7 +324,16 @@ from where the train is, so a jump to any stop composes itself:
 - a super-wide from the mountain's knees to open, rising and coming round as
   the train rolls in under the summit;
 - a composed shot for each stop, with a slow push-in; the caption arrives on
-  the cut and leaves as the train pulls out;
+  the cut;
+- then the lens goes in (`close()` and the `CLOSE` table in `rails.js`). 4.2 s
+  after a stop's shot comes on the camera leaves the composed shot and, over
+  2.1 s, comes down to a little over the train's height a few units off, on a
+  wider lens, looking across the train into the set from up the line, and
+  drifts there until the train pulls out. The words leave first: they are sent
+  off 0.8 s before the lens moves, so the set never rises under type that is
+  still on screen. A tall screen shows half as much across, so each stop has a
+  second framing for it (`tall`): the lens looks at the building the stop is
+  about, and down the length of the long sets (the street, the runway);
 - a different travelling shot for each leg, in turn: low beside the engine,
   over the train's shoulder down the fall of the mountain, a long lens from
   below with the terraces stacked above the train, straight down from above,
@@ -337,8 +346,11 @@ from where the train is, so a jump to any stop composes itself:
 anywhere and the camera goes round what it is looking at: up to 58° either way
 at a stop, high enough to look down on it and low enough to look along the
 track, a little on a travelling shot, wider on the two super-wides. Two fingers
-or the wheel come nearer or step back. The lens never goes into the cards: it
-gives ground when it gets within reach of the stack under it. While a hand is
+or the wheel come nearer or step back. Once the lens has gone in at a stop the
+hand gets more: 84° either way, from the ground to nearly overhead, and near
+enough to read a signpost. The lens never goes into the cards: it gives ground
+when it gets within reach of the stack under it, or of a standing card or the
+train (`paper()`). While a hand is
 on the picture, and for four seconds after at a stop (1.2 s on the line), the
 train waits: on the line it draws to a halt and its sound with it, at a stop the
 dwell stands still. Then the lens eases back to the shot and the ride goes on.
@@ -360,26 +372,44 @@ zero once the train is well away, so a stop plays again on a second visit):
 
 | Stop | What it does |
 | --- | --- |
-| Departure | The hall's five windows come on down its length, then the starting signal drops, lamp lit |
-| Volume | The twelve towers light from the foot, a month at a time; the best month goes brightest and raises its pennant; the sun comes up behind |
-| Biggest day | Footlights catch, the pinwheels stand up and are spun, and sparks go off behind the board, twice |
-| Main street | The shopfronts stand up one after another and light; the two blocks behind them rise and fill with windows |
-| Airfield | The tower's cab lights, the beacon pulses, three paper planes climb their wires in turn, the runway lights run |
-| The works | Windows come on, the cogs are thrown into gear together, the stacks stand up, and pulses start down the telegraph wire |
-| Peak hour | The houses stand up round the clock and light; the tower lights last |
-| Terminus | The bank lights, seven stacks of coins stand up along its front, and the moon rises behind it |
+| Stop | What it does | What flies |
+| --- | --- | --- |
+| Departure | The hall's five windows come on down its length, then the starting signal drops, lamp lit | The cards themselves leave: a stream of them up from behind the hall, over its roof and away down the line |
+| Volume | The twelve towers light from the foot, a month at a time; the best month goes brightest and raises its pennant; the sun comes up behind | A ribbon of banknotes runs along the towers, riding each month's height |
+| Biggest day | Footlights catch, the pinwheels stand up and are spun, and sparks go off behind the board: two rounds close together, then one every 2.3 s for as long as the train stands there | With every round a salvo of notes goes up from behind the board and turns over down in front of it |
+| Main street | The shopfronts stand up one after another and light; the two blocks behind them rise and fill with windows | Three lines of notes arc from the train's coaches over the street lamps and in at the shop doors, the most to the shop that took the most |
+| Airfield | A terminal ("Arrivals"), a control tower, a hangar and a windsock stand up; the terminal's windows catch down its length, the beacon turns over, the runway lights run | Three paper planes come home with banknotes streaming off them: two land on the printed runway, one after the other, flare, roll out and park in front of the terminal; the third comes down the runway low, goes round, and keeps coming round |
+| The works | Windows come on, the cogs are thrown into gear together, the stacks stand up, and pulses start down the telegraph wire | Small paper darts leave from behind the roof, one every seventh of a second, on five headings |
+| Peak hour | The houses stand up round the clock and light; the tower lights last | On the hour the notes go up round the tower like birds off a belfry and wheel about it |
+| Terminus | The bank lights, seven stacks of coins stand up along its front, and the moon rises behind it | A long line of notes comes back in over the end of the line and in at the bank's door |
 
 Nothing in an act moves a card through another: lights are planes behind a
 cut-out, a late card is the same hinge standing up later, and the audit
 measures every piece at the size it is drawn. With reduced motion everything
-is simply standing and lit.
+is simply standing and lit, the lens stays on the composed shot, and nothing
+flies: the two planes are parked on the runway.
+
+**What flies** (`flock`, `airway`, `course`, `flow` and `wake` in `rails.js`)
+is loose paper, one instanced mesh per kind per stop: a banknote, a card, a
+folded dart. Each stop places its pieces from its act's clock alone, so the
+air is the same on every visit and can be stepped. A `course` is a smooth path
+through keyed points in the stop's own terms (a key can bring it to rest, or
+take only the sink out of it for a touchdown); `flow` sends pieces down a
+course one behind another and can loop so a stream never runs dry; `wake` is
+what a plane sheds: notes let go behind its tail, carried on a little, then
+left to turn over and sink. Every course is registered as an `airway` with the
+room it needs, and `rails.audit(S)` flies each one against the ground, the
+train and every standing card of its stop (`auditAir`). Pieces grow from
+nothing and shrink to nothing; when the train leaves, what is in the air goes
+on flying behind it and is grown small before it is put away.
 
 Cuts fall on the beats (the train drawing in, the train pulling out); inside a
 shot every move is eased. A jump of more than a stop and a half plays as one
 wide following shot. With reduced motion the legs are the wide shot only.
 
-The train moves on by itself (seven seconds a leg, five at a stop; about a
-minute and a half for eight stops), and is never dragged: the line runs
+The train moves on by itself (seven seconds a leg, 8.6 at a stop: long enough
+to read the figure and then be inside the set for a few seconds; about two
+minutes for eight stops), and is never dragged: the line runs
 itself, stop to stop. Tap the right side to go on and the left to go back, or
 tap a slash at the top to ride straight to that stop. Keys: W ↑ → D or space
 forward, S ↓ ← A back, 1–9 straight to that stop, Esc out. Each stop has one caption: a label, a figure
@@ -769,6 +799,7 @@ slashed/
   dev/sound-check.js  measure the app's own sound
   dev/sounds.html   every made sound, to play and to read
   dev/reel-step.js  step the reel by hand and measure one chapter giving way to the next
+  dev/ride-step.js  step Story by hand, go to any moment of any stop, and measure what is under its words
   dev/og.js         draws assets/og.jpg and the per-link pictures, and films the invite
   dev/pages.py      writes party/, t/ and c/ (the pages shared links land on)
   src/
@@ -844,6 +875,20 @@ const { audit } = await import('/dev/audit.js'); console.table(await audit());
 
 Run it at each window size you care about; it takes about 5 seconds. A phone
 held sideways gets a "turn your phone upright" screen instead of the reel.
+
+Story's picture moves under its words, so it is measured off the drawn frame
+instead (`slashed/dev/ride-step.js`). Open `/?debug=1&view=story` and run:
+
+```js
+const k = await import('/dev/ride-step.js'); k.install();
+__sweep();     // every stop, from its shot coming on until its words leave
+```
+
+For each stop it gives the largest share of the picture behind each line of
+type that was ever bright paper. A few thousandths is dust in the air; a card
+or a flying note behind the type shows as several hundredths or more. `__stop(4,
+7.5)` goes to a stop and a moment of its act, `__ride(2)` runs on from there,
+`__audit()` is `rails.audit`, `__thaw()` gives the page its own clock back.
 
 ## Phone and desktop
 
