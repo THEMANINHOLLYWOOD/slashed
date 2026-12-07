@@ -1,7 +1,11 @@
 // The hub: the overview you land on after the reel. A title, a year picker, a
 // row of months, a way back into the Highlight Reel, the chapter index, the
-// year month by month, and the six business types. Picking a month swaps the
-// body for that month.
+// year month by month, and the six business types.
+//
+// It is one page, and it stays one page. Picking a month opens that month where
+// it was picked: under the row of months the hero turns into it, and under the
+// year's bars it unfolds beneath them. Nothing is swapped for another screen and
+// nothing has to be gone back from: the same tap, or the year, folds it away.
 //
 // It follows the house rules: type is the graphic, nothing gets a box, one
 // gold accent. The page is dark; the only light is the dunes behind the hero.
@@ -19,8 +23,20 @@ const PARTY_ROW = 4;
 const REST = { x: -0.3, y: 0.45 };
 const CARD_W = 85.6 / 53.98;
 
-const sec = (title, aside = '') =>
-  `<h3 class="sec"><span>${title}</span>${aside ? `<i>${aside}</i>` : ''}</h3>`;
+// Motion, in the reel's own manner (story.js, "one chapter gives way to the next"): what is leaving goes first, a
+// piece at a time; what arrives waits for it; whatever has to move, travels. Milliseconds.
+const IO = 'cubic-bezier(.66, 0, .2, 1)', EASE = 'cubic-bezier(.16, .84, .24, 1)';
+const OUT = 440, STEP = 42;          // a piece leaving, and the gap before the next one follows it
+const HAND = 460, IN = 900, IN_STEP = 55;   // what arrives waits this long, then comes up a piece at a time
+const SHIFT = 760;                   // the page making room, or closing up
+const GONE = { opacity: 0, translate: '0 -10px', filter: 'blur(8px)' };
+const COMING = { opacity: 0, translate: '0 14px', filter: 'blur(8px)' };
+const HERE = { opacity: 1, translate: '0 0', filter: 'blur(0px)' };
+const DAYS = 31, ROWS = 5;
+
+// `rv`: it waits below the fold and comes up once, the first time it is scrolled to (Hub.watch).
+const sec = (title, aside = '', attr = ' data-rv') =>
+  `<h3 class="sec"${attr}><span>${title}</span>${aside ? `<i>${aside}</i>` : ''}</h3>`;
 
 /** The year view. Pure: returns HTML, touches no DOM. */
 export function yearBody(Y, space, parties = []) {
@@ -29,12 +45,16 @@ export function yearBody(Y, space, parties = []) {
   const own = Y.type;
   const others = TYPE_IDS.filter((id) => id !== own);
   return `
-    <section class="hero" data-act="play" role="button" tabindex="0" aria-label="Play the ${Y.year} Highlight Reel">
-      <div class="hero-art"></div>
-      <div class="hero-copy">
-        <span class="hero-k">Highlight Reel</span>
-        <h2>Your ${Y.year}, <b>Slashed.</b></h2>
-        <span class="hero-play">${icon.play}<span>Play</span></span>
+    <section class="stage">
+      <div class="stage-art"><div class="hero-art"></div></div>
+      <div class="shift" data-home="top">
+        <div class="hero lay" data-act="play" role="button" tabindex="0" aria-label="Play the ${Y.year} Highlight Reel">
+          <div class="hero-copy">
+            <span class="hero-k" data-p style="--i:0">Highlight Reel</span>
+            <h2 data-p style="--i:1">Your ${Y.year}, <b>Slashed.</b></h2>
+            <span class="hero-play" data-p style="--i:2">${icon.play}<span>Play</span></span>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -48,60 +68,58 @@ export function yearBody(Y, space, parties = []) {
     </div>` : ''}
 
     ${sec('Month by month')}
-    <div class="chart" role="group" aria-label="Monthly spend">
+    <div class="chart year" role="group" aria-label="Monthly spend" data-rv>
       ${Y.spendM.map((v, m) => `
-        <button data-act="month" data-m="${m}" class="${m === Y.peakMonth ? 'pk' : ''}" aria-label="${MONTHS_LONG[m]}: ${usd(v)}">
+        <button data-act="month" data-m="${m}" class="${m === Y.peakMonth ? 'pk' : ''}" style="--i:${m}" aria-expanded="false" aria-label="${MONTHS_LONG[m]}: ${usd(v)}">
           <i style="--h:${(v / peak).toFixed(3)}"></i><span>${MONTHS[m][0]}</span>
         </button>`).join('')}
     </div>
-    <p class="caption">${MONTHS_LONG[Y.peakMonth]} ran hottest: ${usdShort(Y.spendM[Y.peakMonth])}.</p>
+    <div class="shift" data-home="chart" data-rv>
+      <p class="caption lay" data-p>${MONTHS_LONG[Y.peakMonth]} ran hottest: ${usdShort(Y.spendM[Y.peakMonth])}.</p>
+    </div>
 
     ${sec('Your type', '1 of 6')}
     <div class="types">
-      <button class="type own" data-act="type" data-id="${own}">
+      <button class="type own" data-act="type" data-id="${own}" data-rv>
         <b>${esc(TYPES[own].name)}</b>
         <span>${esc(typeLine(Y, own))}</span>
       </button>
-      ${others.map((id) => `<button class="type" data-act="type" data-id="${id}" aria-label="Preview ${esc(TYPES[id].name)}"><b>${esc(TYPES[id].name)}</b></button>`).join('')}
+      ${others.map((id, i) => `<button class="type" data-act="type" data-id="${id}" data-rv style="--i:${i + 1}" aria-label="Preview ${esc(TYPES[id].name)}"><b>${esc(TYPES[id].name)}</b></button>`).join('')}
     </div>
 
     <div class="hub-actions">
-      <button class="cta" data-act="story"><span>Story</span></button>
-      <button class="cta gold" data-act="party"><span>Play Slashed Party</span></button>
-      <button class="cta" data-act="share"><span>Share your type</span></button>
-      <button class="space-link" data-act="space"><b>${esc(space.title)}</b><span>${esc(space.sub)}</span></button>
+      <button class="cta" data-act="story" data-rv><span>Story</span></button>
+      <button class="cta gold" data-act="party" data-rv style="--i:1"><span>Play Slashed Party</span></button>
+      <button class="cta" data-act="share" data-rv style="--i:2"><span>Share your type</span></button>
+      <button class="space-link" data-act="space" data-rv style="--i:3"><b>${esc(space.title)}</b><span>${esc(space.sub)}</span></button>
     </div>
 
-    <p class="fine">Demo data for ${esc(account.business)}. Calendar year ${Y.year}. <a href="classic/">Previous version</a></p>`;
+    <p class="fine" data-rv>Demo data for ${esc(account.business)}. Calendar year ${Y.year}. <a href="classic/">Previous version</a></p>`;
 }
 
-/** One month. Pure: returns HTML, touches no DOM. */
-export function monthBody(Y, M) {
-  const max = Math.max(1, ...M.daily);
-  const prev = MONTHS_LONG[(M.index + 11) % 12];
-  const move = M.delta === null ? '' :
-    `<p class="delta">${M.delta >= 0 ? 'Up' : 'Down'} ${Math.abs(M.delta * 100).toFixed(0)}% on ${prev}</p>`;
+/**
+ * One month, as it opens in place. Pure: returns HTML, touches no DOM. It is an empty form (Hub.write fills it in,
+ * and fills it in again when another month is picked): the same lines and the same thirty-one days whatever the
+ * month, so going from one month to the next is the words changing and the bars moving, not one page for another.
+ */
+export function monthPanel() {
   return `
-    <section class="month-head">
-      <div class="hero-art"></div>
-      <span class="hero-k">${esc(M.name)} ${Y.year}</span>
-      <h2 class="month-fig">${usd(M.spend)}</h2>
-      ${move}
-    </section>
-
-    ${sec('Day by day')}
-    <div class="chart days" role="img" aria-label="Daily spend in ${esc(M.name)}">
-      ${M.daily.map((v, d) => `<i class="${d + 1 === M.biggestDay.day ? 'pk' : ''}" style="--h:${(v / max).toFixed(3)}"></i>`).join('')}
-    </div>
-    <p class="caption">Biggest day: ${esc(M.biggestDay.label)}, ${usdShort(M.biggestDay.amount)}.${M.isPeak ? ' Your biggest month of the year.' : ''}</p>
-
-    ${sec('Top merchants')}
-    <div class="rows">
-      ${M.merchants.slice(0, 5).map((m) => `<div class="row"><span>${esc(m.short || m.name)}</span><b>${usdShort(m.amount)}</b></div>`).join('')}
-    </div>
-
-    <div class="hub-actions">
-      <button class="cta" data-act="year"><span>Back to ${Y.year}</span></button>
+    <div class="mo lay" role="region">
+      <div class="mo-head">
+        <span class="hero-k mo-k" data-p></span>
+        <h2 class="month-fig" data-p></h2>
+        <p class="delta" data-p></p>
+      </div>
+      <div class="mo-a">
+        ${sec('Day by day', '', ' data-p')}
+        <div class="chart days" role="img" data-p>${Array.from({ length: DAYS }, (_, d) => `<i style="--d:${d}"></i>`).join('')}</div>
+        <p class="caption mo-cap" data-p></p>
+      </div>
+      <div class="mo-b">
+        ${sec('Top merchants', '', ' data-p')}
+        <div class="rows">${'<div class="row" data-p><span></span><b></b></div>'.repeat(ROWS)}</div>
+      </div>
+      <button class="more mo-close" data-act="fold" data-p><span>Close</span></button>
     </div>`;
 }
 
@@ -110,8 +128,15 @@ export class Hub {
     this.root = root;
     this.cb = cb;
     this.Y = null;
-    this.month = null;
     this.menuOpen = false;
+    this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // The two places a month opens, each its own: `month` is the one it shows (none: the year), `el` the box whose
+    // contents change, `rest` what stands in it for the year, `panel` the month while it is on the page, `run` a
+    // change of one for the other that is still under way.
+    const home = (key) => ({ key, month: null, el: null, rest: null, panel: null, run: null, out: null, next: null });
+    this.homes = { top: home('top'), chart: home('chart') };
+    this.counts = new Map();         // figures on their way to a value
+    this.gl = null;                  // the page being brought to where a month opened or closed
 
     root.innerHTML = `
       <div class="hub-scroll">
@@ -181,10 +206,19 @@ export class Hub {
     addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => this.restrike(true), 180); }, { passive: true });
 
     this.scroll.addEventListener('scroll', () => root.classList.toggle('scrolled', this.scroll.scrollTop > 60), { passive: true });
+    // A hand on the page takes it back from us.
+    for (const ev of ['wheel', 'touchstart']) this.scroll.addEventListener(ev, () => { this.gl = null; }, { passive: true });
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('keydown', (e) => {
       if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.hero[data-act]')) { e.preventDefault(); this.cb.onPlay(); }
-      if (e.key === 'Escape') this.toggleMenu(false);
+      if (e.key === 'Escape') {
+        if (this.menuOpen) { this.toggleMenu(false); return; }
+        // Out of the month the keys are in, or else whichever is open.
+        const at = e.target.closest ? e.target.closest('[data-home]') : null;
+        const H = (at && this.homes[at.dataset.home].month !== null && this.homes[at.dataset.home])
+          || Object.values(this.homes).find((h) => h.month !== null);
+        if (H) this.pick(H.key, null);
+      }
     });
   }
 
@@ -205,20 +239,326 @@ export class Hub {
     else if (a === 'story') this.cb.onStory && this.cb.onStory();
     else if (a === 'year-menu') this.toggleMenu(!this.menuOpen);
     else if (a === 'year-set') this.cb.onYear(Number(b.dataset.y));
-    else if (a === 'month') this.setMonth(Number(b.dataset.m));
-    else if (a === 'year') this.setMonth(null);
+    else if (a === 'month') this.pick(b.closest('.months') ? 'top' : 'chart', Number(b.dataset.m));
+    else if (a === 'year') this.pick('top', null);
+    else if (a === 'fold') { const at = b.closest('[data-home]'); if (at) this.pick(at.dataset.home, null); }
   }
 
+  /** The year picker comes down, and goes back up: it is never simply there or not. */
   toggleMenu(open) {
+    if (open === this.menuOpen) return;
     this.menuOpen = open;
-    this.menu.hidden = !open;
     this.pill.setAttribute('aria-expanded', String(open));
+    const m = this.menu;
+    if (m._out) { m._out.onfinish = null; m._out.cancel(); m._out = null; }
+    if (open) { m.hidden = false; return; }                    // its own keyframes bring it down (hub.css)
+    if (this.reduced || !m.animate) { m.hidden = true; return; }
+    const out = m._out = m.animate({ opacity: 0, translate: '0 -6px', filter: 'blur(5px)' }, { duration: 260, easing: IO, fill: 'forwards' });
+    out.onfinish = () => { if (m._out !== out) return; m.hidden = true; m._out = null; out.cancel(); };
   }
 
-  setMonth(m) {
-    this.month = m;
-    this.render();
-    this.scroll.scrollTo({ top: 0, behavior: 'smooth' });
+  /** The month under the row of months (null: the year). Kept for anything that still asks by this name. */
+  setMonth(m) { this.pick('top', m); }
+
+  // ------------------------------------------------------------ a month, in place
+
+  /**
+   * A month was picked at one of the two places (`m` null: fold it away). The month already open there, picked
+   * again, folds away too. Everything happens where it was picked: the box's contents change and the page makes
+   * room or closes up; nothing is redrawn and the page is not sent anywhere.
+   */
+  pick(key, m) {
+    const H = this.homes[key];
+    if (!H || !H.el || !this.Y) return;
+    this.body.classList.remove('fresh');
+    if (m !== null && m === H.month) m = null;
+    if (m === H.month) return;
+    const was = H.month;
+    H.month = m;
+    this.mark(key);
+    const live = !this.reduced && !!H.el.animate;
+    if (!live) {
+      const had = H.panel && H.panel.contains(document.activeElement);
+      if (m === null) { if (H.panel) H.panel.remove(); H.panel = null; H.el.appendChild(H.rest); } else this.place(H, m);
+      if (had && m === null) this.focusBack(H, was);
+      return;
+    }
+    if (m === null) {
+      const had = H.panel && H.panel.contains(document.activeElement);
+      if (H.run) this.turn(H);                                  // it was still arriving: it goes back the way it came
+      else this.hand(H, H.panel, H.rest);
+      if (had) this.focusBack(H, was);
+      this.keep(H, false);
+    } else if (was === null) {
+      if (H.run) {                                              // still folding away: it comes back, as the month now asked for
+        this.turn(H);
+        if (H.panel && H.panel._m !== m) this.rewrite(H, this.Y.month(m));
+      } else {
+        H.panel = this.panel(this.Y.month(m), true);
+        this.hand(H, H.rest, H.panel);
+      }
+      this.keep(H, true);
+    } else this.rewrite(H, this.Y.month(m));
+  }
+
+  /** Which month each place shows: the row of months, and the year's bars. */
+  mark(moved = null) {
+    const top = this.homes.top.month, ch = this.homes.chart.month;
+    let on = null;
+    for (const b of this.monthsEl.children) {
+      const is = b.dataset.act === 'year' ? top === null : Number(b.dataset.m) === top;
+      b.classList.toggle('on', is);
+      b.setAttribute('aria-pressed', String(is));
+      if (is) on = b;
+    }
+    // The row scrolls on a phone: the month picked is kept clear of its edges, and no further (the year stays in reach).
+    if (on && moved === 'top') {
+      const row = this.monthsEl, l = on.offsetLeft - row.scrollLeft, r = l + on.offsetWidth;
+      let to = null;
+      if (r > row.clientWidth - 64) to = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+      else if (l < 22) to = on.offsetLeft - 22;
+      if (to !== null) row.scrollTo({ left: Math.max(0, to), behavior: this.reduced ? 'auto' : 'smooth' });
+    }
+    const chart = this.body.querySelector('.chart.year');
+    if (!chart) return;
+    chart.classList.toggle('open', ch !== null);
+    for (const b of chart.children) {
+      const is = Number(b.dataset.m) === ch;
+      b.classList.toggle('on', is);
+      b.setAttribute('aria-expanded', String(is));
+    }
+  }
+
+  /** A month's panel, filled in. `live`: it is about to arrive (its figure counts up and its days grow as it does). */
+  panel(M, live) {
+    const t = document.createElement('template');
+    t.innerHTML = monthPanel().trim();
+    const P = t.content.firstElementChild;
+    P._ = {
+      k: P.querySelector('.mo-k'), fig: P.querySelector('.month-fig'), delta: P.querySelector('.delta'),
+      days: [...P.querySelectorAll('.days i')], chart: P.querySelector('.days'), cap: P.querySelector('.mo-cap'),
+      rows: [...P.querySelectorAll('.row')],
+    };
+    P._.words = [P._.k, P._.delta, P._.cap, ...P._.rows];
+    this.write(P, M);
+    this.bars(P, M);
+    if (live) {
+      P.classList.add('grow');
+      P._.fig.textContent = usd(0);
+      P._.fig._v = 0;
+      this.count(P._.fig, M.spend, { delay: (HAND + IN_STEP) / 1000, dur: 1.15 });
+    } else { P._.fig.textContent = usd(M.spend); P._.fig._v = M.spend; }
+    return P;
+  }
+
+  /** The words of a month: its name, how it moved, its biggest day, where the money went. */
+  write(P, M) {
+    const Y = this.Y, _ = P._;
+    P._m = M.index;
+    P.setAttribute('aria-label', `${M.name} ${Y.year}: ${usd(M.spend)}`);
+    _.k.textContent = `${M.name} ${Y.year}`;
+    _.delta.textContent = M.delta === null ? '' : `${M.delta >= 0 ? 'Up' : 'Down'} ${Math.abs(M.delta * 100).toFixed(0)}% on ${MONTHS_LONG[(M.index + 11) % 12]}`;
+    _.chart.setAttribute('aria-label', `Daily spend in ${M.name}`);
+    _.cap.textContent = `Biggest day: ${M.biggestDay.label}, ${usdShort(M.biggestDay.amount)}.${M.isPeak ? ' Your biggest month of the year.' : ''}`;
+    _.rows.forEach((row, i) => {
+      const m = M.merchants[i];
+      row.hidden = !m;
+      row.firstElementChild.textContent = m ? m.short || m.name : '';
+      row.lastElementChild.textContent = m ? usdShort(m.amount) : '';
+    });
+  }
+
+  /** Its days. All thirty-one stand there always: a shorter month closes the last ones up, a longer one opens them. */
+  bars(P, M) {
+    const max = Math.max(1, ...M.daily);
+    P._.days.forEach((el, d) => {
+      const has = d < M.daily.length;
+      el.classList.toggle('off', !has);
+      el.classList.toggle('pk', has && d + 1 === M.biggestDay.day);
+      el.style.setProperty('--h', has ? (M.daily[d] / max).toFixed(3) : '0');
+    });
+  }
+
+  /** Put a month in a place with nothing moving (the page was redrawn under it, or motion is reduced). */
+  place(H, m) {
+    const M = this.Y.month(m);
+    if (H.panel && H.panel.isConnected) { this.write(H.panel, M); this.bars(H.panel, M); this.counts.delete(H.panel._.fig); H.panel._.fig.textContent = usd(M.spend); H.panel._.fig._v = M.spend; return; }
+    H.rest.remove();
+    H.panel = this.panel(M, false);
+    H.el.appendChild(H.panel);
+    H.month = m;
+  }
+
+  /** The pieces of a layer, in reading order: they leave and arrive one after another. */
+  pieces(layer) { return layer.hasAttribute('data-p') ? [layer] : [...layer.querySelectorAll('[data-p]')].filter((n) => !n.hidden); }
+
+  /**
+   * One thing in a box gives way to another. What is leaving is pinned where it stands and goes, a piece at a
+   * time; what arrives is already in the flow underneath, unseen until its turn; and the box's height travels from
+   * the one to the other, so everything below it on the page glides instead of jumping. While that lasts the box
+   * cuts along its lower edge (hub.css: .shifting), so nothing on its way out can lie over what comes after it.
+   */
+  hand(H, from, to) {
+    const box = H.el, h0 = box.offsetHeight;
+    from.classList.add('pinned');
+    to.classList.remove('pinned');
+    box.appendChild(to);
+    const h1 = box.offsetHeight, anims = [], going = this.pieces(from);
+    // What arrives waits until the last of what is leaving has all but gone (the more there is to leave, the longer).
+    const wait = Math.max(HAND, OUT + Math.min(going.length - 1, 4) * STEP - 60);
+    going.forEach((n, k) => anims.push(n.animate(GONE, { duration: OUT, delay: Math.min(k, 4) * STEP, easing: IO, fill: 'forwards' })));
+    this.pieces(to).forEach((n, k) => anims.push(n.animate([COMING, HERE], { duration: IN, delay: wait + Math.min(k, 9) * IN_STEP, easing: EASE, fill: 'backwards' })));
+    const grow = h0 !== h1 ? box.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: SHIFT, delay: 60, easing: IO, fill: 'backwards' }) : null;
+    if (grow) anims.push(grow);
+    box.classList.add('shifting');
+    const run = H.run = { from, to, anims, grow, dir: 1, pos: 0, at: performance.now(), h0, h1 };
+    const check = () => { if (H.run === run && anims.every((a) => a.playState === 'finished')) this.land(H); };
+    anims.forEach((a) => { a.onfinish = check; });
+  }
+
+  /**
+   * Changed their mind half-way: the same change runs backwards from wherever it had got to (every piece back
+   * along its own path, at the moment it would have been there), and can be turned again.
+   */
+  turn(H) {
+    const run = H.run, now = performance.now();
+    const len = Math.max(...run.anims.map((a) => a.effect.getComputedTiming().endTime));
+    run.pos = Math.min(len, Math.max(0, run.pos + run.dir * (now - run.at)));
+    run.at = now;
+    run.dir = -run.dir;
+    for (const a of run.anims) { a.currentTime = run.pos; a.playbackRate = run.dir; }
+  }
+
+  /** The month's words changed while its panel was on the move: the box now travels to, or from, its new height. */
+  fit(H) {
+    const run = H.run, P = H.panel;
+    if (!run || !run.grow || !P) return;
+    const h = P.offsetHeight;
+    if (run.to === P) run.h1 = h; else run.h0 = h;
+    run.grow.effect.setKeyframes([{ height: `${run.h0}px` }, { height: `${run.h1}px` }]);
+  }
+
+  /** The change is over: what left is taken off the page, and nothing is held any more. */
+  land(H) {
+    const run = H.run;
+    if (!run) return;
+    H.run = null;
+    const gone = run.dir > 0 ? run.from : run.to, stays = run.dir > 0 ? run.to : run.from;
+    gone.remove();
+    gone.classList.remove('pinned');
+    stays.classList.remove('pinned');
+    if (!stays.isConnected) H.el.appendChild(stays);
+    run.anims.forEach((a) => { a.onfinish = null; a.cancel(); });
+    H.el.classList.remove('shifting');
+    if (gone === H.panel) H.panel = null;
+  }
+
+  /** Whatever is under way at a place ends now, where it was going. */
+  settle(H) {
+    if (H.out) { H.out.forEach((a) => { a.onfinish = null; a.cancel(); }); H.out = null; if (H.panel && H.next) this.write(H.panel, H.next); }
+    H.next = null;
+    this.land(H);
+  }
+
+  /**
+   * Another month in the panel that is already open: the figure counts across and the bars move (they travel),
+   * the words go and come back as the new month's (they are swapped). If the words are already on their way out,
+   * they simply come back as whichever month was asked for last.
+   */
+  rewrite(H, M) {
+    const P = H.panel, box = H.el;
+    if (!P) return;
+    P.classList.remove('grow');
+    H.next = M;
+    P._m = M.index;
+    this.count(P._.fig, M.spend, { dur: 0.85 });
+    this.bars(P, M);
+    if (H.out) return;
+    // Nothing of it can be read yet (it has only just begun to arrive): the words are simply the new month's.
+    if (H.run && Number(getComputedStyle(P._.k).opacity) < 0.05) { this.write(P, M); this.fit(H); return; }
+    const words = P._.words.filter((n) => !n.hidden);
+    const outs = H.out = words.map((n) => n.animate({ opacity: 0, translate: '0 -6px', filter: 'blur(5px)' }, { duration: 280, easing: IO, fill: 'forwards' }));
+    outs[outs.length - 1].onfinish = () => {
+      if (H.out !== outs) return;
+      H.out = null;
+      const h0 = box.offsetHeight;
+      this.write(P, H.next);
+      const h1 = box.offsetHeight;
+      // To wherever each word stands by then (it may itself still be arriving): one keyframe, the rest is its own.
+      P._.words.forEach((n, k) => n.animate([{ opacity: 0, translate: '0 9px', filter: 'blur(6px)', offset: 0 }], { duration: 620, delay: Math.min(k, 4) * 30, easing: EASE, fill: 'backwards' }));
+      outs.forEach((a) => a.cancel());
+      if (H.run) this.fit(H);
+      else if (h0 !== h1) box.animate([{ height: `${h0}px` }, { height: `${h1}px` }], { duration: 520, easing: IO });
+    };
+  }
+
+  /** A figure counts to a value from wherever it stands. Seconds. */
+  count(el, to, { delay = 0, dur = 0.9 } = {}) {
+    const was = this.counts.get(el);
+    if (was && was.t < 0) delay = Math.max(delay, -was.t);      // it had not begun: it still waits its turn
+    this.counts.set(el, { from: el._v || 0, to, t: -delay, dur });
+  }
+
+  countTick(dt) {
+    for (const [el, c] of this.counts) {
+      if (!el.isConnected) { this.counts.delete(el); continue; }
+      c.t += dt;
+      if (c.t <= 0) continue;
+      const k = Math.min(1, c.t / c.dur), e = 1 - Math.pow(1 - k, 4);
+      el._v = k >= 1 ? c.to : c.from + (c.to - c.from) * e;
+      el.textContent = usd(Math.round(el._v));
+      if (k >= 1) this.counts.delete(el);
+    }
+  }
+
+  /**
+   * Keep the place in sight. Opening under the year's bars, the page comes up just far enough to show the month's
+   * figure and its days; folding a month away from further down it, the page comes back to where it was opened.
+   * It never moves when what matters is already on screen.
+   */
+  keep(H, opening) {
+    const s = this.scroll, sr = s.getBoundingClientRect();
+    const anchor = H.key === 'top' ? this.monthsEl : this.body.querySelector('.chart.year').previousElementSibling;
+    const at = anchor.getBoundingClientRect().top - sr.top, clear = H.key === 'top' ? 150 : 92;
+    let by = 0;
+    if (opening) {
+      const dock = this.root.querySelector('.dock'), floor = sr.height - (dock ? dock.offsetHeight - 40 : 0);
+      const want = H.el.getBoundingClientRect().top - sr.top + Math.min(H.run ? H.run.h1 : H.el.offsetHeight, 430);
+      by = Math.max(0, Math.min(want - floor, at - clear));
+    } else if (at < clear) by = at - clear;
+    if (Math.abs(by) < 8) return;
+    const to = Math.max(0, s.scrollTop + by);
+    if (this.reduced) s.scrollTop = to; else this.gl = { from: s.scrollTop, to, t: 0, dur: (SHIFT + 60) / 1000 };
+  }
+
+  glideTick(dt) {
+    const g = this.gl;
+    g.t += dt;
+    const k = Math.min(1, g.t / g.dur), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
+    this.scroll.scrollTop = g.from + (g.to - g.from) * e;
+    if (k >= 1) this.gl = null;
+  }
+
+  /** The keys were on something that has just left the page: they go to what opened it. */
+  focusBack(H, m) {
+    const b = (H.key === 'top' ? this.monthsEl : this.body.querySelector('.chart.year')).querySelector(`[data-m="${m}"]`);
+    if (b) b.focus({ preventScroll: true });
+  }
+
+  /** Words that change where they stand: the old go, the new come (the reel's own swap). */
+  swap(n, text) {
+    if (!n || n.textContent === String(text) && !n._out) return;
+    if (this.reduced || !n.animate) { n.textContent = text; return; }
+    n._next = String(text);
+    if (n._out) return;
+    const out = n._out = n.animate({ opacity: 0, translate: '0 -6px', filter: 'blur(5px)' }, { duration: 280, easing: IO, fill: 'forwards' });
+    out.onfinish = () => {
+      if (n._out !== out) return;
+      n.textContent = n._next;
+      n._out = null;
+      n.animate([{ opacity: 0, translate: '0 9px', filter: 'blur(6px)', offset: 0 }], { duration: 620, easing: EASE });
+      out.cancel();
+    };
   }
 
   /** The page falls away (out of focus, back and down to nothing) for whatever is coming in front of it. */
@@ -290,37 +630,115 @@ export class Hub {
     });
   }
 
+  /**
+   * Show a year. Coming to the page it is drawn afresh, from the top. Changing year while on the page, the year
+   * that is there leaves first and the new one comes up in its place: the page is not cut from one to the other.
+   */
   show(Y, month = null) {
     this.root.classList.remove('leaving');
+    const live = this.Y && this.Y.year !== Y.year && this.root.classList.contains('on') && !this.reduced && !!this.body.animate;
     this.Y = Y;
-    this.month = month;
-    this.render();
-    this.scroll.scrollTop = 0;
-    this.root.classList.remove('scrolled');
+    if (!live) {
+      if (this.yearOut) { this.yearOut.onfinish = null; this.yearOut.cancel(); this.yearOut = null; }
+      this.homes.top.month = month;
+      this.homes.chart.month = null;
+      this.chrome();
+      this.fill(false);
+      this.scroll.scrollTop = 0;
+      this.root.classList.remove('scrolled');
+      return;
+    }
+    // The year's name changes where it stands, in the three places it is written.
+    this.swap(this.pill.querySelector('span'), Y.year);
+    this.swap(this.monthsEl.querySelector('[data-act="year"]'), Y.year);
+    this.swap(this.root.querySelector('.dock-text span'), Y.year);
+    this.gl = null;
+    if (this.yearOut) return;                                  // already leaving: it comes back as the latest year asked for
+    const out = this.yearOut = this.body.animate({ opacity: 0, translate: '0 -10px' }, { duration: 380, easing: IO, fill: 'forwards' });
+    out.onfinish = () => {
+      if (this.yearOut !== out) return;
+      this.yearOut = null;
+      this.homes.top.month = this.homes.chart.month = null;
+      this.fill(false);
+      this.scroll.scrollTop = 0;
+      this.root.classList.remove('scrolled');
+      this.body.animate([{ opacity: 0, translate: '0 14px' }, { opacity: 1, translate: '0 0' }], { duration: 900, easing: EASE });
+      out.cancel();
+    };
   }
 
-  render() {
+  /** The year's name, the row of months and the dock: what stands around the page. */
+  chrome() {
     const Y = this.Y;
-    this.pill.querySelector('span').textContent = Y.year;
-    this.menu.innerHTML = YEARS.map((y) =>
-      `<button role="option" data-act="year-set" data-y="${y}" aria-selected="${y === Y.year}">${y}${y === Y.year ? '<i>✓</i>' : ''}</button>`).join('');
+    for (const n of [this.pill.querySelector('span'), this.root.querySelector('.dock-text span')]) { n._next = String(Y.year); n.textContent = Y.year; }
     this.monthsEl.innerHTML =
-      `<button data-act="year" class="${this.month === null ? 'on' : ''}">${Y.year}</button>` +
-      Y.spendM.map((_, m) => `<button data-act="month" data-m="${m}" class="${this.month === m ? 'on' : ''}">${MONTHS[m]}</button>`).join('');
-    this.root.querySelector('.dock-text span').textContent = `${Y.year}`;
+      `<button data-act="year" class="on" aria-pressed="true">${Y.year}</button>` +
+      Y.spendM.map((_, m) => `<button data-act="month" data-m="${m}" aria-pressed="false" aria-label="${MONTHS_LONG[m]}">${MONTHS[m]}</button>`).join('');
+  }
 
-    const M = this.month === null ? null : Y.month(this.month);
-    this.body.innerHTML = M ? monthBody(Y, M) : yearBody(Y, this.cb.space(), savedGames());   // games played on this device sit with the chapters
+  /**
+   * Draw the page. `still`: it is being redrawn under someone who is already looking at it (something outside
+   * changed), so nothing makes an entrance again and any month that was open is simply open.
+   */
+  fill(still = false) {
+    const Y = this.Y;
+    for (const H of Object.values(this.homes)) {               // whatever was moving belongs to the page being replaced
+      if (H.run) { H.run.anims.forEach((a) => { a.onfinish = null; a.cancel(); }); H.run = null; }
+      if (H.out) { H.out.forEach((a) => { a.onfinish = null; a.cancel(); }); H.out = null; }
+      H.next = null;
+    }
+    this.counts.clear();
+    this.gl = null;
+    // (Before the new page is written: drawn while the old one's reveals were still armed, its parts would start hidden.)
+    if (this.rv) { this.rv.disconnect(); this.rv = null; }
+    this.body.classList.remove('rv-on');
+    this.menu.innerHTML = YEARS.map((y, i) =>
+      `<button role="option" data-act="year-set" data-y="${y}" style="--i:${i}" aria-selected="${y === Y.year}">${y}${y === Y.year ? '<i>✓</i>' : ''}</button>`).join('');
+
+    this.body.classList.toggle('still', still);
+    this.body.classList.toggle('fresh', !still);
+    this.body.innerHTML = yearBody(Y, this.cb.space(), savedGames());   // games played on this device sit with the chapters
     const art = this.body.querySelector('.hero-art');
     if (art) {
       art.appendChild(this.heroCanvas);
       if (this.io) { this.io.disconnect(); this.io.observe(art); }
       this.heroDunes.resize();
     }
-
-    const on = this.monthsEl.querySelector('.on');
-    if (on) this.monthsEl.scrollTo({ left: Math.max(0, on.offsetLeft - 22), behavior: 'smooth' });
+    for (const H of Object.values(this.homes)) {
+      const m = H.month;
+      H.el = this.body.querySelector(`[data-home="${H.key}"]`);
+      H.rest = H.el.firstElementChild;
+      H.panel = null;
+      H.month = null;
+      if (m !== null) this.place(H, m);
+    }
+    this.mark();
+    this.watch();
     this.dress();
+  }
+
+  /**
+   * What is further down the page comes up once, the first time it is scrolled to. Nothing is hidden until the
+   * browser has said what is in sight (and nothing at all if it cannot say, or motion is reduced), so the page can
+   * never be left with a part of it waiting for a signal that does not come.
+   */
+  watch() {
+    if (this.rv) { this.rv.disconnect(); this.rv = null; }
+    this.body.classList.remove('rv-on');
+    if (this.reduced || !('IntersectionObserver' in window)) return;
+    let first = true;
+    const waiting = new Set(this.body.querySelectorAll('[data-rv]'));
+    const up = (el, was) => { el.classList.add('in'); if (was) el.classList.add('was'); waiting.delete(el); rv.unobserve(el); };
+    const rv = this.rv = new IntersectionObserver((es) => {
+      for (const e of es) {
+        const past = e.rootBounds && e.boundingClientRect.top < e.rootBounds.bottom;   // in sight, or already scrolled by
+        if (e.isIntersecting || past) up(e.target, first);     // (there when the page was drawn: no entrance)
+      }
+      // Passed in one bound (a jump to the end of the page): it was never seen arriving and need not arrive now.
+      if (!first && waiting.size) { const top = this.scroll.getBoundingClientRect().top; for (const el of [...waiting]) if (el.getBoundingClientRect().bottom < top) up(el, true); }
+      if (first) { first = false; this.body.classList.add('rv-on'); }
+    }, { root: this.scroll, rootMargin: '0px 0px -7% 0px', threshold: 0.01 });
+    waiting.forEach((el) => rv.observe(el));
   }
 
   // ------------------------------------------------------------ the cards, in metal
@@ -444,13 +862,18 @@ export class Hub {
     this.dress();
   }
 
-  /** Re-render if something outside changed (e.g. XR support was detected). */
+  /** Re-render if something outside changed (e.g. XR support was detected): the same page, where it was. */
   refresh() {
-    if (this.Y) { const top = this.scroll.scrollTop; this.render(); this.scroll.scrollTop = top; }
+    if (!this.Y || this.yearOut) return;                       // (a year on its way in is drawn with what changed anyway)
+    const top = this.scroll.scrollTop;
+    this.fill(true);
+    this.scroll.scrollTop = top;
   }
 
   tick(t, dt) {
     if (this.heroVisible) this.heroDunes.render(t * 1.5 + 40, dt);
     this.strikeTick();
+    if (this.counts.size) this.countTick(dt);
+    if (this.gl) this.glideTick(dt);
   }
 }

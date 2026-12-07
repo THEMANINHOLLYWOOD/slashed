@@ -48,13 +48,15 @@
 .year-wrap { position: relative; }
 .year-pill { display: inline-flex; align-items: center; gap: 6px; height: 44px; font: 500 14px/1 var(--mono); letter-spacing: .06em; color: var(--gold); }
 .year-pill svg { font-size: 13px; }
+/* The years come down from the year and go back up to it (hub.js: toggleMenu gives it its way out). */
 .menu {
   position: absolute; right: -8px; top: 42px; z-index: 30; min-width: 130px; padding: 6px 0;
   background: rgba(10, 9, 7, .96); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
-  animation: pop .2s var(--ease);
+  animation: menu-in .5s var(--ease) backwards;
 }
 .menu[hidden] { display: none; }
-.menu button { display: flex; width: 100%; justify-content: space-between; padding: 12px 16px; font: 500 14px/1 var(--mono); letter-spacing: .06em; color: var(--ink-2); }
+.menu button { display: flex; width: 100%; justify-content: space-between; padding: 12px 16px; font: 500 14px/1 var(--mono); letter-spacing: .06em; color: var(--ink-2); transition: color .3s var(--ease); animation: menu-in .55s var(--ease) backwards; animation-delay: calc(50ms + var(--i, 0) * 40ms); }
+@keyframes menu-in { from { opacity: 0; translate: 0 -8px; filter: blur(6px); } }
 .menu button[aria-selected="true"] { color: var(--gold); }
 .menu i { font-style: normal; }
 
@@ -63,19 +65,39 @@
   -webkit-mask-image: linear-gradient(90deg, #000 86%, transparent); mask-image: linear-gradient(90deg, #000 86%, transparent);
 }
 .months::-webkit-scrollbar { display: none; }
-.months button { flex: none; padding: 6px 0; font: 500 17px/1 var(--sans); letter-spacing: -.01em; color: var(--ink-3); transition: color .25s; font-variant-numeric: tabular-nums; }
+.months button { flex: none; padding: 6px 0; font: 500 17px/1 var(--sans); letter-spacing: -.01em; color: var(--ink-3); transition: color .45s var(--ease); font-variant-numeric: tabular-nums; }
 .months button:last-child { padding-right: 40px; }
 .months button.on { color: var(--ink); }
 
-/* The hero is words over the dunes, not a slab: the art has no edge. */
-.hero, .month-head { position: relative; isolation: isolate; margin: 26px var(--pad) 0; }
-.hero { display: block; aspect-ratio: 1 / .86; cursor: pointer; }
-.month-head { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 64px 0 8px; }
+/* The hero is words over the dunes, not a slab: the art has no edge. It stands on a stage, the one part of the
+   page that changes: pick a month in the row above and the hero turns into that month, where it stands. The dune
+   light belongs to the stage and never moves; it keeps the hero's own size whatever is standing in front of it. */
+.stage { position: relative; isolation: isolate; margin-top: 26px; }
+.stage-art { position: absolute; z-index: -1; top: 0; left: var(--pad); right: var(--pad); aspect-ratio: 1 / .86; pointer-events: none; }
+.hero { position: relative; display: block; margin: 0 var(--pad); aspect-ratio: 1 / .86; cursor: pointer; }
 .hero-art {
-  position: absolute; z-index: -1; inset: -34px calc(var(--pad) * -1) -30px; overflow: hidden; pointer-events: none;
+  position: absolute; inset: -34px calc(var(--pad) * -1) -30px; overflow: hidden; pointer-events: none;
   -webkit-mask-image: radial-gradient(74% 62% at 36% 52%, #000 18%, transparent 100%);
   mask-image: radial-gradient(74% 62% at 36% 52%, #000 18%, transparent 100%);
 }
+/* Coming to the page, its words come up one after another, as the cards under them do. */
+.hub-body.fresh .hero-copy > * { animation: rise .95s var(--ease) backwards; animation-delay: calc(90ms + var(--i, 0) * 70ms); }
+
+/* A box whose contents change (hub.js: hand). What is leaving is pinned where it stood, what arrives is already
+   in the flow under it, and the box's height travels from the one to the other. While it travels the box cuts
+   along its lower edge, and only there, so nothing on its way out can lie over what follows it on the page. */
+.shift { position: relative; display: flow-root; }
+.shift.shifting { -webkit-clip-path: inset(-140px -100vw 0 -100vw); clip-path: inset(-140px -100vw 0 -100vw); }
+.lay.pinned { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; }
+
+/* A month, open in place: under the row of months, or under the year's bars. One thing, so its parts sit closer
+   than the page's own sections do. */
+.mo { --mo-top: 30px; }
+.stage .mo { --mo-top: 64px; }
+.mo-head { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; margin: 0 var(--pad); padding: var(--mo-top) 0 8px; }
+.mo .delta:empty { display: none; }
+.mo .sec { margin-top: 44px; }
+.mo-close { margin: 24px var(--pad) 0; }
 .hero-art canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hero-copy { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 18px; text-align: left; }
 .hero-k { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
@@ -84,7 +106,7 @@
 .hero-play { display: inline-flex; align-items: center; gap: 10px; font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink); transition: opacity .2s; }
 .hero-play svg { font-size: 11px; color: var(--gold); }
 .hero:active .hero-play { opacity: .5; }
-.month-fig { font: 400 clamp(54px, 16.5vw, 96px)/.9 var(--display); letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.month-fig { font: 400 clamp(54px, 16.5vw, 96px)/.9 var(--display); letter-spacing: -.025em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .delta { font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
 
 /* Section labels are small and quiet; the content under them does the talking. */
@@ -122,14 +144,46 @@
 .chart { display: flex; align-items: flex-end; height: 168px; padding: 0 var(--pad); }
 .chart button {
   flex: 1; height: 100%; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px;
-  font: 500 9.5px/1 var(--mono); color: var(--ink-3); transition: color .2s;
+  font: 500 9.5px/1 var(--mono); color: var(--ink-3); transition: color .4s var(--ease), opacity .5s var(--ease);
 }
-.chart i { display: block; width: 3px; border-radius: 1.5px; min-height: 2px; background: rgba(245, 239, 226, .22); transition: background .2s; }
+.chart i { display: block; width: 3px; border-radius: 1.5px; min-height: 2px; background: rgba(245, 239, 226, .22); transform-origin: 50% 100%; transition: background .4s var(--ease); }
 .chart button i { height: calc(var(--h) * (100% - 22px)); }
-.chart .pk i, .chart i.pk { background: var(--gold); }
+.chart .pk i { background: var(--gold); }
 .chart .pk { color: var(--gold); }
-.chart.days { height: 128px; justify-content: space-between; }
-.chart.days i { width: 2px; border-radius: 1px; height: calc(var(--h) * 100%); }
+/* The month that is open under the bars is lit; the others step back for it. */
+.chart.year button.on { color: var(--ink); }
+.chart.year button.on i { background: var(--ink); }
+.chart.year.open button:not(.on) { opacity: .55; }
+
+/* A month's days. Each day keeps a place across the chart and stands its stroke in the middle of it; all
+   thirty-one are always there, so a month of twenty-eight closes the last three up and the rest move over,
+   and going from one month to another every stroke simply travels to its new height. */
+.chart.days { height: 128px; }
+.chart.days i {
+  flex: 1 1 0; min-width: 0; width: auto; height: 100%; min-height: 0; border-radius: 0; background: none;
+  display: flex; align-items: flex-end; justify-content: center;
+  transition: flex-grow .6s var(--ease-io), opacity .4s var(--ease-io);
+}
+.chart.days i::after {
+  content: ""; width: 2px; height: calc(var(--h, 0) * 100%); min-height: 2px; border-radius: 1px;
+  background: rgba(245, 239, 226, .22); transform-origin: 50% 100%;
+  transition: height .7s var(--ease-io) calc(var(--d, 0) * 9ms), background .5s var(--ease);
+}
+.chart.days i.pk::after { background: var(--gold); }
+.chart.days i.off { flex-grow: 0; opacity: 0; }
+/* As the month arrives its days stand up one after another, behind its figure. */
+.mo.grow .days i::after { animation: bar-in .9s var(--ease) backwards; animation-delay: calc(600ms + var(--d, 0) * 12ms); }
+@keyframes bar-in { from { scale: 1 0; } }
+
+/* Further down the page, things come up once, the first time they are scrolled to (hub.js: watch). `.was`: it
+   was already in sight when the page was drawn, and makes no entrance. */
+.rv-on [data-rv]:not(.in) { opacity: 0; }
+.rv-on [data-rv].in:not(.was) { animation: rv .95s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
+.rv-on .chart.year.in:not(.was) { animation-delay: 0s; }
+.rv-on .chart.year.in:not(.was) button i { animation: bar-in .95s var(--ease) backwards; animation-delay: calc(140ms + var(--i, 0) * 45ms); }
+@keyframes rv { from { opacity: 0; translate: 0 14px; filter: blur(6px); } }
+/* Redrawn under someone already looking at it: nothing arrives twice. */
+.hub-body.still .cc, .hub-body.still .cc > .cc-face { animation: none; }
 
 /* The six types: yours is the headline, the other five wait quietly below. */
 .types { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 var(--pad); }
@@ -220,7 +274,7 @@
 }
 @media (min-width: 700px) {
   .sheet { margin-bottom: 24px; }
-  .hero { aspect-ratio: 1 / .7; }
+  .hero, .stage-art { aspect-ratio: 1 / .7; }
   .chart { height: 200px; }
 }
 /* A wide screen gets a wide page: the same pieces, set out across it instead of down it. */
@@ -230,10 +284,18 @@
   .hub-title { padding-top: 6px; }
   .hub-title h1 { font-size: 104px; }
   .months { gap: 34px; -webkit-mask-image: none; mask-image: none; }
-  .hero { aspect-ratio: 1 / .4; margin-top: 40px; }
+  .stage { margin-top: 40px; }
+  .hero, .stage-art { aspect-ratio: 1 / .4; }
   .hero h2 { font-size: clamp(120px, 11.5vw, 172px); }
   .hero-art { inset: -70px calc(var(--pad) * -1) -70px; -webkit-mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%); mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%); }
-  .month-head { padding-top: 96px; }
+  /* An open month: its figure across the top, its days and where the money went side by side under it. */
+  .stage .mo { --mo-top: 96px; }
+  .mo { display: grid; grid-template-columns: 1.3fr 1fr; column-gap: 32px; align-items: start; }
+  .mo-head, .mo-close { grid-column: 1 / -1; }
+  .mo-close { justify-self: start; }
+  .mo-b .sec { margin-left: 0; }
+  .mo-b .rows { padding-left: 0; columns: auto; }
+  .chart.days { height: 150px; }
   .month-fig { font-size: 132px; }
   .sec { margin-top: 96px; margin-bottom: 28px; }
   .hub-cards .cc-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
@@ -243,8 +305,6 @@
   .type.own { grid-row: 1 / span 5; margin-bottom: 0; }
   .type.own b { font-size: 128px; }
   .type:not(.own) { grid-column: 2; }
-  .rows { columns: 2; column-gap: 88px; }
-  .row { break-inside: avoid; }
   .hub-actions { flex-direction: row; gap: 88px; margin-top: 104px; }
   .fine { margin-top: 88px; }
 }

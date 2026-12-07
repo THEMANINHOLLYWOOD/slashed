@@ -46,8 +46,9 @@ export async function audit({ only = null, years = [2026, 2025, 2024] } = {}) {
     await beat();
   };
   // Words that change are swapped at once here, not eased out and in.
-  const reduced = story.reduced;
+  const reduced = story.reduced, hubReduced = hub.reduced;
   story.reduced = true;
+  hub.reduced = true;                       // (and a month on the overview is simply open, not handed over)
 
   // Where the letters of `el` really are, a box per line. A run of text is as tall as its face's ascent and
   // descent whatever the line-height, which gives the baseline; these letters' own reach is measured from there.
@@ -328,8 +329,24 @@ export async function audit({ only = null, years = [2026, 2025, 2024] } = {}) {
     }
     roll.scrollTop = 0; await settle();
   }
-  const bar = document.querySelector('#hub .chart button');
-  if (bar) { bar.click(); await settle(); check('overview month', document.getElementById('hub'), { vertical: false, skip: '.months, .menu', cover: '.dock' }); }
+  // A month opens in place, in two places: under the row of months (the longest month name, and the biggest
+  // figure), and under the year's bars. Each is checked where it opens, and all the way down it.
+  const opened = async (what, box) => {
+    await settle();
+    for (let n = 0, y = roll.scrollTop + box.getBoundingClientRect().top - roll.getBoundingClientRect().top - 120; n < 4; n++, y += roll.clientHeight * 0.7) {
+      roll.scrollTop = Math.max(0, y); await settle();
+      check(`overview, ${what}${n ? `, screen ${n + 1}` : ''}`, document.getElementById('hub'), { vertical: false, skip: '.months, .menu', cover: '.dock' });
+      if (box.getBoundingClientRect().bottom < roll.getBoundingClientRect().bottom) break;
+    }
+  };
+  if (roll && hub.pick) {
+    const Y = S.year(), big = Y.peakMonth;
+    for (const m of [8, big]) { hub.pick('top', m); await opened(`${m === big ? 'the biggest month' : 'September'} under the months`, hub.homes.top.el); }
+    hub.pick('top', null); await settle();
+    hub.pick('chart', big); await opened('a month under the bars', hub.homes.chart.el);
+    hub.pick('chart', null); await settle();
+    roll.scrollTop = 0; await settle();
+  }
   if (document.documentElement.scrollWidth > innerWidth + 1) out.add(`page · scrolls sideways by ${document.documentElement.scrollWidth - innerWidth}px`);
   }
 
@@ -344,6 +361,7 @@ export async function audit({ only = null, years = [2026, 2025, 2024] } = {}) {
 
   quiet.remove();
   story.reduced = reduced;
+  hub.reduced = hubReduced;
   stage.draw = draw;
   return [...out];
 }
