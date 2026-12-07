@@ -5,22 +5,44 @@
 // where the train is, in stops — and the type that goes with it: a caption per
 // stop whose figure counts up, a row of slashes for progress, and the way out.
 //
+// A stop is a small book. Its pages turn by themselves while the train stands
+// there (and under a hand: a tap on the right, a flick up, → or space); each
+// page has its own words and its own set. What glints on a page can be touched:
+// the stage makes it answer (`poke`), and its own figure takes the caption's
+// place for a few seconds (`facts`).
+//
 // It never imports the 3D code, so the page still loads (and the captions still
 // step through the year) if the stage is unavailable.
 
 import { account, MONTHS, MONTHS_LONG } from './data.js';
-import { usd, usdCompact, num, pct, hourShort, esc, digitize, ease } from './util.js';
+import { usd, usdCompact, usdShort, num, pct, hourShort, esc, digitize, ease } from './util.js';
 
 const DWELL = 8.6;            // seconds a stop holds before the train moves on: its words, then the lens goes in and its act plays out
 const HOLD = 4;               // …and how long it goes on waiting after a hand has been on the picture
 const RESUME = 1.2;           // the same, out on the line: the train stops for a hand and soon rolls again
 const STAY = 0.9;             // a press cannot send the train on before a stop has been there this long
+const DWELL2 = 7.6;           // a page that has been turned to holds this long: one more figure, then its own act
+const READ = 4.6;             // what a touched thing has to say stays up this long
+const GLINT = 2.4;            // what can be touched glints once its page's own words have been up this long
+const AFTER = 3.6;            // …and after it has been read the page holds at least this much longer
 const HURRY = 2.2;            // pressing on again while it rolls only hurries it, this much at most
 const NOLOOK = { az: 0, el: [0, 0], zoom: [0, 0] };
+const HINT = 'Tap what glints · Drag to look around', HINT_OUT = 'Tap to walk over · Drag to look round';
+// Where the link sent with a shared stop goes: the page of the reel's chapter on the same subject (share.js, `shareLink`).
+const LINKS = { depart: 'issued', volume: 'volume', spike: 'spike', vendors: 'mix', map: 'map', agents: 'agents', clock: 'clock', terminus: 'returned' };
+const OUT_IDLE = 20;             // seconds a visitor off the train can stand untouched before they are brought back aboard
 const START = -0.4;           // the train rolls in along the summit, while the whole mountain is in view (rails.js has the same number)
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sine = (p) => 0.5 - 0.5 * Math.cos(Math.PI * p);
 const nm = (m) => m.short || m.name;
+const one = (v) => (Math.abs(v) >= 100 ? num(v) : (Math.round(v * 10) / 10).toFixed(1));
+const mi = (v) => `${num(v)} mi`;
+const hrs = (v) => `${one(v)} h`;
+const times = (v) => `${one(v)}×`;
+const big = (v) => (v >= 1e6 ? `${one(v / 1e6)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}K` : num(v));
+const sum = (a) => a.reduce((x, y) => x + y, 0);
+/** Where a figure falls across all of Slash ("Top 6%"), counting down to it. */
+const topOf = (r, line) => ({ kicker: 'Across Slash', value: r[0], from: 100, fmt: (v) => `Top ${v < 10 ? one(v) : Math.round(v)}%`, line });
 
 /**
  * The stops, in order, from this business's own year. The same rules as the
@@ -30,53 +52,333 @@ const nm = (m) => m.short || m.name;
 export function stopsFor(Y) {
   const out = [];
   const first = Y.firstCardMonth || MONTHS_LONG[0];
-  out.push({
-    id: 'depart', kicker: 'Departure', value: Y.cards, fmt: num,
-    line: `${Y.cards === 1 ? 'card' : 'cards'} left the station. The first, in ${first}.`,
-    sign: account.business, sub: `First card · ${first} ${Y.year}`,
-  });
-  const top = Math.max(...Y.spendM, 1);
-  out.push({
-    id: 'volume', kicker: 'Volume', value: Y.spend, fmt: usdCompact,
-    line: `moved down the line. ${MONTHS_LONG[Y.peakMonth]} carried the most.`,
-    months: Y.spendM.map((v) => v / top), peak: Y.peakMonth,
-  });
-  if (Y.spike) {
+  {
+    const cm = Y.cardsM && Y.cardsM.length === 12 ? Y.cardsM : new Array(12).fill(Y.cards / 12);
+    const most = Math.max(...cm, 1), peak = cm.indexOf(Math.max(...cm));
+    const quiet = cm.reduce((b, v, m) => (v > 0 && (b < 0 || v < cm[b]) ? m : b), -1);
+    const qs = [0, 1, 2, 3].map((q) => cm[q * 3] + cm[q * 3 + 1] + cm[q * 3 + 2]), bq = qs.indexOf(Math.max(...qs));
+    const day = Y.cards / 365, yrs = Y.since ? Y.year - Y.since : 0, rank = Y.ranks && Y.ranks.issued;
+    const week = { kicker: 'Every week', value: Y.cards / 52, fmt: one, line: 'new cards a week, on average.' };
+    const months = {};
+    cm.forEach((v, m) => { months['m' + m] = { kicker: MONTHS_LONG[m], value: v, fmt: num, line: `${v === 1 ? 'card' : 'cards'} issued. ${pct(v / Math.max(1, Y.cards))} of the year’s.` }; });
     out.push({
-      id: 'spike', kicker: 'Biggest day', value: Y.spike.amount, fmt: usdCompact,
-      line: `${Y.spike.label}. One day.`,
-      date: `${MONTHS[Y.spike.month].toUpperCase()} ${Y.spike.day}`,
+      id: 'depart', kicker: 'Departure', value: Y.cards, fmt: num,
+      line: `${Y.cards === 1 ? 'card' : 'cards'} left the station. The first, in ${first}.`,
+      sign: account.business, sub: `First card · ${first} ${Y.year}`,
+      facts: {
+        hall: Y.since
+          ? { kicker: 'On Slash since', value: Y.since, from: Y.since - 24, fmt: (v) => String(Math.round(v)), line: yrs > 0 ? `${yrs} ${yrs === 1 ? 'year' : 'years'} on the line.` : 'Your first year on the line.' }
+          : { kicker: 'Every month', value: Y.cards / 12, fmt: one, line: 'new cards a month, on average.' },
+        board: week,
+        signal: quiet >= 0 && quiet !== peak
+          ? { kicker: 'Quietest month', value: cm[quiet], fmt: num, line: `cards in ${MONTHS_LONG[quiet]}. As slow as it got.` }
+          : week,
+      },
+      more: [
+        {
+          kicker: 'Busiest month', value: cm[peak], fmt: num, line: `cards issued in ${MONTHS_LONG[peak]}. No month sent out more.`,
+          months: cm.map((v) => v / most), counts: cm, peak,
+          facts: {
+            ...months,
+            board: { kicker: 'Best quarter', value: qs[bq], fmt: num, line: `cards in Q${bq + 1}. The busiest three months.` },
+            shed: { kicker: 'After June', value: (qs[2] + qs[3]) / Math.max(1, Y.cards), fmt: (v) => pct(v), line: 'of the year’s cards left in its second half.' },
+          },
+        },
+        {
+          kicker: 'Every day', value: day >= 1 ? day : Y.cards / 12, fmt: one,
+          line: day >= 1 ? 'new cards a day, all year round.' : 'new cards a month, all year round.',
+          facts: {
+            belt: day >= 0.5
+              ? { kicker: 'One more card', value: 24 / day, fmt: (v) => `${one(v)} h`, line: 'That often, around the clock, a new one came off the press.' }
+              : { kicker: 'One more card', value: 1 / Math.max(day, 1e-3), fmt: (v) => `${one(v)} d`, line: 'That often, a new one came off the press.' },
+            press: rank
+              ? { kicker: 'Across Slash', value: rank[0], from: 100, fmt: (v) => `Top ${v < 10 ? one(v) : Math.round(v)}%`, line: 'by cards issued this year.' }
+              : week,
+            stack: { kicker: 'At full steam', value: cm[peak] / 30, fmt: one, line: `cards a day in ${MONTHS_LONG[peak]}.` },
+            works: { kicker: 'Every month', value: Y.cards / 12, fmt: num, line: 'cards a month, on average.' },
+          },
+        },
+      ],
+    });
+  }
+  const top = Math.max(...Y.spendM, 1);
+  const avg = Y.avgMonth || Y.spend / 12, daily = Y.spend / 365;
+  {
+    const sm = Y.spendM, h1 = sum(sm.slice(0, 6)), h2 = sum(sm.slice(6)), last = Y.yoy != null ? Y.spend / (1 + Y.yoy) : null;
+    const qs = [0, 1, 2, 3].map((q) => sm[q * 3] + sm[q * 3 + 1] + sm[q * 3 + 2]), bq = qs.indexOf(Math.max(...qs));
+    const low = sm.indexOf(Math.min(...sm));
+    const facts = { sun: { kicker: 'An average month', value: avg, fmt: usdCompact, line: 'is what most months moved.' } };
+    sm.forEach((v, m) => { facts['m' + m] = { kicker: MONTHS_LONG[m], value: v, fmt: usdCompact, line: `moved down the line. ${pct(v / Math.max(1, Y.spend))} of the year.` }; });
+    const each = { kicker: 'Every day', value: daily, fmt: usdCompact, line: 'moved on an ordinary day.' };
+    const peakOver = { kicker: 'Peak over average', value: sm[Y.peakMonth] / Math.max(1, avg), fmt: times, line: `${MONTHS_LONG[Y.peakMonth]}, against an ordinary month.` };
+    const week = { kicker: 'Every week', value: Y.spend / 52, fmt: usdCompact, line: 'moved in an ordinary week.' };
+    out.push({
+      id: 'volume', kicker: 'Volume', value: Y.spend, fmt: usdCompact,
+      line: `moved down the line. ${MONTHS_LONG[Y.peakMonth]} carried the most.`,
+      months: sm.map((v) => v / top), peak: Y.peakMonth, facts,
+      more: [
+        last != null
+          ? {
+            kicker: 'On last year', value: Y.yoy, fmt: (v) => `${v >= 0 ? '+' : '−'}${pct(Math.abs(v))}`, line: `From ${usdCompact(last)} to ${usdCompact(Y.spend)}.`,
+            pair: [{ label: String(Y.year - 1), v: last }, { label: String(Y.year), v: Y.spend }],
+            facts: { last: { kicker: String(Y.year - 1), value: last, fmt: usdCompact, line: 'moved the year before.' }, now: each, balloon: peakOver },
+          }
+          : {
+            kicker: 'After June', value: h2 / Math.max(1, Y.spend), fmt: (v) => pct(v), line: `of the year moved in its second half. ${usdCompact(h2)} of it.`,
+            pair: [{ label: 'JAN–JUN', v: h1 }, { label: 'JUL–DEC', v: h2 }],
+            facts: { last: { kicker: 'January to June', value: h1, fmt: usdCompact, line: 'moved in the first half.' }, now: each, balloon: peakOver },
+          },
+        Y.wires
+          ? {
+            priv: true, kicker: 'By wire', value: Y.wires.in + Y.wires.out, fmt: usdCompact, line: `went by wire. ${usdCompact(Y.wires.in)} in, ${usdCompact(Y.wires.out)} out.`,
+            facts: {
+              car: { kicker: 'Wired in', value: Y.wires.in, fmt: usdCompact, line: 'arrived by wire.' },
+              vault: { kicker: 'Wired out', value: Y.wires.out, fmt: usdCompact, line: 'left by wire.' },
+              bank: week,
+            },
+          }
+          : {
+            kicker: 'Best quarter', value: qs[bq], fmt: usdCompact, line: `moved in Q${bq + 1}. The heaviest three months.`,
+            facts: {
+              car: { kicker: 'Quietest month', value: sm[low], fmt: usdCompact, line: `moved in ${MONTHS_LONG[low]}. As slow as it got.` },
+              vault: { kicker: 'Lightest quarter', value: Math.min(...qs), fmt: usdCompact, line: `moved in Q${qs.indexOf(Math.min(...qs)) + 1}.` },
+              bank: week,
+            },
+          },
+      ],
+    });
+  }
+  if (Y.spike) {
+    const sp = Y.spike, d = Y.daily || [], doy = sp.doy ?? -1, amt = sp.amount;
+    const dateOf = (i) => { const t = new Date(Y.year, 0, 1 + i); return `${MONTHS_LONG[t.getMonth()]} ${t.getDate()}`; };
+    let ru = -1, low = -1, bigDays = 0;
+    d.forEach((v, i) => { if (i !== doy && (ru < 0 || v > d[ru])) ru = i; if (v > 0 && (low < 0 || v < d[low])) low = i; if (v > 2 * daily) bigDays++; });
+    const around = d.length ? sum(d.slice(Math.max(0, doy - 3), doy + 4)) : amt;
+    const normal = { kicker: 'A normal day', value: daily, fmt: usdCompact, line: 'is what most days moved.' };
+    // The week it fell in, Sunday to Saturday, and its month as a calendar.
+    const wd = new Date(Y.year, sp.month, sp.day).getDay(), week = [], days = {};
+    for (let k = 0; k < 7; k++) {
+      const i = doy - wd + k, v = i === doy ? amt : d[i] || 0;
+      week.push({ d: 'SMTWTFS'[k], v: v / Math.max(1, amt), hot: k === wd, n: v ? usdCompact(v) : '' });
+      days['d' + k] = k === wd
+        ? { kicker: sp.label, value: amt, fmt: usdCompact, line: 'The day itself.' }
+        : d[i] != null ? { kicker: dateOf(i), value: v, fmt: usdCompact, line: k < wd ? 'moved that day. The big one was still to come.' : 'moved that day. Back to normal.' } : normal;
+    }
+    out.push({
+      id: 'spike', kicker: 'Biggest day', value: amt, fmt: usdCompact,
+      line: `${sp.label}. One day.`,
+      date: `${MONTHS[sp.month].toUpperCase()} ${sp.day}`,
+      facts: {
+        board: { kicker: 'Of the whole year', value: amt / Math.max(1, Y.spend), fmt: (v) => pct(v, 1), line: 'moved in that one day.' },
+        lights: ru >= 0 ? { kicker: 'Runner-up', value: d[ru], fmt: usdCompact, line: `on ${dateOf(ru)}. The second-biggest day.` } : normal,
+        wheel: { kicker: MONTHS_LONG[sp.month], value: Y.spendM[sp.month], fmt: usdCompact, line: 'moved in its month, all told.' },
+      },
+      more: [
+        {
+          kicker: 'Against a normal day', value: amt / Math.max(1, daily), fmt: times, line: 'an ordinary day’s spend, in one.',
+          facts: {
+            striker: normal,
+            tent: Y.charge ? { kicker: 'Biggest charge', value: Y.charge, fmt: usd, line: 'on one swipe of a card, all year.' } : normal,
+            wheel: { kicker: 'The week around it', value: around, fmt: usdCompact, line: 'moved in the seven days around it.' },
+          },
+        },
+        {
+          kicker: 'Of its month', value: amt / Math.max(1, Y.spendM[sp.month]), fmt: (v) => pct(v), line: `of ${MONTHS_LONG[sp.month]}, in a single day.`,
+          cal: { title: MONTHS_LONG[sp.month].toUpperCase(), first: new Date(Y.year, sp.month, 1).getDay(), days: new Date(Y.year, sp.month + 1, 0).getDate(), day: sp.day },
+          week,
+          facts: {
+            ...days,
+            cal: low >= 0 ? { kicker: 'Quietest day', value: d[low], fmt: usdCompact, line: `on ${dateOf(low)}. As still as it got.` } : normal,
+            stars: { kicker: 'Big days', value: bigDays, fmt: num, line: 'days moved more than twice the usual.' },
+          },
+        },
+      ],
     });
   }
   if (Y.top5 && Y.top5.length) {
+    const shops = {}, five = sum(Y.top5.map((m) => m.share || 0));
+    Y.top5.forEach((m, k) => { shops['shop' + k] = { kicker: nm(m), value: m.amount, fmt: usdCompact, line: `paid over ${m.months} ${m.months === 1 ? 'month' : 'months'}. ${pct(m.share)} of all spend.` }; });
+    const mix = [...(Y.mix || [])].sort((a, b) => b.share - a.share).slice(0, 5), stalls = {};
+    mix.forEach((m, k) => { stalls['s' + k] = { kicker: m.label, value: m.amount, fmt: usdCompact, line: `${pct(m.share)} of everything spent.` }; });
+    const perMonth = { kicker: 'Every month', value: Y.uniqueMerchants / 12, fmt: one, line: 'vendors a month, on average.' };
+    const soft = Y.software ? { kicker: 'Software', value: Y.software, fmt: num, line: 'of your vendors sell software.' } : perMonth;
+    const topFive = { kicker: 'The top five', value: five, fmt: (v) => pct(v), line: 'of all spend went to five vendors.' };
+    const reg = Y.loyal || Y.top5[0];
     out.push({
-      id: 'vendors', kicker: 'Main street', value: Y.uniqueMerchants, fmt: num,
+      id: 'vendors', kicker: 'Main street', value: Y.uniqueMerchants, fmt: num, priv: true,   // (it names vendors: not for posting, see `shareOf`)
       line: `vendors paid. ${nm(Y.top5[0])} took the most.`,
-      shops: Y.top5.map(nm),
+      shops: Y.top5.map(nm), facts: shops,
+      more: [
+        mix.length
+          ? {
+            kicker: 'Where it went', value: mix[0].share, fmt: (v) => pct(v), line: `went on ${mix[0].label}. The biggest of ${mix.length} kinds of spend.`,
+            mix: mix.map((m) => ({ label: m.label, share: m.share })),
+            facts: { ...stalls, hall: soft },
+          }
+          : { priv: true, kicker: 'The top five', value: five, fmt: (v) => pct(v), line: 'of all spend went to five vendors.', mix: Y.top5.map((m) => ({ label: nm(m), share: m.share })), facts: { ...Object.fromEntries(Y.top5.map((m, k) => ['s' + k, shops['shop' + k]])), hall: soft } },
+        {
+          priv: true, kicker: 'The regular', value: reg.months, fmt: (v) => `${Math.round(v)}/12`,
+          line: `months, ${nm(reg)} was paid. ${reg.months >= 12 ? 'Never missed one.' : 'More often than anyone.'}`,
+          name: nm(reg), lit: reg.months,
+          facts: {
+            shop: { kicker: nm(reg), value: reg.amount, fmt: usdCompact, line: 'paid over the year.' },
+            lamps: topFive,
+            houses: Y.fastest ? { kicker: 'Fastest growing', value: Y.fastest.growth, fmt: (v) => `+${pct(v)}`, line: `${Y.fastest.label}, on last year.` } : perMonth,
+          },
+        },
+      ],
     });
   }
   if (Y.hq && Y.countries.length >= 3) {
     const far = Y.countries[0];
+    const cs = Y.countries, ab = Y.abroad || {}, city = (c) => c.city || c.name;
+    const byAmt = [...cs].sort((a, b) => b.amount - a.amount), near = [...cs].sort((a, b) => a.miles - b.miles)[0], best = ab.top || byAmt[0];
+    const abroadAmt = ab.amount ?? sum(cs.map((c) => c.amount)), abroadN = ab.payments ?? sum(cs.map((c) => c.payments));
+    const gates = {};
+    byAmt.slice(0, 3).forEach((c, k) => { gates['g' + k] = { kicker: c.name, value: c.amount, fmt: usdCompact, line: `in ${num(c.payments)} payments, ${num(c.miles)} mi away.` }; });
     out.push({
-      id: 'map', kicker: 'Airfield', value: far.miles, fmt: (v) => `${num(v)} mi`,
+      id: 'map', kicker: 'Airfield', value: far.miles, fmt: mi,
       line: `to ${far.city || far.name}. The farthest of ${Y.countries.length} countries.`,
       places: Y.countries.slice(0, 3).map((c) => ({ name: c.city || c.name, miles: c.miles })),
+      facts: {
+        post: { kicker: 'Countries', value: cs.length, fmt: num, line: 'paid from one desk.' },
+        term: { kicker: 'Payments abroad', value: abroadN, fmt: num, line: 'went over a border.' },
+        tower: ab.zones ? { kicker: 'Time zones', value: ab.zones, fmt: num, line: 'crossed along the way.' } : { kicker: 'Nearest', value: near.miles, fmt: mi, line: `to ${city(near)}.` },
+        hangar: cs[1] ? { kicker: 'Second farthest', value: cs[1].miles, fmt: mi, line: `to ${city(cs[1])}.` } : { kicker: 'Nearest', value: near.miles, fmt: mi, line: `to ${city(near)}.` },
+      },
+      more: [
+        {
+          kicker: 'Abroad', value: abroadAmt, fmt: usdCompact, line: `left the country.${Y.crossBorder ? ` ${pct(Y.crossBorder)} of the year’s spend.` : ''}`,
+          gates: byAmt.slice(0, 3).map((c) => ({ name: city(c), sub: usdCompact(c.amount) })),
+          facts: {
+            ...gates,
+            globe: ab.paymentMiles
+              ? { kicker: 'Payment miles', value: ab.paymentMiles, fmt: (v) => `${big(v)} mi`, line: ab.laps >= 1 ? `${one(ab.laps)} times round the Earth, payment by payment.` : 'added up, payment by payment.' }
+              : { kicker: 'Countries', value: cs.length, fmt: num, line: 'paid from one desk.' },
+          },
+        },
+        {
+          kicker: 'Top destination', value: best.amount, fmt: usdCompact, line: `went to ${city(best)}. More than anywhere else abroad.`,
+          city: city(best), sub: `${num(best.miles)} MI · ${num(best.payments)} PAYMENTS`,
+          facts: {
+            city: { kicker: 'Payments there', value: best.payments, fmt: num, line: `to ${city(best)}${best.months ? `, over ${best.months} ${best.months === 1 ? 'month' : 'months'}` : ''}.` },
+            radar: { kicker: 'An average one', value: abroadAmt / Math.max(1, abroadN), fmt: usd, line: 'a payment, once it crossed a border.' },
+            lights: { kicker: 'Nearest', value: near.miles, fmt: mi, line: `to ${city(near)}. The closest abroad.` },
+          },
+        },
+      ],
     });
   }
   if (Y.agents.total >= 50) {
-    out.push({ id: 'agents', kicker: 'The works', value: Y.agents.total, fmt: num, line: 'calls run by your agents. You didn’t.' });
-  }
-  if (Y.peakShare >= 1.5 / 24) {
+    const ag = Y.agents, api = ag.api ?? ag.total, mcp = ag.mcp ?? 0, auto = Y.automation;
+    const perDay = { kicker: 'Every day', value: ag.total / 365, fmt: one, line: 'agent calls a day.' };
+    const perWeek = { kicker: 'Every week', value: ag.total / 52, fmt: num, line: 'calls a week, unattended.' };
+    const perCard = { kicker: 'For every card', value: ag.total / Math.max(1, Y.cards), fmt: one, line: 'agent calls per card issued.' };
     out.push({
-      id: 'clock', kicker: 'Peak hour', value: Y.peakHour, fmt: (v) => hourShort(Math.round(v)),
-      line: `Your busiest hour. ${pct(Y.peakShare)} of the year’s spend.`,
-      hour: Y.peakHour,
+      id: 'agents', kicker: 'The works', value: ag.total, fmt: num, line: 'calls run by your agents. You didn’t.',
+      facts: { cogs: perDay, cog2: perWeek, stack: Y.ranks && Y.ranks.agents ? topOf(Y.ranks.agents, 'by agent calls this year.') : perCard, wire: perCard },
+      more: [
+        {
+          kicker: 'Through the API', value: api, fmt: num, line: mcp ? `calls came straight from code. ${num(mcp)} more through MCP.` : 'calls came straight from code.',
+          facts: {
+            board: mcp ? { kicker: 'Through MCP', value: mcp, fmt: num, line: 'calls came from an AI agent.' } : perWeek,
+            reel: { kicker: 'API share', value: api / Math.max(1, ag.total), fmt: (v) => pct(v), line: 'of every agent call.' },
+            mast: { kicker: 'Every day', value: api / 365, fmt: one, line: 'API calls a day.' },
+          },
+        },
+        auto != null
+          ? {
+            kicker: 'Ran itself', value: auto, fmt: (v) => pct(v), line: 'of the work went through without a hand on it.',
+            facts: {
+              arm: { kicker: 'By hand', value: 1 - auto, fmt: (v) => pct(v), line: 'still wanted a person.' },
+              crane: { kicker: 'Every hour', value: ag.total / 8760, fmt: (v) => v.toFixed(2), line: 'an agent call, day and night.' },
+              racks: { kicker: 'MCP share', value: mcp / Math.max(1, ag.total), fmt: (v) => pct(v), line: 'of the calls came from AI agents.' },
+            },
+          }
+          : { kicker: 'Every week', value: ag.total / 52, fmt: num, line: 'calls a week, with nobody at the desk.', facts: { arm: perDay, crane: { kicker: 'Every hour', value: ag.total / 8760, fmt: (v) => v.toFixed(2), line: 'an agent call, day and night.' }, racks: perCard } },
+      ],
     });
   }
-  out.push({
-    id: 'terminus', kicker: 'Terminus', value: Y.returned, fmt: usd,
-    line: Y.yield ? 'came back to you. Cashback and yield.' : 'came back to you. Cashback.',
-  });
+  if (Y.peakShare >= 1.5 / 24) {
+    const hh = Y.hours || [], hour = (v) => hourShort(Math.round(v));
+    let qh = 0, h2 = -1;
+    hh.forEach((v, h) => { if (v < hh[qh]) qh = h; if (h !== Y.peakHour && (h2 < 0 || v > hh[h2])) h2 = h; });
+    const wk = Y.weeks || [], pw = Y.peakWeek ?? 0, lw = wk.length ? wk.indexOf(Math.min(...wk)) : 0, label = (i) => (Y.weekLabels ? Y.weekLabels[i] : '');
+    const inSlash = { kicker: 'In Slash', value: Y.hoursIn || 0, fmt: (v) => `${num(v)} h`, line: 'signed in, over the year.' };
+    const late = { kicker: 'After hours', value: Y.lateShare || 0, fmt: (v) => pct(v), line: 'of spend came between ten at night and five.' };
+    const sitting = Y.longestSession ? { kicker: 'Longest sitting', value: Y.longestSession, fmt: hrs, line: 'in one go.' } : inSlash;
+    out.push({
+      id: 'clock', kicker: 'Peak hour', value: Y.peakHour, fmt: hour,
+      line: `Your busiest hour. ${pct(Y.peakShare)} of the year’s spend.`,
+      hour: Y.peakHour,
+      facts: {
+        tower: late,
+        house1: { kicker: 'Quietest hour', value: qh, fmt: hour, line: `Only ${pct(hh[qh] || 0, 1)} of the year’s spend.` },
+        house2: h2 >= 0 ? { kicker: 'Runner-up', value: h2, fmt: hour, line: `${pct(hh[h2])} of the year’s spend.` } : late,
+        fountain: inSlash,
+      },
+      more: [
+        Y.streak >= 2
+          ? {
+            kicker: 'Longest streak', value: Y.streak, fmt: num, line: 'days in a row with a swipe.', days: String(Y.streak),
+            facts: {
+              run: { kicker: 'Of the year', value: Y.streak / 365, fmt: (v) => pct(v), line: 'without a day’s break.' },
+              tally: { kicker: 'Hardest quarter', value: Y.hardestQuarter || 1, from: 1, fmt: (v) => `Q${Math.round(v)}`, line: 'Your busiest three months.' },
+              glass: { kicker: 'Weeks on end', value: Y.streak / 7, fmt: one, line: 'without a day off.' },
+            },
+          }
+          : { kicker: 'Hardest quarter', value: Y.hardestQuarter || 1, from: 1, fmt: (v) => `Q${Math.round(v)}`, line: 'Your busiest three months.', days: `Q${Y.hardestQuarter || 1}`, facts: { run: late, tally: inSlash, glass: sitting } },
+        wk.length
+          ? {
+            kicker: 'Busiest week', value: wk[pw], fmt: hrs, line: `in Slash, the week of ${label(pw)}.`,
+            facts: {
+              office: { kicker: 'An average week', value: (Y.hoursIn || sum(wk)) / 52, fmt: hrs, line: 'is what most weeks took.' },
+              lamp: sitting,
+              tower: { kicker: 'Quietest week', value: wk[lw], fmt: hrs, line: `the week of ${label(lw)}.` },
+            },
+          }
+          : { ...inSlash, facts: { office: late, lamp: sitting, tower: late } },
+      ],
+    });
+  }
+  {
+    const back = Y.returned || 0, cash = Y.cashback ?? back, rank = Y.ranks && Y.ranks.returned;
+    const onDollar = { kicker: 'On every dollar', value: back / Math.max(1, Y.spend), fmt: (v) => pct(v, 2), line: 'came back to you.' };
+    const cashMonth = { kicker: 'Every month', value: cash / 12, fmt: usd, line: 'in cashback, on average.' };
+    const perCard = { kicker: 'For every card', value: cash / Math.max(1, Y.cards), fmt: usd, line: 'in cashback per card issued.' };
+    const ranked = rank ? topOf(rank, 'by money returned this year.') : onDollar;
+    out.push({
+      id: 'terminus', kicker: 'Terminus', value: back, fmt: usd,
+      line: Y.yield ? 'came back to you. Cashback and yield.' : 'came back to you. Cashback.',
+      facts: {
+        bank: { kicker: 'Every month', value: back / 12, fmt: usd, line: 'came back, on average.' },
+        coins: { kicker: 'Every day', value: back / 365, fmt: usd, line: 'came back, day after day.' },
+        moon: onDollar,
+      },
+      more: [
+        {
+          kicker: 'Cashback', value: cash, fmt: usd, line: `on ${usdShort(Y.spend)} of card spend.`,
+          facts: { coins: cashMonth, mint: { kicker: 'The rate', value: cash / Math.max(1, Y.spend), fmt: (v) => pct(v, 2), line: 'back on what the cards spent.' }, dome: perCard },
+        },
+        Y.yield
+          ? {
+            kicker: 'Treasury yield', value: Y.yield, fmt: usd, line: 'earned just for sitting there.',
+            facts: {
+              t0: { kicker: 'Every month', value: Y.yield / 12, fmt: usd, line: 'in yield, on average.' },
+              t1: { kicker: 'Of what came back', value: Y.yield / Math.max(1, back), fmt: (v) => pct(v), line: 'was yield. The rest, cashback.' },
+              t2: { kicker: 'Every day', value: Y.yield / 365, fmt: usd, line: 'earned while you slept.' },
+              house: ranked,
+            },
+          }
+          : {
+            kicker: 'On every dollar', value: back / Math.max(1, Y.spend), fmt: (v) => pct(v, 2), line: `came back, on ${usdShort(Y.spend)} moved.`,
+            facts: { t0: cashMonth, t1: perCard, t2: { kicker: 'Every week', value: back / 52, fmt: usd, line: 'came back, week after week.' }, house: ranked },
+          },
+      ],
+    });
+  }
+  // Every stop is a book: its own words are the first page, and what it adds are the pages that are turned to.
+  for (const s of out) s.pages = [{ kicker: s.kicker, value: s.value, fmt: s.fmt, line: s.line, facts: s.facts || {}, priv: !!s.priv }, ...(s.more || [])];
   return out;
 }
 
@@ -97,8 +399,15 @@ export class Journey {
     // nearer (a log of the frame's size). The stage reads it and eases to it (`st.look` in rails.js).
     this.look = { az: 0, el: 0, zoom: 0, live: false };
     this.hold = 0;                  // seconds the train still waits after a hand has left the picture
-    this.stay = 0;                  // seconds this stop's words have been up
-    this.cap = { shown: -1, out: 0 };
+    this.stay = 0;                  // seconds this page's words have been up
+    this.pg = 0;                    // the page wanted at this stop (the stage turns to it, a leaf at a time)
+    this.fact = null;               // what a touched thing is saying: { key, t }
+    this.said = new Set();          // pages whose figure has counted already (it does not count twice)
+    this.glint = false;             // whether what can be touched is marked right now
+    this.hot = null;                // …and which of them the pointer is over
+    this.cap = { shown: '', stop: -1, pg: 0, out: 0 };   // the words up: '<stop>:<page>' or '<stop>:<page>:<touched>'
+    this.out = false;               // off the train at this stop: the lens is the visitor's and the train waits (rails.js, `foot`)
+    this.idle = 0;                  // …and how long they have stood there without touching anything
     this.tweens = [];
     root.innerHTML = `
       <div class="jy">
@@ -109,11 +418,14 @@ export class Journey {
           <p class="jy-fig"></p>
           <p class="jy-line"></p>
         </div>
-        <p class="jy-hint" aria-hidden="true">Drag to look around</p>
+        <div class="jy-spots" aria-hidden="true"></div>
+        <p class="jy-hint" aria-hidden="true">${HINT}</p>
         <button class="link quiet jy-again" data-act="again">Ride again</button>
+        <button class="link quiet jy-out" data-act="out">Get out</button>
+        <button class="link quiet jy-in" data-act="in">Get back in</button>
       </div>`;
     const q = (s) => root.querySelector(s);
-    this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline') };
+    this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline'), spots: q('.jy-spots'), hint: q('.jy-hint'), out: q('.jy-out'), in: q('.jy-in') };
     this.bind();
   }
 
@@ -121,10 +433,12 @@ export class Journey {
     const r = this.root;
     window.addEventListener('resize', () => { this.capY = null; });
     if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { this.capY = null; });
-    // The train runs itself, stop to stop: there is no dragging the line. A hand on the picture does three things.
-    // A tap on the right goes on to the next stop, on the left back to the last one. A drag turns the lens about
-    // what it is looking at; two fingers, or the wheel, bring it nearer. And while a hand is on the picture, and for
-    // a few seconds after, the train waits: at a stop it holds, out on the line it draws to a halt.
+    // The train runs itself, stop to stop, and the pages turn themselves: there is no dragging the line. A hand on
+    // the picture does four things. A tap on something that glints asks it what it is. A tap on the right turns the
+    // page (and after the last, goes on to the next stop), on the left turns back; a quick flick up or down turns it
+    // too. A drag turns the lens about what it is looking at; two fingers, or the wheel, bring it nearer. And while a
+    // hand is on the picture, and for a few seconds after, the train waits. Off the train (`getOut`) a tap that is
+    // not on something walks over to where it landed, and the pages are turned with a flick or the space bar.
     const pts = new Map();
     const spread = () => { const [p, q] = [...pts.values()]; return Math.hypot(p.x - q.x, p.y - q.y); };
     r.addEventListener('pointerdown', (e) => {
@@ -136,6 +450,8 @@ export class Journey {
     });
     r.addEventListener('pointermove', (e) => {
       const p = pts.get(e.pointerId), d = this.down;
+      // A pointer over something that can be touched says so.
+      if (!d && e.pointerType === 'mouse') { this.hot = this.active && !e.target.closest('button') ? this.spotAt(e.clientX, e.clientY, 'mouse') : null; r.classList.toggle('point', !!this.hot); }
       if (!p || !d) return;
       p.x = e.clientX; p.y = e.clientY;
       if (d.pinch && pts.size >= 2) { this.turn(0, 0, d.pinch.z - Math.log(Math.max(1, spread()) / d.pinch.d) - this.look.zoom); return; }
@@ -156,10 +472,16 @@ export class Journey {
       if (pts.size) { const q = [...pts.values()][0]; d.lx = q.x; d.ly = q.y; d.pinch = null; return; }
       this.down = null;
       this.root.classList.remove('grab');
-      const long = performance.now() - d.t > 450;
+      const ms = performance.now() - d.t, long = ms > 450;
+      // A flick: short, fast and upright. Up turns the page on, down turns it back, as a leaf is turned over its top.
+      const fx = e.clientX - d.x, fy = e.clientY - d.y;
+      if (d.drag && !cancelled && !this.move && ms < 340 && Math.abs(fy) > 64 && Math.abs(fy) > 1.7 * Math.abs(fx)) { this.letGo(); if (fy < 0) this.next(false, true); else this.prev(false, true); return; }
       if (d.drag || long) { this.hold = this.move ? RESUME : HOLD; return; }   // it was a look, or a hand held still: the train waits a little longer
       if (cancelled) return;
-      if (e.clientX > window.innerWidth * 0.34) this.next(); else this.prev();
+      const hit = this.spotAt(e.clientX, e.clientY, e.pointerType);
+      if (hit) this.touch(hit);
+      else if (this.out) this.walk(e.clientX, e.clientY);
+      else if (e.clientX > window.innerWidth * 0.34) this.next(); else this.prev();
     };
     r.addEventListener('pointerup', (e) => up(e, false));
     r.addEventListener('pointercancel', (e) => up(e, true));
@@ -176,20 +498,33 @@ export class Journey {
       if (a === 'close') this.cb.onClose && this.cb.onClose();
       else if (a === 'tick') this.go(Number(b.dataset.i));
       else if (a === 'again') this.go(0);
+      else if (a === 'out') this.getOut();
+      else if (a === 'in') this.getIn();
       else if (a === 'line') {
         // The rail along the bottom is the whole ride: a tap on it goes to the stop at that point.
         const rr = b.getBoundingClientRect();
         this.go(Math.floor(((e.clientX - rr.left) / Math.max(1, rr.width)) * this.n));
       }
     });
-    // Keys drive the train: W / ↑ / → / D (or space) forward, S / ↓ / ← / A back, a number straight to that stop, Esc out.
+    // Keys: → / D (or space) turn the page on and ← / A turn it back (past the last page, or the first, the train
+    // moves); W / ↑ go straight on to the next stop and S / ↓ back to the last; a number goes to that stop; Esc out.
+    // G gets out of the train and back in. Out of it, ← → walk along the stop, ↑ ↓ go nearer and further off, the
+    // space bar still turns the page, and Esc gets back in.
     window.addEventListener('keydown', (e) => {
       if (!this.active || this.overlay || document.querySelector('.sheet-backdrop') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (k === 'Escape') this.cb.onClose && this.cb.onClose();
-      else if (k === 'w' || k === 'd' || k === 'ArrowUp' || k === 'ArrowRight' || (k === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
-      else if (k === 's' || k === 'a' || k === 'ArrowDown' || k === 'ArrowLeft') { e.preventDefault(); this.prev(); }
+      if (k === 'Escape') { if (this.out) this.getIn(); else this.cb.onClose && this.cb.onClose(); }
+      else if (k === 'g') { if (this.out) this.getIn(); else this.getOut(); }
+      else if (this.out && /^(d|a|w|s|ArrowRight|ArrowLeft|ArrowUp|ArrowDown)$/.test(k)) {
+        e.preventDefault();
+        if (k === 'd' || k === 'ArrowRight') this.walkBy(0.9); else if (k === 'a' || k === 'ArrowLeft') this.walkBy(-0.9);
+        else { this.turn(0, 0, k === 'w' || k === 'ArrowUp' ? -0.16 : 0.16); this.hold = HOLD; }
+      }
+      else if (k === 'd' || k === 'ArrowRight' || (k === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
+      else if (k === 'w' || k === 'ArrowUp') { e.preventDefault(); this.next(true); }
+      else if (k === 'a' || k === 'ArrowLeft') { e.preventDefault(); this.prev(); }
+      else if (k === 's' || k === 'ArrowDown') { e.preventDefault(); this.prev(true); }
       else if (/^[1-9]$/.test(k) && Number(k) <= this.n) this.go(Number(k) - 1);
     });
   }
@@ -208,9 +543,14 @@ export class Journey {
     this.hinted = false; this.hintT = 0;
     this.letGo();
     this.tweens = [];
-    this.cap = { shown: -1, out: 0 };
+    this.cap = { shown: '', stop: -1, pg: 0, out: 0 };
+    this.pg = 0; this.fact = null; this.glint = false; this.hot = null;
+    this.out = false; this.idle = 0;
+    this.$.hint.textContent = HINT;
+    this.said.clear();
     this.$.cap.classList.add('out');
-    this.root.classList.remove('done', 'hint', 'grab', 'inside');
+    this.$.cap.classList.remove('fact');
+    this.root.classList.remove('done', 'hint', 'grab', 'inside', 'point', 'canout', 'isout');
     this.inside = false;
     this.$.ticks.innerHTML = this.stops.map((s, i) =>
       `<button class="tick" data-act="tick" data-i="${i}" data-n="${i + 1}" role="tab" aria-label="${esc(s.kicker)}"><i><b></b></i></button>`).join('');
@@ -231,7 +571,50 @@ export class Journey {
     this.down = null;
     this.tweens = [];
     this.letGo();
-    this.root.classList.remove('hint', 'grab', 'inside');
+    this.fact = null; this.glint = false; this.hot = null;
+    this.out = false;
+    for (const el of this.$.spots.children) el.className = 'jy-spot';
+    this.root.classList.remove('hint', 'grab', 'inside', 'point', 'canout', 'isout');
+  }
+
+  /**
+   * Out of the train, at the stop it stands at. The lens comes down beside the line and is the visitor's: it turns
+   * further, a tap walks over to a place, and the train waits for them. Nothing is missed for it: the page they left
+   * is still open when they get back in, and it turns when it would have.
+   */
+  getOut() {
+    if (this.out || !this.active || this.move || this.done || this.cap.stop !== this.at) return;
+    this.out = true;
+    this.idle = 0;
+    this.fact = null;
+    this.letGo();
+    // Said once: what a hand does out here.
+    if (!this.told) { this.told = true; this.hinted = true; this.$.hint.textContent = HINT_OUT; this.hintT = 5; this.root.classList.add('hint'); }
+    this.cb.onOut && this.cb.onOut(true);
+  }
+  /** Back aboard (asked for, or because nobody has touched anything for a while: nothing here waits on a tap). */
+  getIn() {
+    if (!this.out) return;
+    this.out = false;
+    this.letGo();
+    this.dwell = Math.min(this.dwell, (this.pg ? DWELL2 : DWELL) - AFTER);
+    this.cb.onOut && this.cb.onOut(false);
+  }
+  /** Out of the train: walk over to what is under a point of the screen (the stage works out where that is). */
+  walk(x, y) {
+    const S = this.stage, o = this.root.getBoundingClientRect();
+    if (!this.out || !S || S.shotName !== 'rails') return;
+    S.state.tapAt = { x: x - o.left, y: y - o.top };
+    this.idle = 0;
+    this.cb.onWalk && this.cb.onWalk();
+  }
+  /** …or so far along the stop. */
+  walkBy(dx) {
+    const S = this.stage;
+    if (!this.out || !S || S.shotName !== 'rails') return;
+    S.state.walkBy = (S.state.walkBy || 0) + dx;
+    this.idle = 0;
+    this.cb.onWalk && this.cb.onWalk();
   }
 
   /** A hand turns the lens: so much round, so much up, so much nearer. The stage says how far this shot allows. */
@@ -241,6 +624,7 @@ export class Journey {
     L.el = clamp(L.el + del, M.el[0], M.el[1]);
     L.zoom = clamp(L.zoom + dzoom, M.zoom[0], M.zoom[1]);
     L.live = true;
+    this.idle = 0;
     this.hinted = true; this.hintT = 0;
     // The words step back while someone is looking round, and the picture is theirs.
     this.root.classList.add('looking');
@@ -264,6 +648,10 @@ export class Journey {
     this.at = i;
     this.dwell = 0;
     this.stay = 0;
+    this.pg = 0;                    // a stop is always come to at its first page
+    this.out = false;               // …and aboard
+    this.fact = null;
+    this.said.clear();
     this.done = false;
     this.root.classList.remove('done');
     this.letGo();
@@ -272,29 +660,107 @@ export class Journey {
     this.move = { from: this.goal, to: i, t: 0, dur: dur || clamp(1.8 + Math.abs(i - this.goal) * 5.2, 1.2, 9), rate: 1, fast: 1 };
     this.mark();
   }
+  /** How many pages the stop the train is at has. */
+  get pages() { const s = this.stops[this.at]; return s && s.pages ? s.pages.length : 1; }
+  /** Turn to page `p` of this stop. The stage does the turning; the words leave now and come back when it has landed. */
+  page(p) {
+    p = clamp(p, 0, this.pages - 1);
+    if (p === this.pg || this.move) return false;
+    this.pg = p;
+    this.dwell = 0;
+    this.stay = 0;
+    this.fact = null;
+    this.done = false;
+    this.idle = 0;
+    this.root.classList.remove('done');
+    this.letGo();
+    this.cb.onPage && this.cb.onPage(this.at, p);
+    return true;
+  }
   /**
-   * On by one stop, and never more: pressing again and again cannot skip a stop. While the train is already on its
-   * way forward another press only hurries it. At a stop the first press lands the figure if it is still counting,
-   * and a press sends the train on only once the stop has had a moment on screen.
+   * On by one page, and never more: pressing again and again cannot skip one. After a stop's last page (or at once,
+   * with `stop`) the train goes on to the next stop. While it is already on its way forward another press only
+   * hurries it. At a stop the first press lands the figure if it is still counting, and a press turns the page or
+   * sends the train on only once the words have had a moment on screen. (`only`: a flick turns pages, never the train.)
    */
-  next() {
-    const m = this.move;
+  next(stop = false, only = false) {
+    const m = this.move, c = this.cap;
     if (m && m.to > m.from) { m.fast = Math.min(HURRY, m.fast * 1.5); return; }
     if (!m) {
-      if (this.cap.shown !== this.at) return;
+      if (c.stop !== this.at || c.pg !== this.pg) return;       // (a page is being turned: it lands first)
       if (this.tweens.length) { for (const tw of this.tweens) tw.t = tw.dur; return; }
       if (this.stay < STAY) return;
+      if (!stop && this.pg < this.pages - 1) { this.page(this.pg + 1); return; }
     }
+    if (only) return;
     if (this.at < this.n - 1) this.go(this.at + 1);
+  }
+  /** A hand has touched something on the open page: it answers on the stage, and says what it is. */
+  touch(key) {
+    const s = this.stops[this.at], P = s && s.pages[this.pg], f = P && P.facts && P.facts[key], S = this.stage;
+    if (S && S.shotName === 'rails') { S.state.poke = key; S.state.pgAt = this.at; }
+    this.cb.onTouch && this.cb.onTouch(key);
+    this.hinted = true;
+    this.idle = 0;
+    if (!f) return;
+    this.letGo();
+    this.fact = { key, t: 0 };
+  }
+  /** Which touchable thing is under a point of the screen, if they are marked right now. */
+  spotAt(x, y, type) {
+    const S = this.stage;
+    if (!this.glint || !S || S.shotName !== 'rails') return null;
+    const st = S.state, o = this.root.getBoundingClientRect(), R = type === 'mouse' ? 26 : 40;
+    let best = null, bd = R * R;
+    for (let i = 0; i < (st.spotN || 0); i++) {
+      const sp = st.spots[i], d = (sp.x + o.left - x) ** 2 + (sp.y + o.top - y) ** 2;
+      if (d < bd) { bd = d; best = sp.key; }
+    }
+    return best;
+  }
+
+  /**
+   * What the share piece for the stop the train stands at needs (chapterloop.js draws it, as it does a chapter of
+   * the reel): the open page's words, how its figure counts, and the stop itself as the picture: the ride, posed at
+   * this stop with its book open at this page (rails.js, `posed`). A page that names a vendor or a wire is not for
+   * posting (`priv`): the stop's first page that is stands in for it. Null between stops and at the end of the line,
+   * where the year's own poster is the thing to share.
+   */
+  shareOf() {
+    const s = this.stops[this.at];
+    if (!s || !s.pages || this.move || this.done || this.cap.stop !== this.at) return null;
+    let p = clamp(this.pg, 0, s.pages.length - 1);
+    if (s.pages[p].priv) p = s.pages.findIndex((q) => !q.priv);
+    if (p < 0) return null;
+    const P = s.pages[p], from = P.from || 0, big = P.fmt(P.value);
+    return {
+      id: `ride-${s.id}${p ? `-${p + 1}` : ''}`, link: LINKS[s.id] || null, what: 'Share this stop',
+      kicker: P.kicker, big, unit: null, line: P.line.charAt(0).toUpperCase() + P.line.slice(1), chip: null,
+      // (A figure that is hardly a number, "11pm", is set as a word: counted, its digits would stand in cells, apart.)
+      count: /\d.*\d.*\d|[$%×]/.test(big) ? (k) => P.fmt(from + (P.value - from) * k) : null,
+      shot: ['rails', { stops: this.stops, at: this.at, page: p, share: true }],
+      again: (S) => !!(S.shot && S.shot.again && S.shot.again(S)),
+    };
+  }
+  /**
+   * The share sheet is up (`on`): the ride waits under it. If the sheet had the stage for a stop's piece (`back`), the
+   * ride is put back when it closes, where it was: this stop, this page.
+   */
+  lend(on, back = true) {
+    if (on) { this.sharing = true; this.out = false; this.letGo(); return; }
+    if (!this.sharing) return;
+    this.sharing = false;
+    if (back && this.active && this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos, page: this.pg });
   }
 
   /** What the slash in the corner offers on the ride (menu.js): every stop, the other ways through the year, out. */
   menuModel() {
-    const cb = this.cb;
+    const cb = this.cb, piece = cb.onShare ? this.shareOf() : null;
     return {
       actions: [
         ...(this.done ? [{ label: 'Ride again', gold: true, fn: () => this.go(0) }] : []),
-        ...(cb.onShare ? [{ label: 'Share your year', gold: !this.done, fn: () => cb.onShare() }] : []),
+        ...(piece ? [{ label: 'Share this stop', gold: true, fn: () => cb.onShare(this.shareOf()) }] : []),
+        ...(cb.onShare ? [{ label: 'Share your year', gold: !this.done && !piece, fn: () => cb.onShare() }] : []),
         ...(cb.onAsk ? [{ label: 'Ask about your year', fn: () => cb.onAsk() }] : []),
       ],
       list: { kicker: 'Stops', items: this.stops.map((s, i) => ({ n: String(i + 1).padStart(2, '0'), label: s.kicker, value: s.fmt ? s.fmt(s.value) : '', on: i === this.at, fn: () => this.go(i) })) },
@@ -307,10 +773,13 @@ export class Journey {
       pause: (on) => { this.overlay = on; },
     };
   }
-  /** Back by one stop; pressing again while it rolls back only hurries it. */
-  prev() {
+  /** Back by one page, and from a stop's first page (or at once, with `stop`) back by one stop; pressing again while
+   *  the train rolls back only hurries it. */
+  prev(stop = false, only = false) {
     const m = this.move;
     if (m && m.to < m.from) { m.fast = Math.min(HURRY, m.fast * 1.5); return; }
+    if (!m && !stop && this.pg > 0) { this.page(this.pg - 1); return; }
+    if (only) return;
     if (this.at > 0) this.go(this.at - 1);
   }
 
@@ -321,22 +790,30 @@ export class Journey {
     });
   }
 
-  /** Put stop `i` into words; its figure counts up from nothing. */
-  say(i) {
-    const s = this.stops[i], $ = this.$;
-    $.k.textContent = s.kicker;
-    $.line.textContent = s.line;
-    const full = s.fmt(s.value);
+  /**
+   * Put a page into words ('<stop>:<page>'), or what something touched on it has to say ('<stop>:<page>:<touched>').
+   * The figure counts up from nothing (or from `from`), once: a page come back to after a fact stands as it landed.
+   */
+  say(key) {
+    const [a, b, f] = key.split(':'), i = Number(a), p = Number(b), $ = this.$;
+    const s = this.stops[i], P = s.pages[p] || s.pages[0], F = f ? P.facts[f] : null, w = F || P;
+    const from = w.from || 0, at = (e) => w.fmt(from + (w.value - from) * e), again = !F && this.said.has(key);
+    $.k.innerHTML = esc(w.kicker) + (!F && s.pages.length > 1 ? `<i class="jy-folio">${p + 1}/${s.pages.length}</i>` : '');
+    $.line.textContent = w.line;
     // Size the figure for the widest it gets on the way up ("$98.7K" is wider than "$132K").
     let n = 4;
-    for (let k = 0; k <= 24; k++) n = Math.max(n, [...s.fmt(s.value * ease.outCubic(k / 24))].length);
+    for (let k = 0; k <= 24; k++) n = Math.max(n, [...at(ease.outCubic(k / 24))].length);
     $.fig.style.setProperty('--n', n);
-    $.fig.setAttribute('aria-label', full);
-    $.fig.innerHTML = digitize(s.fmt(0));
-    this.tweens = [{ el: $.fig, to: s.value, fmt: s.fmt, t: 0, dur: 1.7, k: 0 }];
-    this.cb.onStop && this.cb.onStop(i);
+    $.fig.setAttribute('aria-label', at(1));
+    $.fig.innerHTML = digitize(at(again ? 1 : 0));
+    this.tweens = again ? [] : [{ el: $.fig, at, t: 0, dur: F ? 1.1 : 1.7, k: 0 }];
+    if (!F) {
+      if (!again) { this.stay = 0; if (!p) this.cb.onStop && this.cb.onStop(i); }
+      this.said.add(key);
+    }
     $.cap.classList.remove('out');
-    this.cap.shown = i;
+    $.cap.classList.toggle('fact', !!F);
+    Object.assign(this.cap, { shown: key, stop: i, pg: p });
     this.capY = null;                             // new words: measure where they end again
   }
 
@@ -347,14 +824,15 @@ export class Journey {
   }
 
   tick(dt) {
-    if (!this.active) return;
+    if (!this.active || this.sharing) return;     // (sharing: the share sheet has the stage, and the ride waits)
     const S = this.stage;
     const live = !!S && S.shotName === 'rails' && !S.pending;
     if (S && !live) return;                       // the ride waits for the stage to cut to it
 
     // A hand on the picture (pressed for more than a moment, or turning it), and a few seconds after it has gone.
     const busy = !!this.down && (this.down.drag || performance.now() - this.down.t > 220);
-    if (!this.down && this.hold > 0) { this.hold -= dt; if (this.hold <= 0) this.letGo(); }
+    // (Out of the train the lens stays where a hand has left it: that is where they are standing.)
+    if (!this.down && this.hold > 0) { this.hold -= dt; if (this.hold <= 0 && !this.out) this.letGo(); }
     const held = busy || this.hold > 0;
 
     // Where the train is heading: the run in progress. It draws to a halt for a hand, and picks up again after.
@@ -378,8 +856,15 @@ export class Journey {
       S.state.span = this.move ? Math.abs(this.move.to - this.move.from) : 0;
       S.state.done = this.done;
       S.state.look = this.look;
+      // The book: which page of this stop is wanted, and whether something touched is being read (the lens comes
+      // back out to the composed shot for that: it is the shot the words have their room in).
+      S.state.pg = this.pg;
+      S.state.pgAt = this.at;
+      S.state.read = !!this.fact;
+      S.state.out = this.out;
       // The lens has gone in at this stop (rails.js, `close`): the words step back and the picture is all there is.
-      this.inside = !!S.state.bow || (S.state.in || 0) > 0.3;
+      // (From where a visitor stands it has further to come back, so the words wait until it nearly has.)
+      this.inside = !!S.state.bow || (S.state.in || 0) > ((S.state.foot || 0) > 0.05 ? 0.06 : 0.3);
       this.root.classList.toggle('inside', this.inside);
     }
 
@@ -393,42 +878,84 @@ export class Journey {
     // The words come and go on the cut: the stage says which stop its shot belongs to (`zone`, rails.js).
     const zone = live ? S.state.zone ?? -1 : off < 0.2 ? near : -1;
     const want = !passing ? zone : -1;
+    // …and to a page of it: while a leaf is going over there are no words, and what a touched thing has to say
+    // takes the page's place for as long as it is read.
+    const B = live && S.state.books ? S.state.books[this.at] : null;
+    const landed = !B || (B.page === this.pg && !B.turn);
+    if (this.fact) {
+      if (!this.down) this.fact.t += dt;
+      if (this.fact.t >= READ || this.move || !landed) {
+        this.fact = null;
+        this.dwell = Math.min(this.dwell, (this.pg ? DWELL2 : DWELL) - AFTER);
+      }
+    }
+    const key = want === -1 ? '' : want !== this.at ? `${want}:0` : !landed ? '' : this.fact ? `${want}:${this.pg}:${this.fact.key}` : `${want}:${this.pg}`;
     if (c.out > 0) {
       c.out -= dt;
-      if (c.out <= 0) { c.shown = -1; if (want !== -1) this.say(want); }
-    } else if (want !== c.shown) {
-      if (c.shown === -1) this.say(want);
+      if (c.out <= 0) { c.shown = ''; c.stop = -1; if (key) this.say(key); }
+    } else if (key !== c.shown) {
+      if (!c.shown) this.say(key);
       else { c.out = 0.3; this.tweens = []; this.$.cap.classList.add('out'); }
     }
+    const here = c.stop === this.at && c.pg === this.pg;
 
-    // How long this stop's words have been up (a press cannot leave before they have had a moment: `next`).
-    if (!this.move && c.shown === this.at) this.stay += dt;
+    // How long this page's words have been up (a press cannot leave before they have had a moment: `next`).
+    if (!this.move && here && !this.fact) this.stay += dt;
+    // What can be touched on the open page is marked once its words have been read, wherever the lens is.
+    this.glint = live && here && !this.move && c.out <= 0 && (this.stay > GLINT || !!this.fact) && (S.state.spotN || 0) > 0;
+    {
+      const pool = this.$.spots, n = this.glint ? S.state.spotN : 0;
+      while (pool.children.length < n) { const el = document.createElement('i'); el.className = 'jy-spot'; el.style.setProperty('--i', pool.children.length); el.appendChild(document.createElement('b')); pool.appendChild(el); }
+      for (let i = 0; i < pool.children.length; i++) {
+        const el = pool.children[i];
+        if (i < n) {
+          const sp = S.state.spots[i];
+          el.style.transform = `translate3d(${sp.x.toFixed(1)}px, ${sp.y.toFixed(1)}px, 0)`;
+          el.className = 'jy-spot on' + (this.fact && this.fact.key === sp.key ? ' lit' : '') + (this.hot === sp.key ? ' hot' : '');
+        } else if (el.className !== 'jy-spot') el.className = 'jy-spot';
+      }
+      if (!this.glint && this.hot) { this.hot = null; this.root.classList.remove('point'); }
+    }
     // Once, at the first stop, as the lens goes in: that the picture can be taken hold of.
     if (!this.hinted && this.at === 0 && !this.move && (this.inside || (S && S.reduced && this.stay > 1.4))) { this.hinted = true; this.hintT = 4.5; this.root.classList.add('hint'); }
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0 || this.move) { this.hintT = 0; this.root.classList.remove('hint'); } }
 
-    // Arrived and untouched, the stop holds, then the train moves on by itself.
-    const settled = !this.move && !this.down && !held && !this.overlay && off < 0.012;   // (overlay: the menu or Ask is open)
-    if (settled && this.dwell < DWELL && !(S && S.reduced)) {
-      this.dwell = Math.min(DWELL, this.dwell + dt);
-      if (this.dwell >= DWELL) {
-        if (near < this.n - 1) this.go(near + 1);
+    // Getting out is offered wherever the train stands and its words are up, and taken back when it moves.
+    if (this.out && (this.move || this.done || want !== this.at)) this.out = false;
+    this.root.classList.toggle('canout', !this.move && !this.done && want === this.at && c.stop === this.at && off < 0.02);
+    this.root.classList.toggle('isout', this.out);
+    // Nobody out of the train is left there: untouched for long enough, they are brought back aboard and the ride goes on.
+    if (this.out) {
+      if (this.down || this.fact || !landed || this.overlay || held) this.idle = 0;
+      else if ((this.idle += dt) > OUT_IDLE) this.getIn();
+    }
+
+    // Arrived and untouched, a page holds, then turns by itself; after the last, the train moves on.
+    const settled = !this.move && !this.down && !held && !this.out && !this.overlay && off < 0.012 && landed && !this.fact;   // (overlay: the menu or Ask is open)
+    const D = this.pg ? DWELL2 : DWELL, np = this.pages;
+    if (settled && this.dwell < D && !(S && S.reduced)) {
+      this.dwell = Math.min(D, this.dwell + dt);
+      if (this.dwell >= D) {
+        if (this.pg < np - 1) this.page(this.pg + 1);
+        else if (near < this.n - 1) this.go(near + 1);
         else { this.done = true; this.root.classList.add('done'); }
       }
     }
     if (this.fills) {
+      // A stop's slash fills page by page.
+      const part = (this.pg + Math.min(1, this.dwell / (this.pg ? DWELL2 : DWELL))) / this.pages;
       for (let i = 0; i < this.fills.length; i++) {
-        const p = i < this.at ? 1 : i === this.at ? this.dwell / DWELL : 0;
+        const p = i < this.at ? 1 : i === this.at ? part : 0;
         this.fills[i].style.transform = `scaleY(${p.toFixed(3)})`;
       }
       // The rail: the stops behind, and this one as it is held.
-      this.$.rail.style.setProperty('--p', (this.done ? 1 : (Math.min(this.pos, this.n - 1) + this.dwell / DWELL) / this.n).toFixed(4));
+      this.$.rail.style.setProperty('--p', (this.done ? 1 : (Math.min(this.pos, this.n - 1) + part) / this.n).toFixed(4));
     }
 
     for (const tw of this.tweens) {
       tw.t += dt;
       const p = Math.min(1, tw.t / tw.dur), e = ease.outCubic(p);
-      tw.el.innerHTML = digitize(tw.fmt(tw.to * e));
+      tw.el.innerHTML = digitize(tw.at(e));
       // Heard as well as seen: a tick for each step it climbs, a note where it lands.
       const k = Math.floor(e * 15);
       if (k > tw.k) { tw.k = k; if (p < 1) this.cb.onStep && this.cb.onStep(e); }

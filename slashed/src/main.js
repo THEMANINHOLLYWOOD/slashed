@@ -118,7 +118,12 @@ const party = new Party($('#party'), {
 // Story: the year as a ride down a paper line (src/journey.js, shot `rails`).
 const journey = new Journey($('#journey'), {
   onClose: () => showHub(), onStop: (i) => sfx.chapter({ i, id: 'journey' }), ...counting,
-  onReel: () => startReel(), onParty: () => showParty(), onShare: () => share(),
+  // A stop's page going over, and something on it answering a hand.
+  onPage: () => sfx.ui('riffle'), onTouch: () => sfx.ui('tap'),
+  // Getting out of the train at a stop, and back in.
+  onOut: (out) => sfx.ui(out ? 'open' : 'close'),
+  // (With a stop's piece: that stop, drawn from the stage. Without: the year's poster.)
+  onReel: () => startReel(), onParty: () => showParty(), onShare: (piece) => share(null, piece || null),
 });
 // Party and Story reach the rest of the year from the slash menu too.
 party.cb.onReel = () => startReel();
@@ -240,9 +245,10 @@ function showParty(opts = {}) {
 }
 
 // People on Slash can ask you into a party wherever you are on the site (nudge.js; until there is a real room
-// they are crowd.js's stand-ins). It loads late and by itself: delete this statement and nobody asks.
+// they are crowd.js's stand-ins). It loads late and by itself: delete this statement and nobody asks. (Someone who
+// has got out of the train in Story is not asked until they are back in: the invitation waits, as it does for a sheet.)
 setTimeout(() => import('./nudge.js').then(({ nudges }) => nudges({
-  ok: () => state.view !== 'party' && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on'),
+  ok: () => state.view !== 'party' && !(state.view === 'journey' && journey.out) && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on'),
   join: (from) => showParty({ host: from }),
 })).catch(() => {}), 4000);
 
@@ -274,13 +280,16 @@ function showHub() {
 
 function share(type = null, spec = null) {
   const Y = getYear(state.year);
+  const ride = state.view === 'journey';
   sfx.duck(true);                                  // the sheet's loop has a score of its own
   story.frozen = true;                             // the reel waits under the sheet
+  if (ride) journey.lend(true);                    // …and so does the ride
   return openShare({
     Y, type: type || state.type,
-    onClose: () => { sfx.duck(false); story.frozen = false; },
-    // From a chapter of the reel: that chapter, drawn from the stage itself, which then plays it again.
-    chapter: spec && stage ? { spec, stage, onRelease: () => story.replay() } : null,
+    onClose: () => { sfx.duck(false); story.frozen = false; if (ride && !(spec && stage)) journey.lend(false, false); },
+    // From a chapter of the reel: that chapter, drawn from the stage itself, which then plays it again. From a stop
+    // of Story: that stop, the same way, and the ride picks up where it was.
+    chapter: spec && stage ? { spec, stage, onRelease: () => (ride ? journey.lend(false) : story.replay()) } : null,
     // The poster's card has the type cut into it, shown nearly face-on so the word reads.
     card: stage && dressType ? (w, h, t) => stage.snapshot(w, h, { rx: -0.3, ry: 0.42, rz: 0.08, scale: 1.2, dress: dressType(stage, t || Y.type) }) : null,
     // The ten-second video borrows the stage's card. Without a stage there is no video to offer.

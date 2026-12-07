@@ -48,6 +48,20 @@
 // is left empty for it (the airfield's runway lies between row a's lights and the terminal). `auditAir()` holds
 // every course to that. A flock is in the air from when its stop's act starts until the train is well away.
 //
+// The book. A stop is not one page but up to three (`book`; the further pages are cut in spreads.js, and without
+// that file every stop has one). They are bound along a spine that runs beside the line, SPINE behind it. A page's
+// front half (rows a and b) stands before the spine and its back half (row c) behind it, and no card lies across
+// it. Turning a page folds the standing cards flat, takes the leaf over away from the viewer in FLIP seconds and
+// stands up the next page's cards, which were lying on its underside. Because a leaf carries only cards that keep
+// to their own strips on it, a page turning can meet nothing that the page standing could not: `audit()` checks
+// every page of every book as built, and that a card is no taller than the leaf it lies on. Each page has its own
+// act, its own paper in the air, and places a hand can touch (`K.touch`): a point of the page that the Journey is
+// told the screen position of every frame, and a thing the piece does when it is touched.
+//
+// Besides the ride's own camera there are two more, each described where it is written: a visitor who gets out of
+// the train stands beside the line and looks round from there (`foot`), and a stop lent to the share sheet holds
+// one composed frame with its book open at one page (`posed`).
+//
 // The air (`air`): the ground the mountain stands on fades out into the page's
 // dunes, a sea of mist lies round its foot and a thinner band half-way up, a
 // few clouds hang at the summit, every stop has a glow and the line is strung
@@ -66,6 +80,7 @@
 import * as THREE from 'three';
 import { TAU, CARD, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, glowMat, disposeTree, LIGHT_ONLY } from './kit.js';
 import { FONT, num } from './util.js';
+import { spreads } from './spreads.js';
 
 const GAP = 26;                 // track between two stops
 const LEVEL = 4.1;              // half of a stop's level: straight track, on a terrace of its own
@@ -107,6 +122,9 @@ const LEAN = 0.08;              // the most a card tips past upright as it settl
 const HALF = Math.PI / 2;
 const WHEEL = 0.085;
 const WIRE = 0.95;              // where the telegraph wires leave their poles
+const PAGE_Z = -0.72;           // a stop's page begins this far behind the line
+const LEAF_T = 0.008;           // one leaf of a stop's book
+const FLIP = 1.25;              // (s) a leaf going over
 
 // Night paper, all in the silver family: graphite ground, white and charcoal stock,
 // silver foil, cool light, pewter for the far things. (The papers keep the names
@@ -358,7 +376,7 @@ function makeKit(reduced) {
     const i = pops.length, stop = K.stop;
     // A stop's cards answer to the stop (so the whole page opens as the train
     // pulls in); anything between stops answers to the train passing it.
-    pops.push({ g, x, z, dir, name, stop, after, si: si(), u: stop == null ? 0 : x - stop, lag: z < ROW.b - 0.5 ? 2 * ROW_LAG : z < ROW.a - 0.5 ? ROW_LAG : 0, r: 0, o: 0, j: rnd(i, 3) * 0.4, j2: rnd(i, 4) * 0.4, ph: rnd(i, 5) * TAU });
+    pops.push({ g, x, z, dir, name, stop, after, si: si(), pg: stop == null || z > 0 ? -1 : K.pg, kick: 0, u: stop == null ? 0 : x - stop, lag: z < ROW.b - 0.5 ? 2 * ROW_LAG : z < ROW.a - 0.5 ? ROW_LAG : 0, r: 0, o: 0, j: rnd(i, 3) * 0.4, j2: rnd(i, 4) * 0.4, ph: rnd(i, 5) * TAU });
     return g;
   };
   /** Stand a card on a hinge. Layer 0 is the back sheet; each layer is one sheet nearer the viewer. */
@@ -378,14 +396,14 @@ function makeKit(reduced) {
     return m;
   };
   /** `gust(a)` scales the speed by how far into its stop's act it is: a wheel that is spun, then left to slow. */
-  const spin = (mesh, speed, gust = null) => { mesh.userData.turns = true; spins.push({ mesh, speed, gust, si: si() }); return mesh; };
+  const spin = (mesh, speed, gust = null) => { mesh.userData.turns = true; spins.push({ mesh, speed, gust, si: si(), pg: K.pg }); return mesh; };
   const sway = (mesh, amp, speed, ph = 0) => { mesh.userData.turns = true; sways.push({ mesh, amp, speed, ph, base: mesh.rotation.z }); return mesh; };
 
   /**
    * Something a stop performs while the train stands at it: fn(a, t), where `a` is how many seconds the stop's
    * shot has been on (0 before it, and again once the train is well away) and `t` is the clock.
    */
-  const act = (fn) => { acts.push({ si: si(), fn }); };
+  const act = (fn) => { acts.push({ si: si(), pg: K.pg, fn }); };
   /** A light that comes on `at` seconds in, the way a tube catches: twice, then steady. */
   const on = (mesh, at = 0.2) => {
     const ph = rnd(acts.length, 31) * TAU;
@@ -416,13 +434,21 @@ function makeKit(reduced) {
     mesh.castShadow = true; mesh.frustumCulled = false; mesh.visible = false;
     for (let k = 0; k < n; k++) mesh.setMatrixAt(k, GONE);
     (K.into || root).add(mesh);
-    flocks.push({ mesh, n, fn, calm, si: si(), used: new Uint8Array(n) });
+    flocks.push({ mesh, n, fn, calm, si: si(), pg: K.pg, used: new Uint8Array(n) });
   };
   /** Say where something flies, so `auditAir()` can hold it to the rules: its course, when it is flown, the room it
    *  needs to either side and how low it may come. */
-  const airway = (name, path, t0, t1, room = 0.2, floor = 0.2) => { airways.push({ name, path, t0, t1, room, floor, si: si() }); return path; };
+  const airway = (name, path, t0, t1, room = 0.2, floor = 0.2) => { airways.push({ name, path, t0, t1, room, floor, si: si(), pg: K.pg }); return path; };
 
-  const K = { root, pops, spins, sways, owned, acts, flocks, airways, reduced, paper, glow, std, edge, card, printed, sign, pop, put, lit, dot, spin, sway, act, on, climb, flock, airway, hands: null, stop: null, into: null };
+  // What a hand can touch (see "The book" at the top): a place on the page being built, in the stop's own terms
+  // [along the line from its middle, up, towards the viewer], the card that answers there (`pop`: it is tipped back
+  // on its hinge and springs up again, inside its own strip) and anything else it does (`fn(seconds since, dt)`).
+  const touches = [], prints = [];
+  const touch = (key, at, o = {}) => { touches.push({ key, si: si(), pg: K.pg, at, pop: o.pop ? pops.find((q) => q.g === o.pop) : null, fn: o.fn || null, burst: o.burst !== false, t: 99 }); };
+  /** Something printed flat on the page being built (a runway): it is turned with its page. */
+  const print = (mesh, x, z) => { (K.into || root).add(mesh); prints.push({ m: mesh, si: si(), pg: K.pg, x, z }); return mesh; };
+
+  const K = { root, pops, spins, sways, owned, acts, flocks, airways, reduced, paper, glow, std, edge, card, printed, sign, pop, put, lit, dot, spin, sway, act, on, climb, flock, airway, touches, prints, touch, print, spines: [], pg: 0, hands: null, stop: null, into: null };
   return K;
 }
 
@@ -594,6 +620,7 @@ function signal(K, x, at) {
     const u = span(a, at, 0.7), fall = K.reduced ? (a >= at ? 1 : 0) : ease.out(span(u, 0, 0.55)) - 0.09 * Math.sin(Math.PI * span(u, 0.55, 0.45));
     arm.rotation.z = -0.92 * fall;
   });
+  return { g, arm };
 }
 
 // Clearance: the only row in front of the track. Each tuft is under 0.4 tall,
@@ -638,7 +665,11 @@ function depart(K, X, s) {
     g.fillStyle = C.rust; write(g, (s.sub || '').toUpperCase(), W / 2, H * 0.8, W * 0.86, px * 0.092, 600, FONT.mono);
   }), 0, 0.5, 1);
   // The act: the hall's windows come on one at a time down its length, then the starting signal drops.
-  lamp(K, X - 2.1); signal(K, X + 2.1, 2.5);
+  lamp(K, X - 2.1);
+  const sig = signal(K, X + 2.1, 2.5);
+  // (Touched, the arm goes back up to danger and drops again.)
+  K.touch('signal', [2.1, 1.05, ROW.a], { pop: sig.g, burst: false, fn: (u) => { if (u < 1.5) sig.arm.rotation.z = -0.92 * (u < 0.4 ? 1 - ease.out(u / 0.4) : ease.out(span(u, 0.55, 0.4)) - 0.09 * Math.sin(Math.PI * span(u, 0.95, 0.35))); } });
+  K.touch('board', [0, 1.2, ROW.a], { pop: b });
 
   const hall = K.pop(X, ROW.b, 'station hall');
   const wx = [-1.1, -0.55, 0, 0.55, 1.1], wins = wx.map((x) => arch(0.3, 0.58, x, 0.26));
@@ -646,10 +677,11 @@ function depart(K, X, s) {
   K.put(hall, K.card(punch(gable(3, 1.15, 0.62, 0.14), wins), 'cream/pin/slate/4'));
   K.put(hall, K.card(rect(3.3, 0.09, 0, 1.15), 'coal'), 0, 0, 1);
   K.put(hall, K.card(disc(0.17, 0, 1.46), 'gold'), 0, 0, 1);
+  K.touch('hall', [0, 1.85, ROW.b], { pop: hall });
 
   K.put(K.pop(X - 2.3, ROW.b, 'tree'), K.card(tree(0.42, 0.5), 'night/scales/cobalt/3'));
   K.put(K.pop(X + 2.3, ROW.b, 'tree'), K.card(tree(0.36, 0.62), 'slate/scales/night/3'));
-  [[-2.2, 2.5], [-0.75, 3.1], [0.8, 2.3], [2.2, 2.8]].forEach(([x, h], i) => K.put(K.pop(X + x, ROW.c, 'pine'), K.card(pine(1.05, h, h > 2.7 ? 4 : 3), i % 2 ? 'slate/pin/night/4' : 'night/pin/cobalt/4')));
+  [[-2.2, 2.5], [-0.75, 3.1], [0.8, 2.3], [2.2, 2.8]].forEach(([x, h], i) => K.put(K.pop(X + x, ROW.c - 0.2, 'pine'), K.card(pine(1.05, h, h > 2.7 ? 4 : 3), i % 2 ? 'slate/pin/night/4' : 'night/pin/cobalt/4')));
   tuft(K, X - 1.5, 1); tuft(K, X + 1.2, 2);
 
   // …and once the line is clear the cards themselves leave: out from behind the hall, up over its roof (2.2 at the
@@ -679,6 +711,7 @@ function volume(K, X, s) {
     for (let y = 0.2; y < h - 0.24; y += 0.3) holes.push(rect(0.12, 0.15, 0, y));
     K.climb(K.lit(g, 0.2, h - 0.3, 0, 0.12, 0, 'lit', m === s.peak ? 2.6 : 1.5), 0.35 + m * 0.11);
     K.put(g, K.card(punch(rect(0.32, h), holes), m === s.peak ? 'gold' : ['cream', 'coal/pin/slate/6', 'slate', 'cream/bars/slate/5'][m % 4]));
+    K.touch('m' + m, [(m - 5.5) * 0.4, h + 0.1, ROW.b], { pop: g });
     if (m === s.peak) {
       K.put(g, K.card(rect(0.03, 0.32, 0, h), 'bone'), 0, 0, 1);
       const flag = K.put(g, K.card(poly([[0.015, h + 0.17], [0.2, h + 0.245], [0.015, h + 0.32]]), 'orange'), 0, 0, 2);
@@ -689,6 +722,7 @@ function volume(K, X, s) {
   const sun = K.pop(X, ROW.c - 0.7, 'sun', -1, 1.75);
   K.put(sun, K.card(dome(4.6, 2.5), 'orange/bars/rust/1.3'));
   K.put(sun, K.card(dome(3, 1.62), 'gold'), 0, 0, 1);
+  K.touch('sun', [-1.95, 1.55, ROW.c - 0.7], { pop: sun });
   tuft(K, X - 2.2, 3); tuft(K, X + 0.4, 4); tuft(K, X + 2.4, 5);
 
   // …and the money goes by: a ribbon of notes down the street in front of the towers, riding as high as each month
@@ -711,7 +745,9 @@ function spike(K, X, s) {
   // pinwheels spring up after the board and whirl, and rounds of sparks go up from behind it: two close together,
   // then one every couple of seconds for as long as the train stands there.
   const b = K.pop(X, ROW.b, 'billboard');
-  K.spin(K.put(b, K.card(star(1.15, 0.86, 14), 'gold'), 0, 1.25, 0), 0.12, (a) => 1 + 20 * smooth(0.2, 0.5, a) * Math.exp(-Math.max(0, a - 0.5) * 1.2));
+  const burst = K.spin(K.put(b, K.card(star(1.15, 0.86, 14), 'gold'), 0, 1.25, 0), 0.12, (a) => 1 + 20 * smooth(0.2, 0.5, a) * Math.exp(-Math.max(0, a - 0.5) * 1.2));
+  // (Touched, the star is spun again.)
+  K.touch('board', [0, 1.3, ROW.b], { pop: b, fn: (u, dt) => { burst.rotation.z += 2.6 * Math.exp(-1.5 * u) * dt; } });
   // Sparks are light on the star's own sheet, behind the posts and the board. Each is hung where it ends (1.45
   // from the star's middle, never under 22° from level) and only ever flies between there and the middle, so the
   // hinge's strip as built holds all of it: 2.7 back, still short of the inner pinwheels' ground.
@@ -744,6 +780,7 @@ function spike(K, X, s) {
 
   [-0.9, 0, 0.9].forEach((x) => {
     const g = K.pop(X + x, ROW.a, 'footlight');
+    if (!x) K.touch('lights', [0, 0.3, ROW.a], { pop: g });
     K.put(g, K.card(poly([[-0.1, 0], [0.1, 0], [0.06, 0.15], [-0.06, 0.15]]), 'coal'));
     K.on(K.dot(g, 0.04, 0, 0.09, 0, 'cream', 2.4), 0.25 + (x + 0.9) * 0.14);
   });
@@ -753,11 +790,14 @@ function spike(K, X, s) {
     K.put(g, K.card(rect(0.05, 1.1, 0.55), 'coal'));
     K.put(g, K.card(slung(-0.55, 0.55, 1.06, 0.16, 0.03, 0.15, 8), side < 0 ? 'orange/stripes/cream/6' : 'cobalt/stripes/cream/6'), 0, 0, 1);
   }
-  [[-2.35, ROW.c, 2.2, 'orange'], [2.35, ROW.c, 2.5, 'cobalt'], [-1, ROW.c - 1.2, 3, 'cream'], [1.05, ROW.c - 1.2, 2.7, 'orange']].forEach(([x, z, h, ink], i) => {
+  const wheels = [];
+  [[-2.35, ROW.c - 1.1, 2.2, 'orange'], [2.35, ROW.c - 1.1, 2.5, 'cobalt'], [-1, ROW.c - 1.2, 3, 'cream'], [1.05, ROW.c - 1.2, 2.7, 'orange']].forEach(([x, z, h, ink], i) => {
     const up = 0.55 + [0, 3, 1, 2][i] * 0.22;                    // outside in, one side then the other
     const g = K.pop(X + x, z, 'pinwheel', -1, up);
     K.put(g, K.card(rect(0.045, h), 'bone'));
-    K.spin(K.put(g, K.card(pinwheel(0.48), `${ink}/diag/${ink === 'cream' ? 'gold' : 'cream'}/3`), 0, h, 1), (i % 2 ? -1 : 1) * (0.9 + i * 0.2), (a) => 1 + 5 * Math.exp(-Math.max(0, a - up - 0.6) * 0.9));
+    wheels.push([K.spin(K.put(g, K.card(pinwheel(0.48), `${ink}/diag/${ink === 'cream' ? 'gold' : 'cream'}/3`), 0, h, 1), (i % 2 ? -1 : 1) * (0.9 + i * 0.2), (a) => 1 + 5 * Math.exp(-Math.max(0, a - up - 0.6) * 0.9)), i % 2 ? -1 : 1]);
+    // (Touched, all four are blown round again.)
+    if (i === 2) K.touch('wheel', [x, h + 0.1, z], { pop: g, fn: (u, dt) => { for (const [m, d] of wheels) m.rotation.z += d * 9 * Math.exp(-1.3 * u) * dt; } });
   });
   tuft(K, X - 2.3, 6); tuft(K, X + 1.6, 7);
 
@@ -807,6 +847,7 @@ function vendors(K, X, s) {
     K.put(g, K.sign(1.3, 0.24, f.board, (c, W, H, px) => {
       c.fillStyle = f.ink; write(c, (shops[i] || 'Open').toUpperCase(), W / 2, H * 0.54, W * 0.88, px * 0.13, 600, FONT.mono);
     }), 0, 1.0, 2);
+    K.touch('shop' + i, [(i - 1) * 1.72, 1.7, ROW.b], { pop: g });
   });
   lamp(K, X - 0.86); lamp(K, X + 0.86);
   [[-0.86, 2.75, 'slate/pin/night/5', 3], [0.86, 2.5, 'cream/bars/slate/4', 4]].forEach(([x, h, spec, k]) => {
@@ -816,6 +857,7 @@ function vendors(K, X, s) {
     for (let r = 0; r * 0.42 + 0.9 < h - 0.3; r++) for (let q = -1; q <= 1; q++) if (rnd(k * 9 + r, q + 2) > 0.3) holes.push(rect(0.16, 0.24, q * 0.36, 0.9 + r * 0.42));
     K.climb(K.lit(g, 1.0, h - 1.1, 0, 0.84), up + 0.75, 0.9);
     K.put(g, K.card(punch(rect(1.24, h), holes), spec));
+    if (shops[k]) K.touch('shop' + k, [x, h + 0.42, ROW.c - 0.2], { pop: g });
     if (shops[k]) {
       K.put(g, K.card(rect(0.05, 0.1, -0.4, h), 'coal'), 0, 0, 1);
       K.put(g, K.card(rect(0.05, 0.1, 0.4, h), 'coal'), 0, 0, 1);
@@ -847,6 +889,7 @@ function vendors(K, X, s) {
 function airfield(K, X, s) {
   const places = s.places || [];
   const post = K.pop(X + 1.75, ROW.b, 'finger-post');
+  K.touch('post', [1.75, 2.05, ROW.b], { pop: post });
   K.put(post, K.card(rect(0.08, 2), 'bone'));
   places.slice(0, 3).forEach((p, i) => {
     const dir = i % 2 ? -1 : 1;
@@ -869,19 +912,22 @@ function airfield(K, X, s) {
     [...wxs.map((x) => rect(0.18, 0.18, x, 0.35)), arch(0.2, 0.46, -0.15, 0.05), arch(0.2, 0.46, 0.15, 0.05)]), 'cream/bars/slate/3'));
   K.put(term, K.card(rect(3.4, 0.06, 0, 0.64), 'coal'), 0, 0, 1);
   K.put(term, K.sign(1.5, 0.2, 'coal', (g, W, H, px) => { g.fillStyle = C.gold; write(g, 'A R R I V A L S', W / 2, H * 0.56, W * 0.84, px * 0.11, 600, FONT.mono); }), 0, 0.74, 1);
+  K.touch('term', [-1.05, 1.1, ROW.b], { pop: term });
 
-  const tower = K.pop(X - 1.35, ROW.c - 0.2, 'control tower');
+  const tower = K.pop(X - 1.35, ROW.c - 0.4, 'control tower');
+  K.touch('tower', [-1.35, 3.0, ROW.c - 0.4], { pop: tower });
   const cab = [-0.34, 0, 0.34].map((x) => rect(0.24, 0.3, x, 2.5));
   K.on(K.lit(tower, 1.0, 0.34, 0, 2.48, 0, 'lit', 1.7), 0.3);
   K.put(tower, K.card(punch(poly([[-0.24, 0], [0.24, 0], [0.24, 2.3], [0.56, 2.42], [0.62, 2.92], [0.05, 2.92], [0.05, 3.25], [-0.05, 3.25], [-0.05, 2.92], [-0.62, 2.92], [-0.56, 2.42], [-0.24, 2.3]]), cab), 'cream/bars/slate/3'));
   const beacon = K.dot(tower, 0.035, 0, 3.2, 0, 'lit', 3);
   K.act((a, t) => { beacon.scale.setScalar(K.reduced ? 1 : smooth(0.3, 0.6, a) * (0.55 + 1.1 * Math.pow(0.5 + 0.5 * Math.sin(t * 3.4), 4))); });
 
-  const hangar = K.pop(X + 1.35, ROW.c - 0.2, 'hangar');
+  const hangar = K.pop(X + 1.35, ROW.c - 0.4, 'hangar');
+  K.touch('hangar', [1.35, 1.3, ROW.c - 0.4], { pop: hangar });
   K.lit(hangar, 1.2, 0.8, 0, 0.04, 0, 'lit', 1.0);
   K.put(hangar, K.card(punch(dome(2.2, 1.15), [arch(1.2, 0.82, 0, 0.05)]), 'slate/bars/night/3'));
 
-  const sock = K.pop(X + 3.1, ROW.c - 0.2, 'windsock');
+  const sock = K.pop(X + 3.1, ROW.c - 0.4, 'windsock');
   K.put(sock, K.card(rect(0.05, 1.5), 'bone'));
   K.sway(K.put(sock, K.card(poly([[0, -0.1], [0.46, -0.05], [0.46, 0.05], [0, 0.1]]), 'orange/stripes/cream/7'), 0.03, 1.38, 1), 0.16, 1.3);
 
@@ -898,7 +944,7 @@ function airfield(K, X, s) {
   strip.rotation.x = -HALF;
   strip.position.set(X + 0.1, 0.016, RZ);
   strip.receiveShadow = true;
-  (K.into || K.root).add(strip);
+  K.print(strip, X + 0.1, RZ);
 
   [-2, -1, 0, 1, 2].forEach((k) => {
     const g = K.pop(X + k * 1.05, ROW.a, 'runway light');
@@ -955,18 +1001,25 @@ function works(K, X) {
   wxs.forEach((x, i) => K.on(K.lit(f, 0.32, 0.32, x, 0.13), 0.3 + i * 0.13));
   K.put(f, K.card(punch(sawtooth(3.2, 1.2, 4, 0.36), wins), 'coal/brick/slate/3'));
   const gear = (a) => smooth(0.25, 1.0, a) * (1 + 3.4 * Math.exp(-Math.max(0, a - 1.0) * 1.1));
-  K.spin(K.put(f, K.card(cog(0.38, 10), 'gold'), -0.92, 0.8, 1), 0.5, gear);
-  K.spin(K.put(f, K.card(cog(0.42, 12), 'cobalt/pin/sky/5'), 0.66, 0.8, 1), 0.5 * (10 / 12), gear);
-  K.spin(K.put(f, K.card(cog(0.28, 8), 'cream'), -0.16, 0.76, 2), -0.5 * (10 / 8), gear);
+  const train = [
+    [K.spin(K.put(f, K.card(cog(0.38, 10), 'gold'), -0.92, 0.8, 1), 0.5, gear), 0.5],
+    [K.spin(K.put(f, K.card(cog(0.42, 12), 'cobalt/pin/sky/5'), 0.66, 0.8, 1), 0.5 * (10 / 12), gear), 0.5 * (10 / 12)],
+    [K.spin(K.put(f, K.card(cog(0.28, 8), 'cream'), -0.16, 0.76, 2), -0.5 * (10 / 8), gear), -0.5 * (10 / 8)],
+  ];
+  // (Touched, the gears are run up again, still in mesh: each by its own ratio.)
+  K.touch('cogs', [-0.92, 1.3, ROW.b], { pop: f, fn: (u, dt) => { for (const [m, v] of train) m.rotation.z += v * 7 * Math.exp(-1.2 * u) * dt; } });
+  K.touch('cog2', [0.66, 1.35, ROW.b], { pop: f, fn: (u, dt) => { for (const [m, v] of train) m.rotation.z -= v * 7 * Math.exp(-1.2 * u) * dt; } });
 
   [[-1.15, 2.7], [0.45, 2.3]].forEach(([x, h], i) => {
     const g = K.pop(X + x, ROW.c - 0.2, 'stack', -1, 0.8 + i * 0.35);
+    if (!i) K.touch('stack', [x, h + 0.2, ROW.c - 0.2], { pop: g });
     K.put(g, K.card(poly([[-0.22, 0], [0.22, 0], [0.16, h], [-0.16, h]]), 'cream/bars/rust/2.5'));
     K.sway(K.put(g, K.card(blob(0.26, 7), 'bone'), 0.14, h + 0.24, 1), 0.2, 0.5, i);
     K.sway(K.put(g, K.card(blob(0.18, 6), 'cream'), 0.44, h + 0.62, 2), 0.3, 0.6, i + 2);
   });
 
   const t = K.pop(X, ROW.a, 'telegraph');
+  K.touch('wire', [1.15, 0.95, ROW.a], { pop: t });
   const wires = [];
   for (const x of [-2.3, 0, 2.3]) {
     K.put(t, K.card(rect(0.05, 1, x), 'coal'));
@@ -996,7 +1049,9 @@ function works(K, X) {
 function clock(K, X, s) {
   // The act: the tower stands first and its hands run round to the hour; while they do the square's houses stand
   // up one by one and light, and as the hands arrive the tower's own windows come on.
-  const tw = K.pop(X, ROW.c, 'clock tower');
+  const TZ = ROW.c - 0.35, tw = K.pop(X, TZ, 'clock tower');
+  // (Touched, the hands go twice round and come back to the hour.)
+  K.touch('tower', [0, 3.2, TZ], { pop: tw, fn: (u) => { K.hands.extra = TAU * 2 * ease.inOut(clamp(u / 2.4)); } });
   K.on(K.lit(tw, 0.4, 1.3, 0, 0.4), 2.5);
   K.put(tw, K.card(punch(poly([[-0.45, 0], [0.45, 0], [0.45, 2.05], [0.62, 2.05], [0.62, 3.06], [0.36, 3.06], [0, 3.62], [-0.36, 3.06], [-0.62, 3.06], [-0.62, 2.05], [-0.45, 2.05]]), [arch(0.22, 0.46, 0, 0.5), arch(0.22, 0.46, 0, 1.2)]), 'cream/brick/slate/3'));
   K.put(tw, K.card(disc(0.5, 0, 2.56), 'gold'), 0, 0, 1);
@@ -1009,7 +1064,7 @@ function clock(K, X, s) {
   const minute = K.put(tw, K.card(rect(0.045, 0.39, 0, -0.03), 'coal', 0.02), 0, 2.56, 4);
   K.put(tw, K.card(disc(0.045), 'gold', 0.02), 0, 2.56, 5);
   hour.userData.turns = minute.userData.turns = true;
-  K.hands = { hour, minute, pop: K.pops.find((q) => q.g === tw), h: (s.hour ?? 14) % 12 || 12, k: 0 };
+  K.hands = { hour, minute, pop: K.pops.find((q) => q.g === tw), h: (s.hour ?? 14) % 12 || 12, k: 0, extra: 0 };
 
   [[-2.25, 0.92, 0.42, 'cream/pin/slate/5'], [-1.2, 1.3, 0.45, 'coal/brick/slate/3'], [1.2, 1.12, 0.5, 'slate/pin/night/5'], [2.25, 0.82, 0.42, 'cream/bars/slate/4']].forEach(([x, h, roof, spec], i) => {
     const up = 0.35 + [1, 0, 2, 3][i] * 0.3;                     // from the square outwards
@@ -1018,9 +1073,12 @@ function clock(K, X, s) {
     if (h > 1) holes.push(rect(0.18, 0.24, i % 2 ? -0.2 : 0.2, 0.68));
     K.on(K.lit(g, 0.7, h - 0.2, 0, 0.12), up + 0.85);
     K.put(g, K.card(punch(gable(0.92, h, roof, 0.06), holes), spec));
+    if (i === 1 || i === 2) K.touch('house' + i, [x, h + roof + 0.1, ROW.b], { pop: g });
   });
   lamp(K, X - 0.5); lamp(K, X + 0.5);
-  K.put(K.pop(X, ROW.b, 'fountain'), K.card(dome(0.7, 0.34), 'cobalt/scales/sky/4'));
+  const well = K.pop(X, ROW.b, 'fountain');
+  K.put(well, K.card(dome(0.7, 0.34), 'cobalt/scales/sky/4'));
+  K.touch('fountain', [0, 0.5, ROW.b], { pop: well });
   tuft(K, X - 2.4, 14); tuft(K, X + 0.5, 15);
 
   // …and on the hour the notes go up round the tower like birds off a belfry: a ring of them wheeling about it, a
@@ -1029,7 +1087,7 @@ function clock(K, X, s) {
   const ring = (k, a, o) => {
     const r2 = rnd(k, 52), r3 = rnd(k, 53), g = a - 2.6 - r2 * 0.7;
     const th = k * 2.399 + g * (1.25 + 0.5 * r3), rad = 1.05 + 0.5 * r2 + 0.12 * Math.sin(g * 1.7 + k);
-    o[0] = Math.cos(th) * rad; o[1] = 1.95 + 0.95 * r3 + 0.1 * Math.sin(g * 2.3 + k * 1.3); o[2] = ROW.c - Math.sin(th) * rad;
+    o[0] = Math.cos(th) * rad; o[1] = 1.95 + 0.95 * r3 + 0.1 * Math.sin(g * 2.3 + k * 1.3); o[2] = TZ - Math.sin(th) * rad;
     return g;
   };
   K.flock(56, 'bill', (a, t, put) => {
@@ -1040,7 +1098,7 @@ function clock(K, X, s) {
       put(k, X + FA[0], FA[1], FA[2], k * 2.399 + g * 1.5 + HALF, 0.5 * Math.sin(g * 5 + k), r1 * 2 + Math.sin(g * 3.1 + k) * 0.9, smooth(0, 0.5, g));
     }
   });
-  return [0, 2.5, ROW.c];
+  return [0, 2.5, TZ];
 }
 
 // Clearance: the bank (row b) is 1.9 tall; the moon behind it is hinged 2.5
@@ -1057,15 +1115,19 @@ function terminus(K, X) {
   K.put(bank, K.sign(2.5, 0.16, 'coal', (g, W, H, px) => { g.fillStyle = C.gold; write(g, 'T E R M I N U S', W / 2, H * 0.56, W * 0.8, px * 0.1, 600, FONT.mono); }), 0, 0.96, 1);
   K.put(bank, K.card(disc(0.2, 0, 1.46), 'gold'), 0, 0, 1);
   K.put(bank, K.card(poly([[-0.07, 1.34], [-0.015, 1.34], [0.07, 1.58], [0.015, 1.58]]), 'coal', 0.02), 0, 0, 2);   // the slash
+  K.touch('bank', [0, 1.95, ROW.b], { pop: bank });
 
   for (let i = 0; i < 7; i++) {
     const h = 0.24 + 0.84 * ease.out((i + 1) / 7) * (0.9 + 0.1 * (i % 2));
-    K.put(K.pop(X + (i - 3) * 0.44, ROW.a, 'coins', -1, 0.3 + i * 0.2), K.card(pill(0.3, h), 'gold/bars/rust/9'));
+    const g = K.pop(X + (i - 3) * 0.44, ROW.a, 'coins', -1, 0.3 + i * 0.2);
+    K.put(g, K.card(pill(0.3, h), 'gold/bars/rust/9'));
+    if (i === 6) K.touch('coins', [(i - 3) * 0.44, h + 0.1, ROW.a], { pop: g });
   }
   const moon = K.pop(X, ROW.c - 0.2, 'moon', -1, 2.0);
   K.put(moon, K.card(dome(4, 2.2), 'cream/scales/gold/1.6'));
-  K.put(K.pop(X - 2.75, ROW.c, 'pine'), K.card(pine(1.0, 2.6), 'night/pin/cobalt/4'));
-  K.put(K.pop(X + 2.75, ROW.c, 'pine'), K.card(pine(1.05, 3.0, 4), 'slate/pin/night/4'));
+  K.touch('moon', [1.7, 1.45, ROW.c - 0.2], { pop: moon });
+  K.put(K.pop(X - 2.75, ROW.c - 0.25, 'pine'), K.card(pine(1.0, 2.6), 'night/pin/cobalt/4'));
+  K.put(K.pop(X + 2.75, ROW.c - 0.25, 'pine'), K.card(pine(1.05, 3.0, 4), 'slate/pin/night/4'));
   tuft(K, X - 2, 16); tuft(K, X + 0.9, 17);
 
   const buf = new THREE.Group();
@@ -1085,6 +1147,92 @@ function terminus(K, X) {
 }
 
 const BUILD = { depart, volume, spike, vendors, map: airfield, agents: works, clock, terminus };
+
+// ---------------------------------------------------------------- the book
+// (See "The book" at the top.) Where each stop's page is bound: its spine runs along the line, this far behind it.
+// Everything in rows a and b lies in front of it when folded, everything in row c stands behind it.
+const SPINE = { depart: -4.4, volume: -4.9, spike: -5.3, vendors: -4.35, map: -4.6, agents: -4.22, clock: -4.33, terminus: -4.47 };
+// The further pages of every stop (spreads.js), built with this file's own paper and scissors.
+const MORE = spreads({
+  THREE, C, ROW, T, LAYER, HALF, DEG, TAU, GAP, FONT, num, rnd, lerp, clamp, smooth, ease, span, canvas2d,
+  rect, poly, disc, dome, gable, arch, pill, blob, tree, pine, cog, star, pinwheel, awning, sawtooth, arm, slung, punch,
+  write, fibre, sheetTex, course, flow, wake, heading, lamp, FA, FB,
+});
+
+/**
+ * Bind stop i's pages into a book. Page p's front half (rows a and b) stands on leaf p, and its back half (row c)
+ * on the back of leaf p − 1; the first page's back half and the last page's front half stand on the terrace's own
+ * page. A leaf is hinged along the spine and goes over away from the viewer, so what was its underside comes up
+ * facing the lens with the next page's tall cards lying flat on it, the right way up, and is laid down behind.
+ */
+function book(K, site, i, X, zs, focus) {
+  const n = focus.length, D = PAGE_Z - zs, leaves = [];
+  for (let k = 0; k < n - 1; k++) {
+    const g = new THREE.Group(), front = new THREE.Group(), back = new THREE.Group();
+    const slab = K.card(rect(6.6, D), k % 2 ? 'page/pin/night/3' : 'page/dots/night/2.5', LEAF_T);
+    slab.rotation.x = HALF; slab.position.y = LEAF_T;        // from the spine towards the viewer, its thickness up
+    front.position.y = LEAF_T; back.rotation.x = Math.PI;
+    g.add(slab, front, back);
+    g.position.set(X, 0, zs);
+    site.inner.add(g);
+    leaves.push({ g, front, back, th: 0 });
+  }
+  const home = (pg, z) => (z > zs ? (pg < n - 1 ? leaves[pg].front : null) : pg > 0 ? leaves[pg - 1].back : null);
+  const pops = K.pops.filter((q) => q.si === i && q.pg >= 0), prints = K.prints.filter((q) => q.si === i);
+  for (const q of pops) {
+    const face = home(q.pg, q.z);
+    if (face) { face.add(q.g); q.g.position.set(q.x - X, 0.01, q.z - zs); }
+    // A page that is turned to opens as a wave too: up the line first, the rows behind a moment after.
+    if (q.pg > 0 && q.after == null) q.after = 0.05 + (q.u + 3.3) * 0.04 + (q.z < zs ? 0.2 : q.z < -1.6 ? 0.1 : 0);
+  }
+  for (const q of prints) { const face = home(q.pg, q.z); if (face) { face.add(q.m); q.m.position.set(q.x - X, 0.005, q.z - zs); } }
+  K.spines[i] = zs;
+  return { i, n, zs, D, leaves, pops, prints, focus, tops: null, page: 0, turn: null, air: 1, burst: null };
+}
+
+/**
+ * One stop's book, a frame on. The Journey says which page it wants at the stop the train stands at (`st.pg`); the
+ * book goes there a leaf at a time: the open page's cards lie down, the leaf goes over, the next page's stand up
+ * and its act begins. Cards lying under a leaf are put away, and pressed thin as one comes down on them.
+ */
+function turnBook(st, i, dt, x) {
+  const B = st.books[i], K = st.K;
+  if (Math.abs(x - i * GAP) > 4.5) {
+    // The train is well away and the page is shut: the book is closed at its first page again.
+    if (B.page || B.turn) { B.page = 0; B.turn = null; st.tops[i] = B.tops[0]; st.focus[i] = B.focus[0]; }
+    B.air = 1;
+  } else {
+    const want = st.zone === i && st.pgAt === i ? clamp(st.pg | 0, 0, B.n - 1) : B.page;
+    if (!B.turn && want !== B.page) { const to = B.page + Math.sign(want - B.page); B.turn = { from: B.page, to, leaf: Math.min(B.page, to), dir: to > B.page ? 1 : -1, t: 0, phase: 0 }; }
+    const tr = B.turn;
+    B.air += ((tr ? 0 : 1) - B.air) * damp(tr ? 8 : 3, dt);          // what is in the air is put away for the turn
+    if (tr && tr.phase === 0) {
+      // The page's cards lie down first (and the lens is back on the composed shot), then the leaf lifts.
+      let open = 0;
+      for (const q of B.pops) if (q.pg === tr.from) open = Math.max(open, q.o);
+      if (open < 0.02 && (st.zone !== i || st.in < 0.35)) tr.phase = 1;
+    } else if (tr) {
+      tr.t += dt;
+      const p = K.reduced ? 1 : clamp(tr.t / FLIP), e = ease.inOut(p);
+      B.leaves[tr.leaf].th = Math.PI * (tr.dir > 0 ? e : 1 - e);
+      if (p >= 1) { B.page = tr.to; B.turn = null; st.act[i] = 1e-4; st.tops[i] = B.tops[B.page]; st.focus[i] = B.focus[B.page]; }
+    }
+  }
+  const tr = B.turn, n1 = B.leaves.length;
+  B.leaves.forEach((L, k) => {
+    if (!tr || tr.leaf !== k || tr.phase === 0) L.th = B.page > k ? Math.PI : 0;
+    L.g.rotation.x = -L.th;
+    // Leaves lie on one another either side of the spine: the first to go over is the bottom of the pile behind.
+    L.g.position.y = lerp(0.012 + 0.01 * (n1 - 1 - k), 0.02 + 0.01 * k, L.th / Math.PI);
+  });
+  const th = tr ? B.leaves[tr.leaf].th : 0;
+  const shown = (pg) => (!tr ? pg === B.page : pg === tr.leaf ? th < Math.PI - 0.04 : pg === tr.leaf + 1 ? th > 0.04 : false);
+  for (const q of B.pops) {
+    q.g.visible = shown(q.pg);
+    q.g.scale.z = !tr ? 1 : q.pg === tr.leaf ? 1 - 0.9 * smooth(1.75, 2.6, th) : 0.1 + 0.9 * smooth(0.5, 1.4, th);
+  }
+  for (const q of B.prints) q.m.visible = shown(q.pg);
+}
 
 // ---------------------------------------------------------------- the line
 
@@ -1245,7 +1393,7 @@ function mountain(K, S, path, sites) {
   const n = sites.length;
   const F = K.pops.map(footprint);
   const regs = sites.map((st) => {
-    let x0 = -3.9, x1 = 3.9, z0 = -8.9, z1 = 2;
+    let x0 = -3.9, x1 = 3.9, z0 = Math.min(-8.9, 2 * (K.spines[st.i] ?? -4.5) - PAGE_Z - 0.5), z1 = 2;
     K.pops.forEach((q, k) => {
       if (q.stop == null ? st.i !== 0 : Math.round(q.stop / GAP) !== st.i) return;
       const f = F[k], at = st.i * GAP;
@@ -1628,9 +1776,9 @@ function land(K, path, sites) {
 
   // A page under each stop, so a diorama sits on its own sheet.
   for (const s of sites) {
-    const page = K.card(rect(6.6, 7.8), 'page/dots/night/2.5', 0.008);
+    const page = K.card(rect(6.6, Math.max(7.8, 2 * (PAGE_Z - (K.spines[s.i] ?? -4.5)) + 0.15)), 'page/dots/night/2.5', 0.008);
     page.rotation.x = -HALF;
-    page.position.set(s.i * GAP, 0.002, -0.72);
+    page.position.set(s.i * GAP, 0.002, PAGE_Z);
     page.castShadow = false;
     s.inner.add(page);
   }
@@ -1943,10 +2091,20 @@ function footprint(p) {
 function audit(K) {
   const F = K.pops.map(footprint), out = [];
   F.forEach((a, i) => {
+    const qa = K.pops[i], zs = qa.si >= 0 ? K.spines[qa.si] : null;
     if (a.y0 < -0.002) out.push(`${a.name} @${a.x.toFixed(1)} dips ${(-a.y0).toFixed(3)} below its hinge`);
     if (a.z0 < CORRIDOR && a.z1 > -CORRIDOR) out.push(`${a.name} @${a.x.toFixed(1)} enters the corridor`);
+    // The book: a card lies wholly in front of its page's spine or stands wholly behind it, and one that rides a
+    // leaf lies wholly on that leaf.
+    if (zs != null && qa.pg >= 0) {
+      const at = qa.si * GAP, D = PAGE_Z - zs;
+      if (qa.z > zs ? a.z0 < zs - 0.001 || a.z1 > PAGE_Z + 0.001 : a.z1 > zs + 0.001) out.push(`${a.name} @${a.x.toFixed(1)} (page ${qa.pg + 1}) lies across its page's spine or off its front: ${a.z0.toFixed(2)} … ${a.z1.toFixed(2)} against ${zs}`);
+      if (qa.z < zs && qa.pg > 0 && a.z0 < zs - D + 0.02) out.push(`${a.name} @${a.x.toFixed(1)} (page ${qa.pg + 1}) is ${(zs - D - a.z0).toFixed(2)} too tall for the leaf it lies on`);
+      if (qa.pg > 0 && (a.x0 < at - 3.3 || a.x1 > at + 3.3)) out.push(`${a.name} @${a.x.toFixed(1)} (page ${qa.pg + 1}) hangs off the side of its leaf`);
+    }
     for (let j = i + 1; j < F.length; j++) {
-      const b = F[j];
+      const b = F[j], qb = K.pops[j];
+      if (qa.si === qb.si && qa.pg >= 0 && qb.pg >= 0 && qa.pg !== qb.pg) continue;   // never open together
       if (Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0) > 0.004 && Math.min(a.z1, b.z1) - Math.max(a.z0, b.z0) > 0.004) {
         out.push(`${a.name} @${a.x.toFixed(1)} × ${b.name} @${b.x.toFixed(1)}`);
       }
@@ -2002,7 +2160,7 @@ function auditAir(st) {
       const dx = p[0], y = p[1], z = p[2], q = rel(at, dx, 0, z), over = y - Math.max(0, st.hill.topAt(q[0], q[2]) - at.y);
       if (over < w.floor - 0.001) hit = `comes ${over.toFixed(2)} over the ground at ${dx.toFixed(1)}, ${z.toFixed(1)}`;
       else if (Math.abs(z) < 0.22 + w.room && y < 0.62 + w.room && dx > -3.7 && dx < 1.8) hit = `meets the train at ${dx.toFixed(1)}`;
-      else for (const c of st.tops[w.si]) {
+      else for (const c of st.books[w.si].tops[Math.max(0, w.pg)]) {
         if (dx > c.x0 - X - w.room && dx < c.x1 - X + w.room && Math.abs(z - c.z) < 0.1 + w.room && y < c.h + Math.min(w.room, 0.2)) { hit = `meets the ${c.name} at ${dx.toFixed(1)}, ${y.toFixed(1)}, ${z.toFixed(1)}`; break; }
       }
     }
@@ -2072,7 +2230,7 @@ function master(S, st, i, tall) {
   const o = st.site[i], d = clamp(st.x - i * GAP, -LEVEL, LEVEL);
   const push = 1 - 0.06 * ease.out(clamp(st.cutT / 9)), arc = 3 * ease.inOut(clamp(st.cutT / 10)) - 1.5;
   const f = tall
-    ? { box: [5.7 * push, 11.2 * push], shift: [0, -0.27 - clamp((S.aspect - 0.47) * 1.3, 0, 0.16) - st.drop] }   // short phones: the set sits lower, clear of the caption
+    ? { box: [5.7 * push * (1 + st.fit), 11.2 * push * (1 + st.fit)], shift: [0, -0.27 - clamp((S.aspect - 0.47) * 1.3, 0, 0.16) - st.drop] }   // short phones: the set sits lower, clear of the caption (and a little smaller if it must: `st.fit`)
     : { box: [11.6 * push, 7 * push], shift: [0.24, -0.03] };      // wide: the set sits right of centre, the caption to its left
   f.at = rel(o, d + st.lead, 1.15, -1.9);
   f.az = o.deg - 9 + Math.sin(i * 1.05) * 4 + arc;
@@ -2093,6 +2251,73 @@ function master(S, st, i, tall) {
 // The words go first: `st.bow` tells the Journey to take them off `BOW` seconds before the lens moves (they need
 // 0.7 s to leave), so the set never comes up under type that is still on its way out.
 const IN_AT = 4.2, IN_DUR = 2.1, FOV_IN = 46, BOW = 0.8;
+// A page that is turned to is read a little sooner (`IN_AT2`: it is one more figure, not the stop's headline), and the lens comes
+// back out to the composed shot (`OUT_DUR`) for a page being turned and while a hand is asking what something is:
+// that is the shot the words have their room in.
+const IN_AT2 = 4.0, OUT_DUR = 1.05;
+// Getting out. At a stop a visitor can leave the train (the Journey says so: `st.out`). The words go, as they do for
+// the lens going in, and the lens comes down off its crane to stand by the line: lower and nearer than it ever goes
+// by itself, and theirs. A hand turns it much further round from here (`lookMax`), a tap on the set walks over to
+// that place (`st.tapAt`, a point of the screen, is carried down to the ground of the page or onto the back row:
+// `st.walkTo`), and something touched is walked up to. The train stands for as long as they are out (journey.js).
+// Where it stands: always on the outer side of the line, whatever it is looking at. A place further back in the set
+// is looked at from further off, never from among the cards (`far` in `foot`), so the standpoint itself can meet
+// nothing; from there the hand's own limits hold as they do everywhere (`clear` and `paper` in `update`).
+const FOOT_DUR = 1.7, FOOT_BACK = 1.3, FOOT_Y = 0.7, FOOT_Z = 0.62;
+const WALK = { x: 2.9, z: [-3.3, -0.9] };       // how far along a stop, and how far back into it, there is to walk to
+function foot(S, st, i, tall) {
+  const o = st.site[i], c0 = CLOSE[st.ids[i]] || CLOSE.depart, c = tall ? c0.tall : c0, w = st.walk, g = st.cutT;
+  const th = c.th * 0.8 + 3 * Math.sin(g * 0.13), el = 7.5 + 0.8 * Math.sin(g * 0.19 + 1);
+  const far = (FOOT_Z - w.z) / (Math.cos(th / DEG) * Math.cos(el / DEG));
+  const D = Math.max(far, (tall ? 5.2 * clamp(0.5 / S.aspect, 0.9, 1.25) : 4.0 * clamp(1.55 / S.aspect, 0.9, 1.3)) * w.k);
+  const fov = tall ? 58 : 50;
+  const f = { box: [0.01, 2 * D * Math.tan((fov * Math.PI) / 360)], shift: [0, tall ? -0.06 : -0.04] };
+  f.at = rel(o, w.x, FOOT_Y, w.z);
+  f.az = o.deg + th;
+  f.el = el;
+  f.focus = 0; f.fov = fov; f.tilt = 0.35; f.band = 0.34; f.stop = i;
+  f.aim = f.at;
+  f.aim2 = rel(o, w.x, FOOT_Y + 0.6, w.z);
+  f.light = lamp3(o, clamp(st.x - i * GAP, -LEVEL, LEVEL));
+  return f;
+}
+// A stop as a picture to post. The share sheet borrows the stage (share.js, chapterloop.js) and asks for the ride
+// with `share`: the train standing at one stop, its book open at one page, and this framing for as long as it is
+// lent: three-quarters and from above, as a stop is always first seen, with the set in the upper part of the frame
+// (the foot is the words') and filling it. It comes round a little while it is on, so the picture is never still.
+function posed(S, st, i) {
+  const o = st.site[i], sq = S.aspect > 0.9, g = st.cutT, fo = st.focus[i], EL = 19, ce = Math.cos(EL / DEG), se = Math.sin(EL / DEG);
+  // How high the page's cards reach in the picture (a card further back stands higher in it), against the part of
+  // the frame the piece leaves the picture (chapterloop.js: from under the top edge to where the words begin).
+  let top = 2.6;
+  for (const c of st.tops[i]) top = Math.max(top, c.h * ce - c.z * se);
+  const win = sq ? [0.125, 0.62] : [0.145, 0.74], W = 7.4;
+  const H = Math.max(W / S.aspect, ((top + 0.25) / (win[1] - win[0])) * 1.04);
+  const pos = (win[0] + win[1]) / 2 + ((top - 0.25) / 2 - (1.2 * ce + 1.9 * se)) / H;
+  const f = { box: [H * S.aspect, H], shift: [0, (0.5 - pos) * 2] };
+  f.at = rel(o, 0, 1.2, -1.9);
+  f.az = o.deg - 15 + 0.7 * g;
+  f.el = EL;
+  f.focus = -0.6; f.fov = 30; f.tilt = 0.8; f.band = 0.12; f.stop = i;
+  f.aim = rel(o, 0, 0.35, 0);
+  f.aim2 = rel(o, fo[0], fo[1], fo[2]);
+  f.light = lamp3(o, 0);
+  return f;
+}
+/** Every card as it stands before anything has played: up where the train is (the open page's only), down elsewhere. */
+function settle(st, K) {
+  for (const q of K.pops) {
+    const B = q.pg < 0 ? null : st.books[q.si];
+    q.r = q.o = standing(q, st.x) && (!B || q.pg === B.page) && (q.after == null || K.reduced) ? 1 : 0;
+    q.kick = 0;
+    q.g.rotation.x = q.dir * HALF * (1 - q.o);
+  }
+}
+/** Where a visitor first stands when they get out: before what the lens goes in to look at. */
+function standAt(st, i, tall) {
+  const c0 = CLOSE[st.ids[i]] || CLOSE.depart, c = tall ? c0.tall : c0;
+  return { x: clamp(c.at[0], -WALK.x, WALK.x), z: clamp(c.at[2], -2.4, -1.2), k: 1 };
+}
 // Per stop: what it looks at, from how far round (degrees from square-on; − is from up the line), how high, and
 // how far off on a wide screen and on a tall one. `tall`: what a tall screen does differently. It shows half as much
 // across, so there the lens looks at the building the stop is about and not the middle of the page, and where the
@@ -2107,9 +2332,10 @@ const CLOSE = {
   clock: { at: [0, 1.75, -3.1], th: -21, el: 6, d: [5.8, 9.4] },
   terminus: { at: [0.3, 1.0, -1.8], th: -26, el: 9, d: [4.7, 7.8], tall: { at: [-0.45, 1.0, -1.8], th: -21 } },
 };
-for (const c of Object.values(CLOSE)) c.tall = c.tall ? { ...c, ...c.tall, tall: null } : c;
+for (const c of [...Object.values(CLOSE), ...Object.values(MORE.close).flat()]) if (c) c.tall = c.tall ? { ...c, ...c.tall, tall: null } : c;
 function close(S, st, i, tall) {
-  const o = st.site[i], c0 = CLOSE[st.ids[i]] || CLOSE.depart, c = tall ? c0.tall : c0, d = clamp(st.x - i * GAP, -LEVEL, LEVEL);
+  const pg = st.books[i].page, more = pg && MORE.close[st.ids[i]] ? MORE.close[st.ids[i]][pg - 1] : null;
+  const o = st.site[i], c0 = more || CLOSE[st.ids[i]] || CLOSE.depart, c = tall ? c0.tall : c0, d = clamp(st.x - i * GAP, -LEVEL, LEVEL);
   // The frame is fitted by its height; a narrow window stands further off so the set still fits across it.
   const D = tall ? c.d[1] * clamp(0.5 / S.aspect, 0.9, 1.3) : c.d[0] * clamp(1.55 / S.aspect, 0.9, 1.4), g = st.cutT;
   const f = { box: [0.01, 2 * D * Math.tan((FOV_IN * Math.PI) / 360)], shift: tall ? [0, -0.05] : [0, -0.02] };
@@ -2169,7 +2395,7 @@ function direct(S, st, dt) {
     // Two moves are not cuts: the pull-back that ends the ride, and one wide shot handing over to another.
     const was = st.key, soft = !!(was && st.last) && ((isWide(was) && isWide(key)) || (key === 'finale' && was === 'stop' + (n - 1)));
     st.move = soft ? { from: st.last, t: 0, dur: isWide(was) ? 2.4 : 7.5 } : null;
-    st.key = key; st.cutT = 0; st.snap = !soft; st.in = 0;
+    st.key = key; st.cutT = 0; st.snap = !soft; st.in = 0; st.foot = 0; st.walk = st.walkTo = null;
     if (key === 'run') st.runFrom = clamp(pos, 0, n - 1);
   }
   st.cutT += dt;
@@ -2178,10 +2404,27 @@ function direct(S, st, dt) {
   st.bow = false;
   if (key.startsWith('stop')) {
     f = master(S, st, near, tall);
-    // …and then it goes in (see `close`), and stays in until the cut away.
-    st.bow = !S.reduced && st.act[near] > IN_AT - BOW;
-    if (!S.reduced && st.act[near] > IN_AT) st.in = Math.min(1, st.in + dt / IN_DUR);
-    if (st.in > 0) f = blend(f, close(S, st, near, tall), ease.inOut(st.in));
+    if (st.share) { st.in = 0; st.last = f = posed(S, st, near); return f; }       // lent to the share sheet: one framing, held
+    // …and then it goes in (see `close`), and stays in until the cut away, a page being turned, or a hand asking.
+    const B = st.books[near], busy = !!B.turn || (st.pgAt === near && clamp(st.pg | 0, 0, B.n - 1) !== B.page) || !!st.read;
+    // (Out of the train the lens goes in at once, and with reduced motion too: it was asked for. There it cuts.)
+    const out = !!st.out && st.to === near, q = S.reduced ? 1e3 : 1;
+    st.bow = !busy && (out || (!S.reduced && st.act[near] > (B.page ? IN_AT2 : IN_AT) - BOW));
+    st.bowT = st.bow ? st.bowT + dt : 0;                             // (the words have BOW to leave in, whenever it goes)
+    st.in = clamp(st.in + (st.bow && st.bowT >= BOW ? (dt / IN_DUR) * q : (-dt / OUT_DUR) * q));
+    // …and from there, or straight from the composed shot, down to where the visitor stands.
+    if (out && !st.walk) { st.walk = standAt(st, near, tall); st.walkTo = { ...st.walk }; }
+    st.foot = clamp(st.foot + (out ? (dt / FOOT_DUR) * q : (-dt / FOOT_BACK) * q));
+    if (st.walk) {
+      const w = st.walk, to = st.walkTo, k = damp(2.2, dt);
+      w.x += (to.x - w.x) * k; w.z += (to.z - w.z) * k; w.k += (to.k - w.k) * k;
+      if (!out && st.foot <= 0) st.walk = st.walkTo = null;
+    }
+    if (st.in > 0) {
+      let c = close(S, st, near, tall);
+      if (st.foot > 0 && st.walk) c = blend(c, foot(S, st, near, tall), ease.inOut(st.foot));
+      f = blend(f, c, ease.inOut(st.in));
+    }
   }
   // The opening: from the mountain's knees, looking up at where the train stands; the lens rises and comes round as it rolls in.
   else if (key === 'open') { const a = ease.inOut(smooth(START, -ARRIVE, pos)); f = wide(st, tall, lerp(-46, -22, a), lerp(1.1, 0.96, a), 0, lerp(0.05, 0.4, a)); }
@@ -2225,7 +2468,36 @@ export const rails = {
     st.n = stops.length;
     const path = (st.path = makePath(st.n));
     st.site = stops.map((s, i) => site(K, path, i));
-    st.focus = stops.map((s, i) => { K.stop = i * GAP; K.into = st.site[i].inner; return (BUILD[s.id] || depart)(K, i * GAP, s); });
+    st.ids = stops.map((s) => s.id);
+    // Each stop is a book (see "The book"): its first page is the stop's own set, the rest are turned to.
+    st.books = stops.map((s, i) => {
+      const X = i * GAP, zs = SPINE[s.id] ?? -4.5;
+      K.stop = X; K.into = st.site[i].inner; K.pg = 0;
+      const focus = [(BUILD[s.id] || depart)(K, X, s)];
+      (MORE.pages[s.id] || []).forEach((fn, k) => {
+        if (!s.pages || !s.pages[k + 1]) return;
+        K.pg = focus.length;
+        focus.push(fn(K, X, s, { zs, zc: zs - 0.55, hb: -zs - 2.5, deep: PAGE_Z - zs - 0.65, page: s.pages[k + 1] }));
+      });
+      K.pg = 0;
+      const B = book(K, st.site[i], i, X, zs, focus);
+      // What a touched card throws up: a handful of notes off its top, in front of its own sheet, gone within the second.
+      K.pg = -1;
+      K.flock(26, 'bill', (a, t, put) => {
+        const b = B.burst;
+        if (!b) return;
+        for (let k = 0; k < 26; k++) {
+          const r1 = rnd(k, 61) - 0.5, r2 = rnd(k, 62), r3 = rnd(k, 63), u = b.t - r2 * 0.18;
+          if (u <= 0 || u >= 1.5) continue;
+          const up = 1 - Math.exp(-3.2 * u), out = 1 - Math.exp(-2.4 * u);
+          put(k, X + b.at[0] + r1 * 0.95 * out, b.at[1] + 0.1 + (0.75 + 0.6 * r2) * up - 0.22 * Math.pow(Math.max(0, u - 0.55), 2), b.at[2] + 0.3 + r3 * 0.3 * out,
+            r1 * 6 + u * 4, u * (4 + 3 * r2), r3 * 5 + u * 3, smooth(0, 0.08, u) * (1 - smooth(0.9, 1.5, u)));
+        }
+      });
+      K.pg = 0;
+      return B;
+    });
+    st.focus = st.books.map((B) => B.focus[0]);
     // The way in is level with the first stop and on its page's heading.
     K.stop = null; K.into = st.site[0].inner;
     scenery(K, -10.25, -3.75, 0);
@@ -2237,18 +2509,29 @@ export const rails = {
     st.air = air(K, S, path, st.site, st.hill);
     S.world.add(K.root);
     // Where each stop's cards top out once they stand (the caption above has to stay clear of them).
-    st.tops = stops.map(() => []);
+    // (A page at a time: only the open page's cards stand.)
+    for (const B of st.books) B.tops = B.focus.map(() => []);
     for (const q of K.pops) {
       if (q.stop == null) continue;
-      const fp = footprint(q);
-      st.tops[Math.round(q.stop / GAP)].push({ x0: fp.x0, x1: fp.x1, h: fp.h, z: q.z, name: q.name });
+      const fp = footprint(q), c = { x0: fp.x0, x1: fp.x1, h: fp.h, z: q.z, name: q.name };
+      st.books[q.si].tops.forEach((list, p) => { if (q.pg < 0 || q.pg === p) list.push(c); });
     }
-    st.drop = 0;
-    st.ids = stops.map((s) => s.id);
+    st.tops = st.books.map((B) => B.tops[0]);
+    st.drop = 0; st.fit = 0;
+    st.pg = 0; st.pgAt = -1; st.read = false; st.poke = null; st.spots = []; st.spotN = 0; st.bowT = 0;
+    st.out = false; st.foot = 0; st.walk = st.walkTo = null; st.tapAt = null; st.walkBy = 0;   // a visitor off the train (see `foot`)
     st.in = 0;                                // how far the lens has gone in at this stop (0 the composed shot … 1 in)
 
     st.pos = p.at ?? 0;
     st.x = st.pos * GAP;
+    // Opened at a page (coming back from the share sheet, or posed for it: `posed`).
+    st.share = !!p.share;
+    if (p.page) {
+      const i = clamp(Math.round(st.pos), 0, st.n - 1), B = st.books[i];
+      B.page = clamp(p.page | 0, 0, B.n - 1);
+      st.tops[i] = B.tops[B.page]; st.focus[i] = B.focus[B.page];
+      st.pg = B.page; st.pgAt = i;
+    }
     st.vel = 0; st.vel0 = 0; st.lead = 0; st.puffT = 0; st.puffI = 0; st.chuff = 0;
     st.slack = st.cars.map(() => ({ x: 0, v: 0 }));
     st.key = null; st.cutT = 0; st.zone = -1; st.move = null; st.last = null;
@@ -2260,7 +2543,7 @@ export const rails = {
     if (p.arrive) S.fadeIn = S.reduced ? 1.2 : 2.4;
     // Start folded as this spot on the line would have it, so the first frame is already true.
     // (A card that waits for its stop's act starts down: the act has yet to play.)
-    for (const q of K.pops) { q.r = q.o = standing(q, st.x) && (q.after == null || K.reduced) ? 1 : 0; q.g.rotation.x = q.dir * HALF * (1 - q.o); }
+    settle(st, K);
     S.floorAt(null);
     // The wide shot stands far back: the key light's shadow has to reach across the whole mountain.
     S.key.shadow.camera.far = 320;
@@ -2322,29 +2605,41 @@ export const rails = {
       if (Math.abs(x - i * GAP) > 4.5) A[i] = 0;
       else if (st.zone === i || A[i] > 0) A[i] += dt;
     }
+    // A hand has touched something (the Journey says what, `st.poke`): it answers, and throws up a few notes.
+    if (st.poke != null) {
+      const B = st.books[clamp(st.pgAt, 0, st.n - 1)], c = K.touches.find((q) => q.si === B.i && q.pg === B.page && q.key === st.poke);
+      if (c) { c.t = 0; if (c.burst && !K.reduced) B.burst = { at: c.at, t: 0 }; }
+      // (Out of the train, what is touched is walked up to.)
+      if (c && st.out && st.walk) st.walkTo = { x: clamp(c.at[0], -WALK.x, WALK.x), z: clamp(c.at[2], WALK.z[0], WALK.z[1]), k: 0.84 };
+      st.poke = null;
+    }
+    for (let i = 0; i < st.n; i++) { const B = st.books[i]; if (B.burst && (B.burst.t += dt) > 1.7) B.burst = null; turnBook(st, i, dt, x); }
     const k = dt > 0 ? damp(14, dt) : 1;
     for (const q of K.pops) {
-      const up = standing(q, x) && (q.after == null || K.reduced || A[q.si] >= q.after);
+      const B = q.pg < 0 ? null : st.books[q.si];
+      const up = standing(q, x) && (!B || (B.page === q.pg && !B.turn)) && (q.after == null || K.reduced || A[q.si] >= q.after);
       q.r = up ? Math.min(1, q.r + dt / UP) : Math.max(0, q.r - dt / DOWN);
       q.o += (openAt(q.r, K.reduced) - q.o) * k;
       const breathe = K.reduced ? 0 : Math.sin(t * 0.8 + q.ph) * 0.011 * clamp(q.o);
-      q.g.rotation.x = q.dir * (HALF * (1 - q.o) - breathe);
+      q.g.rotation.x = q.dir * (HALF * (1 - q.o) - breathe + q.kick * clamp(q.o));
     }
-    for (const c of K.acts) c.fn(c.si < 0 ? 0 : A[c.si], t);
+    // (An act, a flock or a wheel belongs to a page: its clock runs only while that page is the open one.)
+    const now = (c) => (c.si < 0 ? 0 : c.pg < 0 || st.books[c.si].page === c.pg ? A[c.si] : 0);
+    for (const c of K.acts) c.fn(now(c), t);
     // What flies: in the air from the moment its stop's act starts, and grown small before it is put away as the
     // train leaves it behind, so nothing is ever taken out of a picture at its full size. (With reduced motion only
     // what has come to rest is shown: the planes on the ground.)
     for (const F of K.flocks) {
-      const a = F.si < 0 ? 0 : A[F.si], away = Math.abs(x - F.si * GAP), on = a > 0 && away < 4.5 && (!K.reduced || F.calm);
+      const a = now(F), away = Math.abs(x - F.si * GAP), on = a > 0 && away < 4.5 && (!K.reduced || F.calm);
       if (F.mesh.visible !== on) F.mesh.visible = on;
       if (!on) continue;
-      FL.F = F; FL.k = 1 - smooth(3.1, 4.4, away);
+      FL.F = F; FL.k = (1 - smooth(3.1, 4.4, away)) * (F.pg < 0 ? 1 : st.books[F.si].air);
       F.used.fill(0);
       F.fn(a, t, place);
       for (let k = 0; k < F.n; k++) if (!F.used[k]) F.mesh.setMatrixAt(k, GONE);
       F.mesh.instanceMatrix.needsUpdate = true;
     }
-    for (const s of K.spins) s.mesh.rotation.z += s.speed * (s.gust && !K.reduced ? s.gust(A[s.si]) : 1) * dt;
+    for (const s of K.spins) s.mesh.rotation.z += s.speed * (s.gust && !K.reduced ? s.gust(now(s)) : 1) * dt;
     for (const s of K.sways) s.mesh.rotation.z = s.base + Math.sin(t * s.speed + s.ph) * s.amp;
     if (K.wires) for (const w of K.wires) {
       const u = (t * 0.22 + w.ph) % 1;
@@ -2356,8 +2651,16 @@ export const rails = {
     if (K.hands) {
       const H = K.hands;
       H.k += (smooth(0.55, 1, H.pop.r) - H.k) * damp(1.6, dt);
-      H.hour.rotation.z = -H.k * (H.h / 12) * TAU;
-      H.minute.rotation.z = -H.k * H.h * TAU;
+      H.hour.rotation.z = -H.k * (H.h / 12) * TAU - H.extra / 12;
+      H.minute.rotation.z = -H.k * H.h * TAU - H.extra;
+    }
+    // What has been touched answers for a few seconds: its card tips back on its hinge and springs up (it only
+    // ever leans the way it folds), and whatever else it does, it does after its page's act has had its say.
+    for (const c of K.touches) {
+      if (c.t >= 4) continue;
+      c.t += dt;
+      if (c.pop) c.pop.kick = c.t < 4 && !K.reduced ? 0.42 * Math.exp(-2.2 * c.t) * Math.abs(Math.sin(6.5 * c.t)) : 0;
+      if (c.fn && c.t < 4 && !K.reduced) c.fn(c.t, dt);
     }
 
     // Smoke. The engine chuffs with its drivers, four beats to a turn of them (and never more than six a second,
@@ -2393,6 +2696,25 @@ export const rails = {
     // The camera. At speed it leads the train a little.
     st.lead += (clamp(st.vel * 0.16, -0.9, 0.9) - st.lead) * damp(2.5, dt);
     const tall = S.aspect < 0.9;
+    // A visitor off the train has tapped the set (a point of the screen, as it was last drawn): the ray through it
+    // is carried, in the stop's own terms, down to the ground of the page, or onto the back row if it meets that
+    // first, and that is where they walk to. Or they have stepped along the line (`walkBy`, the keys).
+    if (st.tapAt || st.walkBy) {
+      const tp = st.tapAt, by = st.walkBy, i = st.zone;
+      st.tapAt = null; st.walkBy = 0;
+      if (i >= 0 && st.out && st.walk && st.walkTo) {
+        if (by) st.walkTo = { x: clamp(st.walkTo.x + by, -WALK.x, WALK.x), z: st.walkTo.z, k: st.walkTo.k };
+        else if (S.w_ && S.h_) {
+          const o = st.site[i], cam = S.camera, cs = Math.cos(o.psi), sn = Math.sin(o.psi);
+          V.set((tp.x / S.w_) * 2 - 1, 1 - (tp.y / S.h_) * 2, 0.5).unproject(cam).sub(cam.position);
+          const wx = cam.position.x - o.x, wz = cam.position.z - o.z;
+          const px = wx * cs - wz * sn, py = cam.position.y - o.y, pz = wx * sn + wz * cs;
+          const dx = V.x * cs - V.z * sn, dy = V.y, dz = V.x * sn + V.z * cs;
+          const g = dy < -1e-4 ? (FOOT_Y - py) / dy : Infinity, b = dz < -1e-4 ? (ROW.b - pz) / dz : Infinity, s = Math.min(g, b);
+          if (s > 0 && s < 1e4) st.walkTo = { x: clamp(px + dx * s, -WALK.x, WALK.x), z: clamp(pz + dz * s, WALK.z[0], WALK.z[1]), k: 0.84 };
+        }
+      }
+    }
     let f = direct(S, st, dt);
     // The arrival: from high over the far side of the summit the lens comes round and down, slowing all the way,
     // until it is the opening shot. (A blend of two wides, so the whole mountain stays in frame throughout.)
@@ -2413,7 +2735,8 @@ export const rails = {
     const gz = st.gaze, lk = st.look, live = !!(lk && lk.live);
     const lim = (st.lookMax = st.arrive != null ? NOLOOK
       : f.wide > 0.5 ? { az: 70, el: [Math.max(-8, Math.min(0, 4 - f.el)), 26], zoom: [-0.5, 0.12] }
-      : f.stop != null ? (st.in > 0.5 ? { az: 84, el: [Math.min(0, 3 - f.el), Math.max(0, 60 - f.el)], zoom: [-0.95, 0.3] } : { az: 58, el: [Math.min(0, 9 - f.el), Math.max(0, 62 - f.el)], zoom: [-0.6, 0.18] })
+      : f.stop != null ? (st.in > 0.5 && st.foot > 0.5 ? { az: 112, el: [Math.min(0, 2 - f.el), Math.max(0, 62 - f.el)], zoom: [-0.8, 0.4] }
+        : st.in > 0.5 ? { az: 84, el: [Math.min(0, 3 - f.el), Math.max(0, 60 - f.el)], zoom: [-0.95, 0.3] } : { az: 58, el: [Math.min(0, 9 - f.el), Math.max(0, 62 - f.el)], zoom: [-0.6, 0.18] })
       : { az: 16, el: [-4, Math.max(0, Math.min(8, 86 - f.el))], zoom: [-0.2, 0.1] });
     if (st.snap && !live) gz.az = gz.el = gz.zoom = 0;                   // a cut starts from the shot as it was composed
     {
@@ -2451,24 +2774,31 @@ export const rails = {
     // whole set sinks a little, eased, and never so far that the train leaves the frame.
     // (While someone is looking round the words have stepped back, and the set stays where it is.)
     // (Nor once the lens has gone in: the words have stepped back for that too.)
+    // And where sinking cannot make the room (a short phone, a page with a tall card: the track is at the foot of the
+    // frame already) the set is framed a little smaller as well (`st.fit`, see `master`), which lowers its top and
+    // lifts the track both. It grows back to its size before it rises again, so the two never work against each other.
     const held = looking || st.in > 0.01;
-    let want = held ? st.drop : 0;
+    let want = held ? st.drop : 0, fit = held ? st.fit : 0;
     if (!held && tall && f.stop != null && !st.move && S.h_ && st.cap > 0) {
-      const at = st.site[f.stop];
-      let top = Infinity;
-      for (const c of st.tops[f.stop]) for (const cx of [c.x0, c.x1]) {
-        const q = rel(at, cx - f.stop * GAP, c.h, c.z);
-        top = Math.min(top, S.project(q[0], q[1], q[2], P).y);
-      }
-      const half = S.h_ / 2;                                             // one unit of shift is half the screen
-      const need = (st.cap * S.h_ + 14 - top) / half;                    // + sink further, − room to rise again
-      const q = rel(at, clamp(x - f.stop * GAP, -LEVEL, LEVEL), 0, CORRIDOR);
-      const room = (S.h_ - 34 - S.project(q[0], q[1], q[2], P).y) / half;  // how far the track can still sink
-      want = clamp(st.drop + Math.min(need, room), 0, 0.3);
+      const at = st.site[f.stop], half = S.h_ / 2;                       // one unit of shift is half the screen
+      const ask = () => {
+        let top = Infinity;
+        for (const c of st.tops[f.stop]) for (const cx of [c.x0, c.x1]) {
+          const q = rel(at, cx - f.stop * GAP, c.h, c.z);
+          top = Math.min(top, S.project(q[0], q[1], q[2], P).y);
+        }
+        const need = (st.cap * S.h_ + 14 - top) / half;                  // + sink further, − room to rise again
+        const q = rel(at, clamp(x - f.stop * GAP, -LEVEL, LEVEL), 0, CORRIDOR);
+        const room = (S.h_ - 34 - S.project(q[0], q[1], q[2], P).y) / half;  // how far the track can still sink
+        fit = clamp(st.fit + (need > room ? (need - room) * 0.5 : need < 0 ? need * 0.5 : 0), 0, 0.42);
+        want = fit > 0.002 && need < 0 ? st.drop : clamp(st.drop + Math.min(need, room), 0, 0.3);
+      };
+      ask();
       // On the cut to a stop the set is already where it has to be: it does not arrive and then sink.
-      if (st.snap) { st.drop = want; f = st.last = master(S, st, f.stop, tall); frame(f); }
+      if (st.snap) for (let k = 0; k < 10; k++) { st.drop = want; st.fit = fit; f = st.last = master(S, st, f.stop, tall); frame(f); ask(); }
     }
     st.drop += (want - st.drop) * damp(2.5, dt);
+    st.fit += (fit - st.fit) * damp(2.5, dt);
     const g = gazed(f);                       // the shot as the lens now stands: the lights and the air go by this
 
     // The key lamp belongs to the shot; the rim and the fill keep their place relative to the lens. From far off
@@ -2498,13 +2828,44 @@ export const rails = {
       L.tiltY = (yA + yB) / 2;
       L.tiltBand = Math.abs(yB - yA) / 2 + f.band;
     }
+    // What a hand can touch on the open page, and where each is on the screen: the Journey marks them and takes the taps.
+    let ns = 0;
+    if (f.stop != null && S.h_) {
+      const B = st.books[f.stop], at = st.site[f.stop];
+      if (!B.turn) for (const c of K.touches) {
+        if (c.si !== f.stop || c.pg !== B.page || (c.pop ? c.pop.o < 0.9 : A[f.stop] < 0.9)) continue;
+        const q = rel(at, c.at[0], c.at[1], c.at[2]);
+        S.project(q[0], q[1], q[2], P);
+        if (P.behind) continue;
+        const sp = st.spots[ns] || (st.spots[ns] = {});
+        sp.key = c.key; sp.x = P.x; sp.y = P.y; ns++;
+      }
+    }
+    st.spotN = ns;
     // A cut is a cut for the look as well: nothing drifts into place after it.
     if (st.snap) { for (const key of LOOKS) S.look[key] = L[key]; st.snap = false; }
   },
 
   tap() { return false; },
+  /**
+   * A posed stop begins again: its act from the top, its cards as they stood, nothing built twice. (The share loop
+   * comes round every ten seconds, and building the mountain again would be a stall on its beat.)
+   */
+  again(S) {
+    const st = S.state, K = st.K;
+    if (!K || !st.share) return false;
+    st.act.fill(0);
+    st.cutT = 0; st.key = null; st.zone = -1; st.in = 0; st.vel = st.vel0 = 0; st.puffT = 0; st.chuff = 0;
+    for (const c of K.touches) c.t = 4;
+    for (const B of st.books) { B.burst = null; B.turn = null; B.air = 1; }
+    for (const q of st.puffs) q.born = -1e3;
+    settle(st, K);
+    return true;
+  },
   /** Debug: the close shots, to be tuned by hand while looking at them. */
   close: CLOSE,
+  /** Debug: each stop's book (its open page, the turn in progress, its leaves). */
+  books(S) { return S.state.books; },
   /** Debug: every way two pieces could meet, paper or metal (empty when the set is clean). */
   audit(S) { return S.state.K ? [...audit(S.state.K), ...auditHill(S.state), ...auditAir(S.state)] : ['not built']; },
   /** Debug: how tall each stop's cards stand and where, to check them against the caption. */

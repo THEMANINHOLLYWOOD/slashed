@@ -39,6 +39,22 @@
   opacity: 0; pointer-events: none; transition: opacity .7s var(--ease);
 }
 #journey.done .jy-again { opacity: 1; pointer-events: auto; }
+/* Getting out of the train at a stop, and back in: one control, on the row of the slashes beside the menu. That is
+   the one strip of the room no picture is ever composed into (the set and the train fill the foot of a tall
+   screen, and a lit block of the mountain can stand in any lower corner of a wide one), and the words start below
+   it. The two labels hand over, the old one gone before the new one comes. */
+.jy-out, .jy-in {
+  position: absolute; top: calc(var(--sat) + 13px); right: 64px; z-index: 3;
+  opacity: 0; pointer-events: none; transition: opacity .45s var(--ease-io);
+}
+#journey.canout:not(.isout) .jy-out, #journey.isout .jy-in { opacity: 1; pointer-events: auto; transition: opacity .7s var(--ease) .4s; }
+/* On a tall screen someone asking you into a party lands on this row (nudge.css). The control gives it the room,
+   once it has landed, and comes back when it has gone: two pieces of glass never lie one over the other. */
+@media (max-aspect-ratio: 9/10) {
+  body:has(#nudge .nd:not(.out):not(.new)) #journey .jy-out, body:has(#nudge .nd:not(.out):not(.new)) #journey .jy-in { opacity: 0; pointer-events: none; transition: opacity .3s var(--ease-io); }
+}
+/* (A very small wide window centres its slashes: there the control stands under the menu instead of beside it.) */
+@media (min-aspect-ratio: 1/1) and (max-width: 460px) { .jy-out, .jy-in { top: calc(var(--sat) + 62px); right: 12px; } }
 
 /* Someone has taken hold of the picture to look round: the words step back until they let go. */
 #journey.looking .jy-cap > * { opacity: 0; filter: blur(6px); transition-duration: .35s; transition-delay: 0s; }
@@ -49,6 +65,29 @@
 #journey.inside .jy-cap > :nth-child(3) { transition-delay: .1s; }
 #journey::before { transition: opacity 1.4s var(--ease-io); }
 #journey.inside::before, #journey.looking::before { opacity: .35; }
+/* A page's place in its stop's book, after the kicker. */
+.jy-folio { font-style: normal; margin-left: 1.1em; opacity: .5; }
+/* What a touched thing says takes the caption's place: the same voice, a size down. */
+.jy-cap.fact .jy-fig { font-size: min(22cqw, calc(150cqw / var(--n, 6)), 15vh); }
+
+/* What can be touched on the open page (src/rails.js says where each is on the screen): a small light on each,
+   breathing one after another. They come up eased and go the same way; nothing here takes a pointer, the picture
+   itself is asked what is under a tap (journey.js, `spotAt`). */
+.jy-spots { position: absolute; inset: 0; pointer-events: none; z-index: 2; overflow: hidden; }
+.jy-spot { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; transition: opacity .5s var(--ease); will-change: transform; }
+.jy-spot.on { opacity: 1; transition: opacity .9s var(--ease) calc(var(--i, 0) * 50ms); }
+.jy-spot b {
+  position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%;
+  background: var(--gold); box-shadow: 0 0 10px 2px rgba(238, 243, 255, .5); transition: transform .5s var(--spring);
+}
+.jy-spot b::after {
+  content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1px solid rgba(238, 243, 255, .75); opacity: 0;
+  animation: jy-glint 2.8s var(--ease-io) calc(var(--i, 0) * -330ms) infinite;
+}
+.jy-spot.hot b, .jy-spot.lit b { transform: scale(1.8); }
+@keyframes jy-glint { 0% { transform: scale(.35); opacity: 0; } 30% { opacity: .85; } 100% { transform: scale(1.55); opacity: 0; } }
+#journey.point { cursor: pointer; }
+
 /* Said once, at the first stop, where "Ride again" stands at the last. */
 .jy-hint {
   position: absolute; left: var(--pad); bottom: calc(var(--sab) + 44px); padding: 14px 0; pointer-events: none;
@@ -56,6 +95,14 @@
   opacity: 0; transform: translate3d(0, 6px, 0); transition: opacity .7s var(--ease), transform .7s var(--ease);
 }
 #journey.hint .jy-hint { opacity: 1; transform: none; }
+/* It is one line on every phone: on the narrowest it is set a size down rather than left to break. */
+@media (max-width: 350px) { .jy-hint { font-size: 10px; letter-spacing: .07em; } }
+/* Whatever stands at the foot of the picture while the line is up (close in, a card can) goes dark under it: the foot
+   of the room, a little deeper, for as long as the line shows and no longer. It comes and goes with the line. */
+.jy-hint::before {
+  content: ""; position: absolute; left: -100vw; right: -100vw; top: -70px; bottom: -120px; z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(var(--scrim), 0) 0, rgba(var(--scrim), .8) 46%, rgba(var(--scrim), .9) 100%);
+}
 
 /* Wide screens: the set sits right of centre and the caption stands to its left. */
 @media (min-aspect-ratio: 9/10) {
@@ -70,4 +117,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .jy-cap > * { transition-duration: .2s; transition-delay: 0s; filter: none; transform: none; }
+  .jy-spot b::after { animation: none; opacity: .55; transform: none; }
+  .jy-spot b { transition: none; }
 }
