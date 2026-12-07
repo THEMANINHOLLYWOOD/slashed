@@ -137,7 +137,6 @@ export class Hub {
     const home = (key) => ({ key, month: null, el: null, rest: null, panel: null, run: null, out: null, next: null });
     this.homes = { top: home('top'), chart: home('chart') };
     this.counts = new Map();         // figures on their way to a value
-    this.gl = null;                  // the page being brought to where a month opened or closed
 
     root.innerHTML = `
       <div class="hub-scroll">
@@ -207,8 +206,6 @@ export class Hub {
     addEventListener('resize', () => { clearTimeout(sizeT); sizeT = setTimeout(() => this.restrike(true), 180); }, { passive: true });
 
     this.scroll.addEventListener('scroll', () => root.classList.toggle('scrolled', this.scroll.scrollTop > 60), { passive: true });
-    // A hand on the page takes it back from us.
-    for (const ev of ['wheel', 'touchstart']) this.scroll.addEventListener(ev, () => { this.gl = null; }, { passive: true });
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('keydown', (e) => {
       if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.hero[data-act]')) { e.preventDefault(); this.cb.onPlay(); }
@@ -266,7 +263,8 @@ export class Hub {
   /**
    * A month was picked at one of the two places (`m` null: fold it away). The month already open there, picked
    * again, folds away too. Everything happens where it was picked: the box's contents change and the page makes
-   * room or closes up; nothing is redrawn and the page is not sent anywhere.
+   * room or closes up; nothing is redrawn and the page is not sent anywhere. The page is never scrolled for it,
+   * opening or closing: what was under the finger stays under the finger, and the month opens right there.
    */
   pick(key, m) {
     const H = this.homes[key];
@@ -289,7 +287,6 @@ export class Hub {
       if (H.run) this.turn(H);                                  // it was still arriving: it goes back the way it came
       else this.hand(H, H.panel, H.rest);
       if (had) this.focusBack(H, was);
-      this.keep(H, false);
     } else if (was === null) {
       if (H.run) {                                              // still folding away: it comes back, as the month now asked for
         this.turn(H);
@@ -298,7 +295,6 @@ export class Hub {
         H.panel = this.panel(this.Y.month(m), true);
         this.hand(H, H.rest, H.panel);
       }
-      this.keep(H, true);
     } else this.rewrite(H, this.Y.month(m));
   }
 
@@ -512,34 +508,6 @@ export class Hub {
     }
   }
 
-  /**
-   * Keep the place in sight. Opening under the year's bars, the page comes up just far enough to show the month's
-   * figure and its days; folding a month away from further down it, the page comes back to where it was opened.
-   * It never moves when what matters is already on screen.
-   */
-  keep(H, opening) {
-    const s = this.scroll, sr = s.getBoundingClientRect();
-    const anchor = H.key === 'top' ? this.monthsEl : this.body.querySelector('.chart.year').previousElementSibling;
-    const at = anchor.getBoundingClientRect().top - sr.top, clear = H.key === 'top' ? 150 : 92;
-    let by = 0;
-    if (opening) {
-      const dock = this.root.querySelector('.dock'), floor = sr.height - (dock ? dock.offsetHeight - 40 : 0);
-      const want = H.el.getBoundingClientRect().top - sr.top + Math.min(H.run ? H.run.h1 : H.el.offsetHeight, 430);
-      by = Math.max(0, Math.min(want - floor, at - clear));
-    } else if (at < clear) by = at - clear;
-    if (Math.abs(by) < 8) return;
-    const to = Math.max(0, s.scrollTop + by);
-    if (this.reduced) s.scrollTop = to; else this.gl = { from: s.scrollTop, to, t: 0, dur: (SHIFT + 60) / 1000 };
-  }
-
-  glideTick(dt) {
-    const g = this.gl;
-    g.t += dt;
-    const k = Math.min(1, g.t / g.dur), e = k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2;
-    this.scroll.scrollTop = g.from + (g.to - g.from) * e;
-    if (k >= 1) this.gl = null;
-  }
-
   /** The keys were on something that has just left the page: they go to what opened it. */
   focusBack(H, m) {
     const b = (H.key === 'top' ? this.monthsEl : this.body.querySelector('.chart.year')).querySelector(`[data-m="${m}"]`);
@@ -653,7 +621,6 @@ export class Hub {
     this.swap(this.pill.querySelector('span'), Y.year);
     this.swap(this.monthsEl.querySelector('[data-act="year"]'), Y.year);
     this.swap(this.root.querySelector('.dock-text span'), Y.year);
-    this.gl = null;
     if (this.yearOut) return;                                  // already leaving: it comes back as the latest year asked for
     const out = this.yearOut = this.body.animate({ opacity: 0, translate: '0 -10px' }, { duration: 380, easing: IO, fill: 'forwards' });
     out.onfinish = () => {
@@ -689,7 +656,6 @@ export class Hub {
       H.next = null;
     }
     this.counts.clear();
-    this.gl = null;
     // (Before the new page is written: drawn while the old one's reveals were still armed, its parts would start hidden.)
     if (this.rv) { this.rv.disconnect(); this.rv = null; }
     this.body.classList.remove('rv-on');
@@ -877,6 +843,5 @@ export class Hub {
     if (this.heroVisible) this.heroDunes.render(t * 1.5 + 40, dt);
     this.strikeTick();
     if (this.counts.size) this.countTick(dt);
-    if (this.gl) this.glideTick(dt);
   }
 }
