@@ -548,7 +548,10 @@ three), `journey.css`.
   and the slash sends two fronts running out from the cut. Each view
   sets the horizon, the light's side and how much of it shows; a darker view
   lights less of the dunes instead of dimming them, because dimmed metal goes
-  to mud. Nothing on the page is orange, blue or gold: glow, light shafts, the
+  to mud. No screen covers them: the overview lays only a light veil over
+  them, and the floor a reel chapter stands on gives out just past its pool of
+  light (`light()` in `scene.js` sizes it to the cone), the way Story's ground
+  thins into them. Nothing on the page is orange, blue or gold: glow, light shafts, the
   paper set in Story and the overlays under type are all in the one silver
   family. The gold it replaced is one word away: the accent is still the
   variable `--gold` in `styles.css` (it holds silver now), Story's papers keep
@@ -624,8 +627,10 @@ by `src/mint.js`, so their words are cut into the metal the way "Slash" and
 words as a stencil, turns that into the same three maps the real card has
 (colour, normal, and occlusion/roughness/metalness, with the values measured
 from `assets/card/`), and renders it under the stage's room and lamp in a
-small renderer of its own. The big figure and the wordmark are cut; the small
-print is inked and a little sunk, as on the card's back. `strike(spec, w, h,
+small renderer of its own. The wordmark is a bare cut, as on the card; the big
+figure and the pictogram are cut and filled with dark ink, the way a card's
+number is, because a bare cut at this size reads only as a hairline round each
+letter; the small print is inked and a little sunk, as on the card's back. `strike(spec, w, h,
 light)` returns a canvas; about 18 ms a card. In the overview the lamp follows
 the pointer over a card, and a card that opens is struck again at full size
 as it travels. Without WebGL the cards fall back to their CSS faces.
