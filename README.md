@@ -261,14 +261,33 @@ From the last screen of the reel or the overview. Code: `src/party.js`, shot
 2. **The lobby.** One card per player in a row, and under the headline each
    player's name with their emblems.
 3. **Five rounds.** Each asks a question (who moved the most, issued the most
-   cards, sent money furthest, spent longest in Slash, got the most back). Pick
-   a player by their name or by their card, then Reveal: the numbers count up
-   and the winner lights. Each round answers with a move of its own, and in
-   all of them the highest card is the winner: the cards **rise**; a pile of
-   cards is dealt under each and **stacks** it up; they lie back and **glide**;
-   they **wind** round as they climb; they **flip** to show their backs.
+   cards, sent money furthest, spent longest in Slash, got the most back), with
+   ten seconds to answer: a line under the question drains, and the seconds sit
+   at its end. Pick a player by their name or by their card. **Locking in**: your
+   card steps out of the row toward you (`picked()` on the shot), four brackets
+   snap round it and follow it, and your disc in the strip at the top pops and
+   rings. When the votes are in, the host says **"Slash it."**: a stroke across
+   the row, by finger or mouse, draws the pack's blade through it (`blade.cut`);
+   nobody has to, since after three seconds the host makes the cut. The others'
+   slashes follow a beat apart, fainter (`blade.strike`), every card is knocked
+   once round (`knock()`), the dunes take the wave, and only then do the
+   numbers count and the winner light. Each round answers with a move of its
+   own, and in all of them the highest card is the winner: the cards **rise**;
+   a pile of cards is dealt under each and **stacks** it up; they lie back and
+   **glide**; they **wind** round as they climb; they **flip** to show their
+   backs.
 4. **Awards.** Everyone leaves with a title, and you get a score for your
    guesses. Again, Share, Done.
+
+**Reactions** go up the way they do on a live stream: one column over the last
+button of the bar (above Next while Next shows), each on a narrow wave, gone
+before the lowest word in its path (`lane()` in `party.js`, `react()` in
+`partyfx.js`). The same one sent again and again builds a count at the foot of
+the column ("🔥×5"). Someone else's pops out of the top right corner of their
+disc in the strip, clear of the initials (`badge()`); in the lobby and the
+Final, where there is no strip, theirs go up the same column with their name
+under it. The stand-ins say hello in the lobby and send a few reactions while
+you wait (`mingle()`).
 
 **Emblems.** Small dark-metal plates with a silver mark, the same metal as the
 overview's cards: the player's type (silver-edged), and two more from their year
@@ -317,7 +336,8 @@ plays the whole game back on the same stage; Next skips ahead.
 awards) the row of cards stands higher in the frame; in a round it comes down
 to the middle. It is one camera move (`park()` on the shot), so nothing cuts.
 With five or six players the cards are smaller, the lobby is one line per
-player, and the awards drop their second line.
+player, and the awards drop their second line; when one name under the cards
+needs two lines, every name gets two, so the marks under them stay in a row.
 
 The list under the row never runs under the cards. `fit()` in `party.js`
 measures what the screen has to show and tells the shot where it begins
