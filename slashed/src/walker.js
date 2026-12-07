@@ -1,0 +1,929 @@
+// Slashed — the visitor: a paper figure on the Story's ride (rails.js).
+//
+// It drives the train. Out at a stop (Get out, journey.js) it climbs down from the cab through the gap behind it,
+// and the set is its own to walk about: it walks where it is sent and runs when that is far, hops anything low in
+// its way, jumps when asked, and goes up to whatever is touched and has a go at it (a push, a kick, a jump and a
+// punch for what is high) before the card answers. Back in, it walks to the cab and climbs up; at the controls it
+// pulls the regulator as the train pulls away and whistles, and with Drive the throttle is the visitor's.
+//
+// It is folded card like everything else on the mountain: each part a few flat faces with a crease along every
+// fold. Its stock is a step darker than the set's (pale silver head, grey coat, slate legs) so that under the
+// stop's lamp its folds still read and it never goes to a white shape; silver foil for its hat and the slash on its
+// chest, and a white scarf that streams out behind it.
+//
+// Remove this file and its hooks in rails.js (`st.fig`) and journey.js (Drive, the keys) and the ride goes back
+// to the lens stepping off the train by itself.
+
+import * as THREE from 'three';
+import { TAU, clamp, lerp, smooth, damp, ease, canvas2d } from './kit.js';
+
+const HALF = Math.PI / 2;
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+// Its sizes, in the set's own units: a coach is 0.95 long and 0.5 to its roof, a stop's page 6.6 across. It stands
+// 0.39 to the top of its hat: a little under the cab's roof.
+const FOOT = 0.016, SHIN = 0.046, THIGH = 0.044, PELVIS = 0.012, TORSO = 0.094, NECK = 0.012;
+const RAD = 0.055;                          // the room it takes on the ground
+const WALK = 0.42, RUN = 1.15;              // its two paces, units a second
+const STRIDE = [0.2, 0.36];                 // ground covered by one cycle of the legs at each
+const G = 6.4, LEAP = 1.66;                 // how fast it falls, and how fast a jump leaves the ground (0.21 up)
+const FLOOR = 0.011;                        // the face of the page (rails.js FORM)
+const CELL = 0.05;                          // the plan it finds its way by
+// In the engine's own terms (it is drawn 1.05 ahead of the train's middle, rails.js buildTrain): where the driver
+// stands, at the outer window and high enough that its head fills it; the gap behind the cab, between it and the
+// first coach, that it climbs in and out by; and the spot on the ground beside that gap.
+const ENGINE = 1.05, CAB = { x: -0.29, y: 0.2, z: 0.05 }, GAP_X = -0.595, DOOR_Z = -0.44;
+// What there is to walk on at a stop: the open page, to the edge of the ballast and to just short of the spine.
+const FRONT = -0.38, SIDE = 3.15;
+
+// A pose is every joint's angle in one row of numbers, so two can be mixed.
+const BY = 0, LEAN = 1, ROLL = 2, TWIST = 3, SQ = 4, HY = 5, HZ = 6, HIP = 7, SPREAD = 9, KNEE = 11, ANK = 13, SW = 15, OUT = 17, ELB = 19, WIND = 21, FWD = 22, NP = 23;
+const mixP = (P, Q, w) => { if (w <= 0) return; if (w >= 1) { P.set(Q); return; } for (let k = 0; k < NP; k++) P[k] += (Q[k] - P[k]) * w; };
+
+const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), PJ = { x: 0, y: 0 }, PJ2 = { x: 0, y: 0 };
+const GA = new THREE.Vector3(), GB = new THREE.Vector3(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), B1 = new THREE.Box3();
+const RC = new THREE.Raycaster();
+
+/** The figure, built at rest: feet on y = 0, facing +x. Joints are groups; `pose` turns them. */
+function buildFigure(C) {
+  const geos = [], mats = [];
+  const mat = (color, o = {}) => { const m = new THREE.MeshStandardMaterial({ color, roughness: 0.88, metalness: 0, flatShading: true, envMapIntensity: 0.35, ...o }); mats.push(m); return m; };
+  const M = {
+    coat: mat(C.rust), face: mat(C.sky), leg: mat(C.cobalt), ink: mat(C.coal),
+    foil: mat(C.gold, { roughness: 0.38, metalness: 0.6 }),
+    scarf: mat(C.cream, { side: THREE.DoubleSide }),
+  };
+  // Every fold of the paper shows as a fine crease.
+  const crease = new THREE.LineBasicMaterial({ color: 0x3b404a, transparent: true, opacity: 0.6 });
+  mats.push(crease);
+  const add = (geo, m, parent, x = 0, y = 0, z = 0, fold = true) => {
+    geos.push(geo);
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    if (fold) { const e = new THREE.EdgesGeometry(geo, 15); geos.push(e); mesh.add(new THREE.LineSegments(e, crease)); }
+    parent.add(mesh);
+    return mesh;
+  };
+  const prism = (r0, r1, len, n = 5) => new THREE.CylinderGeometry(r0, r1, len, n).translate(0, -len / 2, 0);
+  const joint = (parent, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); parent.add(g); return g; };
+
+  const root = new THREE.Group();
+  root.name = 'visitor';
+  // The pelvis carries the legs; the chest stands on it and leans and twists by itself.
+  const body = joint(root, 0, FOOT + SHIN + THIGH + PELVIS, 0);
+  add(new THREE.CylinderGeometry(0.033, 0.029, 0.03, 6).scale(0.72, 1, 1), M.leg, body, 0, -0.004, 0);
+  const legs = [1, -1].map((s) => {
+    const hip = joint(body, 0, -PELVIS, s * 0.018);
+    add(prism(0.0125, 0.011, THIGH), M.leg, hip);
+    const knee = joint(hip, 0, -THIGH, 0);
+    add(prism(0.011, 0.0095, SHIN), M.leg, knee);
+    const ankle = joint(knee, 0, -SHIN, 0);
+    add(new THREE.BoxGeometry(0.042, FOOT, 0.026).translate(0.009, -FOOT / 2, 0), M.ink, ankle, 0, 0, 0, false);
+    return { hip, knee, ankle };
+  });
+  const chest = joint(body, 0, 0.008, 0);
+  add(new THREE.CylinderGeometry(0.041, 0.033, TORSO, 6).scale(0.72, 1, 1), M.coat, chest, 0, TORSO / 2, 0);
+  const mark = add(new THREE.BoxGeometry(0.004, 0.044, 0.008), M.foil, chest, 0.025, TORSO * 0.55, 0, false);
+  mark.rotation.x = -0.5;                                  // the slash, as it reads from in front
+  const arms = [1, -1].map((s) => {
+    const sh = joint(chest, 0, TORSO - 0.013, s * 0.047);
+    add(prism(0.0105, 0.0095, 0.048), M.coat, sh);
+    const el = joint(sh, 0, -0.048, 0);
+    add(prism(0.0095, 0.0085, 0.042), M.coat, el);
+    add(new THREE.IcosahedronGeometry(0.0135, 0), M.face, el, 0, -0.05, 0);
+    return { sh, el };
+  });
+  const head = joint(chest, 0, TORSO + NECK, 0);
+  add(new THREE.BoxGeometry(0.08, 0.084, 0.09), M.face, head, 0, 0.042, 0);
+  for (const s of [1, -1]) add(new THREE.BoxGeometry(0.004, 0.02, 0.011), M.ink, head, 0.0405, 0.047, s * 0.019, false);
+  // A hat folded from one sheet, its crown across the head, a band of card at its foot.
+  const hat = add(new THREE.CylinderGeometry(0.046, 0.046, 0.104, 3), M.foil, head, 0, 0.111, 0);
+  hat.rotation.x = -HALF;
+  add(new THREE.BoxGeometry(0.088, 0.011, 0.11), M.coat, head, 0, 0.0895, 0);
+  // The scarf: once round the neck, and its end out behind on whatever wind there is.
+  add(new THREE.CylinderGeometry(0.03, 0.034, 0.018, 6, 1, true).scale(0.8, 1, 1), M.scarf, chest, 0, TORSO - 0.004, 0, false);
+  const tail = [];
+  let at = joint(chest, -0.024, TORSO - 0.008, 0.012);
+  for (let k = 0; k < 3; k++) {
+    const seg = k ? joint(at, 0, -0.03, 0) : at;
+    const strip = add(new THREE.PlaneGeometry(0.016, 0.031).translate(0, -0.0155, 0), M.scarf, seg, 0, 0, 0, false);
+    strip.rotation.y = 0.9;
+    tail.push(seg);
+    at = seg;
+  }
+  return { root, body, chest, legs, arms, head, tail, geos, mats, M };
+}
+
+/** Where a ray (from p, along d) first meets an axis-aligned box, or Infinity. */
+function rayBox(p, d, b) {
+  let t0 = 0, t1 = Infinity;
+  for (let k = 0; k < 3; k++) {
+    if (Math.abs(d[k]) < 1e-9) { if (p[k] < b[k * 2] || p[k] > b[k * 2 + 1]) return Infinity; continue; }
+    let a = (b[k * 2] - p[k]) / d[k], c = (b[k * 2 + 1] - p[k]) / d[k];
+    if (a > c) [a, c] = [c, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, c);
+    if (t0 > t1) return Infinity;
+  }
+  return t0;
+}
+
+class Walker {
+  constructor(K, st, C, GAP) {
+    this.K = K; this.st = st; this.GAP = GAP;
+    this.fig = buildFigure(C);
+    this.P = new Float32Array(NP); this.Q = new Float32Array(NP);
+    this.mode = 'cab';          // 'cab' at the controls, 'script' climbing in or out, 'out' on the set
+    this.i = -1; this.X = 0;
+    this.x = 0; this.y = FLOOR; this.floor = FLOOR; this.flat = null; this.z = 0; this.yaw = 0; this.v = 0; this.vy = 0; this.vx = 0; this.vz = 0;
+    this.air = false; this.crouch = 0; this.boost = 1; this.landT = 9; this.landK = 0;
+    this.path = null; this.pace = WALK; this.then = null; this.act = null; this.script = null; this.boarding = false;
+    this.phase = 0; this.amt = 0; this.runK = 0; this.airK = 0; this.actK = 0;
+    this.look = { y: 0, z: 0 }; this.gaze = null;
+    this.thr = 0; this.whistle = 0; this.vel0 = 0;
+    this.grid = null; this.gridT = 0;
+    this.bumped = new Set();
+    this.ghosts = new Set();
+    this.fitCab(C);
+    this.fitMark(C);
+    this.seat();
+  }
+  /** Off the train (out on the set, or on the way out or in). */
+  get away() { return this.mode !== 'cab'; }
+
+  // ------------------------------------------------------------------ the cab
+
+  /**
+   * The cab, made to be stood in: its back is open (as a real engine's is, to the tender), its walls are card on
+   * both faces, its windows are cut through instead of printed lit, and a warm sheet on the inside of its front wall
+   * lights whoever is at the controls from in front. A regulator to pull, and a floor to stand on.
+   */
+  fitCab(C) {
+    const car = this.st.cars[0], K = this.K;
+    const cab = car.children.find((m) => m.geometry && m.geometry.parameters && m.geometry.parameters.width === 0.42 && m.geometry.parameters.height === 0.52);
+    if (!cab || !Array.isArray(cab.material)) return;
+    const two = (m) => { const c = m.clone(); c.side = THREE.DoubleSide; return c; };
+    const [px, , py, ny, pz] = cab.material;              // [+x, −x, +y, −y, +z, −z]
+    const [cv, g] = canvas2d(84, 104);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 84, 104);
+    g.fillStyle = '#000'; g.fillRect(84 * 0.2, 104 * 0.14, 84 * 0.6, 104 * 0.3);   // the window, as the side is printed (rails.js)
+    const alpha = new THREE.CanvasTexture(cv);
+    K.owned.push(alpha);
+    const side = two(pz);
+    side.alphaMap = alpha; side.alphaTest = 0.5; side.emissiveIntensity = 0;
+    cab.material = [two(px), new THREE.MeshBasicMaterial({ visible: false }), two(py), two(ny), side, side];
+    cab.castShadow = true;
+    const cx = cab.position.x;
+    const lamp = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), K.glow('lit', 0.9));
+    lamp.position.set(cx + 0.2, 0.47, 0);
+    lamp.rotation.y = -HALF;
+    car.add(lamp);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.012, 0.34), two(py));
+    plate.position.set(cx, CAB.y - 0.006, 0);
+    plate.receiveShadow = true;
+    car.add(plate);
+    const lever = new THREE.Group();
+    lever.position.set(CAB.x + 0.085, CAB.y + 0.155, 0.002);
+    const steel = K.std({ color: C.gold, metalness: 0.7, roughness: 0.35 });
+    const rod = new THREE.Mesh(new THREE.BoxGeometry(0.007, 0.056, 0.007).translate(0, 0.028, 0), steel);
+    const knob = new THREE.Mesh(new THREE.IcosahedronGeometry(0.009, 0), steel);
+    knob.position.y = 0.058;
+    lever.add(rod, knob);
+    car.add(lever);
+    this.lever = lever;
+  }
+
+  /** Where it has been sent: a ring of foil on the ground that opens and fades. */
+  fitMark(C) {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.03, 0.04, 28).rotateX(-HALF), new THREE.MeshBasicMaterial({ color: C.lit, transparent: true, opacity: 0, depthWrite: false }));
+    m.visible = false;
+    m.renderOrder = 3;
+    this.mark = { m, t: 9 };
+    // A soft dark patch under it: on a dark page a cast shadow is lost, and without one a jump reads as a slide up
+    // the screen. It shrinks and fades as it leaves the ground.
+    const [cv, g] = canvas2d(64, 64), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    gr.addColorStop(0, 'rgba(0,0,0,0.85)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.4)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    const tex = new THREE.CanvasTexture(cv);
+    this.K.owned.push(tex);
+    this.blob = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17).rotateX(-HALF), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 }));
+    this.blob.visible = false;
+    this.blob.renderOrder = 2;
+  }
+
+  /** At the controls: on the engine, wherever it is. */
+  seat() {
+    const r = this.fig.root;
+    this.st.cars[0].add(r);
+    r.position.set(CAB.x, CAB.y, CAB.z);
+    r.rotation.set(0, 0, 0);
+    this.mode = 'cab';
+    this.path = this.act = this.script = this.then = null;
+    this.boarding = false; this.air = false; this.vy = 0; this.v = 0; this.crouch = 0; this.i = -1; this.watch = null;
+    this.mark.m.visible = false;
+    this.blob.visible = false;
+    this.unbump();
+  }
+  /** Onto stop i's page (its group is in the stop's own terms, `x` along the line from the stop's middle). */
+  standOn(i) {
+    this.i = i; this.X = i * this.GAP;
+    this.st.site[i].inner.add(this.fig.root);
+    this.st.site[i].inner.add(this.mark.m);
+    this.st.site[i].inner.add(this.blob);
+    this.grid = null;
+    this.flat = this.sheets(i);
+  }
+
+  /**
+   * What lies flat on stop i's page and is walked on (a street, a square, an apron, a sheet or two thick): the page
+   * itself is FLOOR, these stand a few hundredths above it, and without them its feet and its shadow sink into them.
+   */
+  sheets(i) {
+    const inner = this.st.site[i].inner, skip = new Set([this.fig.root, this.blob, this.mark.m]), out = [];
+    for (const q of this.K.pops) if (q.g) skip.add(q.g);
+    inner.updateMatrixWorld(true);
+    M1.copy(inner.matrixWorld).invert();
+    const look = (o) => {
+      if (skip.has(o) || !o.visible) return;
+      if (o.isMesh && o.geometry && !o.isInstancedMesh) {
+        if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+        B1.copy(o.geometry.boundingBox).applyMatrix4(M2.multiplyMatrices(M1, o.matrixWorld));
+        const area = (B1.max.x - B1.min.x) * (B1.max.z - B1.min.z);
+        if (B1.max.y - B1.min.y < 0.03 && B1.max.y > FLOOR + 0.002 && B1.max.y < 0.08 && area > 0.3) out.push(o);
+      }
+      for (const c of o.children) look(c);
+    };
+    look(inner);
+    return out;
+  }
+  /** The height of what it stands on at (x, z), in the stop's terms. */
+  ground(x, z) {
+    const L = this.flat;
+    if (!L || !L.length || this.i < 0) return FLOOR;
+    const inner = this.st.site[this.i].inner;
+    GA.set(this.X + x, 0.3, z).applyMatrix4(inner.matrixWorld);
+    GB.set(this.X + x, 0, z).applyMatrix4(inner.matrixWorld).sub(GA).normalize();
+    RC.set(GA, GB);
+    let y = FLOOR;
+    for (const h of RC.intersectObjects(L, false)) {
+      const ly = inner.worldToLocal(GA.copy(h.point)).y;
+      if (ly > y && ly < 0.09) y = ly;
+    }
+    return y;
+  }
+
+  /** Out of the cab, back through the gap and down onto the ground beside the line, and a few steps into the set. */
+  alight(i) {
+    const tx = this.st.x - i * this.GAP, gx = tx + ENGINE + GAP_X;
+    this.x = tx + ENGINE + CAB.x; this.y = CAB.y; this.z = CAB.z; this.yaw = 0;
+    this.standOn(i);
+    this.mode = 'script';
+    this.script = [
+      { face: Math.PI, dur: 0.3 },
+      { walk: [gx, 0], pace: WALK * 0.85 },
+      { face: HALF, dur: 0.22 },
+      { hop: [gx, FLOOR, DOOR_Z], h: 0.06, dur: 0.5 },
+      { fn: () => { this.mode = 'out'; this.goTo(clamp(gx + 0.15, -SIDE, SIDE), -1.25, false); } },
+    ];
+  }
+  /** Back to the gap behind the cab (running if it is far), up into it and forward to the controls. */
+  board() {
+    const tx = this.st.x - this.X, gx = tx + ENGINE + GAP_X, cx = tx + ENGINE + CAB.x;
+    this.cancel(true);
+    this.boarding = true;
+    const up = () => {
+      this.mode = 'script';
+      this.script = [
+        { face: -HALF, dur: 0.22 },
+        { hop: [gx, CAB.y, 0], h: 0.08, dur: 0.5 },
+        { face: 0, dur: 0.22 },
+        { walk: [cx, CAB.z], pace: WALK * 0.85 },
+        { fn: () => this.seat() },
+      ];
+    };
+    this.goTo(gx, DOOR_Z, Math.hypot(gx - this.x, DOOR_Z - this.z) > 1.1, up);
+  }
+
+  // ------------------------------------------------------------------ the plan of the page
+
+  /** Which of the set's cards stand on this stop's open page right now (a card lying flat is walked over). */
+  standing(q, i, B) { return q.si === i && q.z < 0 && q.fp && (q.pg < 0 || q.pg === B.page) && q.o > 0.35; }
+  /**
+   * The page as a grid of cells: open, low (a card under 0.15 tall: hopped), or shut (a card, grown by the room
+   * the figure takes). Cards stand and fold as pages turn, so it is drawn again twice a second while it is out.
+   */
+  plan(i, B) {
+    const x0 = -SIDE, z0 = B.zs + 0.3, nx = Math.ceil((2 * SIDE) / CELL), nz = Math.max(4, Math.ceil((FRONT - z0) / CELL));
+    let g = this.grid;
+    if (!g || g.nx !== nx || g.nz !== nz) g = { nx, nz, c: new Uint8Array(nx * nz), gs: new Float32Array(nx * nz), from: new Int32Array(nx * nz), shut: new Uint8Array(nx * nz) };
+    g.x0 = x0; g.z0 = z0; g.i = i; g.page = B.page;
+    g.c.fill(0);
+    const X = i * this.GAP;
+    for (const q of this.K.pops) {
+      if (!this.standing(q, i, B)) continue;
+      const fp = q.fp, low = fp.h < 0.15 ? 1 : 2;
+      const a0 = fp.x0 - X - RAD, a1 = fp.x1 - X + RAD;
+      const b0 = q.z - 0.04 - RAD, b1 = (q.dir < 0 ? Math.min(fp.z1, q.z + 0.12) : q.z + 0.05) + RAD;
+      const ix0 = Math.max(0, Math.floor((a0 - x0) / CELL)), ix1 = Math.min(nx - 1, Math.floor((a1 - x0) / CELL));
+      const iz0 = Math.max(0, Math.floor((b0 - z0) / CELL)), iz1 = Math.min(nz - 1, Math.floor((b1 - z0) / CELL));
+      for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) { const k = iz * nx + ix; if (g.c[k] < low) g.c[k] = low; }
+    }
+    this.grid = g;
+  }
+  cell(x, z) {
+    const g = this.grid;
+    if (!g) return 0;
+    const ix = Math.floor((x - g.x0) / CELL), iz = Math.floor((z - g.z0) / CELL);
+    if (ix < 0 || iz < 0 || ix >= g.nx || iz >= g.nz) return z > FRONT || z < g.z0 || Math.abs(x) > SIDE ? 3 : 0;
+    return g.c[iz * g.nx + ix];
+  }
+  shut(x, z) { const c = this.cell(x, z); return c >= 2; }
+  /** The open cell nearest to cell k (rings outwards), or -1. */
+  nearOpen(k) {
+    const g = this.grid, ix = k % g.nx, iz = (k / g.nx) | 0;
+    for (let r = 1; r < 30; r++) {
+      let best = -1, bd = Infinity;
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
+        const x = ix + dx, z = iz + dz;
+        if (x < 0 || z < 0 || x >= g.nx || z >= g.nz || g.c[z * g.nx + x] >= 2) continue;
+        const d = dx * dx + dz * dz;
+        if (d < bd) { bd = d; best = z * g.nx + x; }
+      }
+      if (best >= 0) return best;
+    }
+    return -1;
+  }
+  /** Whether it can go straight from a to b (a low card on the way is hopped, so that is clear too). */
+  clear(ax, az, bx, bz) {
+    const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / (CELL * 0.5));
+    for (let k = 1; k <= n; k++) if (this.shut(lerp(ax, bx, k / n), lerp(az, bz, k / n))) return false;
+    return true;
+  }
+  /** A way from here to there, round whatever stands between: A* over the cells, then pulled as straight as it goes. */
+  route(bx, bz) {
+    const g = this.grid;
+    if (!g) return [{ x: bx, z: bz }];
+    if (this.clear(this.x, this.z, bx, bz) && !this.shut(bx, bz)) return [{ x: bx, z: bz }];
+    const { nx, nz, c, gs, from, shut: done } = g;
+    const ci = (x, z) => clamp(Math.floor((z - g.z0) / CELL), 0, nz - 1) * nx + clamp(Math.floor((x - g.x0) / CELL), 0, nx - 1);
+    const s = ci(this.x, this.z);
+    let e = ci(bx, bz), exact = true;
+    if (c[e] >= 2) { e = this.nearOpen(e); exact = false; if (e < 0) return null; }
+    gs.fill(Infinity); from.fill(-1); done.fill(0);
+    const ex = e % nx, ez = (e / nx) | 0;
+    const h = (k) => { const dx = Math.abs((k % nx) - ex), dz = Math.abs(((k / nx) | 0) - ez); return Math.max(dx, dz) + 0.414 * Math.min(dx, dz); };
+    // A binary heap of [f, cell].
+    const hf = [], hk = [];
+    const push = (f, k) => { let i = hf.length; hf.push(f); hk.push(k); while (i > 0) { const p = (i - 1) >> 1; if (hf[p] <= hf[i]) break; [hf[p], hf[i]] = [hf[i], hf[p]]; [hk[p], hk[i]] = [hk[i], hk[p]]; i = p; } };
+    const pop = () => {
+      const k = hk[0], lf = hf.pop(), lk = hk.pop();
+      if (hf.length) {
+        hf[0] = lf; hk[0] = lk;
+        let i = 0;
+        for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < hf.length && hf[l] < hf[m]) m = l; if (r < hf.length && hf[r] < hf[m]) m = r; if (m === i) break; [hf[m], hf[i]] = [hf[i], hf[m]]; [hk[m], hk[i]] = [hk[i], hk[m]]; i = m; }
+      }
+      return k;
+    };
+    gs[s] = 0; push(h(s), s);
+    let found = false, n = 0;
+    while (hf.length && n++ < nx * nz * 2) {
+      const k = pop();
+      if (done[k]) continue;
+      done[k] = 1;
+      if (k === e) { found = true; break; }
+      const kx = k % nx, kz = (k / nx) | 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue;
+        const x = kx + dx, z = kz + dz;
+        if (x < 0 || z < 0 || x >= nx || z >= nz) continue;
+        const j = z * nx + x;
+        if (c[j] >= 2 || done[j]) continue;
+        if (dx && dz && (c[kz * nx + x] >= 2 || c[z * nx + kx] >= 2)) continue;     // never round a corner of a card
+        const w = gs[k] + (dx && dz ? 1.414 : 1) * (c[j] === 1 ? 3 : 1);
+        if (w < gs[j]) { gs[j] = w; from[j] = k; push(w + h(j), j); }
+      }
+    }
+    if (!found) return null;
+    const cells = [];
+    for (let k = e; k >= 0 && k !== s; k = from[k]) cells.push(k);
+    cells.reverse();
+    const pts = [{ x: this.x, z: this.z }, ...cells.map((k) => ({ x: g.x0 + ((k % nx) + 0.5) * CELL, z: g.z0 + (((k / nx) | 0) + 0.5) * CELL }))];
+    if (exact) pts[pts.length - 1] = { x: bx, z: bz };
+    // Pulled straight: from each point, on to the furthest one that can be gone to directly.
+    const out = [];
+    for (let i = 0; i < pts.length - 1;) {
+      let j = pts.length - 1;
+      while (j > i + 1 && !this.clear(pts[i].x, pts[i].z, pts[j].x, pts[j].z)) j--;
+      out.push(pts[j]);
+      i = j;
+    }
+    return out;
+  }
+  goTo(x, z, run, then = null) {
+    this.path = this.route(x, z) || [{ x, z }];
+    this.pace = run ? RUN : WALK;
+    this.then = then;
+  }
+  /** Stop what it was going to do (a touch it has not yet reached; a walk back to the train). */
+  cancel(keepAct = false) {
+    if (!keepAct && this.act && !this.act.fired) this.act = null;
+    this.path = null; this.then = null; this.boarding = false;
+  }
+
+  // ------------------------------------------------------------------ what it does
+
+  jump(boost = 1) {
+    if (this.mode !== 'out' || this.air || this.crouch > 0) return;
+    this.crouch = 0.075; this.boost = boost;
+  }
+  /**
+   * Go up to something that can be touched and have a go at it; the card answers when it is hit (`fire`). What it
+   * does is the thing's own (each has one of the three, and a second touch gets the next): a shove with both hands,
+   * a kick, or a jump and a punch at it.
+   */
+  use(c, B) {
+    if (this.mode !== 'out') return false;
+    const sx = clamp(c.at[0], -SIDE + 0.1, SIDE - 0.1), sz = clamp(c.at[2] + 0.16, B.zs + 0.4, FRONT - 0.04);
+    c.goes = (c.goes || 0) + 1;
+    let h = c.goes;
+    for (const ch of c.key) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+    const kind = ['push', 'leap', 'kick'][h % 3];
+    this.cancel();
+    this.act = { c, B, kind, t: -1, fired: false, went: false, end: kind === 'leap' ? 0.62 : 0.72 };
+    this.goTo(sx, sz, Math.hypot(sx - this.x, sz - this.z) > 1.3);
+    return true;
+  }
+  fire(A) {
+    A.fired = true;
+    this.watch = { at: A.c.at, t: 0 };                    // the lens opens out to see the card answer (rails.js `follow`)
+    A.c.t = 0;
+    if (A.c.burst && !this.K.reduced) A.B.burst = { at: A.c.at, t: 0 };
+    this.st.hits = (this.st.hits || 0) + 1;
+  }
+  /** Cards it brushes past give a little on their hinges. */
+  bump(dt) {
+    for (const q of this.bumped) { q.bump *= Math.exp(-5 * dt); if (q.bump < 1e-4) { q.bump = 0; this.bumped.delete(q); } }
+    if (this.v < 0.05 || this.mode !== 'out') return;
+    const B = this.st.books[this.i], X = this.X;
+    for (const q of this.K.pops) {
+      if (!this.standing(q, this.i, B)) continue;
+      if (this.x < q.fp.x0 - X - 0.02 || this.x > q.fp.x1 - X + 0.02 || Math.abs(this.z - (q.z + 0.03)) > RAD + 0.05) continue;
+      const k = 0.03 + 0.05 * clamp(this.v / RUN);
+      if ((q.bump || 0) < k) { q.bump = k; this.bumped.add(q); }
+    }
+  }
+  unbump() { for (const q of this.bumped) q.bump = 0; this.bumped.clear(); }
+
+  /**
+   * A card standing between the lens and the figure turns to tracing paper for as long as it is in the way, and
+   * back to card once it is not: the figure is never lost behind the set (the lens cannot go round among the cards,
+   * which fold away from it, and it only looks so far over them: rails.js `follow`).
+   */
+  ghost(S, st, dt) {
+    const out = this.mode !== 'cab' && this.i >= 0, B = out ? st.books[this.i] : null;
+    let px = 0, py = 0, pz = 0;
+    if (out) {
+      const o = st.site[this.i], c = S.camPos, cs = Math.cos(o.psi), sn = Math.sin(o.psi), wx = c.x - o.x, wz = c.z - o.z;
+      px = wx * cs - wz * sn; py = c.y - o.y; pz = wx * sn + wz * cs;
+    }
+    const X = this.X;
+    for (const q of out ? this.K.pops : this.ghosts) {
+      let want = 0;
+      if (out && this.standing(q, this.i, B) && q.z > this.z + 0.04 && pz > q.z + 0.03) {
+        for (const ty of [0.05, 0.2, 0.34]) {
+          const s = (q.z + 0.03 - pz) / (this.z - pz);
+          if (s <= 0 || s >= 1) continue;
+          const hx = px + (this.x - px) * s, hy = py + (this.y + ty - py) * s;
+          if (hx > q.fp.x0 - X - 0.06 && hx < q.fp.x1 - X + 0.06 && hy > -0.02 && hy < q.fp.h + 0.02) { want = 1; break; }
+        }
+      }
+      if (!want && !q.ghost) continue;
+      q.ghost = (q.ghost || 0) + (want - (q.ghost || 0)) * damp(want ? 9 : 4, dt);
+      if (!want && q.ghost < 0.01) { q.ghost = 0; veil(q, 1); this.ghosts.delete(q); continue; }
+      veil(q, 1 - 0.88 * q.ghost);
+      this.ghosts.add(q);
+    }
+  }
+
+  /**
+   * A tap on the picture while it is out (a point of the screen, as it was last drawn). On the figure: it jumps.
+   * On the train: it gets back in. On a card: it goes to the card's foot, on this side of it. Otherwise it goes to
+   * the place on the ground under the tap. Far, or tapped twice, it runs.
+   */
+  tap(S, st, tp) {
+    if (this.mode !== 'out' || !S.w_ || !S.h_) return;
+    const r = this.fig.root, B = st.books[this.i], X = this.X;
+    r.getWorldPosition(V1);
+    S.project(V1.x, V1.y, V1.z, PJ);
+    S.project(V1.x, V1.y + 0.36, V1.z, PJ2);
+    const hpx = Math.abs(PJ.y - PJ2.y), cx = (PJ.x + PJ2.x) / 2, cy = (PJ.y + PJ2.y) / 2;
+    if (Math.abs(tp.x - cx) < Math.max(24, hpx * 0.4) && Math.abs(tp.y - cy) < Math.max(30, hpx * 0.65)) { this.jump(); return; }
+    const o = st.site[this.i], cam = S.camera, cs = Math.cos(o.psi), sn = Math.sin(o.psi);
+    V2.set((tp.x / S.w_) * 2 - 1, 1 - (tp.y / S.h_) * 2, 0.5).unproject(cam).sub(cam.position);
+    const wx = cam.position.x - o.x, wz = cam.position.z - o.z;
+    const p = [wx * cs - wz * sn, cam.position.y - o.y, wx * sn + wz * cs], d = [V2.x * cs - V2.z * sn, V2.y, V2.x * sn + V2.z * cs];
+    const tx = st.x - X;
+    if (rayBox(p, d, [tx - 1.65, tx + 1.62, 0.04, 0.68, -0.24, 0.24]) < Infinity) { st.wantIn = true; return; }
+    let best = Infinity, to = null;
+    for (const q of this.K.pops) {
+      if (!this.standing(q, this.i, B) || Math.abs(d[2]) < 1e-6) continue;
+      const s = (q.z + 0.02 - p[2]) / d[2];
+      if (!(s > 0) || s >= best) continue;
+      const hx = p[0] + d[0] * s, hy = p[1] + d[1] * s;
+      if (hx < q.fp.x0 - X || hx > q.fp.x1 - X || hy < 0 || hy > q.fp.h) continue;
+      best = s; to = { x: hx, z: q.z + 0.15 };
+    }
+    const sg = d[1] < -1e-4 ? (FLOOR - p[1]) / d[1] : Infinity;
+    if (sg < best && sg < 1e4) to = { x: p[0] + d[0] * sg, z: p[2] + d[2] * sg };
+    if (!to) return;
+    to.x = clamp(to.x, -SIDE + 0.05, SIDE - 0.05);
+    to.z = clamp(to.z, (this.grid ? this.grid.z0 : -3.5) + 0.05, FRONT - 0.02);
+    const now = performance.now(), twice = this.lastTap && now - this.lastTap.t < 380 && Math.hypot(this.lastTap.x - tp.x, this.lastTap.y - tp.y) < 48;
+    this.lastTap = { t: now, x: tp.x, y: tp.y };
+    this.cancel();
+    this.goTo(to.x, to.z, twice || Math.hypot(to.x - this.x, to.z - this.z) > 1.0);
+    const m = this.mark;
+    m.t = 0; m.m.visible = true;
+    m.m.position.set(X + to.x, this.ground(to.x, to.z) + 0.002, to.z);
+  }
+
+  // ------------------------------------------------------------------ each frame
+
+  update(S, st, dt, t) {
+    const still = Math.abs(st.vel) < 0.05;
+    if (this.mode === 'cab') {
+      if (st.out && st.zone >= 0 && still && dt > 0) this.alight(st.zone);
+    } else if (!still || (st.zone >= 0 && st.zone !== this.i) || st.key == null || !String(st.key).startsWith('stop')) {
+      this.seat();                                      // the train is going (or the shot has gone): aboard at once
+    } else if (!st.out && this.mode === 'out' && !this.boarding) this.board();
+    else if (st.out && this.boarding && this.mode === 'out') this.cancel(true);
+    if (this.mode !== 'cab' && dt > 0) this.move(S, st, dt);
+    this.bump(dt);
+    if (dt > 0) this.ghost(S, st, dt);
+    // The mark where it was sent.
+    const m = this.mark;
+    if (m.m.visible) {
+      m.t += dt;
+      const k = clamp(m.t / 0.75);
+      m.m.scale.setScalar(0.7 + 1.1 * ease.out(k));
+      m.m.material.opacity = 0.85 * (1 - ease.inOut(k));
+      if (k >= 1 || this.mode !== 'out') m.m.visible = false;
+    }
+    const b = this.blob, h = Math.max(0, this.y - this.floor);
+    b.visible = this.mode !== 'cab' && h < 0.3;
+    if (b.visible) {
+      b.position.set(this.X + this.x, this.floor + 0.002, this.z);
+      b.scale.setScalar(1 + 1.4 * h);
+      b.material.opacity = 0.6 * clamp(1 - 3.2 * h);
+    }
+    this.pose(st, dt, t);
+  }
+
+  move(S, st, dt) {
+    const B = st.books[this.i];
+    if (!this.grid || this.grid.page !== B.page || (this.gridT -= dt) <= 0) {
+      this.plan(this.i, B);
+      this.gridT = 0.5;
+      // A card has come up where it stands (a page turned under it): it steps out of the way.
+      if (this.mode === 'out' && !this.path && !this.air && this.shut(this.x, this.z)) {
+        const g = this.grid, k = this.nearOpen(Math.floor((this.z - g.z0) / CELL) * g.nx + Math.floor((this.x - g.x0) / CELL));
+        if (k >= 0) this.goTo(g.x0 + ((k % g.nx) + 0.5) * CELL, g.z0 + (((k / g.nx) | 0) + 0.5) * CELL, false);
+      }
+    }
+    if (this.mode === 'script') { this.play(dt); this.vx = this.vz = 0; this.follow(st); return; }
+
+    // What it has been asked: the keys (camera-relative), a jump, the thing nearest it.
+    const keys = st.keys;
+    let dir = null, want = 0;
+    if (keys && (keys.x || keys.y)) {
+      S.camera.getWorldDirection(V1);
+      const o = st.site[this.i], cs = Math.cos(o.psi), sn = Math.sin(o.psi);
+      let fx = V1.x * cs - V1.z * sn, fz = V1.x * sn + V1.z * cs;
+      const l = Math.hypot(fx, fz) || 1;
+      fx /= l; fz /= l;
+      dir = { x: fx * keys.y - fz * keys.x, z: fz * keys.y + fx * keys.x };
+      want = keys.run ? RUN : WALK;
+      if (this.path || (this.act && !this.act.fired)) this.cancel();
+    } else if (this.path) {
+      let w = this.path[0];
+      while (w && Math.hypot(w.x - this.x, w.z - this.z) < (this.path.length > 1 ? 0.08 : Math.max(0.012, this.v * dt * 1.2))) {
+        if (this.path.length === 1) { this.x = w.x; this.z = w.z; }
+        this.path.shift(); w = this.path[0];
+      }
+      if (!w) {
+        this.path = null;
+        const f = this.then; this.then = null;
+        if (f) f();
+      } else {
+        const d = Math.hypot(w.x - this.x, w.z - this.z);
+        dir = { x: (w.x - this.x) / d, z: (w.z - this.z) / d };
+        want = this.pace * (this.path.length === 1 ? clamp(d / (this.pace > 1 ? 0.4 : 0.16), 0.3, 1) : 1);
+      }
+    }
+    if (st.jump) { st.jump = false; this.jump(); }
+    if (st.useNear) {
+      st.useNear = false;
+      let best = null, bd = 1.4;
+      for (const c of this.K.touches) {
+        if (c.si !== this.i || c.pg !== B.page) continue;
+        const dd = Math.hypot(c.at[0] - this.x, c.at[2] - this.z);
+        if (dd < bd) { bd = dd; best = c; }
+      }
+      if (best) this.use(best, B);
+    }
+
+    // A touch it has reached: it turns to face it, then has its go.
+    const A = this.act;
+    if (A && !this.path && !dir) {
+      if (A.t < 0) {
+        const e = wrap(Math.atan2(-(A.c.at[2] - this.z), A.c.at[0] - this.x) - this.yaw);
+        this.yaw += e * damp(14, dt);
+        if (Math.abs(e) < 0.14) A.t = 0;
+      } else {
+        A.t += dt;
+        if (A.kind === 'leap' && !A.went && A.t >= 0.02) { A.went = true; this.crouch = 0; this.jump(1.1); }
+        const hit = A.kind === 'push' ? 0.25 : A.kind === 'kick' ? 0.21 : -1;
+        if (!A.fired && (hit > 0 ? A.t >= hit : A.went && this.air && this.vy <= 0)) this.fire(A);
+        if (A.t >= A.end && !this.air && this.crouch <= 0 && (A.kind !== 'leap' || this.landT > 0.2)) { this.gaze = { at: A.c.at, t: 1.6 }; this.act = null; }
+      }
+    }
+
+    // Turning and pace. It turns towards where it is going before it gets up speed in that direction.
+    if (dir) {
+      const e = wrap(Math.atan2(-dir.z, dir.x) - this.yaw);
+      this.yaw += e * damp(this.air ? 4 : 13, dt);
+      want *= 0.2 + 0.8 * Math.max(0, Math.cos(e));
+    }
+    this.v += (want - this.v) * damp(this.air ? 0.8 : want > this.v ? 7 : 11, dt);
+    const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+    let nx = this.x + fx * this.v * dt, nz = this.z + fz * this.v * dt;
+    // Into a card, it slides along it; out of bounds it stops. (If it is already in one, it may walk out.)
+    if (this.shut(nx, nz) && !this.shut(this.x, this.z)) {
+      if (!this.shut(nx, this.z)) nz = this.z;
+      else if (!this.shut(this.x, nz)) nx = this.x;
+      else { nx = this.x; nz = this.z; this.v *= 0.5; }
+    }
+    // Something low just ahead: over it.
+    const ahead = 0.07 + this.v * 0.13;
+    if (!this.air && this.crouch <= 0 && this.v > 0.15 && this.cell(this.x + fx * ahead, this.z + fz * ahead) === 1) this.jump(0.85);
+    this.vx = (nx - this.x) / dt; this.vz = (nz - this.z) / dt;
+    this.x = nx; this.z = nz;
+
+    // Up and down (on whatever lies under it: the page, or a sheet laid on it).
+    const fl = (this.floor = this.ground(this.x, this.z));
+    if (this.crouch > 0) { this.crouch -= dt; if (this.crouch <= 0) { this.crouch = 0; this.vy = LEAP * this.boost; this.air = true; } }
+    if (this.air) {
+      this.vy -= G * dt;
+      this.y += this.vy * dt;
+      if (this.y <= fl) { this.landK = clamp(-this.vy / LEAP, 0.4, 1); this.y = fl; this.air = false; this.vy = 0; this.landT = 0; }
+    } else this.y = fl;
+    this.landT += dt;
+    if (this.gaze && (this.gaze.t -= dt) <= 0) this.gaze = null;
+    if (this.watch && (this.watch.t += dt) > 2.6) this.watch = null;
+    this.follow(st);
+  }
+
+  /** The lens follows it (rails.js `follow`): where it is, a little ahead of where it is going. */
+  follow(st) {
+    st.walkTo = { x: this.x + this.vx * 0.3, z: this.z + this.vz * 0.3, k: 1 };
+  }
+
+  /** Climbing in or out: a few set moves, one after another. */
+  play(dt) {
+    const s = this.script && this.script[0];
+    if (!s) { this.script = null; if (this.mode === 'script') this.mode = 'out'; return; }
+    if (s.t == null) { s.t = 0; s.x0 = this.x; s.y0 = this.y; s.z0 = this.z; s.yaw0 = this.yaw; }
+    s.t += dt;
+    let done = false;
+    this.v = 0;
+    if (s.face != null) {
+      const k = clamp(s.t / s.dur);
+      this.yaw = s.yaw0 + wrap(s.face - s.yaw0) * ease.inOut(k);
+      this.v = 0.22 * Math.sin(Math.PI * k);              // (a shuffle of the feet as it turns)
+      done = k >= 1;
+    } else if (s.walk) {
+      const [wx, wz] = s.walk, dx = wx - this.x, dz = wz - this.z, d = Math.hypot(dx, dz), sp = s.pace || WALK;
+      if (d <= sp * dt) { this.x = wx; this.z = wz; done = true; }
+      else { this.x += (dx / d) * sp * dt; this.z += (dz / d) * sp * dt; this.v = sp; }
+    } else if (s.hop) {
+      // A crouch, then up and over in an arc, and down into a landing.
+      const pre = 0.09, k = clamp((s.t - pre) / (s.dur - pre)), [hx, hy, hz] = s.hop;
+      this.crouch = s.t < pre ? 0.01 : 0;
+      this.x = lerp(s.x0, hx, k); this.z = lerp(s.z0, hz, k);
+      const y = lerp(s.y0, hy, k) + 4 * s.h * k * (1 - k);
+      this.vy = dt > 0 && k > 0 ? (y - this.y) / dt : 0;
+      this.y = y;
+      this.air = k > 0 && k < 1;
+      done = k >= 1;
+      if (done) { this.air = false; this.vy = 0; this.landT = 0; this.landK = 0.6; this.crouch = 0; }
+    } else done = true;
+    if (done) { this.script.shift(); if (s.fn) s.fn(); }
+  }
+
+  // ------------------------------------------------------------------ its pose
+
+  pose(st, dt, t) {
+    const F = this.fig, P = this.P, Q = this.Q;
+    if (this.mode === 'cab') {
+      // At the controls. The regulator comes back as the train pulls away (or as Drive asks), and on the pull away
+      // it reaches up for the whistle.
+      const acc = dt > 0 ? (st.vel - this.vel0) / dt : 0, drv = st.drive;
+      if (dt > 0 && Math.abs(this.vel0) < 0.06 && Math.abs(st.vel) >= 0.06) this.whistle = 1;
+      this.vel0 = st.vel;
+      const want = drv ? (drv.hold ? 1 : 0) : clamp(acc * 0.7, 0, 1);
+      this.thr += (want - this.thr) * damp(4, dt);
+      if (this.whistle > 0) this.whistle = Math.max(0, this.whistle - dt / 1.1);
+      rest(P, t);
+      P[SW + 1] = 1.05 + 0.3 * this.thr; P[ELB + 1] = 1.0 - 0.35 * this.thr; P[OUT + 1] = 0.16;   // on the regulator
+      P[SW] = 0.5; P[ELB] = 1.45; P[OUT] = -0.55;                                                // an elbow on the sill
+      P[LEAN] = -0.05 - 0.12 * this.thr;
+      P[HY] = -0.4 * smooth(0.2, 0.9, Math.sin(t * 0.23 + 1)) + 0.1 * Math.sin(t * 0.61);    // up the line, and now and then out of the window
+      P[HZ] = 0.04;
+      P[WIND] = clamp(Math.abs(st.vel) / 4.5);
+      if (this.whistle > 0) {
+        const k = Math.sin(Math.PI * (1 - this.whistle));
+        P[SW] = lerp(P[SW], 2.75, k); P[ELB] = lerp(P[ELB], 0.3, k); P[OUT] = lerp(P[OUT], -0.12, k); P[HZ] += 0.2 * k;
+      }
+      if (this.lever) this.lever.rotation.z = 0.3 - 0.75 * this.thr;
+      this.apply(P, t);
+      return;
+    }
+    if (this.lever) this.lever.rotation.z = 0.3;
+    // Its gait: how much it is walking, how much of that is a run, and where in the stride its legs are.
+    const sp = this.air ? 0 : this.v;
+    this.amt += (clamp(sp / (WALK * 0.6)) - this.amt) * damp(10, dt);
+    this.runK += (smooth(WALK * 1.05, RUN * 0.9, this.v) - this.runK) * damp(6, dt);
+    if (!this.air) this.phase += (sp / lerp(STRIDE[0], STRIDE[1], this.runK)) * TAU * dt;
+    rest(P, t);
+    gait(P, this.phase, this.amt, this.runK);
+    // Where it looks: at what it has just hit, or something near it that can be touched, or about.
+    const B = st.books[this.i], X = this.X;
+    let tgt = this.gaze ? this.gaze.at : this.act ? this.act.c.at : null;
+    if (!tgt && this.v < 0.1 && B) {
+      let bd = 1.1;
+      for (const c of this.K.touches) {
+        if (c.si !== this.i || c.pg !== B.page) continue;
+        const d = Math.hypot(c.at[0] - this.x, c.at[2] - this.z);
+        if (d < bd) { bd = d; tgt = c.at; }
+      }
+    }
+    let ly = 0.3 * Math.sin(t * 0.37) * (1 - this.amt), lz = 0;
+    if (tgt) {
+      const dx = tgt[0] - this.x, dz = tgt[2] - this.z;
+      ly = clamp(wrap(Math.atan2(-dz, dx) - this.yaw), -1.1, 1.1);
+      lz = clamp(Math.atan2(tgt[1] - (this.y + 0.27), Math.hypot(dx, dz)), -0.3, 0.55);
+    }
+    this.look.y += (ly - this.look.y) * damp(5, dt);
+    this.look.z += (lz - this.look.z) * damp(5, dt);
+    P[HY] += this.look.y * (1 - 0.6 * this.amt);
+    P[HZ] += this.look.z * (1 - 0.6 * this.amt);
+    void X;
+
+    // In the air: tucked going up, reaching for the ground coming down.
+    this.airK += ((this.air ? 1 : 0) - this.airK) * damp(this.air ? 22 : 14, dt);
+    if (this.airK > 0.002) {
+      rest(Q, t);
+      const u = smooth(0.5, -0.5, this.vy);              // 0 rising … 1 falling
+      Q[HIP] = lerp(0.8, 0.3, u); Q[HIP + 1] = lerp(0.2, -0.05, u);
+      Q[KNEE] = lerp(1.35, 0.45, u); Q[KNEE + 1] = lerp(0.75, 0.3, u);
+      Q[SW] = lerp(2.5, 1.1, u); Q[SW + 1] = lerp(2.1, 1.2, u);
+      Q[OUT] = lerp(-0.3, -0.95, u); Q[OUT + 1] = lerp(0.3, 0.95, u);
+      Q[ELB] = Q[ELB + 1] = lerp(0.3, 0.2, u);
+      Q[LEAN] = lerp(-0.14, 0.02, u) - 0.2 * this.runK;
+      Q[SQ] = lerp(1.07, 0.99, u);
+      Q[HZ] = lerp(0.15, -0.1, u);
+      Q[WIND] = 0.5;
+      Q[HY] = P[HY];
+      mixP(P, Q, this.airK);
+    }
+    // Crouched: before a jump, and as it lands (as deep as it came down hard).
+    const crouch = Math.max(this.crouch > 0 ? 1 : 0, (1 - ease.out(clamp(this.landT / 0.24))) * this.landK);
+    this.ck = (this.ck || 0) + (crouch - (this.ck || 0)) * damp(this.crouch > 0 ? 40 : 30, dt);
+    if (this.ck > 0.002) {
+      const c = this.ck;
+      P[HIP] += 0.55 * c; P[HIP + 1] += 0.55 * c; P[KNEE] += 1.05 * c; P[KNEE + 1] += 1.05 * c;
+      P[LEAN] -= 0.3 * c; P[SW] -= 0.55 * c; P[SW + 1] -= 0.55 * c; P[SQ] *= 1 - 0.08 * c; P[HZ] += 0.25 * c;
+    }
+    // Having a go at something.
+    const A = this.act, aw = A && A.t >= 0 ? smooth(0, 0.06, A.t) * (A.kind === 'leap' ? 1 - smooth(0.1, 0.32, this.landT * (this.air ? 0 : 1)) * (A.fired ? 1 : 0) : 1 - smooth(A.end - 0.3, A.end, A.t)) : 0;
+    this.actK += (aw - this.actK) * damp(A ? 30 : 10, dt);
+    if (this.actK > 0.002 && A) {
+      Q.set(P);
+      const tt = Math.max(0, A.t);
+      if (A.kind === 'push') {
+        const wind = smooth(0, 0.16, tt), go = smooth(0.15, 0.27, tt);
+        Q[LEAN] = lerp(0.14 * wind, -0.36, go);
+        Q[HIP] = lerp(0.05, 0.62, go); Q[KNEE] = lerp(0.3 * wind, 0.58, go); Q[HIP + 1] = lerp(0, -0.4, go); Q[KNEE + 1] = 0.08;
+        Q[SW] = Q[SW + 1] = lerp(-0.45 * wind, 1.5, go); Q[ELB] = Q[ELB + 1] = lerp(1.3 * wind + 0.2, 0.1, go);
+        Q[OUT] = -0.06; Q[OUT + 1] = 0.06; Q[FWD] = 0.024 * go; Q[HZ] = 0.15; Q[HY] = 0;
+      } else if (A.kind === 'kick') {
+        const wind = smooth(0, 0.14, tt), go = smooth(0.13, 0.24, tt);
+        Q[HIP + 1] = lerp(-0.6 * wind, 1.35, go); Q[KNEE + 1] = lerp(1.0 * wind, 0.05, go);
+        Q[HIP] = 0.04; Q[KNEE] = 0.2;
+        Q[LEAN] = lerp(-0.1 * wind, 0.2, go);
+        Q[SW] = lerp(0, 0.85, go); Q[SW + 1] = lerp(0.4 * wind, -0.7, go); Q[OUT] = -0.5; Q[OUT + 1] = 0.5; Q[ELB] = Q[ELB + 1] = 0.5;
+        Q[HZ] = -0.1; Q[HY] = 0;
+      } else {
+        const up = A.went ? smooth(0.0, 0.2, tt) : 0;
+        Q[SW + 1] = lerp(0.6, 3.05, up); Q[ELB + 1] = lerp(0.6, 0.04, up); Q[OUT + 1] = 0.06;
+        Q[SW] = -0.3; Q[OUT] = -0.5; Q[ELB] = 0.9;
+        if (this.air) { Q[HIP] = 0.95; Q[KNEE] = 1.45; Q[HIP + 1] = 0.08; Q[KNEE + 1] = 0.35; }
+        Q[HZ] = 0.5; Q[HY] = 0;
+      }
+      mixP(P, Q, this.actK);
+    }
+    P[WIND] = Math.max(P[WIND], clamp(this.v / RUN) * 0.9, this.air ? 0.45 : 0);
+    this.apply(P, t);
+    this.fig.root.position.set(this.X + this.x, this.y, this.z);
+    this.fig.root.rotation.set(0, this.yaw, 0);
+  }
+
+  apply(P, t) {
+    const F = this.fig;
+    let depth = 0;
+    for (let j = 0; j < 2; j++) {
+      const h = P[HIP + j], k = P[KNEE + j], s = P[SPREAD + j];
+      // The body stands on whichever foot reaches lower (so a stride lowers it, a crouch sits it down).
+      depth = Math.max(depth, (PELVIS + THIGH * Math.cos(h) + SHIN * Math.cos(h - k)) * Math.cos(s));
+      const L = F.legs[j];
+      L.hip.rotation.set(s, 0, h);
+      L.knee.rotation.z = -k;
+      L.ankle.rotation.z = -(h - k) + P[ANK + j];
+      const A = F.arms[j];
+      A.sh.rotation.set(P[OUT + j], 0, P[SW + j]);
+      A.el.rotation.z = P[ELB + j];
+    }
+    F.body.position.set(P[FWD], FOOT + depth + P[BY], 0);
+    F.body.rotation.set(P[ROLL], -P[TWIST] * 0.5, 0);
+    F.chest.rotation.set(0, P[TWIST] * 1.5, P[LEAN]);
+    const sq = P[SQ], w = 1 / Math.sqrt(sq);
+    F.chest.scale.set(w, sq, w);
+    F.head.rotation.set(0, P[HY], P[HZ]);
+    // The scarf's end streams back on the wind and flutters; still, it hangs and sways a little.
+    const wnd = clamp(P[WIND]), fr = lerp(2.2, 17, wnd), amp = lerp(0.07, 0.3, wnd);
+    F.tail.forEach((g, k) => {
+      g.rotation.z = (k ? -lerp(0.05, 0.22, wnd) : -lerp(0.12, 1.4, wnd)) + Math.sin(t * fr - k * 1.3) * amp;
+      g.rotation.x = Math.sin(t * fr * 0.7 + k) * amp * 0.6;
+    });
+  }
+}
+
+/**
+ * A card at `a` of its full opacity: as tracing paper (its own materials, made see-through) below 1, and back to
+ * the materials it was built with at 1. What glows on it goes out while it is see-through.
+ */
+function veil(q, a) {
+  q.g.traverse((m) => {
+    if (!m.isMesh) return;
+    const u = m.userData;
+    if (a >= 0.999) {
+      if (u.solid) { m.material = u.solid; u.solid = null; }
+      if (u.dim) { m.visible = true; u.dim = false; }
+      return;
+    }
+    if (!u.solid) {
+      const list = Array.isArray(m.material) ? m.material : [m.material];
+      if (!list.every((x) => x.isMeshStandardMaterial)) { if (m.visible) { m.visible = false; u.dim = true; } return; }
+      u.solid = m.material;
+      u.ghost = u.ghost || list.map((x) => { const c = x.clone(); c.transparent = true; c.depthWrite = false; return c; });
+      m.material = Array.isArray(u.solid) ? u.ghost : u.ghost[0];
+    }
+    if (u.ghost) for (const x of u.ghost) x.opacity = a;
+  });
+}
+
+/** At rest: standing easy, breathing. */
+function rest(P, t) {
+  P.fill(0);
+  P[SQ] = 1 + 0.012 * Math.sin(t * 2.2);
+  P[OUT] = -0.14; P[OUT + 1] = 0.14;
+  P[ELB] = P[ELB + 1] = 0.22;
+  P[SW] = P[SW + 1] = 0.05;
+  P[SPREAD] = -0.035; P[SPREAD + 1] = 0.035;
+  P[KNEE] = P[KNEE + 1] = 0.05;
+  P[HIP] = P[HIP + 1] = 0.025;
+  P[LEAN] = 0.015 * Math.sin(t * 1.1);
+}
+
+/** Walking (`a`, 0…1) and how much of it is a run (`r`): the legs swing and fold through, the arms swing against them. */
+function gait(P, ph, a, r) {
+  if (a < 1e-3) return;
+  const s = Math.sin(ph), c = Math.cos(ph);
+  const A = lerp(0.42, 0.9, r), kb = lerp(0.45, 1.6, r), k0 = lerp(0.04, 0.22, r), sw = lerp(0.34, 1.0, r), el = lerp(0.12, 1.25, r);
+  P[HIP] += A * s * a; P[HIP + 1] -= A * s * a;
+  P[KNEE] += (kb * Math.max(0, c) + k0) * a; P[KNEE + 1] += (kb * Math.max(0, -c) + k0) * a;
+  P[ANK] -= 0.25 * Math.max(0, -s) * a; P[ANK + 1] -= 0.25 * Math.max(0, s) * a;      // the trailing foot comes up on its toes
+  P[BY] += lerp(0, 0.012, r) * Math.abs(c) * a;                                         // (running, it is off the ground between strides)
+  P[LEAN] -= lerp(0.07, 0.34, r) * a;
+  P[TWIST] += 0.13 * s * a;
+  P[SW] -= sw * s * a; P[SW + 1] += sw * s * a;
+  P[ELB] += el * a; P[ELB + 1] += el * a;
+  P[OUT] -= 0.06 * r * a; P[OUT + 1] += 0.06 * r * a;
+  P[HZ] += lerp(0.04, 0.2, r) * a;
+  P[HY] -= 0.1 * s * a;
+}
+
+export function makeWalker(K, st, C, GAP) {
+  return new Walker(K, st, C, GAP);
+}

@@ -81,6 +81,7 @@ import * as THREE from 'three';
 import { TAU, CARD, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, glowMat, disposeTree, LIGHT_ONLY } from './kit.js';
 import { FONT, num } from './util.js';
 import { spreads } from './spreads.js';
+import { makeWalker } from './walker.js';
 
 const GAP = 26;                 // track between two stops
 const LEVEL = 4.1;              // half of a stop's level: straight track, on a terrace of its own
@@ -2281,6 +2282,61 @@ function foot(S, st, i, tall) {
   f.light = lamp3(o, clamp(st.x - i * GAP, -LEVEL, LEVEL));
   return f;
 }
+// With the paper figure (walker.js) it is the figure that gets out, and the lens follows it: from the outer side
+// of the line still, and a little from up it, as low as it can stand and still see the figure over whatever is
+// between them (the train, a card in front of it), and as near as it can stand without being in any card's room
+// (each card's strip and a little round it, up to a little over its top), so the standpoint itself meets nothing.
+function follow(S, st, i, tall) {
+  const o = st.site[i], F = st.fig, w = st.walk, g = st.cutT, X = i * GAP, dt = st.dt || 0;
+  const th = -22 + 4 * Math.sin(g * 0.11), ct = Math.cos(th / DEG), tt = Math.tan(th / DEG), fy = F.y + 0.24;
+  const over = (x0, x1, z, h) => {
+    const dz = z - w.z, x = w.x + dz * tt;
+    return dz > 0.03 && x > x0 - 0.15 && x < x1 + 0.15 ? Math.atan2(h + 0.1 - fy, dz / ct) * DEG : 0;
+  };
+  // (Over the train always; over a card only so far: one that is still in the way turns to tracing paper, walker.js.)
+  let need = 0;
+  for (const q of st.tops[i]) need = Math.max(need, over(q.x0 - X, q.x1 - X, q.z + 0.06, q.h));
+  const tx = st.x - X;
+  need = Math.max(Math.min(need, 50), over(tx - 1.7, tx + 1.66, 0.24, 0.66));
+  const el = clamp(need + 2, 16, 54), ce = Math.cos(el / DEG), se = Math.sin(el / DEG), sx = Math.sin(th / DEG) * ce, sz = ct * ce;
+  const free = (D) => {
+    const cx = w.x + D * sx, cy = fy + D * se, cz = w.z + D * sz;
+    if (cz > -0.5 && cz < 0.5 && cy < 1.0 && cx > tx - 1.95 && cx < tx + 1.95) return false;
+    for (const q of st.tops[i]) if (cx > q.x0 - X - 0.25 && cx < q.x1 - X + 0.25 && cz > q.z - 0.3 && cz < q.z + 0.4 && cy < q.h + 0.3) return false;
+    return true;
+  };
+  // Something it has just hit is answering: the lens opens out and up to take the card in, then comes back.
+  const wa = F.watch, wk = wa ? Math.sin(Math.PI * clamp(wa.t / 2.6)) : 0;
+  let D = (tall ? 2.0 : 1.7) * (1 + (wa ? clamp((wa.at[1] + 0.5) / 1.2, 0.4, 1.6) : 0) * wk);
+  while (D < 9 && !free(D)) D += 0.08;
+  const cam = F.cam || (F.cam = { el, D }), k = dt > 0 ? damp(2.2, dt) : 1;
+  cam.el += (el - cam.el) * k; cam.D += (D - cam.D) * k;
+  const fov = tall ? 54 : 46;
+  const f = { box: [0.01, 2 * cam.D * Math.tan((fov * Math.PI) / 360)], shift: [0, tall ? -0.12 : -0.08] };
+  f.at = rel(o, w.x, wa ? lerp(fy, fy + wa.at[1] * 0.4, wk) : fy, w.z);
+  f.az = o.deg + th;
+  f.el = cam.el;
+  f.focus = 0; f.fov = fov; f.tilt = 0.6; f.band = 0.1 + 0.25 * wk; f.stop = i;
+  f.aim = rel(o, w.x, F.y, w.z);
+  f.aim2 = rel(o, w.x, F.y + 0.38, w.z);
+  f.light = lamp3(o, clamp(w.x, -LEVEL, LEVEL));
+  return f;
+}
+/** Driving: from behind the cab and out to the side, the driver at its window and the line running on ahead. */
+function cabin(S, st, tall) {
+  const k = clamp(Math.abs(st.vel) / 5), g = st.cutT;
+  const o = st.path.at(st.x + 1.05, TR), deg = o.psi * DEG;
+  const D = (tall ? 3.3 : 2.6) * (1 + 0.2 * k), fov = tall ? 50 : 40;
+  const f = { box: [0.01, 2 * D * Math.tan((fov * Math.PI) / 360)], shift: [0, tall ? -0.14 : -0.08] };
+  f.at = rel(o, 0.3 + 0.5 * k, 0.4, 0);
+  f.az = deg - lerp(44, 54, k) + 2.5 * Math.sin(g * 0.27);
+  f.el = lerp(15, 11, k) + 0.8 * Math.sin(g * 0.31 + 1);
+  f.focus = 0; f.fov = fov; f.tilt = 0.45; f.band = 0.2;
+  f.aim = rel(o, -0.29, 0.45, 0.05);
+  f.aim2 = rel(o, 1.4, 0.3, 0);
+  f.light = lamp3(o, 0);
+  return f;
+}
 // A stop as a picture to post. The share sheet borrows the stage (share.js, chapterloop.js) and asks for the ride
 // with `share`: the train standing at one stop, its book open at one page, and this framing for as long as it is
 // lent: three-quarters and from above, as a stop is always first seen, with the set in the upper part of the frame
@@ -2384,12 +2440,16 @@ function direct(S, st, dt) {
   let inStop = st.zone === near;
   if (off < LEAVE) inStop = true; else if (off > ARRIVE) inStop = false; else if (toward > 0.02) inStop = true; else if (toward < -0.02) inStop = false;
   const to = st.to ?? near, far = (st.span || 0) > 1.5 && !(inStop && near === to);
+  const drv = st.drive, away = !!(st.fig && st.fig.away);
   let key;
   if (far) key = 'run';                                           // a long run is watched from far off
   else if (pos < -ARRIVE) key = 'open';                           // rolling in to the first stop
+  // Driving (journey.js `drive`): over the driver's shoulder, the line ahead, for as long as the train is under way
+  // and a moment after it has drawn up.
+  else if (drv && !away && (drv.v > 0.0015 || drv.hold || drv.halt < 1.2)) key = 'drive';
   else if (inStop) key = st.done && near === n - 1 ? 'finale' : 'stop' + near;
   else { const j = clamp(Math.floor(pos), 0, n - 2); key = (S.reduced ? 'wide' : LEGS[j % LEGS.length]) + j; }
-  st.zone = inStop && key !== 'run' && key !== 'open' ? near : -1;   // the Journey shows a stop's words while this says so
+  st.zone = inStop && key !== 'run' && key !== 'open' && key !== 'drive' ? near : -1;   // the Journey shows a stop's words while this says so
 
   if (key !== st.key) {
     // Two moves are not cuts: the pull-back that ends the ride, and one wide shot handing over to another.
@@ -2406,14 +2466,15 @@ function direct(S, st, dt) {
     f = master(S, st, near, tall);
     if (st.share) { st.in = 0; st.last = f = posed(S, st, near); return f; }       // lent to the share sheet: one framing, held
     // …and then it goes in (see `close`), and stays in until the cut away, a page being turned, or a hand asking.
-    const B = st.books[near], busy = !!B.turn || (st.pgAt === near && clamp(st.pg | 0, 0, B.n - 1) !== B.page) || !!st.read;
-    // (Out of the train the lens goes in at once, and with reduced motion too: it was asked for. There it cuts.)
-    const out = !!st.out && st.to === near, q = S.reduced ? 1e3 : 1;
+    // (Out of the train the lens goes in at once, and with reduced motion too: it was asked for. There it cuts. With
+    // the figure it stays out until the figure is back at the controls, and stays on it while what it hit answers.)
+    const out = (!!st.out || away) && st.to === near, q = S.reduced ? 1e3 : 1;
+    const B = st.books[near], busy = !!B.turn || (st.pgAt === near && clamp(st.pg | 0, 0, B.n - 1) !== B.page) || (!!st.read && !(st.fig && out));
     st.bow = !busy && (out || (!S.reduced && st.act[near] > (B.page ? IN_AT2 : IN_AT) - BOW));
     st.bowT = st.bow ? st.bowT + dt : 0;                             // (the words have BOW to leave in, whenever it goes)
     st.in = clamp(st.in + (st.bow && st.bowT >= BOW ? (dt / IN_DUR) * q : (-dt / OUT_DUR) * q));
     // …and from there, or straight from the composed shot, down to where the visitor stands.
-    if (out && !st.walk) { st.walk = standAt(st, near, tall); st.walkTo = { ...st.walk }; }
+    if (out && !st.walk) { st.walk = st.fig ? { x: st.fig.x, z: st.fig.z, k: 1 } : standAt(st, near, tall); st.walkTo = { ...st.walk }; }
     st.foot = clamp(st.foot + (out ? (dt / FOOT_DUR) * q : (-dt / FOOT_BACK) * q));
     if (st.walk) {
       const w = st.walk, to = st.walkTo, k = damp(2.2, dt);
@@ -2422,7 +2483,7 @@ function direct(S, st, dt) {
     }
     if (st.in > 0) {
       let c = close(S, st, near, tall);
-      if (st.foot > 0 && st.walk) c = blend(c, foot(S, st, near, tall), ease.inOut(st.foot));
+      if (st.foot > 0 && st.walk) c = blend(c, st.fig ? follow(S, st, near, tall) : foot(S, st, near, tall), ease.inOut(st.foot));
       f = blend(f, c, ease.inOut(st.in));
     }
   }
@@ -2430,6 +2491,7 @@ function direct(S, st, dt) {
   else if (key === 'open') { const a = ease.inOut(smooth(START, -ARRIVE, pos)); f = wide(st, tall, lerp(-46, -22, a), lerp(1.1, 0.96, a), 0, lerp(0.05, 0.4, a)); }
   else if (key === 'run') { const mid = (st.runFrom + to) / 2; f = wide(st, tall, st.path.at((mid + (clamp(pos, 0, n - 1) - mid) * 0.45) * GAP, TR).psi * DEG + 10, 1, 0, 0.5); }
   // The end: back out to all of it, the whole way down now lit, and the lens keeps going round.
+  else if (key === 'drive') f = cabin(S, st, tall);
   else if (key === 'finale') { const q = Math.max(0, st.cutT - 4); f = wide(st, tall, st.site[n - 1].deg + 24 + 1.6 * (q - 2 * (1 - Math.exp(-q / 2))), tall ? 1 : 1.16, 1, 0.3); }
   else f = leg(S, st, key, tall);
   if (st.move) {
@@ -2513,13 +2575,17 @@ export const rails = {
     for (const B of st.books) B.tops = B.focus.map(() => []);
     for (const q of K.pops) {
       if (q.stop == null) continue;
-      const fp = footprint(q), c = { x0: fp.x0, x1: fp.x1, h: fp.h, z: q.z, name: q.name };
+      const fp = (q.fp = footprint(q)), c = { x0: fp.x0, x1: fp.x1, h: fp.h, z: q.z, name: q.name };
       st.books[q.si].tops.forEach((list, p) => { if (q.pg < 0 || q.pg === p) list.push(c); });
     }
     st.tops = st.books.map((B) => B.tops[0]);
     st.drop = 0; st.fit = 0;
     st.pg = 0; st.pgAt = -1; st.read = false; st.poke = null; st.spots = []; st.spotN = 0; st.bowT = 0;
     st.out = false; st.foot = 0; st.walk = st.walkTo = null; st.tapAt = null; st.walkBy = 0;   // a visitor off the train (see `foot`)
+    // …who is a paper figure (walker.js): it drives the train, and gets out and walks about. What the Journey asks of
+    // it: the keys held, a jump, the thing nearest it, back aboard (from a tap on the train), and Drive.
+    st.fig = makeWalker(K, st, C, GAP);
+    st.keys = null; st.jump = false; st.useNear = false; st.wantIn = false; st.drive = null; st.hits = 0;
     st.in = 0;                                // how far the lens has gone in at this stop (0 the composed shot … 1 in)
 
     st.pos = p.at ?? 0;
@@ -2608,9 +2674,11 @@ export const rails = {
     // A hand has touched something (the Journey says what, `st.poke`): it answers, and throws up a few notes.
     if (st.poke != null) {
       const B = st.books[clamp(st.pgAt, 0, st.n - 1)], c = K.touches.find((q) => q.si === B.i && q.pg === B.page && q.key === st.poke);
-      if (c) { c.t = 0; if (c.burst && !K.reduced) B.burst = { at: c.at, t: 0 }; }
-      // (Out of the train, what is touched is walked up to.)
-      if (c && st.out && st.walk) st.walkTo = { x: clamp(c.at[0], -WALK.x, WALK.x), z: clamp(c.at[2], WALK.z[0], WALK.z[1]), k: 0.84 };
+      // (Out of the train the figure goes up to it and has a go, and it answers when it is hit: walker.js `use`.)
+      if (!(c && st.fig && st.fig.mode === 'out' && st.fig.use(c, B))) {
+        if (c) { c.t = 0; if (c.burst && !K.reduced) B.burst = { at: c.at, t: 0 }; }
+        if (c && st.out && st.walk && !st.fig) st.walkTo = { x: clamp(c.at[0], -WALK.x, WALK.x), z: clamp(c.at[2], WALK.z[0], WALK.z[1]), k: 0.84 };
+      }
       st.poke = null;
     }
     for (let i = 0; i < st.n; i++) { const B = st.books[i]; if (B.burst && (B.burst.t += dt) > 1.7) B.burst = null; turnBook(st, i, dt, x); }
@@ -2621,7 +2689,7 @@ export const rails = {
       q.r = up ? Math.min(1, q.r + dt / UP) : Math.max(0, q.r - dt / DOWN);
       q.o += (openAt(q.r, K.reduced) - q.o) * k;
       const breathe = K.reduced ? 0 : Math.sin(t * 0.8 + q.ph) * 0.011 * clamp(q.o);
-      q.g.rotation.x = q.dir * (HALF * (1 - q.o) - breathe + q.kick * clamp(q.o));
+      q.g.rotation.x = q.dir * (HALF * (1 - q.o) - breathe + (q.kick + (q.bump || 0)) * clamp(q.o));
     }
     // (An act, a flock or a wheel belongs to a page: its clock runs only while that page is the open one.)
     const now = (c) => (c.si < 0 ? 0 : c.pg < 0 || st.books[c.si].page === c.pg ? A[c.si] : 0);
@@ -2702,7 +2770,8 @@ export const rails = {
     if (st.tapAt || st.walkBy) {
       const tp = st.tapAt, by = st.walkBy, i = st.zone;
       st.tapAt = null; st.walkBy = 0;
-      if (i >= 0 && st.out && st.walk && st.walkTo) {
+      if (st.fig) { if (tp && st.fig.mode === 'out') st.fig.tap(S, st, tp); }
+      else if (i >= 0 && st.out && st.walk && st.walkTo) {
         if (by) st.walkTo = { x: clamp(st.walkTo.x + by, -WALK.x, WALK.x), z: st.walkTo.z, k: st.walkTo.k };
         else if (S.w_ && S.h_) {
           const o = st.site[i], cam = S.camera, cs = Math.cos(o.psi), sn = Math.sin(o.psi);
@@ -2715,6 +2784,8 @@ export const rails = {
         }
       }
     }
+    st.dt = dt;
+    if (st.fig) st.fig.update(S, st, dt, t);
     let f = direct(S, st, dt);
     // The arrival: from high over the far side of the summit the lens comes round and down, slowing all the way,
     // until it is the opening shot. (A blend of two wides, so the whole mountain stays in frame throughout.)

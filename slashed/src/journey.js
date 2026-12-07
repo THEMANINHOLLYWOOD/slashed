@@ -27,7 +27,15 @@ const GLINT = 2.4;            // what can be touched glints once its page's own 
 const AFTER = 3.6;            // …and after it has been read the page holds at least this much longer
 const HURRY = 2.2;            // pressing on again while it rolls only hurries it, this much at most
 const NOLOOK = { az: 0, el: [0, 0], zoom: [0, 0] };
-const HINT = 'Tap what glints · Drag to look around', HINT_OUT = 'Tap to walk over · Drag to look round';
+const FINE = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
+const HINT = 'Tap what glints · Drag to look around';
+// Out of the train it is the paper figure that walks (walker.js); driving, the throttle is a hand held down.
+const HINT_OUT = FINE ? 'Click to walk · W A S D · Shift runs · Space jumps' : 'Tap to walk · Twice to run';
+const HINT_DRIVE = FINE ? 'Hold ↑ to drive · Let go to stop' : 'Hold to drive · Let go to stop';
+// Driving, in stops a second: how hard it pulls away and how fast it will go, the pace it keeps rolling at with the
+// regulator shut (it never stalls between two stops), and how long it stands at one, untouched, before the ride
+// takes itself back over.
+const DACC = 0.075, DMAX = 0.3, CRUISE = 0.12, DRAG = 0.012, DRIVE_IDLE = 10;
 // Where the link sent with a shared stop goes: the page of the reel's chapter on the same subject (share.js, `shareLink`).
 const LINKS = { depart: 'issued', volume: 'volume', spike: 'spike', vendors: 'mix', map: 'map', agents: 'agents', clock: 'clock', terminus: 'returned' };
 const OUT_IDLE = 20;             // seconds a visitor off the train can stand untouched before they are brought back aboard
@@ -421,11 +429,18 @@ export class Journey {
         <div class="jy-spots" aria-hidden="true"></div>
         <p class="jy-hint" aria-hidden="true">${HINT}</p>
         <button class="link quiet jy-again" data-act="again">Ride again</button>
-        <button class="link quiet jy-out" data-act="out">Get out</button>
-        <button class="link quiet jy-in" data-act="in">Get back in</button>
+        <div class="jy-ctl">
+          <button class="jy-go" data-act="go" aria-label="Get out">
+            <svg class="g-out" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 3.8h4.6v4.6h-4.6z"/><path d="M12.5 8.4v5.8M12.5 14.2l-3.4 5.6M12.5 14.2l3.1 2.6v3M8.6 12.6l3.9-2.6 3.6 1.9"/></g></svg>
+            <svg class="g-in" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 16V5.5h6.5V16M10 10.5h7a3 3 0 0 1 3 3V16H2.5"/><path d="M15.5 10.5V7.2h2.6v3.3M5.8 8h2v2.2h-2z"/><circle cx="7" cy="18.6" r="1.6"/><circle cx="16" cy="18.6" r="1.6"/></g></svg>
+          </button>
+        </div>
+        <button class="jy-jump" data-act="jump" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5 12 8.5l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       </div>`;
     const q = (s) => root.querySelector(s);
-    this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline'), spots: q('.jy-spots'), hint: q('.jy-hint'), out: q('.jy-out'), in: q('.jy-in') };
+    this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline'), spots: q('.jy-spots'), hint: q('.jy-hint'), go: q('.jy-go') };
+    this.keys = { up: false, down: false, left: false, right: false, run: false };
+    this.drive = null;              // driving: { v (stops a second), press, hold, stopAt, b, halt, idle, auto }
     this.bind();
   }
 
@@ -443,6 +458,7 @@ export class Journey {
     const spread = () => { const [p, q] = [...pts.values()]; return Math.hypot(p.x - q.x, p.y - q.y); };
     r.addEventListener('pointerdown', (e) => {
       if (!this.active || e.target.closest('button')) return;
+      if (this.drive) { this.drive.press = true; this.drive.idle = 0; }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { r.setPointerCapture(e.pointerId); } catch { /* a pointer that is already gone */ }
       if (pts.size === 1) this.down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), drag: false, pinch: null };
@@ -466,6 +482,7 @@ export class Journey {
     });
     const up = (e, cancelled) => {
       if (!pts.delete(e.pointerId)) return;
+      if (this.drive && !pts.size) this.drive.press = false;
       const d = this.down;
       if (!d) return;
       // One of two fingers lifted: the one still down goes on turning from where it is.
@@ -478,6 +495,7 @@ export class Journey {
       if (d.drag && !cancelled && !this.move && ms < 340 && Math.abs(fy) > 64 && Math.abs(fy) > 1.7 * Math.abs(fx)) { this.letGo(); if (fy < 0) this.next(false, true); else this.prev(false, true); return; }
       if (d.drag || long) { this.hold = this.move ? RESUME : HOLD; return; }   // it was a look, or a hand held still: the train waits a little longer
       if (cancelled) return;
+      if (this.drive && !this.out) { this.hold = 0; return; }        // driving, a press is the throttle and nothing else
       const hit = this.spotAt(e.clientX, e.clientY, e.pointerType);
       if (hit) this.touch(hit);
       else if (this.out) this.walk(e.clientX, e.clientY);
@@ -499,8 +517,8 @@ export class Journey {
       if (a === 'close') this.cb.onClose && this.cb.onClose();
       else if (a === 'tick') this.go(Number(b.dataset.i));
       else if (a === 'again') this.go(0);
-      else if (a === 'out') this.getOut();
-      else if (a === 'in') this.getIn();
+      else if (a === 'go') this.swap();
+      else if (a === 'jump') this.hop();
       else if (a === 'line') {
         // The rail along the bottom is the whole ride: a tap on it goes to the stop at that point.
         const rr = b.getBoundingClientRect();
@@ -517,17 +535,17 @@ export class Journey {
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (k === 'Escape') { if (this.out) this.getIn(); else this.cb.onClose && this.cb.onClose(); }
       else if (k === 'g') { if (this.out) this.getIn(); else this.getOut(); }
-      else if (this.out && /^(d|a|w|s|ArrowRight|ArrowLeft|ArrowUp|ArrowDown)$/.test(k)) {
-        e.preventDefault();
-        if (k === 'd' || k === 'ArrowRight') this.walkBy(0.9); else if (k === 'a' || k === 'ArrowLeft') this.walkBy(-0.9);
-        else { this.turn(0, 0, k === 'w' || k === 'ArrowUp' ? -0.16 : 0.16); this.hold = HOLD; }
-      }
+      // Out of the train the keys move the figure (walker.js): W A S D or the arrows, Shift to run, the space bar to
+      // jump, E to go to whatever is nearest. Driving, ↑ (or W, or the space bar) held is the throttle, ↓ draws up.
+      else if ((this.out || (this.drive && !this.out)) && this.held(k, true, e)) e.preventDefault();
       else if (k === 'd' || k === 'ArrowRight' || (k === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
       else if (k === 'w' || k === 'ArrowUp') { e.preventDefault(); this.next(true); }
       else if (k === 'a' || k === 'ArrowLeft') { e.preventDefault(); this.prev(); }
       else if (k === 's' || k === 'ArrowDown') { e.preventDefault(); this.prev(true); }
       else if (/^[1-9]$/.test(k) && Number(k) <= this.n) this.go(Number(k) - 1);
     });
+    window.addEventListener('keyup', (e) => { this.held(e.key.length === 1 ? e.key.toLowerCase() : e.key, false, e); });
+    window.addEventListener('blur', () => { for (const k in this.keys) this.keys[k] = false; });
   }
 
   attach(stage) {
@@ -588,10 +606,102 @@ export class Journey {
     this.out = true;
     this.idle = 0;
     this.fact = null;
+    this.drive = null;
     this.letGo();
     // Said once: what a hand does out here.
     if (!this.told) { this.told = true; this.hinted = true; this.$.hint.textContent = HINT_OUT; this.hintT = 5; this.root.classList.add('hint'); }
     this.cb.onOut && this.cb.onOut(true);
+  }
+  /** A key down or up. Returns whether it was one of the figure's (or the throttle's). */
+  held(k, down, e) {
+    const K = this.keys;
+    K.run = !!e.shiftKey;
+    const dir = { w: 'up', ArrowUp: 'up', s: 'down', ArrowDown: 'down', a: 'left', ArrowLeft: 'left', d: 'right', ArrowRight: 'right' }[k];
+    if (dir) { K[dir] = down; if (down) this.idle = 0; if (this.drive) this.drive.idle = 0; return true; }
+    if (k === ' ') {
+      if (this.drive && !this.out) { K.up = down; this.drive.idle = 0; return true; }
+      if (down && this.out && !e.repeat) this.hop();
+      return this.out;
+    }
+    if ((k === 'e' || k === 'Enter') && down && this.out && !e.target.closest('button')) {
+      const S = this.stage;
+      if (S && S.shotName === 'rails') S.state.useNear = true;
+      this.idle = 0;
+      return true;
+    }
+    return false;
+  }
+  /** Out of the train: the figure jumps. */
+  hop() {
+    const S = this.stage;
+    if (!this.out || !S || S.shotName !== 'rails') return;
+    S.state.jump = true;
+    this.idle = 0;
+  }
+  /**
+   * The one control. At a stop: out of the train. Out: back in, and the figure takes the controls (it walks back,
+   * climbs up and the throttle is the visitor's; left alone, the ride has the train again).
+   */
+  swap() {
+    if (!this.out) { this.getOut(); return; }
+    this.getIn();
+    if (!this.drive) this.toggleDrive();
+  }
+  /**
+   * Drive: the figure at the controls, and the throttle the visitor's (a hand held on the picture, or ↑). Let go and
+   * the train rolls on to the next stop and draws up there. Out of the train it climbs back in first. Pressed again
+   * (or left at a stop, untouched, for a while) the ride takes itself back over.
+   */
+  toggleDrive() {
+    if (!this.active || this.done) return;
+    if (this.drive) {
+      if (this.drive.v > 0 || !this.standing()) { this.drive.auto = true; return; }      // it draws up at the next stop first
+      this.drive = null;
+      this.dwell = Math.min(this.dwell, (this.pg ? DWELL2 : DWELL) - AFTER);
+      return;
+    }
+    if (this.move) return;
+    this.drive = { v: 0, press: false, hold: false, stopAt: null, b: 0, halt: -4, idle: 0, auto: false };
+    this.letGo();
+    if (this.out) this.getIn();
+    if (!this.toldDrive) { this.toldDrive = true; this.hinted = true; this.tellDrive = true; }
+  }
+  /** Whether the train stands at a stop (driving, it can stand only at one). */
+  standing() { return Math.abs(this.goal - Math.round(this.goal)) < 1e-4; }
+  /** The train under the visitor's hand, each frame. */
+  driveOn(dt, S, live) {
+    const D = this.drive, K = this.keys;
+    const aboard = !(live && S.state.fig && S.state.fig.away);
+    D.hold = aboard && !D.auto && !this.out && (D.press || K.up) && this.goal < this.n - 1 - 1e-3;
+    const brake = aboard && !D.auto && !this.out && K.down;
+    if (D.hold || brake) D.idle = 0;
+    if (!aboard) { D.idle = 0; D.halt = -4; }                       // (on its way back to the cab: nothing has started yet)
+    else if (this.tellDrive) { this.tellDrive = false; this.$.hint.textContent = HINT_DRIVE; this.hintT = 5.5; this.root.classList.add('hint'); }
+    if (D.hold) {
+      D.stopAt = null; D.b = 0;
+      D.v = Math.min(DMAX, D.v + DACC * (1 - D.v / DMAX) * dt);
+    } else if (D.v > 0 || !this.standing()) {
+      // Let go: it rolls on to the next stop and draws up there, braking only as hard as it must (and at once if
+      // asked to, ↓).
+      const ahead = Math.min(this.n - 1, Math.floor(this.goal + 1e-4) + 1), d = Math.max(0, ahead - this.goal);
+      if (D.stopAt == null && (brake || (D.v * D.v) / (2 * Math.max(d, 1e-5)) >= 0.05 || d < 2e-4)) { D.stopAt = ahead; D.b = Math.max(0.03, (D.v * D.v) / (2 * Math.max(d, 1e-5))); }
+      if (D.stopAt != null) D.v = Math.sqrt(2 * D.b * Math.max(0, D.stopAt - this.goal));
+      else D.v = D.v < CRUISE ? Math.min(CRUISE, D.v + 0.05 * dt) : D.v - DRAG * dt;
+    }
+    let np = this.goal + D.v * dt, end = -1;
+    if (D.stopAt != null && np >= D.stopAt - 2e-4) { np = D.stopAt; end = D.stopAt; }
+    if (np >= this.n - 1) { np = this.n - 1; end = this.n - 1; }
+    this.goal = np;
+    if (end >= 0) {
+      D.v = 0; D.stopAt = null; D.b = 0; D.halt = 0;
+      if (end !== this.at) { this.at = end; this.pg = 0; this.dwell = 0; this.stay = 0; this.fact = null; this.said.clear(); this.mark(); }
+      // At the end of the line, or asked to hand back: the ride has it again.
+      if (D.auto || end >= this.n - 1) { this.drive = null; return; }
+    }
+    if (D.v === 0 && this.standing()) {
+      D.halt += dt;
+      if (!this.out && !D.hold && (D.idle += dt) > DRIVE_IDLE) { this.drive = null; this.dwell = Math.min(this.dwell, (this.pg ? DWELL2 : DWELL) - AFTER); }
+    } else D.halt = 0;
   }
   /** Back aboard (asked for, or because nobody has touched anything for a while: nothing here waits on a tap). */
   getIn() {
@@ -651,6 +761,7 @@ export class Journey {
     this.stay = 0;
     this.pg = 0;                    // a stop is always come to at its first page
     this.out = false;               // …and aboard
+    this.drive = null;              // …and the ride's own again
     this.fact = null;
     this.said.clear();
     this.done = false;
@@ -858,6 +969,8 @@ export class Journey {
     if (!this.down && this.hold > 0) { this.hold -= dt; if (this.hold <= 0 && !this.out) this.letGo(); }
     const held = busy || this.hold > 0;
 
+    // Driving: the visitor's hand on the throttle.
+    if (this.drive) this.driveOn(dt, S, live);
     // Where the train is heading: the run in progress. It draws to a halt for a hand, and picks up again after.
     if (this.move) {
       const m = this.move;
@@ -885,6 +998,12 @@ export class Journey {
       S.state.pgAt = this.at;
       S.state.read = !!this.fact;
       S.state.out = this.out;
+      // The figure (walker.js): the keys held while it is out; back aboard when the train is tapped; Drive.
+      const K = this.keys;
+      S.state.keys = this.out ? { x: (K.right ? 1 : 0) - (K.left ? 1 : 0), y: (K.up ? 1 : 0) - (K.down ? 1 : 0), run: K.run } : null;
+      if (S.state.wantIn) { S.state.wantIn = false; this.getIn(); }
+      const D = this.drive;
+      S.state.drive = D ? { v: D.v, hold: D.hold, halt: D.halt } : null;
       // The lens has gone in at this stop (rails.js, `close`): the words step back and the picture is all there is.
       // (From where a visitor stands it has further to come back, so the words wait until it nearly has.)
       this.inside = !!S.state.bow || (S.state.in || 0) > ((S.state.foot || 0) > 0.05 ? 0.06 : 0.3);
@@ -897,7 +1016,7 @@ export class Journey {
     // The caption belongs to a stop: it leaves as the train pulls out and the next one arrives with it.
     const c = this.cap;
     // (Stops the train only runs through on a longer trip keep quiet.)
-    const passing = !!this.move && near !== this.at;
+    const passing = (!!this.move && near !== this.at) || (!!this.drive && this.drive.v > 0);
     // The words come and go on the cut: the stage says which stop its shot belongs to (`zone`, rails.js).
     const zone = live ? S.state.zone ?? -1 : off < 0.2 ? near : -1;
     const want = !passing ? zone : -1;
@@ -947,14 +1066,19 @@ export class Journey {
     if (this.out && (this.move || this.done || want !== this.at)) this.out = false;
     this.root.classList.toggle('canout', !this.move && !this.done && want === this.at && c.stop === this.at && off < 0.02);
     this.root.classList.toggle('isout', this.out);
+    this.root.classList.toggle('driving', !!this.drive);
+    const gl = this.out ? 'Back in and drive' : 'Get out';
+    if (this.$.go.getAttribute('aria-label') !== gl) { this.$.go.setAttribute('aria-label', gl); this.$.go.title = gl; }
+    // (While the figure is still on its way back to the cab the train waits for it.)
+    const away = live && S.state.fig && S.state.fig.away;
     // Nobody out of the train is left there: untouched for long enough, they are brought back aboard and the ride goes on.
     if (this.out) {
-      if (this.down || this.fact || !landed || this.overlay || held) this.idle = 0;
+      if (this.down || this.fact || !landed || this.overlay || held || (S && S.state.keys && (S.state.keys.x || S.state.keys.y))) this.idle = 0;
       else if ((this.idle += dt) > OUT_IDLE) this.getIn();
     }
 
     // Arrived and untouched, a page holds, then turns by itself; after the last, the train moves on.
-    const settled = !this.move && !this.down && !held && !this.out && !this.overlay && off < 0.012 && landed && !this.fact;   // (overlay: the menu or Ask is open)
+    const settled = !this.move && !this.down && !held && !this.out && !away && !this.drive && !this.overlay && off < 0.012 && landed && !this.fact;   // (overlay: the menu or Ask is open)
     const D = this.pg ? DWELL2 : DWELL, np = this.pages;
     if (settled && this.dwell < D && !(S && S.reduced)) {
       this.dwell = Math.min(D, this.dwell + dt);

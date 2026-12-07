@@ -42,19 +42,33 @@
 /* Getting out of the train at a stop, and back in: one control, on the row of the slashes beside the menu. That is
    the one strip of the room no picture is ever composed into (the set and the train fill the foot of a tall
    screen, and a lit block of the mountain can stand in any lower corner of a wide one), and the words start below
-   it. The two labels hand over, the old one gone before the new one comes. */
-.jy-out, .jy-in {
+   it. A round glass button, with no words on it. */
+.jy-ctl {
   position: absolute; top: calc(var(--sat) + 13px); right: 64px; z-index: 3;
+  display: flex; align-items: center; gap: 8px; pointer-events: none;
+}
+.jy-go { position: relative; width: 44px; height: 44px; color: var(--ink); opacity: 0; pointer-events: none; transition: opacity .45s var(--ease-io); }
+#journey.canout .jy-go, #journey.isout .jy-go { opacity: 1; pointer-events: auto; transition: opacity .7s var(--ease) .4s; }
+/* Its glyph: a figure stepping off at a stop, the engine once out (back in, and at the controls). One slides out
+   before the other slides in. */
+.jy-go svg { position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; transition: opacity .3s var(--ease-io), transform .45s var(--ease-io); }
+.jy-go .g-in, #journey.isout .jy-go .g-out { opacity: 0; transform: translateX(5px); }
+#journey.isout .jy-go .g-in { opacity: 1; transform: none; transition: opacity .45s var(--ease) .25s, transform .6s var(--ease) .25s; }
+.jy-go:active svg { opacity: .55; }
+/* Out of the train, on a touch screen: a jump, in the lower corner a thumb rests on. */
+.jy-jump {
+  position: absolute; right: 18px; bottom: calc(var(--sab) + 84px); z-index: 3; width: 54px; height: 54px; color: var(--ink);
   opacity: 0; pointer-events: none; transition: opacity .45s var(--ease-io);
 }
-#journey.canout:not(.isout) .jy-out, #journey.isout .jy-in { opacity: 1; pointer-events: auto; transition: opacity .7s var(--ease) .4s; }
+.jy-jump svg { width: 24px; height: 24px; }
+@media (pointer: coarse) { #journey.isout .jy-jump { opacity: 1; pointer-events: auto; transition: opacity .7s var(--ease) .4s; } }
 /* On a tall screen someone asking you into a party lands on this row (nudge.css). The control gives it the room,
    once it has landed, and comes back when it has gone: two pieces of glass never lie one over the other. */
 @media (max-aspect-ratio: 9/10) {
-  body:has(#nudge .nd:not(.out):not(.new)) #journey .jy-out, body:has(#nudge .nd:not(.out):not(.new)) #journey .jy-in { opacity: 0; pointer-events: none; transition: opacity .3s var(--ease-io); }
+  body:has(#nudge .nd:not(.out):not(.new)) #journey .jy-ctl > * { opacity: 0; pointer-events: none; transition: opacity .3s var(--ease-io); }
 }
 /* (A very small wide window centres its slashes: there the control stands under the menu instead of beside it.) */
-@media (min-aspect-ratio: 1/1) and (max-width: 460px) { .jy-out, .jy-in { top: calc(var(--sat) + 62px); right: 12px; } }
+@media (min-aspect-ratio: 1/1) and (max-width: 460px) { .jy-ctl { top: calc(var(--sat) + 62px); right: 12px; } }
 
 /* Someone has taken hold of the picture to look round: the words step back until they let go. */
 #journey.looking .jy-cap > * { opacity: 0; filter: blur(6px); transition-duration: .35s; transition-delay: 0s; }
