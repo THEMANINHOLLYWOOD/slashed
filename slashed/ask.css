@@ -9,11 +9,11 @@
 /* Phones: a sheet from the bottom, riding up on the keyboard. */
 .ask-panel {
   position: absolute; left: 8px; right: 8px; bottom: calc(var(--kb) + var(--sab) + 8px);
-  height: min(560px, calc(100% - var(--kb) - var(--sat) - var(--sab) - 72px));
+  height: min(680px, calc(100% - var(--kb) - var(--sat) - var(--sab) - 72px));   /* room for a picture and three ways on under an answer */
   display: flex; flex-direction: column; border-radius: 30px; isolation: isolate; overflow: hidden;
-  background: linear-gradient(180deg, rgba(255, 250, 240, .07), rgba(255, 250, 240, .015) 40%), rgba(13, 10, 7, .8);
+  background: linear-gradient(180deg, rgba(242, 246, 255, .07), rgba(242, 246, 255, .015) 40%), rgba(9, 10, 13, .8);
   -webkit-backdrop-filter: blur(28px) saturate(1.5) brightness(1.05); backdrop-filter: blur(28px) saturate(1.5) brightness(1.05);
-  box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .2), inset 0 0 24px rgba(255, 250, 240, .04), 0 30px 70px -24px rgba(0, 0, 0, .85);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2), inset 0 0 24px rgba(242, 246, 255, .04), 0 30px 70px -24px rgba(0, 0, 0, .85);
   transform: translate3d(0, 40px, 0) scale(.97); opacity: 0; filter: blur(8px); visibility: hidden;
   transition: transform .5s var(--ease), opacity .3s var(--ease), filter .4s var(--ease), visibility 0s linear .5s, bottom .25s var(--ease), height .25s var(--ease);
 }
@@ -32,13 +32,18 @@
 }
 
 .ask-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 0 24px; }
+.ask-tools { display: flex; align-items: center; gap: 10px; margin-top: 0 !important; }   /* (not the gap that follows an eyebrow elsewhere) */
+.ask-clear { padding: 8px 4px; font: 500 10px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); transition: color .2s; }
+.ask-clear[hidden] { display: none; }
+@media (hover: hover) { .ask-clear:hover { color: var(--ink); } }
 .ask-x { width: 40px; height: 40px; display: grid; place-items: center; color: var(--ink-2); }
 .ask-x svg { width: 17px; height: 17px; }
-.ask-x:not(.lg) { border-radius: 50%; background: rgba(255, 250, 240, .06); box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .2); }
+.ask-x:not(.lg) { border-radius: 50%; background: rgba(242, 246, 255, .06); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2); }
 .lg.lg-round.ask-x { width: 40px; min-width: 40px; height: 40px; }
 
 /* What has been asked and answered. Its edges fade, so nothing is cut by a line. */
 .ask-log {
+  container-type: inline-size;
   flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 10px 24px 18px;
   -webkit-mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 18px), transparent); mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 18px), transparent);
 }
@@ -49,18 +54,20 @@
 .ask-hello h2 em { color: var(--gold); }
 .ask-hello p { margin: 10px 0 18px; font: 400 13.5px/1.4 var(--sans); color: var(--ink-3); }
 .ask-sugs { margin: 0; padding: 0; list-style: none; }
+@media (max-height: 720px) and (max-width: 819px) { .ask-sugs { display: none; } }   /* a short phone: the three ways in are enough */
 .ask-sugs button { display: block; width: 100%; padding: 11px 0; text-align: left; border-top: .5px solid var(--hair); font: 400 18px/1.2 var(--display); color: var(--ink-2); transition: color .2s, opacity .2s; }
 .ask.on .ask-hello h2, .ask.on .ask-hello p, .ask.on .ask-sugs li { animation: ask-in .6s var(--ease) both; }
 .ask.on .ask-hello p { animation-delay: .06s; }
 .ask.on .ask-sugs li { animation-delay: calc(.12s + var(--i) * 45ms); }
 
 /* A question in the display face; its answer under it, plainly. */
-.ask-turn { animation: ask-in .5s var(--ease) both; }
+.ask-turn { animation: ask-in .5s var(--ease) both; scroll-margin-top: 12px; }   /* (brought to the top, it clears the fade) */
+.ask-turn.kept { animation: none; }
 .ask-turn + .ask-turn { margin-top: 26px; }
 .ask-q { margin: 4px 0 8px; font: 400 22px/1.15 var(--display); letter-spacing: -.01em; color: var(--ink); overflow-wrap: anywhere; }
 .ask-a { margin: 0; font: 400 15.5px/1.55 var(--sans); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .ask-a.err { color: var(--ink-3); }
-.ask-caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: -.16em; border-radius: 1px; background: var(--gold); box-shadow: 0 0 8px rgba(240, 191, 82, .6); }
+.ask-caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: -.16em; border-radius: 1px; background: var(--gold); box-shadow: 0 0 8px rgba(var(--glow), .6); }
 
 /* Waiting for the first words: three gold points breathing. */
 .ask-dots { display: inline-flex; gap: 5px; padding: 8px 0; }
@@ -72,17 +79,17 @@
 /* The question box: a glass pill, and a gold disc to send it once there is something to send. */
 .ask-form {
   flex: none; display: flex; align-items: center; gap: 6px; height: 52px; margin: 0 10px 10px; padding: 0 6px 0 20px; border-radius: 26px;
-  background: rgba(255, 250, 240, .055);
-  box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .2), inset 0 1px 0 rgba(255, 255, 255, .07);
+  background: rgba(242, 246, 255, .055);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2), inset 0 1px 0 rgba(255, 255, 255, .07);
   transition: box-shadow .3s var(--ease), background .3s var(--ease);
 }
-.ask-form:focus-within { background: rgba(255, 250, 240, .075); box-shadow: inset 0 0 0 .5px rgba(240, 191, 82, .55), inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 4px rgba(240, 191, 82, .07); }
+.ask-form:focus-within { background: rgba(242, 246, 255, .075); box-shadow: inset 0 0 0 .5px rgba(var(--glow), .55), inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 4px rgba(var(--glow), .07); }
 .ask-in { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font: 400 16px/1.2 var(--sans); color: var(--ink); caret-color: var(--gold); }
 .ask-in::placeholder { color: var(--ink-3); }
 .ask-send {
   flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%;
-  color: #1c1306; background: linear-gradient(180deg, var(--gold-hi), var(--gold) 62%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), inset 0 -1px 2px rgba(120, 70, 0, .3), 0 6px 16px -4px rgba(240, 191, 82, .5);
+  color: #0f1115; background: linear-gradient(180deg, var(--gold-hi), var(--gold) 62%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), inset 0 -1px 2px rgba(30, 36, 48, .35), 0 6px 16px -4px rgba(var(--glow), .5);
   transition: opacity .25s var(--ease), transform .4s var(--spring), filter .25s var(--ease);
 }
 .ask-send svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
@@ -98,6 +105,131 @@
 
 @keyframes ask-in { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
 
+/* ------------------------------------------------------------- three ways in, three ways on */
+/* Empty: look, play or dig, each one tap. Under every answer: further in, somewhere else, something to play or do.
+   A cursor on one slides its arrow forward and lights its hairline; pressed, it gives. */
+.ask-ways { display: grid; gap: 8px; margin: 0 0 18px; }
+.ask-way, .ask-path {
+  position: relative; display: grid; grid-template-columns: 4.6em minmax(0, 1fr) 16px; align-items: baseline; gap: 10px; width: 100%;
+  padding: 13px 14px 13px 16px; border-radius: 16px; text-align: left; color: var(--ink);
+  background: rgba(242, 246, 255, .04); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .18);
+  transition: background .3s var(--ease), box-shadow .3s var(--ease), transform .5s var(--spring), opacity .3s var(--ease);
+}
+.ask-way { grid-template-columns: 3.4em minmax(0, 1fr); }
+.ask-way small, .ask-path small { font: 500 9.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+.ask-way span, .ask-path span { min-width: 0; font: 400 18px/1.15 var(--display); letter-spacing: -.008em; overflow-wrap: anywhere; }
+.ask-path i { align-self: center; width: 14px; height: 1px; background: currentColor; opacity: .45; position: relative; transition: transform .5s var(--spring), opacity .3s; }
+.ask-path i::after { content: ""; position: absolute; right: 0; top: -3px; width: 7px; height: 7px; border-top: 1px solid currentColor; border-right: 1px solid currentColor; transform: rotate(45deg); }
+.ask-paths { display: grid; gap: 6px; margin-top: 16px; }
+.ask-path { padding: 10px 14px 10px 16px; animation: ask-in .55s var(--ease) both; animation-delay: calc(.25s + var(--i) * 70ms); }
+.ask-turn.kept .ask-path { animation: none; }
+.ask-paths.used { display: none; }
+.ask.on .ask-way { animation: ask-in .6s var(--ease) both; animation-delay: calc(.12s + var(--i) * 60ms); }
+@media (hover: hover) {
+  .ask-way:hover, .ask-path:hover { background: rgba(242, 246, 255, .085); box-shadow: inset 0 0 0 .5px rgba(var(--glow), .5), 0 10px 26px -16px rgba(var(--glow), .5); transform: translateY(-1px); }
+  .ask-path:hover i { transform: translateX(4px); opacity: 1; }
+}
+.ask-way:active, .ask-path:active { transform: scale(.975); transition-duration: .1s; }
+
+/* What was done, or said back by someone on Slash. */
+.ask-did { margin: 10px 0 0; padding-left: 12px; border-left: 1px solid rgba(var(--glow), .5); font: 400 13.5px/1.45 var(--sans); color: var(--ink-3); animation: ask-in .5s var(--ease) both; overflow-wrap: anywhere; }
+.ask-did.sent { color: var(--ink-2); }
+.ask-did.said { color: var(--ink); border-left-color: var(--gold-hi); }
+
+/* ------------------------------------------------------------- the pictures (src/viz.js) */
+.vz { margin: 16px 0 2px; }
+.vz-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; min-height: 22px; margin-bottom: 12px; }
+.vz-t { font: 500 10px/1.4 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
+.vz-t.on { font: 400 18px/1.2 var(--display); letter-spacing: -.006em; text-transform: none; color: var(--ink); }
+.vz-v { font: 500 12.5px/1.2 var(--mono); letter-spacing: .02em; color: var(--gold-hi); }
+.vz-n { flex-basis: 100%; font: 400 12px/1.35 var(--sans); color: var(--ink-3); }
+
+/* Columns: anything that runs through the year. */
+.vz-columns { position: relative; display: flex; align-items: flex-end; gap: clamp(1px, calc(44px / var(--n, 12)), 6px); height: 134px; padding-bottom: 20px; }
+.vz-col { position: relative; flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; justify-content: center; -webkit-tap-highlight-color: transparent; }
+.vz-bar { display: block; width: min(100%, 34px); height: calc(var(--h) * 100%); min-height: 2px; border-radius: 3px 3px 1px 1px; transform-origin: bottom;
+  background: linear-gradient(180deg, rgba(var(--glow), .5), rgba(var(--glow), .14)); transition: height .7s var(--spring), background .3s, box-shadow .3s; }
+.vz-col.best .vz-bar { background: linear-gradient(180deg, rgba(var(--glow), .95), rgba(var(--glow), .4)); }
+.vz-col.on .vz-bar { background: linear-gradient(180deg, #fff, var(--gold)); box-shadow: 0 0 16px rgba(var(--glow), .45); }
+@media (hover: hover) { .vz-col:hover .vz-bar { background: linear-gradient(180deg, #fff, rgba(var(--glow), .6)); } }
+.vz-ghost { position: absolute; left: 50%; width: min(100%, 34px); transform: translateX(-50%); bottom: 0; height: calc(var(--h) * 100%); border-radius: 3px 3px 0 0; box-shadow: inset 0 0 0 1px rgba(242, 246, 255, .3); pointer-events: none; }
+.vz-l { position: absolute; left: 50%; bottom: -18px; transform: translateX(-50%); font: 500 9px/1 var(--mono); letter-spacing: .04em; color: var(--ink-3); white-space: nowrap; pointer-events: none; transition: color .3s; }
+.vz-col.on .vz-l { color: var(--ink); }
+.vz.fresh .vz-bar { animation: vz-up .75s var(--spring) both; animation-delay: calc(var(--k) * min(26ms, calc(420ms / var(--n, 12)))); }
+@keyframes vz-up { from { transform: scaleY(0); opacity: .2; } }
+
+/* Bars: anything ranked. */
+.vz-bars { display: flex; flex-direction: column; }
+.vz-row { display: grid; grid-template-columns: minmax(70px, 40%) minmax(0, 1fr) minmax(3.6em, auto); align-items: center; gap: 12px; padding: 7px 0; text-align: left; -webkit-tap-highlight-color: transparent; }
+.vz-rl { min-width: 0; font: 400 14px/1.2 var(--sans); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .3s; }
+.vz-rb { height: 6px; border-radius: 3px; background: rgba(242, 246, 255, .07); overflow: hidden; }
+.vz-rb i { display: block; height: 100%; width: calc(var(--w) * 100%); min-width: 2px; border-radius: 3px; transform-origin: left; background: linear-gradient(90deg, rgba(var(--glow), .22), rgba(var(--glow), .62)); transition: width .7s var(--spring), background .3s; }
+.vz-row.best .vz-rb i { background: linear-gradient(90deg, rgba(var(--glow), .5), rgba(var(--glow), 1)); }
+.vz-row.on .vz-rb i { background: linear-gradient(90deg, var(--gold), #fff); box-shadow: 0 0 12px rgba(var(--glow), .5); }
+.vz-rv { font: 500 11.5px/1 var(--mono); letter-spacing: .02em; text-align: right; color: var(--ink-3); transition: color .3s; }
+.vz-row.on .vz-rl, .vz-row.on .vz-rv, .vz-row.best .vz-rv { color: var(--ink); }
+@media (hover: hover) { .vz-row:hover .vz-rl { color: var(--ink); } }
+.vz.fresh .vz-rb i { animation: vz-out .8s var(--spring) both; animation-delay: calc(var(--k) * 45ms); }
+.vz.fresh .vz-row { animation: ask-in .5s var(--ease) both; animation-delay: calc(var(--k) * 45ms); }
+@keyframes vz-out { from { transform: scaleX(0); opacity: .2; } }
+
+/* One bar, split: a whole and its parts. */
+.vz-track { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; }
+.vz-seg { flex: var(--w) 1 0; min-width: 3px; background: rgba(var(--glow), calc(.95 - var(--tone) * .2)); transition: flex-grow .7s var(--spring), filter .3s; -webkit-tap-highlight-color: transparent; }
+.vz-seg.on { filter: brightness(1.25); box-shadow: 0 0 14px rgba(var(--glow), .5); }
+.vz.fresh .vz-track { animation: vz-out .9s var(--spring) both; transform-origin: left; }
+.vz-legend { display: flex; flex-direction: column; margin-top: 10px; }
+.vz-key { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 6px 0; text-align: left; color: var(--ink-2); transition: color .3s; }
+.vz-key i { width: 8px; height: 8px; border-radius: 2px; background: rgba(var(--glow), calc(.95 - var(--tone) * .2)); }
+.vz-key span { min-width: 0; font: 400 14px/1.2 var(--sans); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vz-key b { font: 500 11.5px/1 var(--mono); letter-spacing: .02em; color: var(--ink-3); }
+.vz-key.on, .vz-key.on b { color: var(--ink); }
+.vz.fresh .vz-key { animation: ask-in .5s var(--ease) both; animation-delay: calc(.2s + var(--k) * 60ms); }
+
+/* Pairs: this year over the last. */
+.vz-pairs { display: flex; flex-direction: column; }
+.vz-pair { display: grid; grid-template-columns: minmax(84px, 34%) minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0; text-align: left; }
+.vz-pl { min-width: 0; font: 400 14px/1.2 var(--sans); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vz-pb { display: grid; gap: 3px; }
+.vz-pb i { display: block; height: 5px; width: calc(var(--w) * 100%); min-width: 2px; border-radius: 3px; transform-origin: left; }
+.vz-now { background: linear-gradient(90deg, rgba(var(--glow), .5), rgba(var(--glow), 1)); }
+.vz-was { background: rgba(242, 246, 255, .2); }
+.vz-pv { display: flex; align-items: baseline; gap: 7px; font: 500 11.5px/1 var(--mono); letter-spacing: .02em; color: var(--ink); }
+.vz-pv em { font-style: normal; color: var(--ink-3); }
+.vz-pv em.up { color: var(--gold-hi); }
+.vz-pair.on .vz-pl { color: var(--ink); }
+.vz.fresh .vz-pb i { animation: vz-out .8s var(--spring) both; animation-delay: calc(var(--k) * 55ms); }
+.vz.fresh .vz-pair { animation: ask-in .5s var(--ease) both; animation-delay: calc(var(--k) * 55ms); }
+
+/* One figure. */
+.vz-stat { padding: 2px 0 0; }
+.vz-big { margin: 0; font: 400 clamp(44px, 14cqw, 60px)/1 var(--display); letter-spacing: -.02em; color: var(--ink); animation: ask-in .7s var(--ease) both; }
+.vz-sub { margin: 6px 0 0; font: 400 13.5px/1.4 var(--sans); color: var(--ink-3); }
+.vz-spark { display: block; width: 100%; height: 34px; margin-top: 12px; overflow: visible; }
+.vz-spark polyline { fill: none; stroke: var(--gold); stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; stroke-dasharray: 400; animation: vz-line 1.4s var(--ease) both; }
+@keyframes vz-line { from { stroke-dashoffset: 400; } }
+
+/* A quiz: the figures are hidden until one is picked. */
+.vz-body.hidden .vz-bar, .vz-body.hidden .vz-rb i { background: rgba(242, 246, 255, .14); animation: vz-breathe 2.4s var(--ease-io) infinite; animation-delay: calc(var(--k) * 90ms); }
+.vz-body.hidden .vz-col, .vz-body.hidden .vz-row { cursor: pointer; }
+@media (hover: hover) { .vz-body.hidden .vz-col:hover .vz-bar, .vz-body.hidden .vz-row:hover .vz-rb i { background: rgba(var(--glow), .7); animation: none; } }
+@keyframes vz-breathe { 50% { opacity: .5; } }
+.vz-col.wrong .vz-bar, .vz-row.wrong .vz-rb i { background: none; box-shadow: inset 0 0 0 1px rgba(242, 246, 255, .5); }
+.vz-col.right .vz-bar, .vz-row.right .vz-rb i { background: linear-gradient(180deg, #fff, var(--gold)); box-shadow: 0 0 22px rgba(var(--glow), .7); }
+
+/* The buttons under a picture: each changes it in place. */
+/* One row; if a narrow screen cannot hold them all, the row slides. */
+.vz-chips { display: flex; gap: 5px; margin-top: 14px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.vz-chips::-webkit-scrollbar { display: none; }
+.vz-chips:empty { display: none; }
+.vz-chip {
+  flex: none; height: 27px; padding: 0 10px; border-radius: 999px; font: 500 11.5px/1 var(--sans); letter-spacing: -.004em; white-space: nowrap; color: var(--ink-2);
+  background: rgba(242, 246, 255, .035); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2);
+  transition: color .2s, background .3s var(--ease), transform .5s var(--spring);
+}
+@media (hover: hover) { .vz-chip:hover { color: var(--ink); background: rgba(242, 246, 255, .1); transform: translateY(-1px); } }
+.vz-chip:active { transform: scale(.93); transition-duration: .1s; }
+
 @media (max-height: 560px) {
   .ask-hello h2 { font-size: 24px; }
   .ask-sugs button { padding: 8px 0; font-size: 16px; }
@@ -106,5 +238,6 @@
 @media (prefers-reduced-motion: reduce) {
   .ask-panel, .ask.on .ask-panel { transition: opacity .2s, visibility 0s; transform: none; filter: none; }
   .ask.on .ask-hello h2, .ask.on .ask-hello p, .ask.on .ask-sugs li, .ask-turn { animation: none; }
+  .ask.on .ask-way, .ask-path, .ask-did, .vz.fresh .vz-bar, .vz.fresh .vz-rb i, .vz.fresh .vz-row, .vz.fresh .vz-track, .vz.fresh .vz-key, .vz.fresh .vz-pb i, .vz.fresh .vz-pair, .vz-big, .vz-spark polyline { animation: none; }
   .ask-dots i { animation-duration: 2.4s; }
 }

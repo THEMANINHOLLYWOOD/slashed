@@ -92,10 +92,10 @@ function printLabels(K, items, year) {
   items.slice(0, MAX).forEach((it, k) => {
     const x = (k % COLS) * CELL_W, y = ((k / COLS) | 0) * CELL_H;
     g.fillStyle = '#0c0c0e'; g.fillRect(x, y, CELL_W, CELL_H);
-    g.fillStyle = '#e9b64c'; g.fillRect(x, y + CELL_H - 4, CELL_W, 4);
+    g.fillStyle = '#d3d8e0'; g.fillRect(x, y + CELL_H - 4, CELL_W, 4);
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     g.font = `500 20px ${FONT.mono}`;
-    g.fillStyle = '#e9b64c';
+    g.fillStyle = '#d3d8e0';
     spaced(`${String(k + 1).padStart(2, '0')} / ${it.kicker.toUpperCase()}`, x + 26, y + 46, 3);
     // The grade: "Top 4% in e-commerce" → 4%, and under whose name.
     const m = it.rank ? /^Top (\S+)\s+(.*)$/.exec(it.rank) : null;
@@ -103,7 +103,7 @@ function printLabels(K, items, year) {
     g.textAlign = 'right';
     if (m) {
       g.font = `italic 400 76px ${FONT.display}`;
-      g.fillStyle = '#e9b64c';
+      g.fillStyle = '#d3d8e0';
       g.fillText(m[1], x + CELL_W - 26, y + 128);
       const w = g.measureText(m[1]).width;
       g.font = `500 14px ${FONT.mono}`;
@@ -165,7 +165,11 @@ export const cases = {
     K.list.forEach((g, k) => { g.visible = k < st.n; });
     K.rig.visible = true;
     S.light({ from: [-2.5, 12, 8], at: [0, Y0, 0], angle: 24, power: 330, haze: 0.9, rim: 1.6, rimFrom: [6, 3, -8], fill: 0.18 });
-    S.shoot({ ...frame, box: [2.3, 4.6] }, frame, 3.4, ease.out);
+    // The cases stand in the room the words leave (the year over them, the chapter's name and the buttons under
+    // them), on every screen: a small phone has as little of it as a laptop.
+    const fr = S.above(Y0 - CH / 2 - 0.1, Y0 + CH / 2 + 0.16, 0.02, true);
+    const to = fr ? { ...frame, at: [0, fr.y, 0], box: [2.0, Math.max(4.0, fr.h)], shift: [0, fr.shift] } : frame;
+    S.shoot({ ...to, box: [2.3, to.box[1] * 1.15] }, to, 3.4, ease.out);
   },
 
   update(S, dt, el) {

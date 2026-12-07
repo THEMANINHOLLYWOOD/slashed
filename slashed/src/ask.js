@@ -5,8 +5,20 @@
 // chapter, every row of the deep dive, last year's headline figures), sent with each question to /api/ask, which
 // asks Claude on the server (api/ask.py). The key never reaches the page.
 //
+// An answer is a sentence and, most of the time, a small picture of the figures it is about (viz.js): columns,
+// bars, a split bar, this year against the last. The picture can be touched, and a row of small buttons under it
+// changes it in place. Under every answer are three ways on (further into it, somewhere else in the year, something
+// to play or do), so the whole conversation can be had without typing: tap, look, tap. "Quiz me" hides the figures
+// until one is picked. And it can do things, not only say them: open a chapter, start a party, Story or Spatial,
+// change the camera, send a line to someone on Slash.
+//
+// Where there is no model to reach (no key set, offline, a local preview) the same questions are answered on the
+// device from the year itself (asklocal.js), pictures, ways on and all. With the model, what it wants drawn or done
+// arrives after its words as small framed notes in the same stream (see `FRAME`, and api/ask.py).
+//
 // Phones get a sheet from the bottom that rides up on the keyboard; wide screens get a panel down the right.
-// The conversation stays while the page is open, one per year.
+// The conversation is kept on this device (localStorage, one per year, the last 40 messages) and comes back when
+// the panel opens again; "Clear" in its corner forgets it.
 //
 // Removable: delete the `new Ask(...)` line and the `onAsk` callbacks in main.js and the menu stops offering it.
 // This file loads its own stylesheet, ask.css.
@@ -15,6 +27,8 @@ import { YEARS, getYear, account } from './data.js';
 import { chapters } from './chapters.js';
 import { booksOf } from './dive.js';
 import { esc, icon } from './util.js';
+import { mountViz, VIEW_IDS, FIGURE_IDS } from './viz.js';
+import { answerLocal, CHAPTERS, ANGLES } from './asklocal.js';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -28,6 +42,25 @@ const MAX_CONTEXT = 38000;       // the server takes 40,000 characters of the ye
 const MAX_QUESTION = 400;
 const MAX_TURN = 2000;
 const HISTORY = 11;              // the server takes 12 messages; an odd count always starts with a question
+const KEY = 'slashed.ask';       // this device's conversations, by year
+const KEEP = 40;                 // messages kept per year (even: a kept conversation starts with a question)
+const FRAME = '\u001e';          // what the server puts round a note that is not words: {"t":"show"|"paths"|"act", …}
+
+const saved = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (_) { return {}; } };
+function keep(year, msgs) {
+  try {
+    const all = saved();
+    if (msgs.length) all[year] = msgs.slice(-KEEP); else delete all[year];
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch (_) { /* private mode or full: it is kept for this visit only */ }
+}
+/** A kept conversation, if it is still one the server would take: turns alternating, starting with a question. */
+function recall(year) {
+  const m = saved()[year];
+  if (!Array.isArray(m)) return [];
+  const ok = m.every((x, i) => x && typeof x.content === 'string' && x.content && x.role === (i % 2 ? 'assistant' : 'user'));
+  return ok && m.length % 2 === 0 ? m : [];
+}
 
 const up = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.5V5"/><path d="M6.5 10.5L12 5l5.5 5.5"/></svg>';
 
@@ -68,14 +101,46 @@ export function contextOf(Y) {
   return out;
 }
 
-/** A few questions the year can answer, to start from. */
-function starters(Y) {
+/** Three ways in, so the first move needs no typing either: look, play, dig. */
+function ways(Y) {
   return [
-    'What was my biggest month?',
-    'Where did most of the money go?',
-    YEARS.includes(Y.year - 1) ? `How does ${Y.year} compare to ${Y.year - 1}?` : 'Which vendor did we pay the most?',
-    'How much came back to us?',
+    { kind: 'See', label: 'The year in one picture', ask: YEARS.includes(Y.year - 1) ? `How does ${Y.year} compare to ${Y.year - 1}?` : `How did ${Y.year} go?` },
+    { kind: 'Play', label: 'Guess your own numbers', ask: 'Quiz me on my year' },
+    { kind: 'Dig', label: 'Where the money went', ask: 'Where did most of the money go?' },
   ];
+}
+
+/** A few questions the year can answer, to start from. */
+function starters() {
+  return ['What was my biggest month?', 'Which vendor did we pay the most?', 'How much came back to us?'];
+}
+
+/** What is kept as the answer when something was done and nothing said. */
+const ACTED = { online: 'Here is who is on Slash right now.', message: 'Sent.', invite: 'Asked them into a party.' };
+
+/** What a note from the server may ask for, checked before anything is drawn or done with it. */
+function vet(f) {
+  if (!f || typeof f !== 'object') return null;
+  const str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+  if (f.t === 'show') {
+    if (VIEW_IDS.includes(f.view)) return { t: 'show', show: { view: f.view, focus: str(f.focus, 40), guess: f.guess === true, prompt: str(f.prompt, 80) } };
+    if (FIGURE_IDS.includes(f.figure)) return { t: 'show', show: { figure: f.figure } };
+    if (f.chart && Array.isArray(f.chart.items)) return { t: 'show', show: { chart: f.chart } };
+    return null;
+  }
+  if (f.t === 'paths' && Array.isArray(f.items)) {
+    const items = f.items.map((x) => ({ kind: str(x && x.kind, 12) || 'Next', label: str(x && x.label, 34), ask: str(x && x.ask, 160) })).filter((x) => x.label && x.ask).slice(0, 3);
+    return items.length ? { t: 'paths', items } : null;
+  }
+  if (f.t === 'act') {
+    const d = f.do;
+    if (d === 'chapter') return CHAPTERS[f.chapter] ? { t: 'act', act: { do: d, chapter: f.chapter } } : null;
+    if (d === 'angle') return ANGLES.includes(f.angle) ? { t: 'act', act: { do: d, angle: f.angle } } : null;
+    if (d === 'message') return str(f.to, 40) && str(f.text, 200) ? { t: 'act', act: { do: d, to: str(f.to, 40), text: str(f.text, 200) } } : null;
+    if (d === 'invite') return str(f.to, 40) ? { t: 'act', act: { do: d, to: str(f.to, 40) } } : null;
+    if (['party', 'story', 'share', 'spatial', 'overview', 'online'].includes(d)) return { t: 'act', act: { do: d } };
+  }
+  return null;
 }
 
 // ------------------------------------------------------------------ the panel
@@ -89,6 +154,9 @@ export class Ask {
     this.msgs = [];
     this.busy = false;
     this.pause = null;
+    this.acts = null;                 // what it may do in the app (main.js hands these over with each show)
+    this.offline = false;             // the server said there is no model here: answer on the device from now on
+    this.mem = { seen: new Set(), last: null, quizzed: null, quizCount: 0 };   // what this conversation has covered
 
     const el = this.el = document.createElement('div');
     el.className = 'ask';
@@ -96,7 +164,7 @@ export class Ask {
     el.innerHTML = `
       <div class="ask-scrim" aria-hidden="true"></div>
       <section class="ask-panel" role="dialog" aria-modal="true" aria-label="Ask about your year">
-        <header class="ask-head"><p class="eyebrow ask-k"></p><button class="ask-x" aria-label="Close">${icon.close}</button></header>
+        <header class="ask-head"><p class="eyebrow ask-k"></p><span class="ask-tools"><button class="ask-clear" type="button" hidden>Clear</button><button class="ask-x" aria-label="Close">${icon.close}</button></span></header>
         <div class="ask-log" aria-live="polite"></div>
         <form class="ask-form" autocomplete="off">
           <input class="ask-in" name="q" type="text" maxlength="${MAX_QUESTION}" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Your question">
@@ -112,12 +180,30 @@ export class Ask {
     this.form = el.querySelector('.ask-form');
     this.input = el.querySelector('.ask-in');
     this.sendBtn = el.querySelector('.ask-send');
+    this.clearBtn = el.querySelector('.ask-clear');
+    this.clearBtn.addEventListener('click', () => {
+      if (this.busy) return;
+      this.msgs = [];
+      this.mem = { seen: new Set(), last: null, quizzed: null, quizCount: 0 };
+      keep(this.year, []);
+      this.render();
+      this.input.focus({ preventScroll: true });
+    });
 
     el.querySelector('.ask-scrim').addEventListener('pointerdown', (e) => { e.preventDefault(); this.hide(); });
     el.querySelector('.ask-x').addEventListener('click', () => this.hide());
     this.form.addEventListener('submit', (e) => { e.preventDefault(); this.send(this.input.value); });
     this.input.addEventListener('input', () => { this.sendBtn.disabled = this.busy || !this.input.value.trim(); });
     this.log.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) this.send(b.dataset.q); });
+    // A quiz answered: what it was, and the score so far, said under it.
+    this.log.addEventListener('vz-guess', (e) => {
+      const t = e.target.closest('.ask-turn');
+      if (!t || !e.detail) return;
+      const s = this.mem.score = this.mem.score || { right: 0, of: 0 };
+      s.of++;
+      if (e.detail.right) s.right++;
+      this.did(t, `${e.detail.right ? 'Got it' : `It was ${e.detail.answer}`}. ${s.right} of ${s.of} so far.`, e.detail.right ? 'said' : '');
+    });
     // Following the answer down as it is written, unless they have scrolled up to read something.
     this.follow = true;
     this.log.addEventListener('scroll', () => { this.follow = this.log.scrollHeight - this.log.scrollTop - this.log.clientHeight < 40; }, { passive: true });
@@ -143,13 +229,15 @@ export class Ask {
   }
 
   /** Open on a year: `{ Y, pause }`, where pause(on) holds the view underneath while it is open. */
-  show({ Y, pause = null } = {}) {
+  show({ Y, pause = null, acts = null } = {}) {
     if (!Y) return;
+    this.acts = acts;
     if (this.year !== Y.year) {                      // another year: another conversation
       this.Y = Y;
       this.year = Y.year;
       this.context = contextOf(Y);
-      this.msgs = [];
+      this.msgs = recall(Y.year);
+      this.mem = { seen: new Set(), last: null, quizzed: null, quizCount: 0 };
       this.ctrl && this.ctrl.abort();
       this.render();
     }
@@ -162,7 +250,7 @@ export class Ask {
     pause && pause(true);
     // A keyboard comes up by itself only where it doesn't cover the screen.
     if (matchMedia('(pointer: fine)').matches) setTimeout(() => this.open && this.input.focus({ preventScroll: true }), 120);
-    this.log.scrollTop = this.log.scrollHeight;
+    this.log.scrollTop = this.msgs.length ? this.log.scrollHeight : 0;
   }
 
   hide() {
@@ -175,14 +263,168 @@ export class Ask {
     this.pause = null;
   }
 
-  /** The empty state: one line and a few questions to start from. */
+  /** What has been asked on this device, or (nothing yet) one line and three ways in. */
   render() {
+    this.clearBtn.hidden = !this.msgs.length;
+    if (this.msgs.length) {
+      this.log.innerHTML = '';
+      for (let i = 0; i + 1 < this.msgs.length; i += 2) {
+        const t = this.turn(this.msgs[i].content), m = this.msgs[i + 1], last = i + 2 >= this.msgs.length;
+        t.querySelector('.ask-a').textContent = m.content;
+        t.classList.add('kept');
+        if (m.show) this.draw(t, { ...m.show, guess: false });
+        for (const d of Array.isArray(m.did) ? m.did : []) if (Array.isArray(d)) this.did(t, String(d[0]), String(d[1] || ''), false);
+        if (last && Array.isArray(m.paths)) this.paths(t, m.paths);
+      }
+      this.log.scrollTop = this.log.scrollHeight;
+      return;
+    }
     this.log.innerHTML = `
       <div class="ask-hello">
         <h2>What do you want to know about <em>${this.Y.year}</em>?</h2>
-        <p>Answers come from your year on Slash.</p>
-        <ul class="ask-sugs">${starters(this.Y).map((q, i) => `<li style="--i:${i}"><button type="button" data-q="${esc(q)}">${esc(q)}</button></li>`).join('')}</ul>
+        <p>Ask, or just tap. Every answer comes from your year on Slash.</p>
+        <div class="ask-ways">${ways(this.Y).map((w, i) => `<button type="button" class="ask-way" style="--i:${i}" data-q="${esc(w.ask)}"><small>${esc(w.kind)}</small><span>${esc(w.label)}</span></button>`).join('')}</div>
+        <ul class="ask-sugs">${starters(this.Y).map((q, i) => `<li style="--i:${i + 3}"><button type="button" data-q="${esc(q)}">${esc(q)}</button></li>`).join('')}</ul>
       </div>`;
+  }
+
+  /** One question and the place for its answer, at the end of the log. */
+  turn(q) {
+    const t = document.createElement('div');
+    t.className = 'ask-turn';
+    t.innerHTML = '<p class="ask-q"></p><p class="ask-a"></p>';
+    t.querySelector('.ask-q').textContent = q;
+    this.log.appendChild(t);
+    return t;
+  }
+
+  /** The picture under an answer. */
+  draw(turn, show) {
+    const el = document.createElement('div');
+    turn.appendChild(el);
+    try { return mountViz(el, this.Y, show); } catch (_) { el.remove(); return null; }
+  }
+
+  /** Three ways on, under the newest answer only. */
+  paths(turn, items) {
+    this.log.querySelectorAll('.ask-paths').forEach((n) => n.remove());
+    if (!items || !items.length) return;
+    const el = document.createElement('div');
+    el.className = 'ask-paths';
+    el.innerHTML = items.slice(0, 3).map((p, i) => `<button type="button" class="ask-path" style="--i:${i}" data-q="${esc(p.ask)}"><small>${esc(p.kind || 'Next')}</small><span>${esc(p.label)}</span><i aria-hidden="true"></i></button>`).join('');
+    turn.appendChild(el);
+  }
+
+  /** Other ways on, once something done has changed what comes next; kept with the conversation. */
+  repath(turn, items) {
+    this.paths(turn, items);
+    const m = this.msgs[this.msgs.length - 1];
+    if (m && m.role === 'assistant' && turn === this.log.querySelector('.ask-turn:last-child')) { m.paths = items; keep(this.year, this.msgs); }
+  }
+
+  /** A line saying what was done (or could not be), under an answer. */
+  did(turn, text, cls = '', fresh = true) {
+    const p = document.createElement('p');
+    p.className = `ask-did${cls ? ` ${cls}` : ''}`;
+    p.textContent = text;
+    turn.insertBefore(p, turn.querySelector('.ask-paths'));
+    if (!fresh) return p;
+    if (this.follow) this.log.scrollTop = this.log.scrollHeight;
+    // Kept with its answer, so the conversation reads the same when it is opened again.
+    const m = this.msgs[[...this.log.querySelectorAll('.ask-turn')].indexOf(turn) * 2 + 1];
+    if (m && m.role === 'assistant') { (m.did = m.did || []).push([text, cls]); if (m.did.length > 6) m.did.shift(); keep(this.year, this.msgs); }
+    return p;
+  }
+
+  /** Everyone else on Slash (crowd.js), if that part of the app is there. */
+  async crowd() {
+    if (this.people === undefined) {
+      try { this.people = (await import('./crowd.js')).crowd; } catch (_) { this.people = null; }
+      // What they say back is written into the conversation, under whichever answer is newest.
+      if (this.people && this.people.on) this.people.on('message', (m) => {
+        const t = this.log.querySelector('.ask-turn:last-child');
+        if (t && m && m.from && m.text) this.did(t, `${m.from.name || m.from}: ${m.text}`, 'said');
+      });
+    }
+    return this.people;
+  }
+
+  /** Do something in the app: the panel says what, and for a move elsewhere gets out of the way first. */
+  async run(act, turn) {
+    const A = this.acts || {};
+    const leave = (fn) => setTimeout(() => { this.hide(); fn(); }, 950);
+    const d = act.do;
+    if (d === 'chapter' && A.chapter) leave(() => A.chapter(act.chapter));
+    else if ((d === 'party' || d === 'story' || d === 'share' || d === 'spatial' || d === 'overview') && A[d]) leave(() => A[d]());
+    else if (d === 'angle' && A.angle) A.angle(act.angle);
+    else if (d === 'online' || d === 'message' || d === 'invite') {
+      const C = await this.crowd();
+      if (!C) { this.did(turn, 'There is nobody to reach from here yet.'); return; }
+      if (d === 'online') {
+        const on = C.online().slice(0, 5);
+        this.did(turn, on.length ? `On Slash now: ${on.map((p) => p.name).join(', ')}.` : 'Nobody you know is on Slash right now.');
+        if (on.length) this.repath(turn, [
+          { kind: 'Say', label: `Message ${on[0].name}`, ask: `Message ${on[0].name}: how did your year come out?` },
+          { kind: 'Play', label: `Invite ${on[on.length > 1 ? 1 : 0].name} to a party`, ask: `Invite ${on[on.length > 1 ? 1 : 0].name}` },
+          { kind: 'Go', label: 'Start a party', ask: 'Start a party' },
+        ]);
+        return;
+      }
+      const p = C.find(act.to);
+      if (!p) { this.did(turn, `I can’t find “${act.to}” on Slash right now. Ask who’s online.`); return; }
+      const back = { kind: 'Back', label: 'Back to my year', ask: ways(this.Y)[0].ask };
+      if (d === 'message') {
+        C.message(p.id, act.text);
+        this.did(turn, `Sent to ${p.name}: “${act.text}”`, 'sent');
+        const next = /biggest month/i.test(act.text) ? ['Ask how their year went', 'how did your year come out?'] : ['Compare biggest months', 'what was your biggest month?'];
+        this.repath(turn, [
+          { kind: 'Say', label: next[0], ask: `Message ${p.name}: ${next[1]}` },
+          { kind: 'Play', label: `Invite ${p.name} to a party`, ask: `Invite ${p.name}` },
+          back,
+        ]);
+      } else {
+        this.did(turn, `Asking ${p.name} into a party…`, 'sent');
+        const r = await C.invite(p.id);
+        this.did(turn, r && r.line ? `${p.name}: ${r.line}` : r && r.ok ? `${p.name} is in.` : `${p.name} can’t right now.`, 'said');
+        this.repath(turn, [
+          r && r.ok && A.party ? { kind: 'Go', label: 'Open the party', ask: 'Start a party' } : { kind: 'Play', label: 'See who else is on', ask: 'Who is online?' },
+          { kind: 'Say', label: `Message ${p.name}`, ask: `Message ${p.name}: how did your year come out?` },
+          back,
+        ]);
+      }
+    }
+  }
+
+  /** Ask the model on the server. Resolves { text, notes } as the words are typed out by `say`; throws if it can't. */
+  async remote(ctrl, say) {
+    const res = await fetch(ENDPOINT, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ context: this.context, messages: this.msgs.slice(-HISTORY).map(({ role, content }) => ({ role, content })) }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) {
+      const said = res.status === 404 || res.status === 405 ? '' : (await res.text()).trim();
+      const err = new Error(said.length && said.length < 200 ? said : 'The chat isn’t set up yet.');
+      // A question the server would not take is said back; anything else (no model, no room, no network) is
+      // answered on the device instead.
+      err.final = res.status === 400 || res.status === 403 || res.status === 413;
+      err.gone = res.status === 404 || res.status === 405 || res.status === 503;
+      throw err;
+    }
+    const rd = res.body.getReader(), dec = new TextDecoder();
+    let raw = '';
+    const words = () => raw.split(FRAME).filter((_, i) => i % 2 === 0).join('');
+    for (;;) {
+      const { done, value } = await rd.read();
+      if (done) break;
+      raw += dec.decode(value, { stream: true });
+      say(words());
+    }
+    raw += dec.decode();
+    const parts = raw.split(FRAME), notes = [];
+    for (let i = 1; i < parts.length; i += 2) { try { const n = vet(JSON.parse(parts[i])); if (n) notes.push(n); } catch (_) { /* a note cut short: left out */ } }
+    return { text: words().trim(), notes };
   }
 
   async send(raw) {
@@ -194,61 +436,87 @@ export class Ask {
     this.form.classList.add('busy');
     const hello = this.log.querySelector('.ask-hello');
     if (hello) hello.remove();
+    this.log.querySelectorAll('.ask-paths').forEach((n) => n.classList.add('used'));
 
-    const turn = document.createElement('div');
-    turn.className = 'ask-turn';
-    turn.innerHTML = `<p class="ask-q"></p><p class="ask-a wait"><span class="ask-dots" aria-label="Thinking"><i></i><i></i><i></i></span></p>`;
-    turn.querySelector('.ask-q').textContent = q;
-    this.log.appendChild(turn);
+    const turn = this.turn(q);
+    const a = turn.querySelector('.ask-a');
+    a.classList.add('wait');
+    a.innerHTML = '<span class="ask-dots" aria-label="Thinking"><i></i><i></i><i></i></span>';
     this.follow = true;
     this.log.scrollTop = this.log.scrollHeight;
-    const a = turn.querySelector('.ask-a');
 
     this.msgs.push({ role: 'user', content: q });
     const ctrl = this.ctrl = new AbortController();
     const year = this.year;
     let text = '';
-    let shown = 0, raf = 0;
-    // The words come in bursts; they are let out at an even pace, a little faster the further behind they are.
-    const type = () => {
+    let shown = 0, raf = 0, at = 0;
+    // The words come in bursts; they are let out at an even pace, a little faster the further behind they are
+    // (by the clock, not by the frame: a slow screen writes at the same speed as a fast one).
+    const type = (now) => {
       raf = 0;
-      if (shown >= text.length) return;
-      shown = Math.min(text.length, shown + 1 + Math.floor((text.length - shown) / 10));
-      a.textContent = text.slice(0, shown);
+      if (shown >= text.length) { at = 0; return; }
+      const frames = at ? Math.min(40, Math.max(1, (now - at) / 16.7)) : 1;
+      at = now;
+      shown = Math.min(text.length, shown + frames * (1 + (text.length - shown) / 10));
+      a.textContent = text.slice(0, Math.floor(shown));
       const caret = document.createElement('span');
       caret.className = 'ask-caret';
       a.appendChild(caret);
       if (this.follow) this.log.scrollTop = this.log.scrollHeight;
       raf = requestAnimationFrame(type);
     };
-    try {
-      const res = await fetch(ENDPOINT, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ context: this.context, messages: this.msgs.slice(-HISTORY) }),
-        signal: ctrl.signal,
-      });
-      if (!res.ok) {
-        const said = res.status === 404 || res.status === 405 ? '' : (await res.text()).trim();
-        throw new Error(said.length && said.length < 200 ? said : 'The chat isn’t set up yet.');
-      }
-      const rd = res.body.getReader(), dec = new TextDecoder();
-      for (;;) {
-        const { done, value } = await rd.read();
-        if (done) break;
-        text += dec.decode(value, { stream: true });
-        if (!text.trim()) continue;
-        // The points breathe until the first words arrive.
-        if (a.classList.contains('wait')) { a.classList.remove('wait'); a.textContent = ''; text = text.trimStart(); }
-        if (!raf) raf = requestAnimationFrame(type);
-      }
-      text += dec.decode();
-      text = text.trim();
-      if (!text) throw new Error('I couldn’t reach the answer just now. Try again.');
+    const say = (t) => {
+      if (!t.trim()) return;
+      // The points breathe until the first words arrive.
+      if (a.classList.contains('wait')) { a.classList.remove('wait'); a.textContent = ''; }
+      text = t.trimStart();
       if (!raf) raf = requestAnimationFrame(type);
-      await new Promise((r) => { const wait = () => (shown >= text.length ? r() : requestAnimationFrame(wait)); wait(); });
-      a.textContent = text;
-      if (this.year === year) this.msgs.push({ role: 'assistant', content: text.slice(0, MAX_TURN) });
+    };
+    const typed = () => new Promise((r) => { const wait = () => (shown >= text.length ? r() : requestAnimationFrame(wait)); wait(); });
+    try {
+      let out = null;
+      if (!this.offline) {
+        try {
+          const got = await this.remote(ctrl, say);
+          out = { text: got.text, show: null, paths: null, act: null };
+          for (const n of got.notes) { if (n.t === 'show' && !out.show) out.show = n.show; else if (n.t === 'paths') out.paths = n.items; else if (n.t === 'act' && !out.act) out.act = n.act; }
+          if (!out.text && (out.show || out.act)) out.text = out.act ? 'On it.' : 'Here it is.';
+          if (!out.text) throw new Error('I couldn’t reach the answer just now. Try again.');
+        } catch (err) {
+          if (err.name === 'AbortError' || err.final) throw err;
+          if (err.gone) this.offline = true;
+          out = null;
+        }
+      }
+      // No model to reach: answered here, from the year itself, after a beat (an answer that is instant reads as canned).
+      if (!out) {
+        out = answerLocal(q, this.Y, this.mem);
+        await new Promise((r) => setTimeout(r, 420));
+        if (ctrl.signal.aborted) throw Object.assign(new Error('gone'), { name: 'AbortError' });
+        if (out.topic) { this.mem.seen.add(out.topic); this.mem.last = out.topic; }
+        if (out.quiz) {
+          const had = this.mem.quizSeen = this.mem.quizSeen || new Set();
+          if (out.again) had.clear();              // they have had every one: round again
+          had.add(out.topic);
+          this.mem.quizzed = out.topic; this.mem.quizCount++;
+        }
+        if (!out.paths || !out.paths.length) out.paths = null;
+      }
+      if (!out.paths && !out.act) out.paths = answerLocal(q, this.Y, this.mem).paths;   // there are always ways on
+      if (out.text) { say(out.text); text = out.text; await typed(); }
+      a.classList.remove('wait');
+      a.textContent = out.text;
+      if (!out.text) a.remove();
+      if (this.year !== year) return;
+      if (out.show) this.draw(turn, out.show);
+      if (out.paths) this.paths(turn, out.paths);
+      if (out.act) this.run(out.act, turn);
+      const kept = out.text || (out.act ? ACTED[out.act.do] || 'Done.' : '…');
+      this.msgs.push({ role: 'assistant', content: kept.slice(0, MAX_TURN), ...(out.show && !out.show.chart ? { show: out.show } : {}), ...(out.paths ? { paths: out.paths } : {}) });
+      keep(year, this.msgs);
+      this.clearBtn.hidden = false;
+      this.follow = true;
+      requestAnimationFrame(() => turn.scrollIntoView({ block: 'start', behavior: 'smooth' }));
     } catch (err) {
       if (raf) cancelAnimationFrame(raf);
       // A question with no answer is taken back, so the next one still follows an answer.
@@ -263,7 +531,6 @@ export class Ask {
       this.busy = false;
       this.form.classList.remove('busy');
       this.sendBtn.disabled = !this.input.value.trim();
-      if (this.follow) this.log.scrollTop = this.log.scrollHeight;
     }
   }
 }

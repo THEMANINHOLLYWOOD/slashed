@@ -95,22 +95,22 @@ function drawPack(g, bump, year) {
   // front: the band
   const b0 = H * 0.52, b1 = H * 0.8;
   g.fillStyle = '#0b0b0d'; g.fillRect(0, b0, half, b1 - b0);
-  g.fillStyle = '#e9b64c'; g.fillRect(0, b0, half, 2); g.fillRect(0, b1 - 2, half, 2);
+  g.fillStyle = '#d3d8e0'; g.fillRect(0, b0, half, 2); g.fillRect(0, b1 - 2, half, 2);
   g.save();
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  g.fillStyle = '#e9b64c';
+  g.fillStyle = '#d3d8e0';
   g.font = `400 124px ${FONT.display}`;
   g.fillText('Slashed', half / 2, b0 + 138);
   g.font = `italic 400 56px ${FONT.display}`;
   g.fillText(String(year), half / 2, b0 + 204);
   g.font = `500 14px ${FONT.mono}`;
-  g.fillStyle = 'rgba(233,182,76,.75)';
+  g.fillStyle = 'rgba(211,216,224,.75)';
   const label = 'YOUR YEAR ON SLASH';
   let x = half / 2 - (g.measureText(label).width + (label.length - 1) * 4) / 2;
   g.textAlign = 'left';
   for (const ch of label) { g.fillText(ch, x, b1 - 22); x += g.measureText(ch).width + 4; }
   // where to cut
-  g.fillStyle = '#e9b64c';
+  g.fillStyle = '#d3d8e0';
   for (let k = 0; k <= 30; k++) {
     const t = k / 30;
     g.beginPath(); g.arc(lerp(46, half - 46, t), lerp(H * 0.31, H * 0.2, t), 2.6, 0, TAU); g.fill();
@@ -118,11 +118,11 @@ function drawPack(g, bump, year) {
   g.restore();
   // back: the same band (so the two line up through the film), and an address
   g.fillStyle = '#0b0b0d'; g.fillRect(half, b0, half, b1 - b0);
-  g.fillStyle = '#e9b64c'; g.fillRect(half, b0, half, 2); g.fillRect(half, b1 - 2, half, 2);
+  g.fillStyle = '#d3d8e0'; g.fillRect(half, b0, half, 2); g.fillRect(half, b1 - 2, half, 2);
   g.save();
   g.textAlign = 'center';
   g.font = `500 15px ${FONT.mono}`;
-  g.fillStyle = 'rgba(233,182,76,.8)';
+  g.fillStyle = 'rgba(211,216,224,.8)';
   g.fillText('SLASH.COM', half + half / 2, (b0 + b1) / 2 + 5);
   g.restore();
 

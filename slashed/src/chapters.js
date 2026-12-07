@@ -433,7 +433,7 @@ function brushed() {
   // Fine and faint: brushed steel under a black coat reads as a sheen that runs one way, not as stripes.
   for (let i = 0; i < 1400; i++) {
     const y = rnd() * 64, x = rnd() * 256, w = 20 + rnd() * 120, v = rnd(), h = 0.35 + rnd() * 0.4;
-    g.fillStyle = v > 0.5 ? `rgba(255,248,236,${(0.006 + rnd() * 0.014).toFixed(4)})` : `rgba(0,0,0,${(0.012 + rnd() * 0.025).toFixed(4)})`;
+    g.fillStyle = v > 0.5 ? `rgba(244,247,255,${(0.006 + rnd() * 0.014).toFixed(4)})` : `rgba(0,0,0,${(0.012 + rnd() * 0.025).toFixed(4)})`;
     g.fillRect(x, y, w, h);
     g.fillRect(x - 256, y, w, h);   // and wrapped, so the tile repeats without a seam
   }

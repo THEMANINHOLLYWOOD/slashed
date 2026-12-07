@@ -135,12 +135,12 @@ export class Blade {
     g.fill();
   }
 
-  /** Light in three weights: a wide soft halo, a gold body, a pale core. */
+  /** Light in three weights: a wide soft halo, a silver body, a white core. */
   light(pts, half, k) {
     if (k <= 0.004) return;
-    this.ribbon(pts, half, 2.3, `rgba(255, 176, 52, ${(0.16 * k).toFixed(3)})`, 16, `rgba(255, 160, 36, ${(0.85 * k).toFixed(3)})`);
-    this.ribbon(pts, half, 1, `rgba(255, 204, 108, ${(0.8 * k).toFixed(3)})`, 5, `rgba(255, 190, 70, ${(0.7 * k).toFixed(3)})`);
-    this.ribbon(pts, half, 0.42, `rgba(255, 249, 232, ${(0.96 * k).toFixed(3)})`);
+    this.ribbon(pts, half, 2.3, `rgba(176, 196, 232, ${(0.16 * k).toFixed(3)})`, 16, `rgba(160, 184, 228, ${(0.85 * k).toFixed(3)})`);
+    this.ribbon(pts, half, 1, `rgba(218, 228, 244, ${(0.8 * k).toFixed(3)})`, 5, `rgba(196, 210, 238, ${(0.7 * k).toFixed(3)})`);
+    this.ribbon(pts, half, 0.42, `rgba(255, 255, 255, ${(0.96 * k).toFixed(3)})`);
   }
 
   /** A straight blade from (x0, y0) to (x1, y1): pointed at both ends, thickest at `lead` of the way along. */
@@ -237,8 +237,8 @@ export class Blade {
         const k = 1 - smooth(H + 60, END, ms);
         // A breath of light off the blade over the whole frame, gone in a few frames.
         const wash = 0.06 * (1 - clamp(ms / 130));
-        if (wash > 0.002) { g.shadowBlur = 0; g.fillStyle = `rgba(255, 206, 120, ${wash.toFixed(3)})`; g.fillRect(0, 0, this.w, this.h); }
-        this.ribbon(fp, fw, 7, `rgba(255, 150, 30, ${(0.07 * k).toFixed(3)})`, 30, `rgba(255, 150, 30, ${(0.7 * k).toFixed(3)})`);
+        if (wash > 0.002) { g.shadowBlur = 0; g.fillStyle = `rgba(214, 222, 234, ${wash.toFixed(3)})`; g.fillRect(0, 0, this.w, this.h); }
+        this.ribbon(fp, fw, 7, `rgba(170, 192, 232, ${(0.07 * k).toFixed(3)})`, 30, `rgba(170, 192, 232, ${(0.7 * k).toFixed(3)})`);
         this.light(fp, fw, k);
       }
     }

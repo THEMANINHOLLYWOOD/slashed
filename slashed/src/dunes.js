@@ -1,4 +1,4 @@
-// The room behind everything: gold dunes at night. A single full-screen
+// The room behind everything: silver dunes at night. A single full-screen
 // fragment shader on raw WebGL (no library), rendered at low internal
 // resolution and upscaled by CSS: the shapes are soft, so a phone only shades
 // ~150k pixels per frame.
@@ -6,8 +6,11 @@
 // The look: long satin swells rolling in from a hazy horizon. Each swell is one
 // crest line with a face below it. A low light from one side catches the
 // crests and the slopes that climb toward it; everything else falls away into
-// umber. Gold only: pale at the crests, deep on the lit faces, brown in the
-// shade. Grain rides on the light.
+// the dark. One metal only: white at the crests, pewter on the lit faces,
+// graphite in the shade. Grain rides on the light.
+//
+// The metal is a set of six colours (TONES): silver is the brand's, and the gold
+// it replaced is still there (`new Dunes(canvas, { tone: 'gold' })`).
 //
 // Nothing pops: a swell is born flat, on the horizon, in the colour of the haze,
 // and leaves below the bottom edge of the frame.
@@ -19,7 +22,16 @@
 
 const VERT = 'attribute vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }';
 
-const FRAG = `
+// sky, the dust over the horizon, then the metal from its shade to its crest. Silver leans a little blue, as
+// polished metal does under a night sky, and is kept a stop under the gold it replaced: white type has no hue to
+// stand apart from it by, only brightness.
+const TONES = {
+  silver: { sky: [.010, .011, .015], haze: [.150, .162, .186], shade: [.046, .051, .064], turn: [.300, .324, .372], lit: [.585, .615, .680], crest: [.900, .925, .985] },
+  gold:   { sky: [.022, .012, .006], haze: [.300, .160, .030], shade: [.130, .052, .008], turn: [.680, .400, .045], lit: [1.00, .690, .120], crest: [1.00, .870, .480] },
+};
+const v3 = (c) => `vec3(${c.map((x) => x.toFixed(3)).join(', ')})`;
+
+const frag = (C) => `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
@@ -73,14 +85,14 @@ void main(){
   float front = uCutT < 0. ? 0. : exp(-fo * fo) * exp(-uCutT * 1.9) * smoothstep(0., .08, uCutT);
   float frontDx = front * -2. * fo / fw * sign(sd) * uCutL.x;     // how it leans, left to right
 
-  // Gold is a ramp, not one colour: bronze in the shade, amber on the turn,
-  // gold in the light, pale at the crest. (One hue dimmed down reads as olive.)
-  vec3 sky    = vec3(.022, .012, .006);
-  vec3 haze   = vec3(.300, .160, .030);
-  vec3 bronze = vec3(.130, .052, .008);
-  vec3 amber  = vec3(.680, .400, .045);
-  vec3 gold   = vec3(1.00, .690, .120);
-  vec3 pale   = vec3(1.00, .870, .480);
+  // The metal is a ramp, not one colour: dark in the shade, deeper on the turn,
+  // bright in the light, pale at the crest. (One colour dimmed down reads as fog.)
+  vec3 sky    = ${v3(C.sky)};
+  vec3 haze   = ${v3(C.haze)};
+  vec3 bronze = ${v3(C.shade)};
+  vec3 amber  = ${v3(C.turn)};
+  vec3 gold   = ${v3(C.lit)};
+  vec3 pale   = ${v3(C.crest)};
 
   // A dark room does not dim the gold, it lights less of it: the light is
   // pulled back until only the crests and a few slopes still catch it. (Gold
@@ -168,7 +180,7 @@ const DEFAULT_MOOD = { horizon: 0.7, swell: 1, sun: 0.6, gain: 1 };
 export class Dunes {
   constructor(canvas, opts = {}) {
     this.c = canvas;
-    this.o = { maxPx: 560, grain: 0.022, seed: 0, preserve: false, auto: true, hand: 1, loop: 0, ...opts };
+    this.o = { maxPx: 560, grain: 0.022, seed: 0, preserve: false, auto: true, hand: 1, loop: 0, tone: 'silver', ...opts };
     this.cur = { ...DEFAULT_MOOD };
     this.tgt = { ...DEFAULT_MOOD };
     this.lean = 0;        // where a hand is, -1 … 1: the light leans that way
@@ -193,7 +205,7 @@ export class Dunes {
     try {
       const prog = gl.createProgram();
       gl.attachShader(prog, sh(gl.VERTEX_SHADER, VERT));
-      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FRAG));
+      gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, frag(TONES[this.o.tone] || TONES.silver)));
       gl.linkProgram(prog);
       if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || 'link');
       gl.useProgram(prog);

@@ -215,8 +215,8 @@ void main(){
 
   // Glow is gold. It lies over the dunes behind as a veil, and a white veil
   // would wash their colour out; a gold one only adds to it.
-  vec3 bloom = texture2D(tBloom, vUv).rgb * uBloom * vec3(1., .85, .58)
-             + texture2D(tStreak, vUv).rgb * uStreak * vec3(1., .84, .55);
+  vec3 bloom = texture2D(tBloom, vUv).rgb * uBloom * vec3(.86, .91, 1.)
+             + texture2D(tStreak, vUv).rgb * uStreak * vec3(.84, .90, 1.);
   float vig = 1. - uVignette * r2 * 2.4;
 
   vec3 lit = (col.rgb + bloom) * uExposure * max(vig, 0.);

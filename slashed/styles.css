@@ -16,8 +16,11 @@
   --ink: #f5efe2;
   --ink-2: rgba(245, 239, 226, .62);
   --ink-3: rgba(245, 239, 226, .36);
-  --gold: #f0bf52;
-  --gold-hi: #ffe2a0;
+  /* The accent is silver: the card's own metal. (It was gold; the names stay so nothing that uses them has to
+     change. `--glow` is the same silver as an r, g, b triplet, for light that spills: rgba(var(--glow), .4).) */
+  --gold: #d3d8e0;
+  --gold-hi: #ffffff;
+  --glow: 214, 222, 234;
   --hair: rgba(245, 239, 226, .12);
   /* Ivy Presto is Slash's headline face (licensed); Instrument Serif stands in. */
   --display: "ivypresto-display", "IvyPresto Display", "Ivy Presto Display", "Instrument Serif", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
@@ -66,8 +69,8 @@ svg { flex: none; }
 #dunes { z-index: 0; }
 #dunes.no-gl {
   background:
-    radial-gradient(90% 46% at 70% 78%, rgba(214, 158, 46, .16), transparent 70%),
-    radial-gradient(70% 30% at 22% 56%, rgba(150, 104, 24, .1), transparent 70%),
+    radial-gradient(90% 46% at 70% 78%, rgba(150, 160, 180, .16), transparent 70%),
+    radial-gradient(70% 30% at 22% 56%, rgba(96, 104, 120, .1), transparent 70%),
     var(--bg);
 }
 #stage { z-index: 1; pointer-events: none; opacity: 0; transition: opacity .9s var(--ease); }
@@ -174,7 +177,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .reel-chrome > * { pointer-events: auto; }
 #story.held .reel-chrome { opacity: .2; }
 .ticks { position: absolute; top: calc(var(--sat) + 14px); left: calc(var(--pad) - 4px); display: flex; }
-.reel-chrome .ticks { left: max(calc(var(--pad) - 4px), calc((100% - min(620px, 76vh)) / 2 + var(--pad) - 4px)); }
+.reel-chrome .ticks { left: max(calc(var(--pad) - 4px), calc((100% - var(--col)) / 2 + var(--pad) - 4px)); }
 .tick { position: relative; width: 12px; height: 38px; display: grid; place-items: center; cursor: pointer; }
 .tick i { position: relative; display: block; width: 3px; height: 18px; border-radius: 2px; background: rgba(245, 239, 226, .2); transform: skewX(-22deg); overflow: hidden; transition: height .5s var(--spring), background .3s var(--ease); }
 .tick b { position: absolute; inset: 0; background: var(--gold); transform-origin: 50% 100%; transform: scaleY(0); }
@@ -185,8 +188,10 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* The only other control is the slash in the top-right corner (menu.css), and the rail along the bottom. */
 
 /* The column is never wider than the window is tall allows: type is sized off the
-   column, so a short window gets smaller type instead of type that runs off it. */
-.slides { position: absolute; inset: 0; max-width: min(620px, 76vh); margin: 0 auto; container-type: inline-size; pointer-events: none; }
+   column, so a short window gets smaller type instead of type that climbs onto the cards.
+   (62vh: on a laptop the words take the same share of the height as they do on a phone.) */
+#story { --col: min(620px, 62vh); }
+.slides { position: absolute; inset: 0; max-width: var(--col); margin: 0 auto; container-type: inline-size; pointer-events: none; }
 .slide {
   --top: calc(var(--sat) + 66px);
   --bottom: calc(var(--sab) + 48px);   /* clear of the rail along the bottom (menu.css) */
@@ -249,7 +254,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 
 /* 02 spike — the figure rides the tallest bar */
 .pin { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; will-change: transform; transition: opacity .5s; }
-.pin .mega { font-size: 19cqw; line-height: .9; text-shadow: 0 0 34px rgba(240, 191, 82, .35), 0 1px 30px rgba(0, 0, 0, .8); }
+.pin .mega { font-size: 19cqw; line-height: .9; text-shadow: 0 0 34px rgba(var(--glow), .35), 0 1px 30px rgba(0, 0, 0, .8); }
 #story.no3d .pin { left: 50%; top: 34%; opacity: 1; transform: translateX(-50%); }
 
 /* 03 issued */
@@ -269,7 +274,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .slide.on .ranks i::after { animation: draw .9s var(--ease) both; animation-delay: calc(1450ms + var(--i) * 120ms + var(--lead, 0ms)); }
 .ranks .amt { font: 500 11.5px/1 var(--mono); letter-spacing: .04em; color: var(--ink-2); }
 .ranks .lit { color: var(--gold); }
-.ranks .lit i::after { background: var(--gold); box-shadow: 0 0 14px rgba(240, 191, 82, .7); }
+.ranks .lit i::after { background: var(--gold); box-shadow: 0 0 14px rgba(var(--glow), .7); }
 .ranks .lit .amt { color: var(--gold); }
 
 /* 05 mix — labels hang beside their run of cards */
@@ -307,8 +312,10 @@ body.no-3d .slash-it { bottom: 46vh; }
 .s-agents .line, .s-agents .note { text-shadow: 0 0 22px rgba(0, 0, 0, 1), 0 0 40px rgba(0, 0, 0, .9); }
 
 /* 09 standing — a poster, one word per line */
-.poster { font: italic 400 25cqw/.86 var(--display); letter-spacing: -.025em; color: var(--gold); }
-.poster span { display: block; overflow: hidden; padding: .04em .14em .12em 0; margin: -.04em 0 -.12em; }
+/* A column, so the margins between its lines add up instead of collapsing: story.js fit() lets a line down by
+   exactly what it takes when a tail above would meet it ("Night" over "Shift"). */
+.poster { display: flex; flex-direction: column; font: italic 400 25cqw/.86 var(--display); letter-spacing: -.025em; color: var(--gold); }
+.poster span { display: block; overflow: hidden; padding: .04em .14em .12em 0; margin: 0 0 -.12em; }
 .poster b { display: block; font-weight: 400; transform: translateY(112%); }
 .slide.on .poster b { animation: up .95s var(--ease) both; animation-delay: calc(450ms + var(--i) * 150ms + var(--lead, 0ms)); }
 .s-standing .line { margin-top: 18px; font-size: clamp(19px, 5.4cqw, 30px); }
@@ -321,6 +328,9 @@ body.no-3d .slash-it { bottom: 46vh; }
 .chip.rank.wait { opacity: 0; transform: translate3d(0, 9px, 0); filter: blur(6px); transition: opacity .55s var(--ease), transform .9s var(--ease), filter .6s var(--ease); }
 .slide.ranked .chip.rank.wait { opacity: 1; transform: none; filter: none; transition-delay: .25s; }
 .bc .chip { text-align: center; }
+
+/* returned — the finale: the figure answers the frame the wreath closes on (finale.js) */
+.s-returned.landed .mega { animation: thump .8s var(--spring); }
 
 /* field — where they stand */
 .s-field .mega { font-size: 27cqw; font-variant-numeric: lining-nums; }
@@ -354,7 +364,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 }
 .letter .nib {
   position: absolute; left: -7px; bottom: .3em; width: 14px; height: 14px; border-radius: 50%; opacity: 0;
-  background: radial-gradient(closest-side, rgba(255, 236, 190, .95), rgba(240, 191, 82, .5) 38%, rgba(240, 191, 82, 0));
+  background: radial-gradient(closest-side, rgba(255, 255, 255, .95), rgba(var(--glow), .5) 38%, rgba(var(--glow), 0));
   mix-blend-mode: screen;
 }
 .slide.on .letter .ink { animation: ink var(--dur, 1s) cubic-bezier(.3, .04, .58, .96) both; animation-delay: calc(var(--at, 0ms) + var(--lead, 0ms) + 700ms); }
@@ -416,6 +426,20 @@ body.no-3d .slash-it { bottom: 46vh; }
 .segs button.on { color: var(--gold); }
 
 /* A word about whatever is under the pointer. */
+/* The reel's own touch: when it does something a hand could do, a fingertip of light lands there first (story.js
+   ghostStep moves it every frame, on the reel's clock). */
+.ghost { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 4; pointer-events: none; opacity: 0; will-change: transform, opacity; }
+.ghost i, .ghost b { position: absolute; left: -14px; top: -14px; width: 28px; height: 28px; border-radius: 50%; }
+.ghost i {
+  background: radial-gradient(circle, rgba(255, 255, 255, .5), rgba(255, 255, 255, .14) 62%, rgba(255, 255, 255, 0) 70%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .62), 0 2px 10px rgba(0, 0, 0, .35);
+}
+.ghost b { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .8); opacity: 0; }
+body.spatial .ghost { display: none; }
+/* Someone is touching the scene: the year's clock holds its breath. */
+#story.touching .pline i { animation: held-breath 1.5s ease-in-out infinite; }
+@keyframes held-breath { 50% { opacity: .42; } }
+
 .probe {
   position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity .18s;
   font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--gold-hi);
@@ -437,17 +461,17 @@ body.no-3d .slash-it { bottom: 46vh; }
    --lift (0…1) raise, --press (0…1) push down, --mx/--my (0…100) where the light is. */
 .cc {
   --rx: 0; --ry: 0; --lift: 0; --press: 0; --mx: 50; --my: 30;
-  --etch: color-mix(in srgb, #c9c2b4, #fff4e0 calc(var(--lift) * 100%));
+  --etch: color-mix(in srgb, #c3c7ce, #f6f9ff calc(var(--lift) * 100%));
   position: relative; aspect-ratio: 1.586; min-width: 0; overflow: hidden; border-radius: 3.7% / 5.9%; text-align: left; cursor: pointer;
   display: flex; flex-direction: column; justify-content: space-between; padding: 8% 7.5% 7.5%;
   container-type: inline-size;
   background:
-    radial-gradient(120% 110% at calc(var(--mx) * 1%) calc(var(--my) * 1% - 40%), rgba(255, 236, 200, calc(.03 + var(--lift) * .06)), rgba(255, 236, 200, 0) 62%),
+    radial-gradient(120% 110% at calc(var(--mx) * 1%) calc(var(--my) * 1% - 40%), rgba(232, 240, 255, calc(.03 + var(--lift) * .06)), rgba(232, 240, 255, 0) 62%),
     var(--brush, none) 0 0 / 256px 64px,
     linear-gradient(162deg, #1e1d1b 0%, #131211 48%, #0b0a0a 100%);
   /* A polished chamfer catches the room along the top edge; the bottom edge turns away from it. */
   box-shadow:
-    inset 0 1px 0 rgba(255, 246, 228, .14), inset 0 -1px 0 rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(255, 246, 228, .035),
+    inset 0 1px 0 rgba(240, 244, 255, .14), inset 0 -1px 0 rgba(0, 0, 0, .6), inset 0 0 0 1px rgba(240, 244, 255, .035),
     0 1px 1px rgba(0, 0, 0, .55),
     0 calc(12px + var(--lift) * 16px) calc(26px + var(--lift) * 26px) -12px rgba(0, 0, 0, calc(.6 + var(--lift) * .2));
   transform: rotateX(calc(var(--rx) * 1deg)) rotateY(calc(var(--ry) * 1deg)) translateZ(calc(var(--lift) * 10px)) scale(calc(1 - var(--press) * .028));
@@ -456,7 +480,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* The streak of light along the brushing: it slides with the cursor and only really shows once the card is up. */
 .cc::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-  background: linear-gradient(108deg, rgba(255, 242, 218, 0) calc(var(--mx) * 1% - 42%), rgba(255, 242, 218, .06) calc(var(--mx) * 1% - 8%), rgba(255, 246, 230, .1) calc(var(--mx) * 1%), rgba(255, 242, 218, .06) calc(var(--mx) * 1% + 8%), rgba(255, 242, 218, 0) calc(var(--mx) * 1% + 42%));
+  background: linear-gradient(108deg, rgba(236, 243, 255, 0) calc(var(--mx) * 1% - 42%), rgba(236, 243, 255, .06) calc(var(--mx) * 1% - 8%), rgba(246, 250, 255, .1) calc(var(--mx) * 1%), rgba(236, 243, 255, .06) calc(var(--mx) * 1% + 8%), rgba(236, 243, 255, 0) calc(var(--mx) * 1% + 42%));
   opacity: calc(.2 + var(--lift) * .8);
 }
 .cc > * { position: relative; z-index: 1; }
@@ -464,12 +488,12 @@ body.no-3d .slash-it { bottom: 46vh; }
    and the lip of the cut catching the light below it. The light on the etching moves with the card. */
 .cc .eng {
   color: transparent; -webkit-background-clip: text; background-clip: text;
-  background-image: linear-gradient(106deg, #6c675f 0%, #9e988d calc(var(--mx) * 1% - 40%), var(--etch) calc(var(--mx) * 1%), #9e988d calc(var(--mx) * 1% + 40%), #6c675f 100%);
-  filter: drop-shadow(0 -.5px 0 rgba(0, 0, 0, .9)) drop-shadow(0 .6px 0 rgba(255, 244, 226, .1));
+  background-image: linear-gradient(106deg, #63676e 0%, #979ba3 calc(var(--mx) * 1% - 40%), var(--etch) calc(var(--mx) * 1%), #979ba3 calc(var(--mx) * 1% + 40%), #63676e 100%);
+  filter: drop-shadow(0 -.5px 0 rgba(0, 0, 0, .9)) drop-shadow(0 .6px 0 rgba(236, 244, 255, .1));
 }
-.cc .eng-g, .cc.now .cc-v {   /* gold-filled */
+.cc .eng-g, .cc.now .cc-v {   /* polished: the brightest silver on the card */
   color: transparent; -webkit-background-clip: text; background-clip: text;
-  background-image: linear-gradient(106deg, #8d6a26 0%, #d9a843 calc(var(--mx) * 1% - 30%), #ffe2a0 calc(var(--mx) * 1%), #d9a843 calc(var(--mx) * 1% + 30%), #8d6a26 100%);
+  background-image: linear-gradient(106deg, #868c96 0%, #cdd3dc calc(var(--mx) * 1% - 30%), #ffffff calc(var(--mx) * 1%), #cdd3dc calc(var(--mx) * 1% + 30%), #868c96 100%);
   filter: drop-shadow(0 -.5px 0 rgba(0, 0, 0, .9));
 }
 .cc .eng-s { fill: none; stroke: var(--etch); stroke-linecap: round; stroke-width: 1.5; filter: drop-shadow(0 -.5px 0 rgba(0, 0, 0, .9)); opacity: .82; }
@@ -519,8 +543,10 @@ body.no-3d .slash-it { bottom: 46vh; }
    aside and the words sit under whichever case is in the middle. */
 #story:not(.no3d) .s-index .cc-grid { display: none; }
 #story.no3d .s-index .pick { display: none; }
-#story:not(.no3d) .s-index .idx { display: block; }
-.s-index .pick { position: absolute; left: 0; right: 0; bottom: 64px; text-align: center; }
+/* A column: the year at the top, and at the bottom the chapter's name standing on the row of buttons, however
+   many rows those take on a narrow phone. Nothing here is placed by hand, so nothing can land on anything. */
+#story:not(.no3d) .s-index .idx { justify-content: flex-start; gap: 0; }
+.s-index .pick { margin-top: auto; text-align: center; }
 .s-index .pick > * + * { margin-top: 10px; }
 .s-index .pick .mega { font-size: 22cqw; line-height: .9; }
 .pk-open { pointer-events: auto; cursor: pointer; padding: 4px 0; transition: transform .5s var(--spring); }
@@ -528,7 +554,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .pk-r.none { visibility: hidden; }
 .pk-cue { font: 500 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); transition: opacity .6s ease; animation: rise 1s var(--ease) 2.4s both; }
 .s-index.touched .pk-cue { opacity: 0 !important; }
-#story:not(.no3d) .s-index .actions { position: absolute; left: 0; right: 0; bottom: 0; justify-content: center; gap: 4px 20px; }
+#story:not(.no3d) .s-index .actions { justify-content: center; align-items: center; gap: 8px; margin-top: 20px; }
 #story:not(.no3d) .s-index .actions .link { font-size: clamp(20px, 5.9cqw, 30px); }
 #story:not(.no3d) .s-index .idx > .eyebrow { text-align: center; }
 
@@ -584,15 +610,15 @@ button.pr-n { color: var(--gold); cursor: pointer; }
   position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px; border-radius: 6px;
   font: 500 8.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; color: rgba(245, 239, 226, .8); text-shadow: 0 1px 0 rgba(0, 0, 0, .6);
   background: linear-gradient(140deg, #26221f 0%, #121110 56%, #1d1a18 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 244, 226, .14), inset 0 0 0 .5px rgba(255, 244, 226, .08), 0 5px 14px rgba(0, 0, 0, .45);
+  box-shadow: inset 0 1px 0 rgba(240, 244, 255, .14), inset 0 0 0 .5px rgba(240, 244, 255, .08), 0 5px 14px rgba(0, 0, 0, .45);
 }
 .bdg svg { flex: none; width: 12px; height: 12px; color: var(--gold); fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
 .bdg svg .f { fill: currentColor; stroke: none; }
 .bdg em { font-style: normal; }
 /* The first says who they are: its word is gold too, and its edge catches a little of it. */
-.bdg.k-type { color: var(--gold-hi); box-shadow: inset 0 1px 0 rgba(255, 226, 160, .24), inset 0 0 0 .5px rgba(240, 191, 82, .34), 0 5px 14px rgba(0, 0, 0, .45); }
+.bdg.k-type { color: var(--gold-hi); box-shadow: inset 0 1px 0 rgba(236, 243, 255, .24), inset 0 0 0 .5px rgba(var(--glow), .34), 0 5px 14px rgba(0, 0, 0, .45); }
 /* A band of light crosses each plate once as it arrives. */
-.bdg::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, rgba(255, 236, 196, 0) 36%, rgba(255, 236, 196, .3) 50%, rgba(255, 236, 196, 0) 64%); transform: translateX(-110%); }
+.bdg::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, rgba(236, 243, 255, 0) 36%, rgba(236, 243, 255, .3) 50%, rgba(236, 243, 255, 0) 64%); transform: translateX(-110%); }
 .party-roster .bdg { animation: plate .7s var(--ease) both; animation-delay: calc(340ms + var(--i) * 90ms + var(--j) * 70ms); }
 .party-roster .bdg::after { animation: sheen 1.2s var(--ease-io) both; animation-delay: calc(760ms + var(--i) * 110ms + var(--j) * 120ms); }
 @keyframes plate { from { opacity: 0; transform: translate3d(0, 8px, 0) scale(.94); } to { opacity: 1; transform: none; } }
@@ -617,8 +643,8 @@ button.pr-n { color: var(--gold); cursor: pointer; }
 .party-labels { position: absolute; inset: 0; }
 .pl { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 6px 4px; cursor: pointer; will-change: transform; opacity: 0; transition: opacity .5s; }
 .pl.placed { opacity: 1; }
-.pl-v { font: 400 clamp(14px, min(6.2cqw, 21cqw / var(--n, 3)), 34px)/1 var(--display); letter-spacing: -.01em; color: var(--ink); min-height: 1em; white-space: nowrap; transition: color .4s, opacity .24s, filter .24s; }
-.pl-n { width: min(27cqw, 90cqw / var(--n, 3)); text-align: center; font: 500 min(9.5px, calc(86cqw / var(--n, 3) / 7))/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); overflow-wrap: anywhere; transition: color .3s; }
+.pl-v { font: 400 clamp(10px, min(6.2cqw, 19cqw / var(--n, 3)), 34px)/1 var(--display); letter-spacing: -.01em; color: var(--ink); min-height: 1em; white-space: nowrap; transition: color .4s, opacity .24s, filter .24s; }
+.pl-n { width: min(27cqw, 90cqw / var(--n, 3)); text-align: center; font: 500 min(9.5px, calc(86cqw / var(--n, 3) / 7))/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); overflow-wrap: normal; overflow: hidden; text-overflow: ellipsis; max-height: 2.6em; transition: color .3s; }   /* (breaks between words, never inside one; two lines at most) */
 /* Your pick: the name goes gold and a point of gold sits under it. (Nothing is added to the line, so a long name does not wrap.) */
 .pl.picked .pl-n { color: var(--gold); }
 .pl::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--gold); opacity: 0; transform: scale(.2); transition: opacity .3s, transform .5s var(--spring); }

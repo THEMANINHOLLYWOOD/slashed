@@ -74,7 +74,7 @@ export class Loop {
     // The room behind: the poster's dunes, in their looping mode.
     this.dc = document.createElement('canvas');
     this.dunes = new Dunes(this.dc, { auto: false, preserve: true, grain: 0, seed: (facts.year % 7) + 0.3, loop: LOOP.T, hand: 0 });
-    this.dunes.mood({ horizon: 0.72, swell: 1.05, sun: 0.6, gain: 0.4 }, true);
+    this.dunes.mood({ horizon: 0.72, swell: 1.05, sun: 0.6, gain: 0.56 }, true);
 
     // The card: the stage's own slab and maps, on a renderer of its own so the stage is left alone.
     const r = (this.renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }));
@@ -92,17 +92,17 @@ export class Loop {
     this.rig.add(new THREE.Mesh(stage.geo, stage.cardMats));
     // A weak key and a strong room: the key is one broad lamp, and a metal face turned to it goes flat white.
     // The room's strips give the same card a streak that travels instead.
-    const key = new THREE.DirectionalLight(0xfff0dc, 0.8);   // lower than the still's: here the card turns through it
+    const key = new THREE.DirectionalLight(0xf1f4ff, 0.8);   // lower than the still's: here the card turns through it
     key.position.set(-2, 5, 4);
-    const rim = new THREE.DirectionalLight(0xffcf6e, 2);
+    const rim = new THREE.DirectionalLight(0xc4d2ec, 2);
     rim.position.set(4, 2, -5);
     // The lamp the card rests in. It sits where the resting face mirrors it into the lens, so for the nine seconds
     // the card is not turning it reads as metal and not as a dark slab, and its sway moves the light across it.
     // It goes out for the turn (a face swung through it would go white) and comes back as the card comes home.
-    this.rest = new THREE.DirectionalLight(0xfff3e2, 0);
+    this.rest = new THREE.DirectionalLight(0xf3f5ff, 0);
     this.rest.position.set(...REST.from);
     // The light of the cut: it comes from where the line starts, low and to the left.
-    this.flash = new THREE.DirectionalLight(0xffd68a, 0);
+    this.flash = new THREE.DirectionalLight(0xc8d5ee, 0);
     this.flash.position.set(-3.5, -3, 5);
     sc.add(this.rig, key, rim, this.rest, this.flash);
     this.undress = dress ? dress(this.rig) : null;
@@ -132,7 +132,7 @@ export class Loop {
     hg.scale(s, s);
     hg.textAlign = 'left'; hg.textBaseline = 'top';
     font(hg, 400, n.size, SERIF, 'italic');
-    hg.fillStyle = '#fff1c9';
+    hg.fillStyle = '#eef2fa';
     n.lines.forEach((l, i) => hg.fillText(l, pad, pad + i * n.lh));
     this.sheen = layer(hi.width, hi.height);
 
@@ -204,7 +204,7 @@ export class Loop {
       // The resting lamp dims as the card draws back, is out for the turn, and is home by the loop point.
       rest: tc < 0 ? 1 - 0.45 * before : Math.max(0.55 * (1 - smooth(0, 0.08, tc)), 1 - (1 - settle(tc - 0.9, 4)) * gone),
       // The room dims as the card draws back, and the cut lights it.
-      gain: 0.4 * (1 - 0.2 * (tc < 0 ? before : Math.exp(-tc * 7)) + (tc < 0 ? 0 : 0.5 * Math.exp(-tc * 1.5) * smooth(0, 0.1, tc) * gone)),
+      gain: 0.56 * (1 - 0.2 * (tc < 0 ? before : Math.exp(-tc * 7)) + (tc < 0 ? 0 : 0.5 * Math.exp(-tc * 1.5) * smooth(0, 0.1, tc) * gone)),
     };
   }
 
@@ -243,7 +243,7 @@ export class Loop {
     this.renderer.render(this.scene, this.cam);
     const pool = g.createRadialGradient(c.cx, c.cy + c.h * 0.08, 0, c.cx, c.cy + c.h * 0.08, c.w * 0.6);
     const pk = 0.1 + 0.16 * m.flash;
-    pool.addColorStop(0, `rgba(255,206,120,${pk})`); pool.addColorStop(1, 'rgba(255,206,120,0)');
+    pool.addColorStop(0, `rgba(214,222,234,${pk})`); pool.addColorStop(1, 'rgba(214,222,234,0)');
     g.fillStyle = pool; g.fillRect(c.cx - c.w, c.cy - c.h, c.w * 2, c.h * 2);
     g.save();
     g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = c.w * 0.06 * s; g.shadowOffsetY = c.w * 0.035 * s;
@@ -296,10 +296,10 @@ export class Loop {
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
     const stroke = (w, col) => { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
-    stroke(110, `rgba(240,180,70,${0.045 * a})`);
-    stroke(34, `rgba(255,205,110,${0.11 * a})`);
-    stroke(8, `rgba(255,226,160,${0.42 * a})`);
-    stroke(2.4, `rgba(255,248,230,${0.95 * a})`);
+    stroke(110, `rgba(150,168,200,${0.045 * a})`);
+    stroke(34, `rgba(190,204,228,${0.11 * a})`);
+    stroke(8, `rgba(222,230,244,${0.42 * a})`);
+    stroke(2.4, `rgba(246,249,255,${0.95 * a})`);
     g.restore();
   }
 

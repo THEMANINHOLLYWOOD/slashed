@@ -92,7 +92,7 @@ export class ChapterLoop {
     this.g = this.canvas.getContext('2d', { alpha: false });
     this.dc = document.createElement('canvas');
     this.dunes = new Dunes(this.dc, { auto: false, preserve: true, grain: 0, seed: (year % 7) + 0.3, loop: LOOP.T, hand: 0 });
-    this.dunes.mood({ horizon: 0.72, swell: 1.05, sun: 0.6, gain: 0.4 }, true);
+    this.dunes.mood({ horizon: 0.72, swell: 1.05, sun: 0.6, gain: 0.56 }, true);
     this.now = null;                    // how long since the stage's picture came in; null: not started
     this.format(fmt, scale);
   }
@@ -340,7 +340,7 @@ export class ChapterLoop {
       p: inn ? ease.outExpo(clamp((s - 0.4) / 1.6)) : 1,
       line: inn ? smooth(0.9, 1.5, s) : 1,
       chip: inn ? smooth(1.3, 1.9, s) : 1,
-      gain: 0.4 * (1 - 0.2 * (tc < 0 ? before : Math.exp(-tc * 7)) + (tc < 0 ? 0 : 0.5 * Math.exp(-tc * 1.5) * smooth(0, 0.1, tc) * gone)),
+      gain: 0.56 * (1 - 0.2 * (tc < 0 ? before : Math.exp(-tc * 7)) + (tc < 0 ? 0 : 0.5 * Math.exp(-tc * 1.5) * smooth(0, 0.1, tc) * gone)),
     };
   }
 
@@ -419,10 +419,10 @@ export class ChapterLoop {
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
     const stroke = (w, col) => { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
-    stroke(110, `rgba(240,180,70,${0.045 * a})`);
-    stroke(34, `rgba(255,205,110,${0.11 * a})`);
-    stroke(8, `rgba(255,226,160,${0.42 * a})`);
-    stroke(2.4, `rgba(255,248,230,${0.95 * a})`);
+    stroke(110, `rgba(150,168,200,${0.045 * a})`);
+    stroke(34, `rgba(190,204,228,${0.11 * a})`);
+    stroke(8, `rgba(222,230,244,${0.42 * a})`);
+    stroke(2.4, `rgba(246,249,255,${0.95 * a})`);
     g.restore();
   }
 

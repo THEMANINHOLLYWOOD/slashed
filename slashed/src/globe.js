@@ -83,14 +83,14 @@ function build(S) {
       void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.); vN = normalize(normalMatrix * normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix * mv; }`,
     fragmentShader: `precision highp float; varying vec3 vN; varying vec3 vV;
       void main(){ float d = abs(dot(normalize(vN), normalize(vV))); float f = pow(1. - d, 4.2) * smoothstep(0., .3, d);
-        gl_FragColor = vec4(vec3(1., .82, .46) * f * .5, 0.); }`,
+        gl_FragColor = vec4(vec3(.80, .86, 1.) * f * .5, 0.); }`,
     transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY,
   }));
   rig.add(air);
   const land = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({
     // (Sized for the long lens the shot is framed with: about a pixel and a half across on a phone.)
     size: 0.078, sizeAttenuation: true, map: dotTexture(32), transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending, color: new THREE.Color(1.0, 0.86, 0.62).multiplyScalar(2.1), fog: false,
+    blending: THREE.AdditiveBlending, color: new THREE.Color(0.82, 0.88, 1.0).multiplyScalar(2.1), fog: false,
   }));
   land.visible = false;
   land.frustumCulled = false;
@@ -115,8 +115,8 @@ function clearArcs(K) {
 const dotGeo = new THREE.SphereGeometry(1, 16, 12);
 const ringGeo = new THREE.RingGeometry(0.78, 1, 48);
 const ZUP = new THREE.Vector3(0, 0, 1);
-const GOLD = new THREE.Color(0xffc35c);
-const CREAM = new THREE.Color(0xffe2b4);
+const GOLD = new THREE.Color(0xeef3ff);
+const CREAM = new THREE.Color(0xb4bfd3);
 const BEADS = 8;                                                  // the most payments in flight on one route at once
 
 /** A ripple lying flat on the ground at `dir`. */
@@ -150,10 +150,10 @@ export const globe = {
     st.hqDir = hq;
     const places = p.countries;                                  // farthest first
     const far = places[0];
-    K.hq = new THREE.Mesh(dotGeo, glowMat(0xfff1d8, 3));
+    K.hq = new THREE.Mesh(dotGeo, glowMat(0xf1f4ff, 3));
     K.hq.position.copy(hq).multiplyScalar(R * 1.004);
     K.hq.scale.setScalar(0.034);
-    K.hqRing = ripple(hq, 0xfff1d8);
+    K.hqRing = ripple(hq, 0xf1f4ff);
     K.arcs.add(K.hq, K.hqRing);
     places.forEach((c, i) => {
       const to = dirOf(c.lat, c.lon);
@@ -168,13 +168,13 @@ export const globe = {
       const isFar = c === far;
       const tube = new THREE.Mesh(
         new THREE.TubeGeometry(curve, 72, isFar ? 0.011 : 0.006, 6, false),
-        glowMat(isFar ? 0xffc35c : 0xffe2b4, isFar ? 4.5 : 1.15),
+        glowMat(isFar ? 0xeef3ff : 0xb4bfd3, isFar ? 4.5 : 1.15),
       );
       tube.geometry.setDrawRange(0, 0);
-      const dot = new THREE.Mesh(dotGeo, glowMat(isFar ? 0xffc35c : 0xffe9c8, isFar ? 5 : 2.2));
+      const dot = new THREE.Mesh(dotGeo, glowMat(isFar ? 0xeef3ff : 0xc6cfdf, isFar ? 5 : 2.2));
       dot.position.copy(to).multiplyScalar(R * 1.004);
       dot.scale.setScalar(0.0001);
-      const ring = ripple(to, isFar ? 0xffc35c : 0xffe2b4);
+      const ring = ripple(to, isFar ? 0xeef3ff : 0xb4bfd3);
       K.arcs.add(tube, dot, ring);
       K.list.push({
         c, to, ang, curve, tube, dot, ring, isFar, at: 1.9 + (places.length - 1 - i) * 0.13, dur: 0.9 + 0.9 * (ang / Math.PI), grow: 0, hover: 0, dim: 1, total: 72 * 6 * 6,
@@ -210,7 +210,10 @@ export const globe = {
     S.heroRig.scale.setScalar(0.3);
     S.light({ from: [-7, 9, 6], at: C, angle: 18, power: 240, haze: 0.5, rim: 0.8, rimFrom: [7, 2, -6], fill: 0.03 });
     // The box is as tall as it is so that on a wide screen, where height is what limits, the whole globe is in frame under the shift.
-    S.shoot({ at: C, az: 8, el: 2, box: [3.9, 7.1], shift: [0, 0.28], focus: -R * 0.8 }, { at: C, az: -4, el: 5, box: [4.7, 8.0], shift: [0, 0.32], focus: -R * 0.8 }, 9, ease.out);
+    // On a wide screen the globe goes in the room the words leave, whole, so the count does not stand on it.
+    const fr = S.above(C[1] - R * 1.06, C[1] + R * 1.12);
+    if (fr) S.shoot({ at: C, az: 8, el: 2, box: [3.9, Math.max(7.1, fr.h * 0.94)], shift: [0, fr.shift], focus: -R * 0.8 }, { at: C, az: -4, el: 5, box: [4.7, Math.max(8.0, fr.h)], shift: [0, fr.shift], focus: -R * 0.8 }, 9, ease.out);
+    else S.shoot({ at: C, az: 8, el: 2, box: [3.9, 7.1], shift: [0, 0.28], focus: -R * 0.8 }, { at: C, az: -4, el: 5, box: [4.7, 8.0], shift: [0, 0.32], focus: -R * 0.8 }, 9, ease.out);
   },
   update(S, dt, el) {
     const st = S.state, K = st.K;
@@ -340,5 +343,14 @@ export const globe = {
    * step back. `still` keeps a passing cursor from picking another one meanwhile (the deep dive is open).
    */
   cue(S, name, still = false) { S.state.cue = name || null; S.state.still = !!still && !!name; },
+  /** Where a hand would be to pick the place the reel has just named: its landing point, once that is on this side
+   *  of the globe and has nearly stopped turning (story.js shows a touch there). */
+  spot(S) {
+    const st = S.state, K = st.K;
+    const named = st.cue && K ? K.list.find((x) => x.c.id === st.cue || (x.c.short || x.c.name) === st.cue) : null;
+    if (!named || st.still) return null;
+    vc.copy(named.dot.position).applyMatrix4(K.spin.matrixWorld);
+    return vc.z > C[2] + R * 0.72 ? vc : null;
+  },
   exit(S) { if (S.globeKit) S.globeKit.rig.visible = false; },
 };

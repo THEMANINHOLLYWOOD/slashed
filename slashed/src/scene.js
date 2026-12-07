@@ -21,6 +21,7 @@ import { SHOTS } from './shots.js';
 const FOV = 30;
 const TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 const rad = THREE.MathUtils.degToRad;
+const deg = THREE.MathUtils.radToDeg;
 
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
@@ -50,9 +51,35 @@ const LENS = {
   env: 1,          // how much of the room the metal reflects
 };
 
+// Angles: other ways to look at whatever is on stage (the menu's "Angle"). The shot still directs: its own framing
+// is taken as it is, every frame, and then turned: round it, above it, low beside it, close on it, canted. So every
+// angle works on every shot, the shot's own moves still play under it, and going from one angle to another is one
+// glide of the lens (see camStep). `f` is a framing { at, az, el, roll, box, shift, focus }; `t` the stage's time.
+export const ANGLES = {
+  cinema: null,                                                                  // the director's cut
+  // Round it, in a long slow arc and back: never so far that a set is seen from behind, where it was not built to be.
+  orbit: (f, t) => { f.az += Math.sin(t * 0.3) * 52; f.el = f.el * 0.5 + 6 + Math.sin(t * 0.21 + 1) * 3; },
+  overhead: (f) => { f.el = 66; f.az *= 0.25; f.roll = 0; f.box = [f.box[0] * 1.1, f.box[1] * 1.1]; f.shift = [f.shift[0] * 0.5, f.shift[1] * 0.5]; },
+  low: (f, t, S) => { f.el = S.lowest(f, -7); f.az += 12; f.box = [f.box[0] * 0.94, f.box[1] * 0.94]; },
+  macro: (f, t) => { f.box = [f.box[0] * 0.5, f.box[1] * 0.5]; f.az += Math.sin(t * 0.22) * 10; f.el += 3; f.shift = [f.shift[0] * 0.4, f.shift[1] * 0.4]; },
+  tilt: (f) => { f.roll += 9; f.az += 18; f.el += 5; },
+};
+export const ANGLE_NAMES = [['cinema', 'Cinema'], ['orbit', 'Orbit'], ['overhead', 'Overhead'], ['low', 'Low'], ['macro', 'Macro'], ['tilt', 'Tilt']];
+const turn = (d) => ((((d + 180) % 360) + 360) % 360) - 180;                     // the short way round, in degrees
+
 // Spatial mode (WebXR / look-around preview): one unit becomes 30 cm and the
 // set stands 3 m in front of the viewer.
 const SPATIAL = { scale: 0.3, origin: [0, 1.35, -3.0], eye: 1.5 };
+// Where you sit in Spatial (the menu's "Seat"): how big the set is and where it stands, seen from the eye. The set
+// glides from one to the next, and the flat preview turns its look to meet it (`pitch`, radians; a headset looks
+// where the head does). `words`: how much larger the floating words are drawn, so they still read on a small set.
+export const SEATS = {
+  front: { scale: 0.3, origin: [0, 1.35, -3.0], pitch: 0, words: 1 },             // front row: the set at arm's length
+  table: { scale: 0.13, origin: [0, 0.82, -1.25], pitch: -0.3, words: 1.7 },      // tabletop: the year as a model, looked down on
+  inside: { scale: 0.72, origin: [0, 0.15, -5.4], pitch: 0.16, words: 0.8 },      // inside: it towers over you
+  balcony: { scale: 0.3, origin: [0, -1.0, -4.4], pitch: -0.4, words: 1.15 },     // the balcony: from above and further back
+};
+export const SEAT_NAMES = [['front', 'Front row'], ['table', 'Tabletop'], ['inside', 'Inside'], ['balcony', 'Balcony']];
 
 // ---------------------------------------------------------------- atmosphere
 
@@ -171,21 +198,21 @@ export class CardScene {
     this.scene.add(this.world);
 
     // One hard light from above. Everything else is spill.
-    const key = (this.key = new THREE.SpotLight(0xfff0dc, 260, 0, 0.3, 1, 1.3));
+    const key = (this.key = new THREE.SpotLight(0xf1f4ff, 260, 0, 0.3, 1, 1.3));
     key.castShadow = true;
     key.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
     key.shadow.bias = -0.0008;
     key.shadow.normalBias = 0.012;
     key.shadow.camera.near = 2; key.shadow.camera.far = 60;
     this.world.add(key, key.target);
-    const rim = (this.rim = new THREE.DirectionalLight(0xffd68a, 0.9));
+    const rim = (this.rim = new THREE.DirectionalLight(0xc8d5ee, 0.9));
     rim.position.set(6, 3, -9);
     const fill = (this.fill = new THREE.DirectionalLight(0x93a4c4, 0.1));
     fill.position.set(-6, 1, 8);
-    this.world.add(rim, fill, new THREE.AmbientLight(0x1a1410, 0.2));
+    this.world.add(rim, fill, new THREE.AmbientLight(0x12141a, 0.2));
     // A small warm light any shot can borrow. It exists from the start so that
     // switching it on never forces the shaders to rebuild mid-reel.
-    this.spark = new THREE.PointLight(0xffd27a, 0, 7, 1.5);
+    this.spark = new THREE.PointLight(0xcfdaf0, 0, 7, 1.5);
     this.world.add(this.spark);
 
     // The floor only shows where the light lands on it.
@@ -251,6 +278,7 @@ export class CardScene {
     this.world.add(this.heroRig);
     // A handle on the hero for the viewer's hand: drag to turn, let go to settle.
     this.grab = { rx: 0, ry: 0, vx: 0, vy: 0, on: false };
+    this.angleName = 'cinema'; this.angleFrom = 'cinema'; this.angleT = 1;   // see ANGLES
 
     this.time = 0; this.el = 0;
     this.shot = null; this.shotName = null; this.pending = null; this.state = {};
@@ -402,7 +430,7 @@ export class CardScene {
     cone.translate(0, -0.5, 0);                       // apex at the origin, opening downward
     this.beam = new THREE.Mesh(cone, new THREE.ShaderMaterial({
       vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG,
-      uniforms: { uColor: { value: new THREE.Color(0xffd27a) }, uPower: { value: 0.22 }, uTime: { value: 0 } },
+      uniforms: { uColor: { value: new THREE.Color(0xcfdaf0) }, uPower: { value: 0.22 }, uTime: { value: 0 } },
       transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false, ...LIGHT_ONLY,
     }));
     this.beam.frustumCulled = false;
@@ -424,7 +452,7 @@ export class CardScene {
     this.dust = new THREE.Points(g, new THREE.ShaderMaterial({
       vertexShader: DUST_VERT, fragmentShader: DUST_FRAG,
       uniforms: {
-        uMap: { value: dotTexture() }, uColor: { value: new THREE.Color(0xffdc96) }, uPower: { value: 1.6 },
+        uMap: { value: dotTexture() }, uColor: { value: new THREE.Color(0xd9e1f0) }, uPower: { value: 1.6 },
         uTime: { value: 0 }, uSize: { value: 60 },
         uKey: { value: new THREE.Vector3() }, uAxis: { value: new THREE.Vector3(0, -1, 0) }, uCos: { value: 0.95 },
       },
@@ -494,7 +522,7 @@ export class CardScene {
       m1.compose(this.P[i], this.Q[i], sv);
       this.cards.setMatrixAt(i, m1);
       const g = 1 + this.G[i];
-      this.cards.setColorAt(i, c1.setRGB(g, g * (1 - 0.06 * Math.min(1, this.G[i])), g * (1 - 0.16 * Math.min(1, this.G[i]))));
+      this.cards.setColorAt(i, c1.setRGB(g * (1 - 0.1 * Math.min(1, this.G[i])), g * (1 - 0.05 * Math.min(1, this.G[i])), g));
     }
     this.cards.visible = n > 0;
     this.cards.instanceMatrix.needsUpdate = true;
@@ -595,6 +623,22 @@ export class CardScene {
     this.camStep(0, true);
   }
 
+  /**
+   * On a wide screen the words take the bottom of the frame and height is what limits, so a subject framed the way
+   * it is on a phone would stand in them. `above(lo, hi)` frames the band of the set between heights `lo` and `hi`
+   * (world y) into the part of the screen the words leave free: `words`, fractions of the height from the top, set
+   * by whoever lays the words out (story.js). Returns where to aim (`y`), the box height and the shift that do it,
+   * or null on a tall screen (unless `tallToo`: a subject that must clear the words on a small phone as well) and
+   * when nobody has said where the words are.
+   */
+  above(lo, hi, pad = 0.025, tallToo = false) {
+    const r = this.words;
+    if (!r || (this.aspect < 1.05 && !tallToo)) return null;
+    const top = r.top + pad, bottom = r.bottom - pad;
+    if (bottom - top < 0.2) return null;
+    return { y: (lo + hi) / 2, h: (hi - lo) / (bottom - top), shift: 1 - (top + bottom) };
+  }
+
   framing(p) {
     const c = this.cam;
     const k = c.easing(clamp(p));
@@ -632,7 +676,19 @@ export class CardScene {
     const c = this.cam;
     if (!c) return;
     c.t += dt;
-    const f = this.framing(c.dur > 0 ? c.t / c.dur : 1);
+    let f = this.framing(c.dur > 0 ? c.t / c.dur : 1);
+    if (this.angleName !== 'cinema' || this.angleT < 1) {
+      // Another angle on the same shot; while one is being left for another the lens glides between the two.
+      this.angleT = Math.min(1, this.angleT + dt / 1.6);
+      const b = this.angled(f, this.angleName);
+      if (this.angleT < 1) {
+        const a = this.angled(f, this.angleFrom), k = ease.inOut(this.angleT);
+        b.az = a.az + turn(b.az - a.az) * k; b.el = lerp(a.el, b.el, k); b.roll = lerp(a.roll, b.roll, k); b.focus = lerp(a.focus, b.focus, k);
+        b.box = [lerp(a.box[0], b.box[0], k), lerp(a.box[1], b.box[1], k)];
+        b.shift = [lerp(a.shift[0], b.shift[0], k), lerp(a.shift[1], b.shift[1], k)];
+      }
+      f = b;
+    }
     const o = this.place(f, this.pose || (this.pose = { pos: new THREE.Vector3(), look: new THREE.Vector3(), dist: 10, roll: 0 }));
     // A breath of handheld drift, so a locked-off frame is never quite still.
     const t = this.time, w = o.dist * 0.0016;
@@ -644,6 +700,37 @@ export class CardScene {
     this.camFocus = o.dist + f.focus;
     this.camRoll = o.roll;
     if (snap) this.applyCam();
+  }
+
+  /** The angles there are, as [id, label] pairs, for whoever offers them (story.js menuModel). */
+  get angles() { return ANGLE_NAMES; }
+  /** …and the seats in Spatial. */
+  get seats() { return SEAT_NAMES; }
+
+  /** Sit somewhere else in Spatial (a name from SEATS): the set glides there. */
+  setSeat(name) {
+    if (!SEATS[name]) return;
+    this.seatName = name;
+    this.pitchT = SEATS[name].pitch;
+  }
+
+  /** Look at the stage another way (a name from ANGLES); the lens glides there. */
+  setAngle(name) {
+    if (!(name in ANGLES) || name === this.angleName) return;
+    this.angleFrom = this.angleName; this.angleName = name; this.angleT = 0;
+  }
+
+  /** A shot's framing as one of the ANGLES sees it (a copy: the shot's own is left alone). */
+  angled(f, name) {
+    const g = { at: f.at, az: f.az, el: f.el, roll: f.roll, box: [f.box[0], f.box[1]], shift: [f.shift[0], f.shift[1]], focus: f.focus };
+    if (ANGLES[name]) ANGLES[name](g, this.time, this);
+    return g;
+  }
+
+  /** The lowest the lens may look from (degrees, at most `want` below level) and still be above the floor. */
+  lowest(f, want) {
+    const D = Math.max(f.box[1] / (2 * TAN), f.box[0] / (2 * TAN * this.aspect));
+    return Math.max(want, deg(Math.asin(clamp((0.35 - f.at[1]) / D, -1, 1))));
   }
 
   applyCam() {
@@ -701,7 +788,20 @@ export class CardScene {
     this.par.y += (py - this.par.y) * kp;
 
     if (this.spatial) {
+      // The set glides to wherever the seat puts it.
+      const seat = SEATS[this.seatName] || SEATS.front, ks = damp(2.6, dt);
+      this.world.scale.setScalar(lerp(this.world.scale.x, seat.scale, ks));
+      this.world.position.set(lerp(this.world.position.x, seat.origin[0], ks), lerp(this.world.position.y, seat.origin[1], ks), lerp(this.world.position.z, seat.origin[2], ks));
+      this.caption.k = lerp(this.caption.k ?? 1, seat.words, ks);
       if (!this.renderer.xr.isPresenting) {
+        // Once, on the way in, the view looks a little to one side and the other and comes back: that it can be
+        // looked round is shown, not said. A hand on it (or a phone being moved) takes over at once.
+        if (this.lookT != null) {
+          this.lookT += dt;
+          const k = (this.lookT - 0.9) / 3.6;
+          if (k >= 1 || this.ptr.down || (this.motion && this.motion.has)) this.lookT = null;
+          else if (k > 0) this.yawT = Math.sin(k * TAU) * Math.sin(k * Math.PI) * 0.26;
+        }
         this.yaw += (this.yawT - this.yaw) * kp * 2;
         this.pitch += (this.pitchT - this.pitch) * kp * 2;
         this.camera.position.set(0, SPATIAL.eye, 0);
@@ -733,7 +833,8 @@ export class CardScene {
     // Lens and air ease toward what the shot asks for.
     const kl = damp(2.2, dt);
     const L = this.look, T = this.lens;
-    for (const k of Object.keys(LENS)) L[k] += (T[k] - L[k]) * kl;
+    const close = this.angleName === 'macro' && !this.spatial ? 0.5 : 1;   // close on it: the focus is thinner too
+    for (const k of Object.keys(LENS)) L[k] += (T[k] * (k === 'range' || k === 'near' ? close : 1) - L[k]) * kl;
     L.focus = T.focus;
     // The dip is eased at both ends: light leaves slowly, goes quickly, and comes back with a long tail.
     L.fade = this.pending ? this.fade * this.fade : 1 - Math.pow(1 - this.fade, 3);
@@ -786,7 +887,16 @@ export class CardScene {
     } else {
       this.renderer.toneMappingExposure = 1.15 * (this.spatial ? 1 : this.look.fade);
       this.renderer.setRenderTarget(null);
+      // In Spatial the set is drawn smaller or larger than the front row's (SEATS), which brings its lamps nearer
+      // to it or takes them further off: their strength is corrected for the frame, by how they fall off, so a
+      // tabletop set is not burnt out and one you stand inside is not left in the dark.
+      // (Measured against a set a little over half life size: the front row itself was hot, its pool of light on
+      // the floor burnt white from any seat that looks down on it.)
+      const sk = this.spatial ? this.world.scale.x / 0.55 : 1;
+      const k0 = this.key.intensity, s0 = this.spark.intensity;
+      if (sk !== 1) { this.key.intensity = k0 * Math.pow(sk, this.key.decay); this.spark.intensity = s0 * Math.pow(sk, this.spark.decay); }
       this.renderer.render(this.scene, this.camera);
+      if (sk !== 1) { this.key.intensity = k0; this.spark.intensity = s0; }
     }
   }
 
@@ -867,8 +977,11 @@ export class CardScene {
     this.flatFov = this.camera.fov;
     this.spatial = true;
     this.fade = 1;
+    this.seatName = 'front';
     this.world.scale.setScalar(SPATIAL.scale);
     this.world.position.fromArray(SPATIAL.origin);
+    this.caption.k = 1;
+    this.lookT = session ? null : 0;                           // the flat preview looks round once by itself, to show it can
     this.sky.visible = !passthrough;
     this.sky.position.set(0, SPATIAL.eye, 0);
     this.yaw = this.yawT = this.pitch = this.pitchT = 0;
@@ -933,9 +1046,9 @@ export class CardScene {
       cam.position.set(0, 0, 4.4);
       const rig = new THREE.Group();
       rig.add(new THREE.Mesh(this.geo, this.cardMats));
-      const key = new THREE.DirectionalLight(0xfff0dc, 3.2);
+      const key = new THREE.DirectionalLight(0xf1f4ff, 3.2);
       key.position.set(-2, 5, 4);
-      const rim = new THREE.DirectionalLight(0xffcf6e, 2);
+      const rim = new THREE.DirectionalLight(0xc4d2ec, 2);
       rim.position.set(4, 2, -5);
       sc.add(rig, key, rim);
       this.snap = { sc, cam, rig };

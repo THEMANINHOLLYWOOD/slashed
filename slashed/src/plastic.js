@@ -62,7 +62,7 @@ export function plasticMat({ base = 0.045, edge = 0.4, gloss = 1.2, rough = 0.15
           float glow = uHot * exp(-vCutD * 30.);
           a = clamp(a + core + glow * .5, 0., 1.);
           outgoingLight /= max(a, .02);        // blending multiplies by a: the reflection lands at full strength
-          outgoingLight += vec3(1., .9, .66) * core * 5. + vec3(1., .66, .2) * glow * 1.6;
+          outgoingLight += vec3(.92, .95, 1.) * core * 5. + vec3(.62, .72, .92) * glow * 1.6;
           diffuseColor.a = a;
         }
         #include <opaque_fragment>`);

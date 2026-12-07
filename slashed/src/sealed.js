@@ -234,7 +234,7 @@ function build(S) {
   rig.add(inner, ink, film);
   rig.visible = false;
   S.world.add(rig);
-  const gold = new THREE.MeshStandardMaterial({ color: 0xe9b64c, metalness: 1, roughness: 0.3, envMapIntensity: 1.3 });
+  const gold = new THREE.MeshStandardMaterial({ color: 0xd3d8e0, metalness: 1, roughness: 0.3, envMapIntensity: 1.3 });
   S.sealed = { rig, inner, geo, gold, sym: {}, last: '' };
   return S.sealed;
 }
@@ -276,7 +276,10 @@ export const sealed = {
     K.rig.position.fromArray(AT);
     S.grab.rx = S.grab.ry = S.grab.vx = S.grab.vy = 0;
     S.light({ from: [-2.6, 13, 6.5], at: AT, angle: 14, power: 540, haze: 1.1, rim: 2.2, rimFrom: [6, 3, -8], fill: 0.16 });
-    S.shoot({ ...wide, az: 8, box: [2.7, 5.7] }, wide, 4.5, ease.out);
+    // On a wide screen the pouch hangs in the room the words leave, clear of the label over the figure.
+    const fr = S.above(AT[1] - PH * 0.62, AT[1] + PH * 0.62);
+    const to = fr ? { ...wide, at: [AT[0], fr.y, AT[2]], box: [wide.box[0], Math.max(wide.box[1], fr.h)], shift: [0, fr.shift] } : wide;
+    S.shoot({ ...to, az: 8, box: [2.7, to.box[1] * (fr ? 0.95 : 5.7 / 6.3)] }, to, 4.5, ease.out);
   },
 
   /** Move on to the next object now (a tap does this; so does the clock). */

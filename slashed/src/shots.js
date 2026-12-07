@@ -15,6 +15,7 @@ import { type } from './types.js';
 import { sealed } from './sealed.js';
 import { cases } from './cases.js';
 import { rails } from './rails.js';
+import { finale } from './finale.js';   // the last chapter's shot: remove this line and `finale` below to go back to `returned`
 
 const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
@@ -41,7 +42,7 @@ function bars(S) {
   mesh.frustumCulled = false;
   mesh.castShadow = true; mesh.receiveShadow = true;
   for (let i = 0; i < 400; i++) mesh.setColorAt(i, ca.setRGB(1, 1, 1));
-  const lit = new THREE.Mesh(box, glowMat(0xffc45a, 3.2));    // the one bar that matters
+  const lit = new THREE.Mesh(box, glowMat(0xe9eefa, 3.2));    // the one bar that matters
   lit.visible = false;
   S.world.add(mesh, lit);
   S.bars = { mesh, lit, p: new THREE.Vector3(), s: new THREE.Vector3(), q: new THREE.Quaternion() };
@@ -58,7 +59,7 @@ function setBar(B, i, x, y, z, w, h, d, q = null, glow = 0) {
   ma.compose(B.p, B.q, B.s);
   B.mesh.setMatrixAt(i, ma);
   const g = 1 + glow * 5;
-  B.mesh.setColorAt(i, ca.setRGB(g, g * (1 - 0.1 * Math.min(1, glow)), g * (1 - 0.3 * Math.min(1, glow))));
+  B.mesh.setColorAt(i, ca.setRGB(g * (1 - 0.18 * Math.min(1, glow)), g * (1 - 0.09 * Math.min(1, glow)), g));
 }
 
 // ---------------------------------------------------------------- a steady hand
@@ -168,6 +169,7 @@ const stream = {
       chase = clamp(e * 5, -3, 26);
       near = Math.abs(e) < 2.4;                                   // it starts to turn as it comes in
     }
+    st.nearCue = near;
     const lit = hot >= 0 ? hot : near ? cj : -1;                  // the card a hand is on, else the one the reel has brought in
     // Under a hand the current all but stops, so the card being read stays where it is.
     st.slow = lerp(st.slow, hot >= 0 || cj >= 0 ? 1 : 0, damp(hot >= 0 || cj >= 0 ? 6 : 2.5, dt));
@@ -227,6 +229,8 @@ const stream = {
       if (run < best) { best = run; st.cueJ = j; }
     }
   },
+  /** Where a hand would be to pick the month the reel has brought in (once it is in: story.js shows a touch there). */
+  spot(S) { const j = S.state.cueJ; return j >= 0 && S.state.nearCue ? S.P[j] : null; },
 };
 
 // ---------------------------------------------------------------- 02 spike
@@ -306,7 +310,7 @@ const calendar = {
         B.lit.visible = rise > 0.02;
         B.lit.position.set(st.x[i], 0, st.z[i]);
         B.lit.scale.set(CAL.w * 1.04, h * 1.001, CAL.d * 1.04);
-        B.lit.material.color.setRGB(1, 0.77, 0.3).multiplyScalar(0.3 + 1.5 * rise);
+        B.lit.material.color.setRGB(0.82, 0.88, 1).multiplyScalar(0.3 + 1.5 * rise);
       }
     }
     B.mesh.instanceMatrix.needsUpdate = true;
@@ -325,6 +329,8 @@ const calendar = {
     st.cue = d == null ? -1 : d;
     st.rip = { x: st.x[at], z: st.z[at], t: 0 };
   },
+  /** Where a hand would be to do what the reel has just done (story.js shows a touch there). */
+  spot(S) { const st = S.state, d = st.cue; return d != null && d >= 0 ? va.set(st.x[d], st.h[d] * 0.6, st.z[d]) : null; },
   exit: barsOff,
 };
 // ---------------------------------------------------------------- 03 issued
@@ -440,6 +446,7 @@ const tower = {
     st.cue = f == null ? null : clamp(f);
     if (f != null) { const k = st.cue * (st.n - 1); st.waves.push({ k, t: 0, dir: 1 }, { k, t: 0, dir: -1 }); }
   },
+  spot(S) { const st = S.state; return st.cue != null ? S.P[Math.round(st.cue * (st.n - 1))] : null; },
 };
 
 // ---------------------------------------------------------------- 04 vendors
@@ -521,6 +528,7 @@ const months = {
     if (st.pick >= 0) st.hop = { m: st.pick, t: 0 };
     S.emit('probe', null);
   },
+  spot(S) { const m = S.state.pick; return m >= 0 ? S.P[m] : null; },
   exit: barsOff,
 };
 
@@ -612,6 +620,13 @@ const ribbon = {
     const st = S.state;
     st.cue = k == null ? -1 : k;
     if (st.cue >= 0) st.fan = { k: st.cue, t: 0 };
+  },
+  spot(S) {
+    const st = S.state;
+    if (st.cue == null || st.cue < 0) return null;
+    let a = -1, b = -1;
+    for (let i = 0; i < st.n; i++) if (st.seg[i] === st.cue) { if (a < 0) a = i; b = i; }
+    return a < 0 ? null : S.P[(a + b) >> 1];
   },
 };
 
@@ -724,6 +739,7 @@ const dial = {
     st.cue = i == null ? -1 : i;
     if (st.cue >= 0) st.rip = { at: st.cue, t: 0 };
   },
+  spot(S) { const i = S.state.cue; return i != null && i >= 0 ? S.P[i] : null; },
 };
 
 // ---------------------------------------------------------------- twin
@@ -761,7 +777,14 @@ const twins = {
     S.light({ from: [-3, 12, 8], at: [0, 0.9, 0], angle: 20, power: 320, haze: 0.9, rim: 1.4, rimFrom: [6, 3, -8], fill: 0.18 });
     // A tall frame is filled by the pair's width, a wide one by its height (and the words under it), so the two are set apart.
     const tall = S.aspect < 1, h0 = tall ? 8.4 : 7.2, h1 = tall ? 9 : 7.7;
-    S.shoot({ at: [0, 0.95, 0], az: 12, el: 2, box: [4.9, h0], shift: [0, 0.34] }, { at: [0, 0.95, 0], az: -6, el: 4, box: [5.3, h1], shift: [0, 0.36] }, 12, ease.out);
+    // On a wide screen the pair, its tallest stacks and the figures under them go in the room the words leave.
+    // So they do on a short phone, where the words reach past the middle of the screen: framed by its width alone
+    // the figures under the stacks would hang down into them.
+    const lo = TW_FOOT - 0.66, hi = TW_FOOT + TW_HIGH + TW_CLEAR + TW_S + 0.1;
+    // (There a figure and its name are about as tall as a whole unit of the set, so the band reaches lower.)
+    const fr = S.above(lo, hi) || (tall && S.words && S.words.bottom < 0.56 ? S.above(TW_FOOT - 1.3, hi, 0.025, true) : null);
+    if (fr) S.shoot({ at: [0, fr.y, 0], az: 12, el: 2, box: [4.9, Math.max(h0, fr.h * 0.95)], shift: [0, fr.shift] }, { at: [0, fr.y, 0], az: -6, el: 4, box: [5.3, Math.max(h1, fr.h)], shift: [0, fr.shift] }, 12, ease.out);
+    else S.shoot({ at: [0, 0.95, 0], az: 12, el: 2, box: [4.9, h0], shift: [0, 0.34] }, { at: [0, 0.95, 0], az: -6, el: 4, box: [5.3, h1], shift: [0, 0.36] }, 12, ease.out);
   },
   /** Show fact `i`: both stacks go to its heights. */
   fact(S, i) {
@@ -833,30 +856,92 @@ const twins = {
 const PILE = 10;
 const SHEET = new THREE.Quaternion().setFromAxisAngle(AX, -Math.PI / 2 + 0.2);   // lying face-up, tipped toward the lens
 const SWING = 0.48;                                                 // how far the row turns from the lamp while it lies back
-const PARK = 0.36;                                                  // how far up the frame the row stands when parked, in half-frames
+const PARK = 0.44;                                                  // how far up the frame the row stands when parked, in half-frames
+const LOW = 0.12;                                                   // …and in a round: a little above the middle, the question over it and the names under
+/**
+ * How far up the frame the parked row stands, in half-frames. PARK, unless whoever lays a list under it has said
+ * where the list begins (`room.above`, CSS pixels from the top of the screen) and that is higher than the cards'
+ * feet: a full table on a short screen. Then the row goes up to clear it, as far as `room.top` allows (the bar
+ * along the top); `room.rise` is how high the tallest card will climb above the line (0…1, as in `show`), so a
+ * ranked row is measured to its highest card. Leaves in `st.band` where the row then is on screen, its top and
+ * bottom in CSS pixels, so the list can stop under it.
+ */
+function parkFor(S) {
+  const st = S.state, r = st.room, H = S.h_ || 1, s = st.s, w = st.n * st.pitch;
+  // Pixels to a unit of the set, where the lens starts its move (closest: the cards are largest) and where it ends.
+  const near = H / Math.max(7.2, (w + 0.5) / S.aspect), far = H / Math.max(7.8, (w + 0.9) / S.aspect);
+  const head = 0.55 + 0.5 * s + 0.12 + (r ? (r.rise || 0) * 1.6 : 0), foot = 0.55 - 0.5 * s - 0.03;
+  // The lens aims at height 1.5, so a point at height y is (1.5 − y) units under the middle of the frame, and the
+  // frame is slid up by LOW + up half-frames. Each edge is taken at whichever end of the move puts it furthest out.
+  const headAt = (1.5 - head) * (head > 1.5 ? near : far), footAt = (1.5 - foot) * near;
+  let up = PARK;
+  if (r) {
+    const need = (H / 2 + footAt - r.above) / (H / 2) - LOW;        // the feet on the list's first line
+    const most = (H / 2 + headAt - (r.top || 0)) / (H / 2) - LOW;   // the head on the bar
+    up = clamp(need, PARK, Math.max(PARK, most));
+  }
+  const mid = H / 2 - (LOW + up) * (H / 2);
+  st.band = { top: mid + headAt, bottom: mid + footAt };
+  return up;
+}
 const podium = {
   lens: { range: 3, near: 3.2, bloom: 0.55, streak: 0.26, fog: 0.022, haze: 1.1, par: 2.6 },
   setup(S, p) {
     const st = S.state;
     const n = (st.n = clamp(p.count || 3, 2, 6));
-    st.pFrom = st.pTo = st.pv = p.parked ? 1 : 0; st.pT = -9;        // parked: the row stands higher, with a list under it
     S.use(n * (1 + PILE));                                          // each player's card, then their piles
     st.s = n > 4 ? 0.72 : n > 3 ? 0.86 : 1;
     st.pitch = 1.8 * st.s;
+    st.room = p.room || null;
+    st.pFrom = st.pTo = st.pv = p.parked ? parkFor(S) : 0; st.pT = -9;   // parked: the row stands higher, with a list under it
     st.h = new Float32Array(n); st.to = new Float32Array(n);
     st.m = new Float32Array(n);                                     // how far into the round's own move each card is
     st.mode = 'rise'; st.next = 'rise'; st.shown = false; st.t0 = 0;
     st.win = -1; st.pick = -1; st.hot = -1;
+    st.hop = new Float32Array(n); st.hopV = new Float32Array(n);    // a card's little jump when its player locks in
+    st.tense = 0; st.tenseTo = 0;                                   // the last seconds: the row cannot keep still
     st.under = Array.from({ length: n }, () => [0, 0, 0]);          // where each player's name goes
     const w = n * st.pitch;
     S.light({ from: [-3, 13, 8], at: [0, 1.2, 0], angle: 20, power: 380, haze: 1.1, rim: 1.4, rimFrom: [6, 3, -8], fill: 0.18 });
-    S.shoot({ at: [0, 1.5, 0], az: 9, el: 2, box: [w + 0.2, 7.2], shift: [0, 0.2 + PARK * st.pv] }, { at: [0, 1.5, 0], az: -5, el: 3, box: [w + 0.6, 7.8], shift: [0, 0.22 + PARK * st.pv] }, 8, ease.out);
+    S.shoot({ at: [0, 1.5, 0], az: 9, el: 2, box: [w + 0.5, 7.2], shift: [0, LOW + st.pv] }, { at: [0, 1.5, 0], az: -5, el: 3, box: [w + 0.9, 7.8], shift: [0, LOW + st.pv] }, 8, ease.out);
   },
-  /** Stand the row higher in the frame (a list goes under it), or bring it back down for a round. */
-  park(S, on) {
-    const st = S.state, to = on ? 1 : 0;
-    if (st.pTo === to) return;
+  /**
+   * Stand the row higher in the frame (a list goes under it), or bring it back down for a round. `room` says
+   * where that list begins, so the row can clear it (see parkFor); left out, the last one said still holds.
+   */
+  park(S, on, room) {
+    const st = S.state;
+    if (room !== undefined) st.room = room;
+    const to = on ? parkFor(S) : 0;
+    if (Math.abs(st.pTo - to) < 1e-4) return;
     st.pFrom = st.pv; st.pTo = to; st.pT = S.el;
+  },
+  /** Player `i` has locked in: their card gives a jump (straight up and down in its own column, like every move here). */
+  lock(S, i) {
+    const st = S.state;
+    if (st.hopV && i >= 0 && i < st.n) st.hopV[i] = 3.4;
+  },
+  /** How on edge the row is, 0…1 (the clock is running out; votes are closed and the answer has not come). */
+  tension(S, v) { S.state.tenseTo = v; },
+  /**
+   * A new move for the lens, starting from wherever it is now, so nothing jumps: `ask` swings to the other side
+   * for each new question, `tense` creeps in over the last seconds, `win` goes toward the winner's column.
+   */
+  frame(S, kind, k = 0) {
+    const st = S.state, c = S.cam;
+    if (!c) return;
+    const now = S.framing(c.dur > 0 ? c.t / c.dur : 1), w = st.n * st.pitch;
+    // Every framing keeps the whole row in the picture, with room at both ends: nobody's card leaves the screen.
+    const sh = [0, LOW + st.pv];
+    if (kind === 'ask') {
+      const side = k % 2 ? -1 : 1;
+      S.shoot(now, { at: [0, 1.5, 0], az: side * (5 + (k % 3) * 1.5), el: 2 + (k % 2) * 2, box: [w + 0.9, 7.6], shift: sh }, 9, ease.out);
+    } else if (kind === 'tense') {
+      S.shoot(now, { at: [0, 1.4, 0], az: now.az * 0.35, el: 1, box: [w + 0.6, 7.0], shift: sh }, 3.4, ease.inOut);
+    } else if (kind === 'win') {
+      const x = (k - (st.n - 1) / 2) * st.pitch;
+      S.shoot(now, { at: [x * 0.06, 1.7, 0], az: x > 0.1 ? -5 : x < -0.1 ? 5 : now.az * 0.4, el: 4, box: [w + 1.0, 7.8], shift: sh }, 2.8, ease.inOut);
+    }
   },
   /** Answer with these heights (0…1) in this round's `mode`, and light the winner; `null` puts the cards back in line. */
   show(S, heights, win = -1, mode = 'rise') {
@@ -869,7 +954,7 @@ const podium = {
   update(S, dt, el) {
     const st = S.state, t = S.time, n = st.n, s = st.s;
     st.pv = lerp(st.pFrom, st.pTo, ease.inOut(span(el, st.pT, 1.2)));
-    S.cam.a.shift[1] = 0.2 + PARK * st.pv; S.cam.b.shift[1] = 0.22 + PARK * st.pv;
+    S.cam.a.shift[1] = S.cam.b.shift[1] = LOW + st.pv;
     const raw = S.pickCard();
     const hot = (st.hot = raw < 0 ? -1 : raw < n ? raw : Math.floor((raw - n) / PILE));   // a pile answers for the player standing on it
     // A round's own move starts from the line: the last one has to have come home first.
@@ -878,6 +963,7 @@ const podium = {
     if (st.mode !== st.next && away < 0.03) { st.mode = st.next; st.t0 = el; }
     const go = st.shown && st.mode === st.next;
     const foot = 0.55 - 0.5 * s - 0.03;                             // where a card's lower edge rests
+    st.tense += (st.tenseTo - st.tense) * damp(5, dt);
     for (let i = 0; i < n; i++) {
       const a = ease.outQuint(span(el, 0.15 + i * 0.14, 1.0));
       const on = go && el - st.t0 > i * 0.09;                       // one after the other, left to right
@@ -887,13 +973,18 @@ const podium = {
       const x = (i - (n - 1) / 2) * st.pitch;
       const lift = st.h[i] * 1.6;
       let yaw = Math.sin(t * 0.5 + i * 2.1) * 0.22 + (i === st.win ? Math.sin(t * 2) * 0.08 : 0);
+      // On edge: a quick shiver about its own axis (a few hundredths of a turn, well inside the column).
+      yaw += Math.sin(t * 27 + i * 1.9) * 0.035 * st.tense;
+      // A jump is a spring on the card's own height: up, and back down onto its place, never below it.
+      st.hopV[i] += (-st.hop[i] * 140 - st.hopV[i] * 11) * dt;
+      st.hop[i] = Math.max(0, st.hop[i] + st.hopV[i] * dt);
       let tip = -0.06, bank = 0;
       // Lying back, a card passes the angle that mirrors the lamp into the lens (about 0.5), and no amount of turning it down
       // survives that: so the row peels away from the lamp as it goes over, all the same way, and straightens once past.
       if (st.mode === 'glide') { tip = lerp(-0.06, -1.05, e); yaw = yaw * (1 - 0.75 * e) + Math.sin(Math.PI * e) * SWING; bank = Math.sin(t * 0.8 + i * 1.7) * 0.1 * e; }
       else if (st.mode === 'wind') yaw += e * TAU * (1 + Math.round(st.to[i] * 2));
       else if (st.mode === 'flip') yaw += e * Math.PI;
-      const y = 0.55 + lift + (1 - a) * 6 + Math.sin(t * 0.9 + i * 1.3) * 0.03 + (i === hot ? 0.07 : 0);
+      const y = 0.55 + lift + (1 - a) * 6 + Math.sin(t * 0.9 + i * 1.3) * 0.03 + (i === hot ? 0.07 : 0) + st.hop[i];
       qa.setFromAxisAngle(AY, yaw);
       qa.multiply(qb.setFromAxisAngle(AX, tip));
       if (bank) qa.multiply(qb.setFromAxisAngle(AZ, bank));
@@ -996,7 +1087,7 @@ void main(){
   float hot = pow(1. - age, 9.);
   float hover = uHover * exp(-pow((vUv.y - uPtr.y) * 18., 2.));
   float edge = smoothstep(0., .08, vUv.x) * smoothstep(0., .1, vUv.y) * smoothstep(1., .9, vUv.y);
-  vec3 col = mix(vec3(1., .78, .34), vec3(1., .93, .76), hot + hover) * ink * (.34 + 2.6 * hot + 1.6 * hover);
+  vec3 col = mix(vec3(.72, .79, .92), vec3(.93, .96, 1.), hot + hover) * ink * (.34 + 2.6 * hot + 1.6 * hover);
   float f = exp(-pow(vDist * uFog, 2.));
   gl_FragColor = vec4(col * keep * f * edge * uIn, 1.);
 }`;
@@ -1075,8 +1166,8 @@ function coinMesh(S) {
   const g = new THREE.CylinderGeometry(0.105, 0.105, 0.018, 32);
   g.rotateX(Math.PI / 2);
   const m = new THREE.MeshStandardMaterial({
-    color: 0xffc552, metalness: 1, roughness: 0.28, envMapIntensity: 1.6,
-    emissive: new THREE.Color(0xf2b33a), emissiveIntensity: 0.16,
+    color: 0xdde2ea, metalness: 1, roughness: 0.28, envMapIntensity: 1.6,
+    emissive: new THREE.Color(0xaeb9cc), emissiveIntensity: 0.16,
   });
   S.coins = new THREE.InstancedMesh(g, m, COINS.lanes * COINS.per);
   S.coins.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -1167,7 +1258,8 @@ const returned = {
   },
   /** Each beat of the reel turns the card over and back (until the camera has come in close). */
   cue(S) { if (!S.state.hold) S.state.flipV += 15; },
+  spot(S) { return S.state.hold ? null : S.heroRig.position; },
   exit(S) { if (S.coins) S.coins.visible = false; if (S.spark) S.spark.intensity = 0; },
 };
 
-export const SHOTS = { pack, stream, calendar, tower, months, ribbon, dial, globe, agents, type, twins, returned, podium, sealed, cases, rails };
+export const SHOTS = { pack, stream, calendar, tower, months, ribbon, dial, globe, agents, type, twins, returned, podium, sealed, cases, rails, finale };

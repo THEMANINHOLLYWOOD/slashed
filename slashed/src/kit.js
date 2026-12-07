@@ -92,7 +92,7 @@ export function dotTexture(size = 64) {
 }
 
 /** Something that gives off its own light (and so blooms). `k` is brightness in scene units. */
-export function glowMat(hex = 0xffe2b0, k = 2) {
+export function glowMat(hex = 0xe1e8f5, k = 2) {
   return new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), toneMapped: false });
 }
 
@@ -128,12 +128,12 @@ export function roomEnv(renderer) {
     const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k) }));
     m.position.set(...pos); m.scale.set(...scale); s.add(m);
   };
-  panel(0xfff2e2, 15, [-2, 16, 2], [7, 0.2, 2.2]);     // the overhead strip
-  panel(0xffe2a8, 5, [-16, 3, 4], [0.2, 10, 1.2]);     // a warm sliver, left
+  panel(0xf3f5ff, 15, [-2, 16, 2], [7, 0.2, 2.2]);     // the overhead strip
+  panel(0xd6e0f3, 5, [-16, 3, 4], [0.2, 10, 1.2]);     // a cool sliver, left
   panel(0xdfe6ff, 3.2, [15, -2, 8], [0.2, 5, 1.2]);    // a cool sliver, right
-  panel(0xffe6b4, 9, [6, 8, -16], [5, 1.2, 0.2]);      // rim, behind
-  panel(0xfff6ea, 2.6, [-5, 2, 18], [5, 2.2, 0.2]);    // what a card facing the lens reflects
-  panel(0xd9b46c, 1.1, [3, -14, -2], [9, 0.2, 3]);     // a little warmth from below
+  panel(0xdbe4f5, 9, [6, 8, -16], [5, 1.2, 0.2]);      // rim, behind
+  panel(0xf6f8ff, 2.6, [-5, 2, 18], [5, 2.2, 0.2]);    // what a card facing the lens reflects
+  panel(0xa9b3c6, 1.1, [3, -14, -2], [9, 0.2, 3]);     // a little light from below
   const tex = pm.fromScene(s, 0.02).texture;
   pm.dispose();
   disposeTree(s);

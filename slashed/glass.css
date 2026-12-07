@@ -23,13 +23,13 @@
   align-items: center; justify-content: center; gap: .45em;
   border-radius: 999px;
   background:
-    linear-gradient(180deg, rgba(255, 250, 240, .075), rgba(255, 250, 240, .015) 55%, rgba(255, 250, 240, .04)),
-    rgba(14, 12, 10, .2);
+    linear-gradient(180deg, rgba(242, 246, 255, .075), rgba(242, 246, 255, .015) 55%, rgba(242, 246, 255, .04)),
+    rgba(11, 12, 14, .2);
   -webkit-backdrop-filter: blur(5px) saturate(1.7) brightness(1.1);
   backdrop-filter: var(--lg-filter, blur(5px) saturate(1.7) brightness(1.1));
   box-shadow:
-    inset 0 0 0 .5px rgba(255, 250, 240, .22),
-    inset 0 0 16px rgba(255, 250, 240, .045),
+    inset 0 0 0 .5px rgba(242, 246, 255, .22),
+    inset 0 0 16px rgba(242, 246, 255, .045),
     0 1px 2px rgba(0, 0, 0, .35),
     0 12px 30px -12px rgba(0, 0, 0, .7);
   text-shadow: none;
@@ -48,7 +48,7 @@
 /* The light on the face, following the cursor (glass.js sets --lg-x / --lg-y). */
 .lg::before {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; z-index: -1;
-  background: radial-gradient(70% 120% at var(--lg-x) var(--lg-y), rgba(255, 248, 232, .2), rgba(255, 248, 232, 0) 70%);
+  background: radial-gradient(70% 120% at var(--lg-x) var(--lg-y), rgba(240, 244, 255, .2), rgba(240, 244, 255, 0) 70%);
   opacity: .55; transition: opacity .4s var(--ease);
 }
 .lg > * { position: relative; }
@@ -60,21 +60,27 @@
 .lg.lg-on::before { opacity: 1; }
 @media (hover: hover) {
   .lg:hover::before { opacity: 1; }
-  .lg:hover { box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .3), inset 0 0 18px rgba(255, 250, 240, .07), 0 1px 2px rgba(0, 0, 0, .35), 0 16px 36px -12px rgba(0, 0, 0, .75); }
+  .lg:hover { box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .3), inset 0 0 18px rgba(242, 246, 255, .07), 0 1px 2px rgba(0, 0, 0, .35), 0 16px 36px -12px rgba(0, 0, 0, .75); }
 }
 
 /* Shapes. A glyph gets a disc; words get a capsule sized to them. */
 .lg.lg-round { width: 44px; min-width: 44px; height: 44px; padding: 0; }
 .lg.lg-pill { height: 40px; padding: 0 18px; }
-.lg.lg-big { height: 58px; padding: 0 28px 2px; }
+.lg.lg-big { height: 52px; padding: 0 26px; }
+/* Words on glass are set in the interface face (Inter), upright, not in the display serif: a button reads as a
+   button, and the serif is kept for what the year says. The !important is for the size alone: every screen used to
+   size its own serif buttons, and none of those sizes suit this face. */
+.lg.lg-pill, .lg.lg-big { font-family: var(--sans); font-style: normal; font-weight: 500; line-height: 1; letter-spacing: -.012em; }
+.lg.lg-pill { font-size: 15px !important; }
+.lg.lg-big { font-size: 17px !important; }
 
-/* Gold glass, for the one action that matters on a sheet: tinted, the words dark on it. */
+/* Silver glass (the class keeps its old name), for the one action that matters on a sheet: bright, the words dark on it. */
 .lg.lg-gold {
   background:
-    linear-gradient(180deg, rgba(255, 236, 190, .5), rgba(240, 191, 82, .0) 60%),
-    rgba(240, 191, 82, .86);
-  color: #1a1206 !important; font-style: normal;
-  box-shadow: inset 0 0 0 .5px rgba(255, 236, 190, .5), inset 0 -8px 18px rgba(150, 100, 20, .35), 0 1px 2px rgba(0, 0, 0, .35), 0 14px 34px -12px rgba(240, 191, 82, .45);
+    linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(var(--glow), .0) 60%),
+    rgba(var(--glow), .86);
+  color: #0e1014 !important; font-style: normal;
+  box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .55), inset 0 -8px 18px rgba(70, 80, 100, .35), 0 1px 2px rgba(0, 0, 0, .35), 0 14px 34px -12px rgba(var(--glow), .45);
 }
 
 /* Fitting the glass to the controls it lands on. */
@@ -85,13 +91,12 @@
 @media (max-height: 700px) { .jy-again.lg { bottom: calc(var(--sab) + 38px); } }
 .year-pill.lg { height: 38px; padding: 0 12px 0 15px; }
 .sheet-actions { align-items: center; gap: 12px; }
-.sheet-actions .lg-big { font-size: 26px; min-width: 128px; }
+.sheet-actions .lg-big { min-width: 128px; }
 .sheet-head .lg-pill { height: 34px; padding: 0 14px; }
-.hub-actions .lg-big { font-size: clamp(22px, 6vw, 30px); }
 .hub-actions { gap: 16px; }
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) { .hub-actions { gap: 14px; align-items: center; } }
-.s-index .actions .lg-pill { font-size: clamp(18px, 5cqw, 26px); height: 44px; padding: 0 18px; }
-.s-index .actions { gap: 10px; }
+/* Four on one row on a phone (they wrap to two only under about 350px wide). */
+.s-index .actions .lg-pill { height: 44px; padding: 0 clamp(13px, 4cqw, 22px); }
 .skip.lg { height: 38px; padding: 0 18px; top: calc(var(--sat) + 12px); right: 14px; }
 #party .lg-pill { height: 44px; padding: 0 20px; }
 

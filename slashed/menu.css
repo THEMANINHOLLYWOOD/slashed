@@ -1,19 +1,28 @@
-/* Slashed — the slash in the corner and what it opens (src/menu.js). Liquid glass, words only, one gold accent. */
+/* Slashed — the slash in the corner and what it opens (src/menu.js). Liquid glass, words only, one silver accent.
+   On a wide screen it is a glass panel under the slash; on a phone it is the whole screen. Every row answers a
+   cursor and a press in its own way, and the words leave, as they came, one after another. */
 
 .slash-menu { position: fixed; inset: 0; z-index: 40; pointer-events: none; display: none; }
 .slash-menu.on { display: block; }
 
-/* The control: a glass disc with one gold slash in it, like the slashes along the top. Open, it is a ✕. */
-.slash-btn { position: absolute; top: calc(var(--sat) + 11px); right: 12px; width: 44px; height: 44px; display: grid; place-items: center; pointer-events: auto; color: var(--gold); animation: mn-fade .9s var(--ease) 1s both; }
-.slash-btn svg { width: 24px; height: 24px; overflow: visible; }
+/* The control: a glass disc with one slash in it, like the slashes along the top. Open, it is a ✕. A cursor on it
+   leans the slash further over (open: turns the ✕ a quarter); pressed, the mark is squeezed. */
+.slash-btn { position: absolute; z-index: 2; top: calc(var(--sat) + 11px); right: 12px; width: 44px; height: 44px; display: grid; place-items: center; pointer-events: auto; color: var(--gold); animation: mn-fade .9s var(--ease) 1s both; }
+.slash-btn svg { width: 24px; height: 24px; overflow: visible; transition: transform .5s var(--spring); }
 .slash-btn path { fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; transform-box: fill-box; transform-origin: center; transition: transform .55s var(--spring), opacity .3s var(--ease); }
 .slash-btn .s1 { transform: rotate(22deg); }
 .slash-btn .s2 { transform: rotate(-45deg) scaleY(0); opacity: 0; }
 .slash-menu.open .slash-btn { color: var(--ink); }
 .slash-menu.open .slash-btn .s1 { transform: rotate(45deg) scaleY(.82); }
 .slash-menu.open .slash-btn .s2 { transform: rotate(-45deg) scaleY(.82); opacity: 1; }
+@media (hover: hover) {
+  .slash-menu:not(.open) .slash-btn:hover .s1 { transform: rotate(40deg) scaleY(1.14); }
+  .slash-menu.open .slash-btn:hover svg { transform: rotate(90deg); }
+}
+.slash-btn:active svg { transform: scale(.8); transition-duration: .12s; }
+.slash-menu.open .slash-btn:active svg { transform: rotate(90deg) scale(.8); }
 /* Without the glass (glass.js removed) it is still a finished control. */
-.slash-btn:not(.lg) { border-radius: 50%; background: rgba(14, 12, 10, .4); box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .2); }
+.slash-btn:not(.lg) { border-radius: 50%; background: rgba(11, 12, 14, .4); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2); }
 
 /* Behind the panel: the screen dims a little, and a tap there closes it (and never reaches the view). */
 .mn-scrim { position: absolute; inset: 0; background: rgba(4, 3, 2, 0); transition: background .4s var(--ease); }
@@ -24,11 +33,11 @@
   position: absolute; top: calc(var(--sat) + 64px); right: 12px; width: min(340px, calc(100vw - 24px));
   max-height: calc(100% - var(--sat) - var(--sab) - 88px); display: flex; flex-direction: column;
   border-radius: 26px; isolation: isolate; overflow: hidden;
-  background: linear-gradient(180deg, rgba(255, 250, 240, .07), rgba(255, 250, 240, .015) 40%), rgba(13, 10, 7, .78);
+  background: linear-gradient(180deg, rgba(242, 246, 255, .07), rgba(242, 246, 255, .015) 40%), rgba(9, 10, 13, .78);
   -webkit-backdrop-filter: blur(28px) saturate(1.5) brightness(1.05); backdrop-filter: blur(28px) saturate(1.5) brightness(1.05);
-  box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .2), inset 0 0 24px rgba(255, 250, 240, .04), 0 30px 70px -24px rgba(0, 0, 0, .85);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2), inset 0 0 24px rgba(242, 246, 255, .04), 0 30px 70px -24px rgba(0, 0, 0, .85);
   transform-origin: calc(100% - 22px) -42px; transform: scale(.6); opacity: 0; filter: blur(8px); visibility: hidden;
-  transition: transform .5s var(--ease), opacity .3s var(--ease), filter .4s var(--ease), visibility 0s linear .5s;
+  transition: transform .5s var(--ease) .08s, opacity .3s var(--ease) .1s, filter .4s var(--ease) .08s, visibility 0s linear .6s;
 }
 .mn::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
@@ -43,40 +52,153 @@
 }
 .mn-in::-webkit-scrollbar { display: none; }
 
-/* What can be done here: a few words, the first in gold. */
-.mn-acts { display: flex; flex-direction: column; }
-.mn-act { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 0; text-align: left; font: 400 26px/1.08 var(--display); letter-spacing: -.012em; color: var(--ink); transition: opacity .2s; }
-.mn-act.gold { color: var(--gold); font-style: italic; }
-.mn-act small { flex: none; font: 500 10px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); font-style: normal; }
+/* Who you are: your name, at the head of the panel. Tapped, it is a field in place. A cursor on it brings the word
+   "Change" forward; pressed, the name sinks a hair. */
+.mn-you { flex: none; margin: 0 22px; padding: 14px 0 10px; border-bottom: .5px solid var(--hair); }
+.mn-you[hidden] { display: none; }
+.mn-you-b, .mn-you-f { display: flex; align-items: baseline; gap: 12px; width: 100%; text-align: left; }
+.mn-you-k { flex: none; width: 2.6em; font: 500 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.mn-you-n { flex: 1; min-width: 0; font: italic 400 21px/1.1 var(--display); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .3s, transform .5s var(--spring); transform-origin: left center; }
+.mn-you-n.none { color: var(--ink-3); }
+.mn-you-e { flex: none; font: 500 10px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--gold); transition: letter-spacing .5s var(--ease), color .3s; }
+.mn-you-in { flex: 1; min-width: 0; padding: 0 0 3px; border: 0; border-bottom: 1px solid var(--gold); border-radius: 0; outline: 0; background: none; font: italic 400 21px/1.1 var(--display); color: var(--ink); caret-color: var(--gold); }
+.mn-you-in::placeholder { color: var(--ink-3); }
+.mn-you.saved .mn-you-n { animation: mn-saved .9s var(--ease); }
+@keyframes mn-saved { 0% { color: var(--gold-hi); text-shadow: 0 0 18px rgba(var(--glow), .6); } }
+@media (hover: hover) {
+  .mn-you-b:hover .mn-you-n { color: var(--gold-hi); }
+  .mn-you-b:hover .mn-you-e { letter-spacing: .2em; color: var(--gold-hi); }
+}
+.mn-you-b:active .mn-you-n { transform: scale(.97); transition-duration: .12s; }
 
-/* Every chapter (or stop), to go straight to. */
+/* What can be done here: a few words, the first in silver. A cursor on one slides a slash in ahead of it and moves
+   the words over to make room; pressed, the slash tips and the words give. */
+.mn-acts { display: flex; flex-direction: column; }
+.mn-act { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 0; text-align: left; font: 400 26px/1.08 var(--display); letter-spacing: -.012em; color: var(--ink); }
+.mn-act.gold { color: var(--gold); font-style: italic; }
+.mn-act span { display: inline-block; transform-origin: left center; transition: transform .55s var(--spring), color .25s; }
+.mn-act small { flex: none; font: 500 10px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); font-style: normal; transition: color .25s, transform .55s var(--spring); }
+.mn-act::before {
+  content: ""; position: absolute; left: 3px; top: 50%; width: 1.5px; height: .62em; border-radius: 2px; background: var(--gold-hi);
+  opacity: 0; transform: translate(-8px, -50%) rotate(22deg) scaleY(.4); transition: opacity .25s var(--ease), transform .55s var(--spring);
+}
+@media (hover: hover) {
+  .mn-act:hover span { transform: translateX(16px); color: var(--gold-hi); }
+  .mn-act:hover::before { opacity: 1; transform: translate(0, -50%) rotate(22deg); }
+  .mn-act:hover small { color: var(--ink-2); transform: translateX(-3px); }
+}
+.mn-act:active span { transform: translateX(16px) scale(.97); transition-duration: .12s; }
+.mn-act:active::before { opacity: 1; transform: translate(2px, -50%) rotate(40deg); transition-duration: .12s; }
+
+/* Other ways to look at the stage: a row of small glass chips, the one in use in silver. A cursor lifts one;
+   pressed, it is pushed in. */
+.mn-chipset { margin-top: 4px; }
+.mn-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mn-chip {
+  height: 30px; padding: 0 12px; border-radius: 999px; font: 500 12.5px/1 var(--sans); letter-spacing: -.005em; color: var(--ink-2);
+  background: rgba(242, 246, 255, .035); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2);
+  transition: color .2s, background .35s var(--ease), box-shadow .35s var(--ease), transform .5s var(--spring);
+}
+.mn-chip.on { color: #0e1014; background: linear-gradient(180deg, rgba(255, 255, 255, .5), rgba(var(--glow), 0) 70%), rgba(var(--glow), .88); box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .6), 0 8px 20px -10px rgba(var(--glow), .7); }
+@media (hover: hover) { .mn-chip:not(.on):hover { color: var(--ink); background: rgba(242, 246, 255, .1); transform: translateY(-2px); } }
+.mn-chip:active { transform: scale(.92); transition-duration: .1s; }
+
+/* Every chapter (or stop), to go straight to. A cursor on a row draws its hairline across in light and parts the
+   name from its figure; pressed, the name is pushed along. */
 .mn-k { margin: 18px 0 6px; }
 .mn-list { margin: 0; }
-.mn-it { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto; align-items: baseline; gap: 10px; width: 100%; padding: 8px 0; text-align: left; border-top: .5px solid var(--hair); color: var(--ink-2); transition: color .2s; }
-.mn-n { font: 500 10.5px/1 var(--mono); letter-spacing: .08em; color: var(--ink-3); }
-.mn-l { min-width: 0; font: 400 18px/1.15 var(--display); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mn-v { max-width: 9em; font: 500 11.5px/1 var(--mono); letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-it { position: relative; display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto; align-items: baseline; gap: 10px; width: 100%; padding: 8px 0; text-align: left; border-top: .5px solid var(--hair); color: var(--ink-2); }
+.mn-it::after {
+  content: ""; position: absolute; left: 0; right: 0; top: -.5px; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, var(--gold-hi), rgba(var(--glow), .25) 60%, rgba(var(--glow), 0));
+  transform: scaleX(0); transform-origin: left; transition: transform .6s var(--ease);
+}
+.mn-n { font: 500 10.5px/1 var(--mono); letter-spacing: .08em; color: var(--ink-3); transition: color .25s; }
+.mn-l { min-width: 0; font: 400 18px/1.15 var(--display); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transform-origin: left center; transition: color .25s, transform .55s var(--spring); }
+.mn-v { max-width: 9em; font: 500 11.5px/1 var(--mono); letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .25s, transform .55s var(--spring); }
 .mn-it.on .mn-l, .mn-it.on .mn-v, .mn-it.on .mn-n { color: var(--gold); }
+@media (hover: hover) {
+  .mn-it:hover::after { transform: scaleX(1); }
+  .mn-it:hover .mn-n { color: var(--gold-hi); }
+  .mn-it:hover .mn-l { color: var(--gold-hi); transform: translateX(5px); }
+  .mn-it:hover .mn-v { color: var(--ink); transform: translateX(-4px); }
+}
+.mn-it:active::after { transform: scaleX(1); transition-duration: .2s; }
+.mn-it:active .mn-l { transform: translateX(9px) scale(.98); transition-duration: .12s; }
 
-/* The other ways through the year, in a row, and (last) the way out. */
+/* The other ways through the year, in a row, and (last) the way out. A cursor draws a line under one from the
+   left (it leaves to the right); pressed, the word is squeezed. */
 .mn-foot { flex: none; display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0 22px; padding: 10px 0 14px; border-top: .5px solid var(--hair); }
 .mn-foot[hidden] { display: none; }
-.mn-link { padding: 6px 0; font: 400 19px/1.1 var(--display); color: var(--ink-2); transition: color .2s; }
+.mn-link { position: relative; padding: 6px 0; font: 400 19px/1.1 var(--display); color: var(--ink-2); transition: color .25s, transform .5s var(--spring); }
 .mn-link:last-child { color: var(--ink-3); }
-
+.mn-link::after { content: ""; position: absolute; left: 0; right: 0; bottom: 3px; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: right; transition: transform .5s var(--ease); }
 @media (hover: hover) {
-  .mn-act:hover, .mn-link:hover, .mn-it:hover .mn-l { color: var(--gold-hi); }
-  .mn-act.gold:hover { color: var(--gold-hi); }
+  .mn-link:hover { color: var(--gold-hi); transform: translateY(-1px); }
+  .mn-link:hover::after { transform: scaleX(1); transform-origin: left; }
 }
-.mn-act:active, .mn-it:active, .mn-link:active { opacity: .55; }
+.mn-link:active { transform: scale(.93); transition-duration: .1s; }
 
-/* Its contents come in one after another. */
-.slash-menu.open .mn-act, .slash-menu.open .mn-list li { animation: mn-in .55s var(--ease) both; }
+/* The one chosen lights for a breath before the menu leaves. */
+.mn .picked, .mn .picked span, .mn .picked .mn-l { animation: mn-picked .5s var(--ease) both; }
+.mn .mn-chip.picked { animation: none; }
+@keyframes mn-picked { 0%, 40% { color: var(--gold-hi); text-shadow: 0 0 22px rgba(var(--glow), .75); } }
+
+/* Its contents come in one after another… */
+.slash-menu.open .mn-you, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot { animation: mn-in .6s var(--ease) both; }
 .slash-menu.open .mn-act { animation-delay: calc(.06s + var(--i) * 45ms); }
-.slash-menu.open .mn-list li { animation-delay: calc(.14s + var(--i) * 18ms); }
-@keyframes mn-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
+.slash-menu.open .mn-chipset { animation-delay: .2s; }
+.slash-menu.open .mn-k { animation-delay: .16s; }
+.slash-menu.open .mn-list li { animation-delay: calc(.18s + var(--i) * 18ms); }
+.slash-menu.open .mn-foot { animation-delay: .3s; }
+@keyframes mn-in { from { opacity: 0; transform: translate3d(0, 8px, 0); filter: blur(5px); } }
+/* …and leave the same way, quicker, before the panel goes. */
+.slash-menu.closing .mn-you, .slash-menu.closing .mn-act, .slash-menu.closing .mn-chipset, .slash-menu.closing .mn-k, .slash-menu.closing .mn-list li, .slash-menu.closing .mn-foot { animation: mn-out .26s var(--ease) both; }
+.slash-menu.closing .mn-act { animation-delay: calc(var(--i) * 16ms); }
+.slash-menu.closing .mn-list li { animation-delay: calc(.03s + var(--i) * 6ms); }
+@keyframes mn-out { to { opacity: 0; transform: translate3d(0, -8px, 0); filter: blur(5px); } }
 /* (Fades only: these keep their own transforms, the glass's press swell and the rail's centring.) */
 @keyframes mn-fade { from { opacity: 0; filter: blur(8px); } }
+
+/* ------------------------------------------------------------- on a phone: the whole screen */
+/* Not a panel over the year but the year stepping back: the picture dims and softens behind (main.js draws it a
+   little smaller meanwhile), and the menu is set straight on it, large, with nothing round it. */
+@media (max-width: 640px) {
+  .mn-scrim {
+    background: linear-gradient(180deg, rgba(5, 4, 3, .82), rgba(5, 4, 3, .66) 45%, rgba(5, 4, 3, .86));
+    -webkit-backdrop-filter: blur(22px) saturate(1.25); backdrop-filter: blur(22px) saturate(1.25);
+    opacity: 0; transition: opacity .5s var(--ease) .12s;
+  }
+  .slash-menu.open .mn-scrim { background: linear-gradient(180deg, rgba(5, 4, 3, .82), rgba(5, 4, 3, .66) 45%, rgba(5, 4, 3, .86)); opacity: 1; transition: opacity .6s var(--ease); }
+  .mn {
+    inset: 0; width: auto; max-height: none; border-radius: 0; background: none; box-shadow: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    padding: calc(var(--sat) + 70px) 0 calc(var(--sab) + 16px);
+    transform: none; filter: none; transition: opacity .3s var(--ease) .16s, visibility 0s linear .5s;
+  }
+  .mn::after { display: none; }
+  .slash-menu.open .mn { transition: opacity .2s var(--ease); }
+  .mn-you { margin: 0 28px; padding: 4px 0 16px; }
+  .mn-you-n, .mn-you-in { font-size: 24px; }
+  .mn-in { flex: 1 1 auto; padding: 20px 28px 26px; }
+  .mn-act { padding: 10px 0; font-size: clamp(31px, 9.4vw, 40px); }
+  .mn-chip { height: 34px; padding: 0 14px; font-size: 13.5px; }
+  .mn-chips { gap: 8px; }
+  .mn-k { margin: 26px 0 8px; }
+  .mn-it { padding: 12px 0; }
+  .mn-l { font-size: 21px; }
+  .mn-foot { margin: 0 28px; padding: 16px 0 4px; gap: 6px 10px; justify-content: space-between; }
+  .mn-link { font-size: 21px; padding: 8px 0; }
+  /* The words come up from further down, out of focus, one after another. */
+  .slash-menu.open .mn-you, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot { animation: mn-rise .85s var(--ease) both; }
+  .slash-menu.open .mn-you { animation-delay: .08s; }
+  .slash-menu.open .mn-act { animation-delay: calc(.14s + var(--i) * 70ms); }
+  .slash-menu.open .mn-chipset { animation-delay: .34s; }
+  .slash-menu.open .mn-k { animation-delay: .38s; }
+  .slash-menu.open .mn-list li { animation-delay: calc(.4s + var(--i) * 26ms); }
+  .slash-menu.open .mn-foot { animation-delay: .5s; }
+  @keyframes mn-rise { from { opacity: 0; transform: translate3d(0, 26px, 0); filter: blur(12px); } }
+}
 
 /* ------------------------------------------------------------- the line along the bottom: how far through */
 /* A thin glass rail with a gold fill, like the slashes along the top. A tap on it goes to that part of the year. */
@@ -86,14 +208,14 @@
 }
 .pline::before {
   content: ""; position: absolute; left: 0; right: 0; top: 11px; height: 4px; border-radius: 4px;
-  background: rgba(255, 250, 240, .1);
+  background: rgba(242, 246, 255, .1);
   -webkit-backdrop-filter: blur(6px) saturate(1.6); backdrop-filter: blur(6px) saturate(1.6);
-  box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .22), inset 0 1px 0 rgba(255, 255, 255, .14), 0 2px 8px rgba(0, 0, 0, .35);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .22), inset 0 1px 0 rgba(255, 255, 255, .14), 0 2px 8px rgba(0, 0, 0, .35);
 }
 .pline i {
   position: absolute; left: 0; top: 11px; height: 4px; width: 100%; border-radius: 4px;
-  background: linear-gradient(90deg, rgba(240, 191, 82, .55), var(--gold) 55%, var(--gold-hi));
-  box-shadow: 0 0 12px rgba(240, 191, 82, .45), inset 0 1px 0 rgba(255, 244, 214, .7);
+  background: linear-gradient(90deg, rgba(var(--glow), .55), var(--gold) 55%, var(--gold-hi));
+  box-shadow: 0 0 12px rgba(var(--glow), .45), inset 0 1px 0 rgba(255, 255, 255, .7);
   transform-origin: left; transform: scaleX(var(--p, 0));
 }
 @media (min-aspect-ratio: 1/1) { .pline { left: 50%; right: auto; width: min(520px, calc(100% - 48px)); transform: translateX(-50%); } }
@@ -102,5 +224,6 @@ body.spatial .pline { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .mn, .slash-menu.open .mn { transition: opacity .2s, visibility 0s; transform: none; filter: none; }
-  .slash-menu.open .mn-act, .slash-menu.open .mn-list li { animation: none; }
+  .slash-menu.open .mn-you, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot,
+  .slash-menu.closing .mn-you, .slash-menu.closing .mn-act, .slash-menu.closing .mn-chipset, .slash-menu.closing .mn-k, .slash-menu.closing .mn-list li, .slash-menu.closing .mn-foot { animation: none; }
 }

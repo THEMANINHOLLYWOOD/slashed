@@ -16,6 +16,22 @@ import { chapters, chapterCards, tiltCards, typeFacts } from './chapters.js';
 import { MONTHS_LONG } from './data.js';
 import { Dive } from './dive.js';   // the deep dive: remove this line and the `new Dive` one below to take it out
 
+// Big type is set on a tight line (the figures at .86 of their size), so its box ends just under the baseline and
+// the tail of a "p", a "y", a comma or a "$" hangs out of it, onto the words below. So the reach of the letters
+// really on screen is measured, in whatever face the browser ended up with, and the type is given that much room:
+// `reach(el, text)` → how far the ink goes past the top and the bottom of the element's own box, in pixels.
+const PEN = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
+function reach(el, text = el.textContent) {
+  const cs = getComputedStyle(el), size = parseFloat(cs.fontSize);
+  const lh = parseFloat(cs.lineHeight) || size * 1.2;
+  PEN.font = `${cs.fontStyle} ${cs.fontWeight} ${size}px ${cs.fontFamily}`;
+  const m = PEN.measureText(cs.textTransform === 'uppercase' ? String(text).toUpperCase() : String(text));
+  const A = m.fontBoundingBoxAscent, D = m.fontBoundingBoxDescent;
+  if (!(A + D > 0)) return { over: 0, under: 0, up: 0, down: 0, size };
+  const base = (lh - (A + D)) / 2 + A;                         // the baseline, measured from the top of the box
+  return { over: m.actualBoundingBoxAscent - base, under: m.actualBoundingBoxDescent - (lh - base), up: m.actualBoundingBoxAscent, down: m.actualBoundingBoxDescent, size, pitch: lh };
+}
+
 // How long the setup sentence holds the screen before a chapter's figure arrives.
 const LEAD = 2.5;
 
@@ -334,19 +350,30 @@ const VIEW = {
     track(el, S, st) {
       if (!st.anchors) return;
       const off = el.getBoundingClientRect();
-      el.querySelectorAll('.tag').forEach((t, i) => {
-        const a = st.anchors[i];
-        const p = S.project(a[0], a[1], a[2]);
+      const tags = [...el.querySelectorAll('.tag')];
+      const at = tags.map((t, i) => S.project(st.anchors[i][0], st.anchors[i][1], st.anchors[i][2]));
+      tags.forEach((t, i) => {
+        const p = at[i];
         const x = p.x - off.left;
         t.style.transform = `translate3d(${x.toFixed(1)}px, ${(p.y - off.top).toFixed(1)}px, 0) translateY(-50%)`;
-        // The headline label is as large as the room to its right allows, and no larger.
+        // The headline label is as large as the room to its right allows, and no larger; nor taller than the gap
+        // to the labels above and below it leaves (it is centred on its run of cards, and a short run has close
+        // neighbours), so it never lands on them.
         const label = t.lastElementChild;
         if (t.classList.contains('top')) {
           const room = off.width - x - 22;
-          const size = Math.max(20, Math.min(off.width * 0.25, room / emWidth(label.textContent)));
+          const up = i > 0 ? p.y - at[i - 1].y - 20 : Infinity, down = i < tags.length - 1 ? at[i + 1].y - p.y - 20 : Infinity;
+          const tallest = 2 * Math.min(up, down);
+          let size = Math.max(20, Math.min(off.width * 0.25, room / emWidth(label.textContent)));
+          if (Number.isFinite(tallest)) size = Math.max(20, Math.min(size, (tallest - 22) / 0.95));
           const px = `${size.toFixed(1)}px`;
-          if (label.style.fontSize !== px) label.style.fontSize = px;
-        } else if (label.style.fontSize) label.style.fontSize = '';
+          if (label.style.fontSize !== px) {
+            label.style.fontSize = px;
+            // The tail of a "y" hangs out of this tight line, onto the share set under it: give it that much room.
+            const k = reach(label);
+            label.style.marginBottom = k.under > 0 ? `${Math.ceil(k.under * (size / k.size) + size * 0.03)}px` : '';
+          }
+        } else if (label.style.fontSize) { label.style.fontSize = ''; label.style.marginBottom = ''; }
       });
     },
     // Touch a run of cards: its label becomes the headline. Let go, and the one the reel is on has it again.
@@ -580,7 +607,8 @@ const VIEW = {
   // 10 — centred under the card; the words leave before the last frame.
   returned: {
     // The camera goes in close on the wordmark a second after the last beat (so the words have the room first).
-    shot: (c, Y) => ['returned', { holdAt: (c.setup ? LEAD : 0) + 1.6 + AFTER + (returnedBeats(c, Y).length - 1) * GAP + 1.0 }], landAt: 1.6, tail: 3.4, mood: 0.2,
+    // The finale (finale.js): the wreath closes round the card on the frame the count lands (0.5 s in, 2.4 s long).
+    shot: (c, Y) => ['finale', { lead: c.setup ? LEAD : 0, landAt: (c.setup ? LEAD : 0) + 2.9, holdAt: (c.setup ? LEAD : 0) + 2.9 + AFTER + (returnedBeats(c, Y).length - 1) * GAP + 1.0 }], landAt: 2.9, tail: 4.3, mood: 0.2,
     html: (c) => `<div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="30"')}<p class="line r" style="--d:800">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
     enter(el, ctx, c) {
       ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2400, delay: 500 });
@@ -626,11 +654,15 @@ export class Story {
         <button class="pline" data-act="line" aria-label="How far through the year"><i></i></button>
       </div>
       <div class="slides"></div>
-      <div class="probe" aria-hidden="true"></div>`;
+      <div class="probe" aria-hidden="true"></div>
+      <div class="ghost" aria-hidden="true"><i></i><b></b></div>`;
     this.ticksEl = root.querySelector('.ticks');
     this.lineEl = root.querySelector('.pline');
     this.slidesEl = root.querySelector('.slides');
     this.probeEl = root.querySelector('.probe');
+    this.ghostEl = root.querySelector('.ghost');
+    this.ghost = null;                                      // the reel's own touch, while it is showing (see ghostStep)
+    this.touch = 0;                                         // seconds the clock still waits after a hand was last on the scene
     tiltCards(this.slidesEl);
     this.bind();
     this.dive = typeof Dive === 'function' ? new Dive(this) : null;   // the deep dive (dive.js)
@@ -674,10 +706,11 @@ export class Story {
       if (moved) {
         // A quick flick straight down leaves the reel.
         if (dy > 90 && Math.abs(dx) < 70 && dtm < 380 && !document.body.classList.contains('spatial')) this.cb.onClose();
+        else if (this.stage && this.stage.shot && (this.stage.shot.drag || this.stage.shot.down)) this.touched(2.6);   // they were turning something
         return;
       }
       if (held || dtm > 420) return;
-      if (this.stage && this.stage.tapAt(e.clientX, e.clientY)) return;   // something on stage took it
+      if (this.stage && this.stage.tapAt(e.clientX, e.clientY)) { this.touched(3.2); return; }   // something on stage took it
       if (this.atIndex) { if (e.clientX < r.clientWidth * 0.28) this.go(this.list.length - 1); return; }
       if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.next();
     });
@@ -734,7 +767,7 @@ export class Story {
     stage.on('probe', (text) => this.probe(text));
     stage.on('focus', (d) => this.focus(d));
     if (!this.active) return;
-    if (this.want) stage.go(...this.want);
+    if (this.want) { stage.words = this.wantWords || null; stage.go(...this.want); }
     if (this.caption) stage.setCaption(this.caption);
   }
 
@@ -765,11 +798,49 @@ export class Story {
     // The reel always moves on by itself. A finger on something holds it a moment (a picked month a little longer);
     // a cursor that only passes over things changes the words but never stops the clock.
     const pressed = !!(this.stage && this.stage.ptr && this.stage.ptr.down);
+    // …and a cursor that is being moved from thing to thing is a hand at work: the clock waits while it explores.
+    if (d && !pressed && this.stage && this.stage.ptr && !this.stage.ptr.touch && performance.now() - this.stage.ptr.t < 500) this.touched(2.2);
     this.hold = d && d.sticky ? 7 : d && pressed && d.poke == null && d.face == null && d.feat == null ? 4 : 0;
     // A rank line is about the year's figure: it steps back while the figure is something else.
     this.slidesEl.children[this.i].classList.toggle('probing', !!d && d.feat == null && d.poke == null && d.face == null);
     const v = VIEW[c.id];
     if (v.focus) v.focus(this.slidesEl.children[this.i], d, c, this.Y, this.ui());
+  }
+
+  /** A hand was on the scene: the clock waits `s` seconds from now (each touch renews it). */
+  touched(s) {
+    if (!this.active || this.atIndex || this.frozen) return;
+    this.touch = Math.max(this.touch, s);
+    this.root.classList.add('touching');
+  }
+
+  /**
+   * The reel's own touch. When a beat makes the stage do something a hand could do (pick a place on the globe, lift
+   * a month, turn the card), a fingertip of light comes down where the finger would go, presses, and lets go: the
+   * scene shows how it is played with by playing with itself first. The shot says where (`spot`), every frame, so
+   * the touch rides on whatever it is touching; a place still on the far side of the globe is waited for.
+   */
+  ghostStep(dt) {
+    const g = this.ghost;
+    if (!g) return;
+    const el = this.ghostEl, S = this.stage;
+    const spot = S && !S.pending && !S.spatial && S.shot && S.shot.spot ? S.shot.spot(S) : null;
+    if (spot) { g.at = S.project(spot.x, spot.y, spot.z, g.at || {}); if (g.at.behind) g.at = null; }
+    // Not in reach yet (the far side of the globe, a card still on its way in, a point off the screen): wait for it, a little.
+    const W = this.root.clientWidth, H = this.root.clientHeight;
+    const inReach = !!spot && !!g.at && g.at.x > 24 && g.at.x < W - 24 && g.at.y > 60 && g.at.y < H - 60;
+    if (g.t === 0 && !inReach) { g.at = null; if ((g.wait += dt) > 2.6) this.ghost = null; return; }
+    g.t += dt;
+    if (g.t >= 1.2 || !g.at) { this.ghost = null; el.style.opacity = '0'; return; }
+    const a = 1 - Math.pow(1 - Math.min(1, g.t / 0.34), 3);                 // it comes down…
+    const press = Math.sin(Math.PI * clamp((g.t - 0.34) / 0.24, 0, 1));     // …presses…
+    const r = clamp((g.t - 0.42) / 0.62, 0, 1);                             // …a ring goes out from under it…
+    const out = clamp((g.t - 0.8) / 0.4, 0, 1);                             // …and it lifts away
+    el.style.opacity = (Math.min(1, g.t / 0.18) * (1 - out)).toFixed(3);
+    el.style.transform = `translate3d(${(g.at.x + (1 - a) * 16 + out * 6).toFixed(1)}px, ${(g.at.y + (1 - a) * 22 + out * 8).toFixed(1)}px, 0)`;
+    el.firstChild.style.transform = `scale(${(1.3 - 0.3 * a - 0.2 * press + 0.12 * out).toFixed(3)})`;
+    el.lastChild.style.transform = `scale(${(1 + 1.9 * (1 - Math.pow(1 - r, 3))).toFixed(3)})`;
+    el.lastChild.style.opacity = (g.t > 0.42 ? (1 - r) * 0.85 : 0).toFixed(3);
   }
 
   /** What a chapter can do to its own words. */
@@ -823,7 +894,11 @@ export class Story {
     el.dataset.beaten = '1';
     this.say(el, b);
     el.classList.toggle('ranked', !!b.rank);
-    if ('cue' in b && S && !S.pending && S.shot && S.shotName === this.want[0] && S.shot.cue) S.shot.cue(S, b.cue);
+    if ('cue' in b && S && !S.pending && S.shot && S.shotName === this.want[0] && S.shot.cue) {
+      S.shot.cue(S, b.cue);
+      // What the reel has just done, a hand can do: a touch shows where.
+      if (b.cue != null && S.shot.spot && !this.reduced) this.ghost = { t: 0, wait: 0, at: null };
+    }
     if (b.seg != null && v.seg) { this.seg = b.seg; v.seg(el, b.seg, c, this.Y, this.ui(), S); }
     if (b.run) b.run(el, this.ui(), S);
   }
@@ -955,6 +1030,15 @@ export class Story {
       t.style.fontSize = `${Math.floor(size * 10) / 10}px`;
       if (keep != null) t.innerHTML = keep;
     });
+    // Room under (and over) each figure for the letters that hang out of its box: see reach(). A figure that counts
+    // is measured at what it ends on, with every digit it passes through.
+    el.querySelectorAll('.mega').forEach((t) => {
+      if (t.closest('.pin')) return;                           // pinned to the stage, with nothing set under it
+      const text = (t.dataset.final != null ? t.dataset.final : t.textContent) + (t.hasAttribute('data-count') ? '0123456789,' : '');
+      const k = reach(t, text), air = k.size * 0.035;
+      t.style.marginBottom = k.under > -air ? `${Math.ceil(k.under + air)}px` : '';
+      t.style.marginTop = k.over > 0 ? `${Math.ceil(k.over)}px` : '';
+    });
     // The index: tell the grid how many rows it has, so it can share out the height.
     const grid = el.classList.contains('s-index') ? el.querySelector('.cc-grid') : null;
     if (grid) {
@@ -970,6 +1054,20 @@ export class Story {
       words.forEach((b) => { b.style.display = ''; });
       const avail = p.clientWidth * 0.9;                       // leave room for the italic's overhang
       if (widest > avail) p.style.fontSize = `${Math.floor(parseFloat(getComputedStyle(p).fontSize) * (avail / widest) * 10) / 10}px`;
+      // One word to a line, set tight: where a tail on one line would meet the tops of the next ("Night" over
+      // "Shift"), that line is let down by what it takes, and no more.
+      const spans = [...p.children];
+      let below = 0;
+      spans.forEach((sp, i) => {
+        const k = reach(words[i]), air = k.size * 0.05;
+        const need = i ? below + k.up + air - (k.pitch + k.size * 0.04) : 0;   // .04em: the pad over each word (styles.css)
+        sp.style.marginTop = need > 0 ? `${Math.ceil(need)}px` : '';
+        sp.style.paddingBottom = k.under > k.size * 0.1 ? `${Math.ceil(k.under + k.size * 0.03)}px` : '';   // the box clips: keep the tail in it
+        sp.style.marginBottom = k.under > k.size * 0.1 ? `${-Math.ceil(k.under + k.size * 0.03)}px` : '';
+        below = k.down;
+      });
+      const last = words.length ? reach(words[words.length - 1]) : null;
+      p.style.marginBottom = last && last.under > 0 ? `${Math.ceil(last.under)}px` : '';
     });
   }
 
@@ -1134,7 +1232,7 @@ export class Story {
   /** What the slash in the corner offers on this chapter (menu.js): share, its stats, Ask, every chapter, the ways on. */
   menuModel() {
     const c = this.chapter, Y = this.Y, books = this.dive && c ? this.dive.books : null;
-    const cb = this.cb;
+    const cb = this.cb, S = this.stage, inSpace = document.body.classList.contains('spatial');
     return {
       actions: [
         { label: c ? 'Share this' : 'Share your year', gold: true, fn: () => cb.onShare(this.type, this.shareOf()) },
@@ -1148,10 +1246,16 @@ export class Story {
           { n: '·', label: 'Every chapter', on: this.atIndex, fn: () => this.go(this.list.length) },
         ],
       },
+      // Other ways to look at whatever is on stage (scene.js ANGLES): the lens glides to the one picked.
+      // In Spatial it is where you sit instead (SEATS): the set glides to you, or away.
+      chips: !S || !S.setAngle ? null
+        : inSpace ? { kicker: 'Seat', items: S.seats.map(([id, label]) => ({ label, on: (S.seatName || 'front') === id, fn: () => S.setSeat(id) })) }
+          : { kicker: 'Angle', items: S.angles.map(([id, label]) => ({ label, on: S.angleName === id, fn: () => S.setAngle(id) })) },
       links: [
-        ...(cb.onStory ? [{ label: 'Story', fn: () => cb.onStory() }] : []),
-        ...(cb.onParty ? [{ label: 'Party', fn: () => cb.onParty() }] : []),
-        { label: 'Overview', fn: () => cb.onClose() },
+        ...(cb.onStory && !inSpace ? [{ label: 'Story', fn: () => cb.onStory() }] : []),
+        ...(cb.onParty && !inSpace ? [{ label: 'Party', fn: () => cb.onParty() }] : []),
+        ...(cb.onSpace && !inSpace ? [{ label: 'Spatial', fn: () => cb.onSpace() }] : []),
+        { label: inSpace ? 'Leave Spatial' : 'Overview', fn: () => cb.onClose() },
       ],
       pause: (on) => { this.overlay = on; },
     };
@@ -1181,6 +1285,7 @@ export class Story {
     this.i = i;
     this.elapsed = 0;
     this.hold = 0; this.seg = 0; this.feat = 0; this.focused = false; this.handOn = false; this.durOverride = 0;
+    this.touch = 0; this.ghost = null; this.ghostEl.style.opacity = '0'; this.root.classList.remove('touching');
     this.beats = null; this.beatK = -1; this.beatNext = Infinity; this.beatWords = null; this.beatWait = 0;
     if (this.i >= 0 && els[this.i]) els[this.i].querySelectorAll('video').forEach((v) => v.pause());
     const next = this.list[i];
@@ -1207,20 +1312,20 @@ export class Story {
     if (!c) {
       // The index: every chapter as a card in a case, on an arc. It opens on the type, which is who they are.
       const at = this.pickAt ?? Math.max(0, this.list.findIndex((x) => x.id === 'standing'));
+      this.showPick(at);
+      this.fit(el);                                          // tells the grid how many rows it has
       this.setShot(['cases', {
         year: this.Y.year, at,
         items: this.list.map((x) => ({ id: x.id, kicker: x.kicker, big: x.big, rank: x.rank ? x.rank.text : x.chip || null })),
-      }]);
-      this.showPick(at);
-      this.fit(el);                                          // tells the grid how many rows it has
+      }], el);
       this.cb.onMood && this.cb.onMood(0.05);
       this.caption = null;
       return;
     }
     const v = VIEW[c.id];
     this.caption = { kicker: c.kicker, big: c.big, bigLabel: '', quote: c.line, bigSerif: c.id === 'standing' };
-    this.setShot(v.shot(c, this.Y));
     this.fit(el);
+    this.setShot(v.shot(c, this.Y), el);
     this.beats = v.beats ? v.beats(c, this.Y, el) : null;
     if (this.beats && !this.beats.length) this.beats = null;
     if (this.beats && v.beatAt != null) { this.beatNext = this.lead + v.beatAt; this.durOverride = this.planned(v); }
@@ -1229,9 +1334,27 @@ export class Story {
     this.stage && this.stage.setCaption(this.caption);
   }
 
-  setShot(shot) {
+  setShot(shot, el = null) {
     this.want = shot;
+    this.wantWords = el ? this.wordsBand(el) : null;
+    if (this.stage) this.stage.words = this.wantWords;
     this.stage && this.stage.go(...shot);
+  }
+
+  /**
+   * The part of the screen this chapter's words leave free, as fractions of the height from the top: under the
+   * slashes (and whatever is set in the top corner), over the block at the bottom. The stage composes in it on a
+   * wide screen, where the subject would otherwise stand in the words (scene.js above()).
+   */
+  wordsBand(el) {
+    const box = this.root.getBoundingClientRect(), H = box.height || innerHeight;
+    let top = 58, bottom = H;
+    el.querySelectorAll('.tl, .idx > .eyebrow, .bl, .bc, .pick').forEach((b) => {
+      const r = b.getBoundingClientRect();
+      if (!r.height) return;
+      if (b.matches('.tl, .eyebrow')) top = Math.max(top, r.bottom - box.top); else bottom = Math.min(bottom, r.top - box.top);
+    });
+    return { top: top / H, bottom: bottom / H };
   }
 
   next() {
@@ -1267,8 +1390,12 @@ export class Story {
       v.track(this.slidesEl.children[this.i], S, S.state);
     }
     if (this.dive) this.dive.tick();
+    this.ghostStep(dt);
     if (this.paused || this.diving || this.overlay) return;  // diving: the deep dive is open over it; overlay: the menu or Ask
     if (this.hold > 0) { this.hold -= dt; return; }          // a hand is on something: wait (but not for ever)
+    // Someone has just touched the scene (a tap it answered, a drag, a cursor going from thing to thing): the year's
+    // clock stops while they do, and for a breath after, so nobody is moved on mid-look.
+    if (this.touch > 0) { this.touch -= dt; if (this.touch <= 0) this.root.classList.remove('touching'); return; }
     const dur = this.durOverride || (this.beats ? this.planned(v) : this.lead + (typeof v.dur === 'function' ? v.dur(c, this.Y, S && !S.pending ? S : null) : v.dur));
     this.elapsed += dt;
     if (this.beats) {

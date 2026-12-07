@@ -12,7 +12,7 @@ import { Dunes } from './dunes.js';
 import { Blade } from './blade.js';
 import { Story } from './story.js';
 import { Hub } from './hub.js';
-import { Party, decodePlayer, addJoined } from './party.js';
+import { Party, decodePlayer, addJoined, myName, setMyName, NAME_MAX } from './party.js';
 import { Journey } from './journey.js';
 import { openShare } from './share.js';
 import { fontsReady } from './util.js';
@@ -32,7 +32,7 @@ const state = {
   view: 'intro',
 };
 
-// The room behind everything: gold dunes at night, rolling in from the horizon
+// The room behind everything: silver dunes at night, rolling in from the horizon
 // (src/dunes.js). Each view sets where the horizon sits, how tall the dunes
 // stand, which side the light is on, and how much of it the room lets through.
 const MOODS = {
@@ -106,6 +106,8 @@ const story = new Story($('#story'), {
 
 const party = new Party($('#party'), {
   onClose: () => showHub(), onRound: (i) => sfx.chapter({ i: i + 1, id: 'party' }), ...counting,
+  // The show's own sounds: a tick for each of the last three seconds, a soft one when anyone locks in, and whether you called it.
+  onTick: (s) => sfx.step(1 - s / 4), onLock: () => sfx.step(0.15), onVerdict: (called) => sfx.verdict(called),
   // A finished game as a picture: each player's card, with their type cut in, leaning back far enough to catch the lamp and read as silver.
   onShare: (facts) => openShare({
     Y: getYear(state.year), party: facts,
@@ -125,19 +127,60 @@ party.cb.onStory = () => showJourney();
 // The one control on the reel, Story and the party: a slash in the top-right corner (src/menu.js).
 const menu = new Menu($('#app'));
 const MENUS = { story: () => story.menuModel(), journey: () => journey.menuModel(), party: () => party.menuModel() };
+// The name you go by heads the menu everywhere, and can be changed there.
+menu.you = { get: myName, set: (v) => { setMyName(v); party.renamed(); }, max: NAME_MAX };
+// While the menu has the screen the picture steps back a little (on a phone, where the menu is the whole screen),
+// or aside (where it is a panel on the right), and comes back as it closes.
+menu.onToggle = (open) => {
+  sfx.ui(open ? 'open' : 'close');
+  if (!stage || state.spatial || document.querySelector('.dive.on')) return;
+  if (!open) stage.room();
+  else if (innerWidth <= 640) stage.room(0, 0, 0.88);
+  else stage.room(-Math.min(150, innerWidth * 0.1), 0, 0.94);
+};
 
 // Ask about your year (src/ask.js): a question about the year on screen, answered from it. The view waits underneath.
 const ask = new Ask($('#app'));
+// What Ask may do in the app when it is asked to (ask.js `run`): go to a chapter, the other views, the camera.
+const ASK_ACTS = {
+  chapter: (id) => startReel({ at: id }),
+  party: () => showParty(),
+  story: () => showJourney(),
+  share: () => share(),
+  spatial: () => enterSpace(),
+  overview: () => showHub(),
+  angle: (name) => stage && stage.setAngle(name),
+};
 const askHere = () => {
   const m = MENUS[state.view] ? MENUS[state.view]() : null;
-  ask.show({ Y: getYear(state.year), pause: m && m.pause ? m.pause : null });
+  ask.show({ Y: getYear(state.year), pause: m && m.pause ? m.pause : null, acts: ASK_ACTS });
 };
 story.cb.onAsk = journey.cb.onAsk = party.cb.onAsk = askHere;
+story.cb.onSpace = journey.cb.onSpace = party.cb.onSpace = () => enterSpace();   // "Spatial", beside Overview in every menu
 
 // There is no sound switch on screen. M mutes it and brings it back.
 window.addEventListener('keydown', (e) => {
   if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input, textarea, [contenteditable]')) sfx.toggle();
 });
+
+// The controls have sounds of their own once they have been made (api/sfx.py; silent until then). They are heard
+// from here so that no view has to know: any button answers a press (the slash in the corner has the menu's own
+// swish instead), an invite arriving is heard as it drops in (nudge.css, `nd-in`), and the party's final gets
+// its flourish as the screen turns to it.
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('button, [role="button"]');
+  if (b && !b.closest('.slash-btn')) sfx.ui('tap');
+}, true);
+document.addEventListener('animationstart', (e) => { if (e.animationName === 'nd-in') sfx.ui('invite'); });
+{
+  const el = $('#party');
+  let was = el.dataset.phase || '';
+  new MutationObserver(() => {
+    const now = el.dataset.phase || '';
+    if (now !== was && now === 'awards' && state.view === 'party') sfx.ui('win');
+    was = now;
+  }).observe(el, { attributes: true, attributeFilter: ['data-phase'] });
+}
 
 const hub = new Hub($('#hub'), {
   onPlay: () => startReel(),
@@ -145,7 +188,7 @@ const hub = new Hub($('#hub'), {
   onType: (id) => startReel({ at: 'standing', type: id }),
   onShare: () => share(),
   onParty: () => showParty(),
-  onReplay: (id) => showParty({ watch: id }),
+  onReplay: (id, el) => enterParty(id, el),
   onStory: () => showJourney(),
   onIntro: () => show('intro'),
   onSpace: () => enterSpace(),
@@ -196,6 +239,13 @@ function showParty(opts = {}) {
   party.open(getYear(state.year), opts);
 }
 
+// People on Slash can ask you into a party wherever you are on the site (nudge.js; until there is a real room
+// they are crowd.js's stand-ins). It loads late and by itself: delete this statement and nobody asks.
+setTimeout(() => import('./nudge.js').then(({ nudges }) => nudges({
+  ok: () => state.view !== 'party' && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on'),
+  join: (from) => showParty({ host: from }),
+})).catch(() => {}), 4000);
+
 // From the overview, Story is an arrival: the page falls away into the dark, and out of it the mountain
 // comes up with the lens coming down onto it (rails.js, `arrive`). From anywhere else it simply opens.
 let leavingT = 0;
@@ -209,6 +259,12 @@ function showJourney() {
 function enterChapter(id, el) {
   if (reduced || !el || state.view !== 'hub') { startReel({ at: id }); return; }
   hub.launch(el, () => startReel({ at: id }));
+}
+
+// From the overview into a game that was played: its card lifts off the page the same way, onto that game's final.
+function enterParty(id, el) {
+  const go = () => showParty({ watch: id, final: true });
+  if (reduced || !el || state.view !== 'hub') go(); else hub.launch(el, go);
 }
 
 function showHub() {
@@ -398,7 +454,7 @@ function frame(now) {
       }
       if (state.view === 'story') story.tick(dt);
       else if (state.view === 'party') party.tick(dt);
-      else if (state.view === 'journey') journey.tick(dt);
+      else if (state.view === 'journey') { journey.tick(dt); sfx.ride(journey.rolling); }
       else if (state.view === 'hub') hub.tick(t, dt);
     }
   } catch (err) {

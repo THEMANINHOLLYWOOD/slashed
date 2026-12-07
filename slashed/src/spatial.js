@@ -72,10 +72,10 @@ void main(){
   float depth = smoothstep(1., 3.4, f);
   float smoke = fbm(q * 2.4 + vec2(1.7, t * 1.2));
 
-  vec3 col = vec3(.022, .018, .014);
-  col += vec3(.44, .27, .03) * glow * glow * glow * .5;
-  vec3 wax = mix(vec3(.40, .25, .03), vec3(.98, .72, .20), depth);
-  wax += vec3(1., .9, .6) * smoothstep(3., 8., f) * .22;
+  vec3 col = vec3(.014, .016, .022);
+  col += vec3(.20, .22, .27) * glow * glow * glow * .5;
+  vec3 wax = mix(vec3(.19, .21, .25), vec3(.68, .72, .80), depth);
+  wax += vec3(.92, .95, 1.) * smoothstep(3., 8., f) * .22;
   wax *= mix(.72, 1.1, smoke);
   col = mix(col, wax, edge);
   col *= mix(.7, 1.1, smoke);
@@ -197,7 +197,7 @@ function drawCaption(g, s, bigOverride) {
   g.textAlign = 'center';
   g.textBaseline = 'top';
   font(g, 500, 28, MONO);
-  g.fillStyle = '#f0bf52';
+  g.fillStyle = '#d3d8e0';
   trackedCentered(g, `/ ${s.kicker.toUpperCase()}`, CW / 2, 112, 5);
 
   const big = bigOverride || s.big;
@@ -206,7 +206,7 @@ function drawCaption(g, s, bigOverride) {
   const size = fit(g, s.big, CW * 0.86, s.bigSerif ? 210 : 300, 400, SERIF, style);
   g.save();
   g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 34; g.shadowOffsetY = 10;
-  g.fillStyle = '#f0bf52';
+  g.fillStyle = '#d3d8e0';
   g.fillText(big, CW / 2, 168);
   g.restore();
 
@@ -263,11 +263,13 @@ export class Caption {
         drawCaption(this.g, spec);
         this.tex.needsUpdate = true;
         this.mesh.position.set(place[0], place[1], place[2]);
-        this.mesh.scale.setScalar(place[3] || 1);
+        this.base = place[3] || 1;
       }
     } else if (this.alpha < 1) {
       this.alpha = Math.min(1, this.alpha + dt * 1.5);
     }
+    // `k`: the stage may ask for the words larger or smaller (a small set seen from close still needs words that read).
+    this.mesh.scale.setScalar((this.base ?? this.mesh.scale.x) * (this.k ?? 1));
     this.mat.opacity = Math.max(0, this.alpha);
     this.mesh.visible = this.alpha > 0.01;
   }
