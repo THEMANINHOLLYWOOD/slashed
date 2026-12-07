@@ -697,7 +697,9 @@ export class Story {
       if (this.diving) { if (!e.target.closest('button, a')) this.dive.hide(); return; }   // a tap beside the deep dive shuts it
       if (e.target.closest('button, a')) return;
       down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
-      holdTimer = setTimeout(() => { this.paused = true; r.classList.add('held'); }, 260);
+      // Holding still pauses the year, but on the last screen there is no clock to pause: a slow press on a case
+      // there is a press on the case, and nothing dims under the finger.
+      if (!this.atIndex) holdTimer = setTimeout(() => { this.paused = true; r.classList.add('held'); }, 260);
     });
     r.addEventListener('pointermove', (e) => {
       if (this.probeEl.textContent) this.placeProbe(e.clientX, e.clientY);
@@ -723,8 +725,12 @@ export class Story {
         else if (this.stage && this.stage.shot && (this.stage.shot.drag || this.stage.shot.down)) this.touched(2.6);   // they were turning something
         return;
       }
-      if (held || dtm > 420) return;
-      if (this.stage && this.stage.tapAt(e.clientX, e.clientY)) { this.touched(3.2); return; }   // something on stage took it
+      if (held || dtm > (this.atIndex ? 900 : 420)) return;
+      if (performance.now() - (this.openedAt || 0) < 1200) return;   // the second click of a double click on a case: the chapter it opened stays
+      // Something on stage took it. If what it did was open a chapter (a case on the last screen), that chapter starts
+      // on its own clock: the hand was on the case, not on it.
+      const was = this.i;
+      if (this.stage && this.stage.tapAt(e.clientX, e.clientY)) { if (this.i === was) this.touched(3.2); return; }
       if (this.atIndex) { if (e.clientX < r.clientWidth * 0.28) this.go(this.list.length - 1); return; }
       if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.next();
     });
@@ -798,7 +804,7 @@ export class Story {
     if (this.active && this.atIndex && d) {
       // On the last screen the stage says which case is in the middle, and which one was opened.
       if (d.centre != null) this.showPick(d.centre);
-      else if (d.open != null) this.go(d.open);
+      else if (d.open != null) { this.openedAt = performance.now(); this.go(d.open); }
       return;
     }
     if (!this.active || !c) return;
@@ -1361,6 +1367,13 @@ export class Story {
     if (back >= 0) { const [l] = this.leavings.splice(back, 1); this.gone(l.el, l.anims); void l.el.offsetWidth; }
     // The chapter on screen lets go of its words, and this one waits for them (HAND, above).
     const hand = this.i >= 0 && els[this.i] && this.i !== i && this.leave(els[this.i]) ? HAND : 0;
+    // Anything but going on by one (a case opened, a slash or the line tapped, going back) moves the slashes and the
+    // line a long way at once: they travel there instead of snapping (styles.css #story.leap).
+    if (this.i >= 0 && i !== this.i + 1) {
+      this.root.classList.add('leap');
+      clearTimeout(this.leapT);
+      this.leapT = setTimeout(() => this.root.classList.remove('leap'), 1000);
+    }
     this.i = i;
     this.elapsed = 0;
     this.hold = 0; this.seg = 0; this.feat = 0; this.focused = false; this.handOn = false; this.durOverride = 0;

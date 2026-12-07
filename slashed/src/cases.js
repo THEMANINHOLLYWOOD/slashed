@@ -161,7 +161,7 @@ export const cases = {
     st.n = items.length;
     st.target = clamp(p.at ?? 0, 0, Math.max(0, st.n - 1));
     st.pos = st.target - 3.2;                       // the arc turns into place
-    st.centre = -1; st.drag = false; st.moved = 0;
+    st.centre = -1; st.drag = false; st.moved = 0; st.open = null; st.openT = 0;
     K.list.forEach((g, k) => { g.visible = k < st.n; });
     K.rig.visible = true;
     S.light({ from: [-2.5, 12, 8], at: [0, Y0, 0], angle: 24, power: 330, haze: 0.9, rim: 1.6, rimFrom: [6, 3, -8], fill: 0.18 });
@@ -176,30 +176,36 @@ export const cases = {
   update(S, dt, el) {
     const st = S.state, K = S.casesKit, t = S.time;
     if (!st.drag) st.pos = lerp(st.pos, st.target, damp(el < 2.4 ? 3.0 : 8, dt));
+    // A case that has been opened comes forward out of the arc, toward the lens, and the others give it room, each
+    // sliding further along the circle it stands on (in its own order, so none crosses another; the opened one leaves
+    // the circle forwards, away from all of them). The light goes down on that move and the chapter comes up.
+    if (st.open != null) st.openT += dt;
+    const o = st.open != null ? ease.out(clamp(st.openT / 1.1)) : 0;
     const c = clamp(Math.round(st.pos), 0, st.n - 1);
     // While the arc is still turning into place the words stay on the case it is heading for.
     if (c !== st.centre && (el > 2.2 || st.drag)) { st.centre = c; S.emit('focus', { centre: c }); }
-    const hover = S.ptr.on && !S.ptr.touch;
+    const hover = S.ptr.on && !S.ptr.touch && st.open == null;
     st.hx = lerp(st.hx || 0, hover ? -S.ptr.y * 0.1 : 0, damp(6, dt));
     st.hy = lerp(st.hy || 0, hover ? S.ptr.x * 0.18 : 0, damp(6, dt));
     for (let k = 0; k < st.n; k++) {
       const g = K.list[k];
-      const d = k - st.pos, th = d * DTH;
+      const opened = k === st.open, d = k - st.pos, th = d * DTH * (opened ? 1 : 1 + 0.7 * o);
       g.visible = Math.abs(th) < 1.5;
       if (!g.visible) continue;
       const near = ease.inOut(clamp(1 - Math.abs(d)));            // 1 for the case in the middle
       const rise = ease.out(span(el, 0.1 + Math.min(6, Math.abs(k - st.target)) * 0.08, 1.2));
-      const r = R + 0.26 * near;
-      g.position.set(Math.sin(th) * r, Y0 - (1 - rise) * 0.45 + Math.sin(t * 0.7 + k * 1.3) * 0.018, Math.cos(th) * r - R);
-      g.rotation.set(-0.03 + st.hx * near, th + (Math.sin(t * 0.4 + k) * 0.03 + st.hy) * near, 0);
-      g.scale.setScalar(lerp(0.9, 1, rise) * (1 + 0.04 * near));
+      const r = R + 0.26 * near + (opened ? 1.15 * o : 0);
+      const sink = opened ? 0 : 0.3 * o;
+      g.position.set(Math.sin(th) * r, Y0 - (1 - rise) * 0.45 - sink + Math.sin(t * 0.7 + k * 1.3) * 0.018 * (1 - o), Math.cos(th) * r - R);
+      g.rotation.set((-0.03 + st.hx * near) * (opened ? 1 - o : 1), th + (Math.sin(t * 0.4 + k) * 0.03 + st.hy) * near * (opened ? 1 - o : 1), 0);
+      g.scale.setScalar(lerp(0.9, 1, rise) * (1 + 0.04 * near) * (opened ? 1 : 1 - 0.08 * o));
     }
   },
 
-  down(S) { const st = S.state; st.drag = true; st.moved = 0; },
+  down(S) { const st = S.state; if (st.open != null) return; st.drag = true; st.moved = 0; },
   drag(S, dx) {
     const st = S.state;
-    if (!st.drag) return;
+    if (!st.drag || st.open != null) return;
     st.moved += Math.abs(dx);
     // Past either end the arc resists.
     const over = st.pos < 0 ? -st.pos : st.pos > st.n - 1 ? st.pos - (st.n - 1) : 0;
@@ -209,6 +215,7 @@ export const cases = {
     const st = S.state;
     if (!st.drag) return;
     st.drag = false;
+    if (st.open != null) return;                    // the finger that opened a case lifts: it is not a throw
     // A flick carries on to the next case or two; otherwise it settles on the nearest.
     const throwTo = st.moved > 0.02 ? st.pos - S.ptr.vx * perNdc(S) * 0.16 : st.pos;
     st.target = clamp(Math.round(throwTo), 0, st.n - 1);
@@ -216,8 +223,11 @@ export const cases = {
   tap(S) {
     const st = S.state, k = pick(S);
     if (k < 0) return false;
-    if (k === clamp(Math.round(st.pos), 0, st.n - 1) && Math.abs(st.pos - k) < 0.3) S.emit('focus', { open: k });
-    else st.target = k;
+    if (st.open != null) return true;
+    if (k === clamp(Math.round(st.pos), 0, st.n - 1) && Math.abs(st.pos - k) < 0.3) {
+      st.open = k; st.openT = 0; st.target = k; st.drag = false;
+      S.emit('focus', { open: k });
+    } else st.target = k;
     return true;
   },
   exit(S) { if (S.casesKit) S.casesKit.rig.visible = false; },

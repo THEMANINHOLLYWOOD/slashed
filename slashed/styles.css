@@ -440,6 +440,8 @@ body.no-3d .slash-it { bottom: 46vh; }
 body.spatial .ghost { display: none; }
 /* Someone is touching the scene: the year's clock holds its breath. */
 #story.touching .pline i { animation: held-breath 1.5s ease-in-out infinite; }
+/* A jump through the year (story.js go): the line and the slashes travel to where it lands. */
+#story.leap .pline i, #story.leap .tick b { transition: transform .9s var(--ease-io); }
 @keyframes held-breath { 50% { opacity: .42; } }
 
 .probe {
