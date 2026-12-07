@@ -374,12 +374,39 @@ export class CardScene {
   /** A tap at client coordinates. Returns true when something on stage took it. */
   tapAt(cx, cy) {
     if (this.spatial || !this.shot || !this.shot.tap || this.pending) return false;
+    this.rayAt(cx, cy);
+    this.shot.update(this, 0, this.el);          // let the shot see where the tap landed before it answers
+    if (this.shot.tap(this)) return true;
+    // A tap anywhere else on the design takes it too: someone touching the globe, the tower or a card means to touch
+    // it, not to go on. It answers as it can (`poke`: the globe turns a little under the finger), and the chapter
+    // waits. Only a tap on the empty room goes on.
+    if (!this.onDesign()) return false;
+    if (this.shot.poke) this.shot.poke(this);
+    return true;
+  }
+
+  /**
+   * Whether the ray (`updateRay`) meets the design itself within `root` (the whole world unless told): a solid thing
+   * that is showing, not the floor, the shaft of light, the dust or anything that is only glow.
+   */
+  onDesign(root = this.world) {
+    for (const h of this.caster.intersectObject(root, true)) {
+      const o = h.object, m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!o.isMesh || o === this.floor || o === this.beam || o.userData.backdrop || !m || m.visible === false) continue;
+      if (m.blending === THREE.AdditiveBlending || (m.transparent && (m.opacity < 0.08 || m.depthWrite === false))) continue;
+      let p = o, shown = true;
+      while (p) { if (!p.visible) { shown = false; break; } p = p.parent; }
+      if (shown) return true;
+    }
+    return false;
+  }
+
+  /** Aim the pointer's ray through a point of the window (client coordinates). */
+  rayAt(cx, cy) {
     const r = this.canvas.getBoundingClientRect();
     this.ptr.x = ((cx - r.left) / (r.width || 1)) * 2 - 1;
     this.ptr.y = -(((cy - r.top) / (r.height || 1)) * 2 - 1);
     this.updateRay();
-    this.shot.update(this, 0, this.el);          // let the shot see where the tap landed before it answers
-    return !!this.shot.tap(this);
   }
 
   updateRay() {

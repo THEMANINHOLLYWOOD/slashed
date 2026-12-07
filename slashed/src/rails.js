@@ -2867,6 +2867,13 @@ export const rails = {
   /** Debug: each stop's book (its open page, the turn in progress, its leaves). */
   books(S) { return S.state.books; },
   /** Debug: every way two pieces could meet, paper or metal (empty when the set is clean). */
+  /** Whether a point of the window (client coordinates) lands on the set of the stop the train stands at. */
+  onSet(S, cx, cy) {
+    const st = S.state, i = clamp(Math.round(st.pos ?? 0), 0, st.n - 1);
+    if (!st.site || !st.site[i]) return false;
+    S.rayAt(cx, cy);
+    return S.onDesign(st.site[i].inner);
+  },
   audit(S) { return S.state.K ? [...audit(S.state.K), ...auditHill(S.state), ...auditAir(S.state)] : ['not built']; },
   /** Debug: how tall each stop's cards stand and where, to check them against the caption. */
   tops(S) {

@@ -1166,6 +1166,7 @@ const agents = {
         },
       }));
       S.wall.frustumCulled = false;
+      S.wall.userData.backdrop = true;        // behind the words, not something to reach for: a tap on it goes on (scene.js onDesign)
       S.world.add(S.wall);
     }
     S.wall.visible = true;

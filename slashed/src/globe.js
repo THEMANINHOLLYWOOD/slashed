@@ -235,7 +235,9 @@ export const globe = {
     else slerpDir(st.look.clone(), vb, damp(named ? 2.3 : 7, dt), st.look).normalize();
     const lat = Math.asin(clamp(st.look.y, -1, 1)), lon = Math.atan2(st.look.x, st.look.z);
     // A place being named takes the globe back from the hand: what a drag turned eases out.
-    if (named && !S.ptr.down) { st.yaw *= Math.exp(-2.4 * dt); st.pitch *= Math.exp(-2.4 * dt); st.yawV = st.pitchV = 0; }
+    // (A flick from a tap, `poke`, plays out first: the globe turns under the finger, then comes back to the place.)
+    st.pokeT = Math.max(0, (st.pokeT || 0) - dt);
+    if (named && !S.ptr.down && !st.pokeT) { st.yaw *= Math.exp(-2.4 * dt); st.pitch *= Math.exp(-2.4 * dt); st.yawV = st.pitchV = 0; }
     if (!S.ptr.down) { st.yawV *= Math.exp(-2.2 * dt); st.pitchV *= Math.exp(-2.2 * dt); st.yaw += st.yawV * dt; st.pitch += st.pitchV * dt; }
     st.pitch = clamp(st.pitch, -1.1, 1.1);
     qa.setFromAxisAngle(AX, lat * 0.85 + st.pitch);
@@ -338,6 +340,8 @@ export const globe = {
     st.yaw += dx * 1.9; st.pitch -= dy * 1.3;
     st.yawV = dx * 1.9 * 40; st.pitchV = -dy * 1.3 * 40;
   },
+  /** A tap on the globe away from any place: it turns a little under the finger, as if flicked. */
+  poke(S) { const st = S.state; st.yawV += 2.6; st.pokeT = 0.8; },
   tap(S) {
     const st = S.state;
     if (!st.hot) return false;

@@ -481,6 +481,7 @@ export class Journey {
       const hit = this.spotAt(e.clientX, e.clientY, e.pointerType);
       if (hit) this.touch(hit);
       else if (this.out) this.walk(e.clientX, e.clientY);
+      else if (!this.move && this.onSet(e.clientX, e.clientY)) this.answer(e.clientX, e.clientY);
       else if (e.clientX > window.innerWidth * 0.34) this.next(); else this.prev();
     };
     r.addEventListener('pointerup', (e) => up(e, false));
@@ -705,6 +706,28 @@ export class Journey {
     if (!f) return;
     this.letGo();
     this.fact = { key, t: 0 };
+  }
+  /** Whether a point of the screen is on the pop-up set of the stop the train stands at (not the sky, the mountain
+   *  or the line). A tap there is a hand on the design: it never turns the page or moves the train. */
+  onSet(x, y) {
+    const S = this.stage;
+    return !!(S && S.shotName === 'rails' && S.shot && S.shot.onSet && S.shot.onSet(S, x, y));
+  }
+  /**
+   * A tap on the set that is not on anything marked: the nearest thing that has something to say answers it, if
+   * there is one within a thumb's reach of the tap; if not, what can be touched is marked now (it may not have been
+   * yet), and the train waits.
+   */
+  answer(x, y) {
+    const S = this.stage, st = S.state, o = this.root.getBoundingClientRect(), R = 130;
+    let best = null, bd = R * R;
+    for (let i = 0; i < (st.spotN || 0); i++) {
+      const sp = st.spots[i], d = (sp.x + o.left - x) ** 2 + (sp.y + o.top - y) ** 2;
+      if (d < bd) { bd = d; best = sp.key; }
+    }
+    if (best) { this.touch(best); return; }
+    this.stay = Math.max(this.stay, GLINT);
+    this.hold = HOLD;
   }
   /** Which touchable thing is under a point of the screen, if they are marked right now. */
   spotAt(x, y, type) {
