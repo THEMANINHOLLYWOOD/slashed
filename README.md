@@ -41,14 +41,15 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   Tap the right side to go on sooner, the left to go back, hold to pause. A
   cursor resting on the stage never stops it; a finger on something holds it
   for four seconds (a picked month for seven). Between chapters the lens keeps
-  moving forward through the dip to black (`push` in `scene.js`). Keys: → ↓ D S
+  moving forward through the dip to black (`push` in `scene.js`), and the words
+  hand over in turn (see **One chapter gives way to the next**, below). Keys: → ↓ D S
   or space on, ← ↑ A W back, a number goes straight to that chapter (type two
   digits quickly for 10 and up), Esc leaves. A quick flick down also leaves.
 - **One control.** The reel, Story and the party show the year and one glass
-  disc at the top right with a gold slash in it (`src/menu.js`, `menu.css`).
+  disc at the top right with a silver slash in it (`src/menu.js`, `menu.css`).
   Tap it and it opens into a small panel: share, your stats, ask about your
   year, every chapter (or stop) to go straight to, the other ways through the
-  year and the way out. Along the bottom a thin glass rail with a gold fill
+  year and the way out. Along the bottom a thin glass rail with a silver fill
   shows how far through you are; a tap on it goes to that part of the year.
 - **Ask about your year.** From the slash menu: a question in, the answer
   written in as it comes (`src/ask.js`, `ask.css`, and the server side in
@@ -142,7 +143,7 @@ Three more chapters sit between Agents and the end:
 | --- | --- | --- |
 | Time on Slash | The same dial, with a card for each of the 52 weeks | Point at a week: the figure counts to the hours spent in it |
 | Your Slashed twin | Two cards moving as mirror images, each standing on a stack of cards with its figure under it | One fact at a time: what you share (the stacks stand level, "18%" and "18%"), then where you part (the stacks part, "1,284" and "10"). Tap a card: both flip and the next fact comes up |
-| A thank you | A letter, written out in a hand and signed | Each line is written as if by a pen, one after the other, then the signature in gold. Tap to finish it at once |
+| A thank you | A letter, written out in a hand and signed | Each line is written as if by a pen, one after the other, then the signature in silver. Tap to finish it at once |
 
 **The twin** is found, not written down (`twinOf()` in `data.js`). Every
 business on Slash that year is compared on how its money moved: the split of
@@ -172,7 +173,7 @@ One more sits after Your type:
 
 | Chapter | On stage | Touch it |
 | --- | --- | --- |
-| Against the field | A gold symbol vacuum-sealed in a crinkled clear pouch, turning. It starts as the account's vertical (a bag for e-commerce, a megaphone for marketing, brackets for software, a plane for travel) and turns into each thing they ranked highest for: a card, a bolt, a pin, a flame, a coin, a clock | Tap for the next one. The words follow: "Top 4%", then what it is for |
+| Against the field | A silver symbol vacuum-sealed in a crinkled clear pouch, turning. It starts as the account's vertical (a bag for e-commerce, a megaphone for marketing, brackets for software, a plane for travel) and turns into each thing they ranked highest for: a card, a bolt, a pin, a flame, a coin, a clock | Tap for the next one. The words follow: "Top 4%", then what it is for |
 
 **How they rank.** `PROFILE[year].ranks` in `data.js` holds, per figure, the
 account's percentile across all of Slash and inside its own vertical.
@@ -221,8 +222,8 @@ From the last screen of the reel or the overview. Code: `src/party.js`, shot
 4. **Awards.** Everyone leaves with a title, and you get a score for your
    guesses. Again, Share, Done.
 
-**Emblems.** Small dark-metal plates with a gold mark, the same metal as the
-overview's cards: the player's type (gold-edged), and two more from their year
+**Emblems.** Small dark-metal plates with a silver mark, the same metal as the
+overview's cards: the player's type (silver-edged), and two more from their year
 (their rank, the hour they work, how far their money went, agents, the year
 they joined). In the lobby they carry a label; under a card and in the awards
 they are the mark alone. `badges()` in `party.js`, `.bdg` in `styles.css`.
@@ -242,18 +243,38 @@ joined, made-up businesses (`friends()` in `data.js`) fill the seats. A live,
 shared room where everyone sees the same round at once needs a small backend:
 a room id, a roster, and each account's five numbers.
 
+**Who else is on Slash is made up too.** The lobby's "On Slash now" row and
+the invites that reach you elsewhere on the site come from `src/crowd.js`:
+stand-in businesses with finance names, invented on this device. Nothing is
+sent anywhere and nobody real is behind them; the lobby says "Stand-in" beside
+each one at the table. An invite shows as one line of glass at the top of the
+screen wherever you are (`src/nudge.js`, `nudge.css`): who, "wants you in a
+party", Join, Later. It waits if you are in a party, the share sheet, Ask or
+the menu, and goes by itself after eleven seconds. Remove the one `import` of
+`nudge.js` in `main.js` and it is gone. A real room replaces `crowd.js`.
+
 **Games are kept.** A finished game is saved on the device (`slashed.parties`,
 the newest twelve): who played, their figures, what you picked each round. The
-overview lists them under "Parties" as cards (the date, how many you called,
-who was there). Opening one plays it back on the same stage: your pick is
-shown, the round reveals itself and moves on, through to the awards. Next
-skips ahead.
+overview shows them under "Parties", one engraved card a party (the date, how
+many you called, who was there, where you placed): four at first, "All 11"
+for the rest. A card opens that game on its Final (`open(Y, { watch, final })`
+in `party.js`): the ranking, the points, the chat that was kept. "Watch" there
+plays the whole game back on the same stage; Next skips ahead.
 
 **Where the row stands.** With words under it (the name, the lobby, the
 awards) the row of cards stands higher in the frame; in a round it comes down
 to the middle. It is one camera move (`park()` on the shot), so nothing cuts.
 With five or six players the cards are smaller, the lobby is one line per
 player, and the awards drop their second line.
+
+The list under the row never runs under the cards. `fit()` in `party.js`
+measures what the screen has to show and tells the shot where it begins
+(`parkFor()` in `shots.js`); the row goes up to clear it, as far as the bar
+along the top. If that is not enough, in this order: the Final's ranked cards
+climb less; the screen is set tighter (`#party.tight`); on a short wide
+window the names go in two columns (`#party.cols`); and only then does the
+list scroll inside itself, fading at the edge. Checked with three and six
+players from 320×568 to 1920×1080: only at 320×568 does a list scroll.
 
 ## Story
 
@@ -294,7 +315,7 @@ two thinner bands part of the way up, streaks of cloud beyond the summit, a
 dusk glow that always sits on the far side of the mountain from the lens, a
 soft glow on each stop (brighter once the train has been there), and a string
 of lamps along the line that come on as the train passes. From far off the key
-light turns gold, the fog takes a warm colour, and the dark ground thins out
+light cools to silver, the fog pales with it, and the dark ground thins out
 into the page's dunes.
 
 **The camera is cut like film** (`direct()` in `rails.js`). It picks its shot
@@ -311,6 +332,47 @@ from where the train is, so a jump to any stop composes itself:
   crane up from behind the last coach;
 - a slow pull-back from the last stop to the super-wide to end on, the whole
   way down now lit.
+
+**It can be taken hold of** (`journey.js`, and `gaze` in `rails.js`). Drag
+anywhere and the camera goes round what it is looking at: up to 58° either way
+at a stop, high enough to look down on it and low enough to look along the
+track, a little on a travelling shot, wider on the two super-wides. Two fingers
+or the wheel come nearer or step back. The lens never goes into the cards: it
+gives ground when it gets within reach of the stack under it. While a hand is
+on the picture, and for four seconds after at a stop (1.2 s on the line), the
+train waits: on the line it draws to a halt and its sound with it, at a stop the
+dwell stands still. Then the lens eases back to the shot and the ride goes on.
+The caption steps aside while someone looks, and the first stop says "Drag to
+look around" once.
+
+**Pressing on cannot skip a stop.** A tap on the right goes on by one stop and
+never more: while the train is already on its way, more taps only hurry it (up
+to 2.2 times); at a stop the first tap lands a figure that is still counting,
+and the train will not leave until the stop's words have had 0.9 s on screen.
+Jumping is still there for anyone who means it: the slashes at the top, the
+number keys and the list in the menu go straight to a stop.
+
+**Each stop performs.** A stop is not a still pop-up: while the train stands
+at it, it plays a short act of its own, timed from the cut to its shot
+(`act`, `on`, `climb` and the `after` of a hinge in `rails.js`; the clock is
+`S.state.act[i]`, seconds since stop i's shot came on, and it runs back to
+zero once the train is well away, so a stop plays again on a second visit):
+
+| Stop | What it does |
+| --- | --- |
+| Departure | The hall's five windows come on down its length, then the starting signal drops, lamp lit |
+| Volume | The twelve towers light from the foot, a month at a time; the best month goes brightest and raises its pennant; the sun comes up behind |
+| Biggest day | Footlights catch, the pinwheels stand up and are spun, and sparks go off behind the board, twice |
+| Main street | The shopfronts stand up one after another and light; the two blocks behind them rise and fill with windows |
+| Airfield | The tower's cab lights, the beacon pulses, three paper planes climb their wires in turn, the runway lights run |
+| The works | Windows come on, the cogs are thrown into gear together, the stacks stand up, and pulses start down the telegraph wire |
+| Peak hour | The houses stand up round the clock and light; the tower lights last |
+| Terminus | The bank lights, seven stacks of coins stand up along its front, and the moon rises behind it |
+
+Nothing in an act moves a card through another: lights are planes behind a
+cut-out, a late card is the same hinge standing up later, and the audit
+measures every piece at the size it is drawn. With reduced motion everything
+is simply standing and lit.
 
 Cuts fall on the beats (the train drawing in, the train pulling out); inside a
 shot every move is eased. A jump of more than a stop and a half plays as one
@@ -335,11 +397,16 @@ that counts up, one line. Code: `src/journey.js` (the ride and its words),
 | `/?type=rocket` | Preview another type (`globetrotter` `admachine` `saas` `nightshift` `rocket` `operator`) |
 | `/?view=hub` | The overview |
 | `/?view=party` | Slashed Party |
+| `/party/?join=…` | A party invite: shows "Let's Slash" where it is pasted, then opens the lobby with whoever asked at the table |
+| `/t/rocket/` | A shared type: shows that type's picture, then opens the reel at it |
+| `/c/returned/` | A shared chapter: shows that chapter's picture, then opens the reel there |
 | `/?view=story` | Story: the year by train |
 | `/classic/` | The previous version |
 | `/?view=space` | Spatial look-around preview |
 | `/?year=2025` | A different year (2024–2026) |
 | `/?fx=0` | Cinematic pass off |
+| `/?sfx=0` | The synthesiser only, without the made sounds |
+| `/dev/sounds.html` | Every sound, to play and to read |
 | `/?debug=1` | Exposes `window.slashed` for poking at the stage |
 
 ## Design rules
@@ -352,16 +419,20 @@ that counts up, one line. Code: `src/journey.js` (the ride and its words),
 - **The type is the graphic.** One label, one figure, one line, at most one
   line of detail. Several figures are pinned to the thing they describe.
 - **No two chapters share a layout.**
-- **One accent.** Ink on black; gold only for the thing that matters.
-- **The room is gold dunes at night.** Behind everything, long satin swells
-  roll in from a hazy horizon (`dunes.js`): pale at the crests, gold on the lit
-  faces, bronze in the shade, with a little film grain over the whole page.
+- **One accent.** Ink on black; silver only for the thing that matters.
+- **The room is silver dunes at night.** Behind everything, long satin swells
+  roll in from a hazy horizon (`dunes.js`): white at the crests, pewter on the
+  lit faces, graphite in the shade, with a little film grain over the whole page.
   They answer the hand: the swell under the pointer lifts and catches light,
   and the slash sends two fronts running out from the cut. Each view
   sets the horizon, the light's side and how much of it shows; a darker view
-  lights less of the dunes instead of dimming them, because dimmed gold goes
-  olive. Nothing on the page is orange or blue: glow, light shafts, the paper
-  set in Story and the overlays under type are all in the gold family.
+  lights less of the dunes instead of dimming them, because dimmed metal goes
+  to mud. Nothing on the page is orange, blue or gold: glow, light shafts, the
+  paper set in Story and the overlays under type are all in the one silver
+  family. The gold it replaced is one word away: the accent is still the
+  variable `--gold` in `styles.css` (it holds silver now), Story's papers keep
+  the names they were cut under, and `new Dunes(canvas, { tone: 'gold' })`
+  brings the old room back.
 - **Highlights are one dial.** `HIGHLIGHTS` at the top of `scene.js` scales the
   glow, the streaks and how far a lit surface may climb toward white, for every
   shot at once. It sits at 0.7: hot enough to glint, never blown out.
@@ -370,6 +441,17 @@ that counts up, one line. Code: `src/journey.js` (the ride and its words),
   lands with one small overshoot. Words leave before the next ones arrive, a
   group arrives a few hundredths of a second apart, and a figure that changes
   counts or cross-fades. Cuts dip through black on eased curves.
+- **One chapter gives way to the next** in three moves, each begun before the
+  last has ended (`leave` and `HAND` in `story.js`, the dip in `scene.js`). The
+  words on screen let go a piece at a time, top to bottom, each lifting 10 px
+  and going soft over 0.58 s on `--ease-io`, 45 ms apart: no block exit and no
+  run-up. The picture stays up while they go, then follows them down (0.55 s,
+  eased at both ends, and from whatever brightness it had if it was still
+  coming up). The next chapter's sentence waits 0.46 s for the old words, and
+  comes in on the same curve it will leave on. Words that change inside a
+  chapter take the same exit, shorter (0.28 s). Whatever a chapter was doing is
+  held where it was while it leaves, so nothing jumps to its last frame, and
+  pressing on quickly cannot hold the cut up or leave two chapters showing.
 
 ### Fonts
 
@@ -412,6 +494,29 @@ for about a tenth of a second; then the lens kicks, the top piece is thrown the
 way the hand was going, the rest drops, and the card comes out and turns to
 show the name. The same clear plastic
 (`src/plastic.js`) makes the sealed pouch and the cases on the last screen.
+
+### The mint: any words, engraved
+
+The overview's cards (chapters and parties) and the share pictures are struck
+by `src/mint.js`, so their words are cut into the metal the way "Slash" and
+"VISA" are on the real card instead of lying on top of it. It writes a card's
+words as a stencil, turns that into the same three maps the real card has
+(colour, normal, and occlusion/roughness/metalness, with the values measured
+from `assets/card/`), and renders it under the stage's room and lamp in a
+small renderer of its own. The big figure and the wordmark are cut; the small
+print is inked and a little sunk, as on the card's back. `strike(spec, w, h,
+light)` returns a canvas; about 18 ms a card. In the overview the lamp follows
+the pointer over a card, and a card that opens is struck again at full size
+as it travels. Without WebGL the cards fall back to their CSS faces.
+
+**Every card has a mark of its own.** Where a bank card carries its
+contactless waves, a chapter's card has that chapter's pictogram cut into it
+(bars for volume, a pin for countries, an hourglass for time on Slash), and
+the type card has the mark of the type. The marks live in `src/marks.js` as
+path data on a 12-unit square; the same six type marks are the plates beside a
+player's name in the party, and the pictures a shared link shows carry the
+mark of what was shared. Pass one as `spec.mark`; a card with none keeps the
+waves.
 
 ## Sharing
 
@@ -502,23 +607,109 @@ Instructions are at the top of each.
 `assets/og.jpg` (1200×630), drawn by `dev/og.js`. The addresses in those tags
 are absolute, so change the domain there if the site moves.
 
+**Every kind of shared link has a picture of its own.** What a pasted link
+shows is read from that page's tags by a crawler that runs no script and
+ignores the query, so each kind of link has a small page of its own: `party/`
+(an invite: "Let's Slash"), `t/<type>/` (six) and `c/<chapter>/` (thirteen).
+Each is a few tags and one line of script that sends a person straight on to
+the app with the query kept. `inviteLink()` in `party.js` and `shareLink()`
+in `share.js` hand those addresses out; a chapter with no page goes out as
+the site itself.
+
+- The pictures: `assets/og-party.jpg`, `og-type-<id>.jpg`, `og-ch-<id>.jpg`,
+  each with the engraved card (the mint, below) as its subject. Nobody's name
+  or figures are on any of them: one file serves everyone.
+- Every picture has a short film beside it under the same name (`.mp4`,
+  1200×630, H.264, no sound) that opens on the still and closes on itself:
+  the lamp crosses the card and comes back. The invite's is six seconds
+  (1.3 MB); a type's or a chapter's is five (about 0.4 MB each). The site's
+  own link has one too, `assets/og.mp4` (six seconds, 1.3 MB): the real card
+  turns toward the lens, catches the light and turns back. 9.6 MB for all
+  twenty-one. Messages plays an `og:video` that points straight at an MP4;
+  Slack, X, WhatsApp and LinkedIn show the still.
+- To redraw them: open the app with `?debug=1`, run a receiver that writes
+  what is POSTed to `127.0.0.1:4174` into a folder, then in the console
+  `(await import('/dev/og.js')).ogAll()` (stills and films; pass
+  `{ films: false }` for the stills alone), and copy the files into `assets/`.
+  To rewrite the pages (a new domain, a new chapter): `python3 dev/pages.py`
+  from `slashed/`. The names come from `TYPES` in `data.js` and `CHAPTERS` in
+  `dev/og.js`; add a chapter there and to `PAGES` in `share.js`.
+- Not done: a picture with the sender's own numbers. That needs an image
+  drawn per link on a server; these are static files.
+
 ## Sound
 
 On, with no switch on screen (`src/sound.js`). A browser plays nothing until
 the page has been touched, so it wakes on the first press, lift of a finger or
 key, which is usually the stroke that cuts the pack. M mutes it and brings it
-back; the choice is kept in `localStorage` (`slashed.sound`). It plays the
-loop's instruments live:
+back; the choice is kept in `localStorage` (`slashed.sound`).
 
-- a low D that never stops and one slow chord over it, which changes with the
-  chapter. A chapter that opens on a line of its own gets a question first (a
-  chord with no third) and its answer when the figure arrives;
-- a clock while the pack waits to be cut; the blade as the stroke lands and the
-  hit as the pack lets go; two piano notes when the name comes up;
-- a tick each time a counting number climbs a step, higher as it goes, and a
-  piano note when the figure stops changing;
-- the type is the one chapter in D major: a rise through its opening line, a
-  soft hit, and the third arriving on the piano.
+**The music is played live**, by the loop's instruments: a low D that never
+stops and one slow chord over it, which changes with the chapter. A chapter
+that opens on a line of its own gets a question first (a chord with no third)
+and its answer when the figure arrives. Two piano notes when the name comes
+up, a piano note when a figure stops changing, and the type is the one chapter
+in D major, with the third arriving on the piano.
+
+**Everything else is a sound made to order**: 27 short recordings, each
+generated by ElevenLabs from a one-line brief and shipped as a file
+(`assets/sfx/<id>.mp3`, under a megabyte in all).
+
+| Where | Sounds |
+| --- | --- |
+| The opening | `tick` and `tock` while the pack waits, `blade`, `tear` and `hit` on the cut, `named` when the card turns |
+| The reel | `whoosh` between chapters, `count` for each step a number climbs (played higher as it goes), `land`, `riffle` (cards issued), `ping` (the globe), `rise` then `reveal` and `bloom` together (the type), `coins` (the finale) |
+| The controls | `tap` on any button, `open` and `close` for the menu, `invite` when someone asks you into a party |
+| The party | `round`, `right`, `wrong`, `win` |
+| Story | `whistle` as the train leaves, `brake` at each stop, `train` (a loop) while it rolls |
+| The room | `wind` (a loop) under everything except the overview |
+
+`src/sfx.js` loads them after first paint, trims the silence in front of each,
+brings the pitched ones (chimes, the ping, the whistle) to the nearest D or A
+so they sit in the music's key, and closes the two loops on themselves. Any
+sound that is missing, or has not arrived yet, falls back to the synthesiser
+voice it replaced, so the app is never silent for want of a file.
+`/?sfx=0` plays the synthesiser only, to hear one against the other.
+
+**Hearing them.** `/dev/sounds.html` lists every sound with its brief, its
+waveform, its length and its key, and plays each one the way the app does.
+
+**Making them.** The briefs are one list, `SOUNDS` in `slashed/api/sfx.py`,
+each one word for word what made the shipped file. The same brief never gives
+the same sound twice, and some takes are plainly wrong (near silence, nothing
+above 150 Hz, three clicks where one was asked for), so a sound is chosen from
+several takes by measurement:
+
+```bash
+python3 tools/sfx_lab.py take hit 3     # three new takes of one sound, and a table of what each is
+python3 tools/sfx_lab.py pick hit t2    # that take becomes assets/sfx/hit.mp3
+python3 tools/sfx.py --local            # or: make whatever is missing, one take each
+```
+
+Both read `ELEVENLABS_API_KEY` from the environment or `.env.local` (never
+committed; no page ever sees it). Every take made so far is in
+`exports/sfx-lab/` with what it cost. `GET /api/sfx?id=…` is the same maker as
+a server function, for rendering through the deployed site instead; it needs
+the key in the project's environment and the token in `.sfx-token`.
+
+What the 151 takes behind these 27 taught, which is also written above the
+list in `api/sfx.py`:
+
+- Use the newer model (`eleven_text_to_sound_v3`). It never clipped, where the
+  older one printed several takes at full scale, and it closes a loop on
+  request. The older one is withdrawn on March 1, 2027.
+- One short line: the thing, its material, how near it is. Long briefs came
+  back muddier.
+- Never say what to leave out. "No music" and "nothing else" did nothing or
+  drew the thing in.
+- Name the register: "bright", "high and light", "a sharp crack on the attack".
+  Left alone, a hit or a whoosh comes back entirely below 150 Hz, which a phone
+  does not play.
+- A real object beats an adjective: "a fingernail tapping a drinking glass"
+  made the counting tick that "tiny crisp metallic tick" could not.
+- One sound per brief. Asked for a boom and a chime together it gives one or
+  the other, so the reveal is two files played at once.
+- Take several of anything half a second long: a few come back as silence.
 
 The overview is silent (nothing is playing there). The share sheet quiets it
 while open, since the loop has a score of its own: opening the Loop tab starts
@@ -527,24 +718,31 @@ back. Someone who has asked their device for less motion gets the first frame
 and a Play control instead. Everything stops when the tab is hidden.
 
 Levels are set by measurement: `dev/sound-check.js` plays a scripted visit
-through an offline context and reports each part (bed about −28 dB RMS, the cut
-peaking near −6, the type near −10, ticks about ten decibels over the bed's
-top end). It can also hand back that visit as a WAV. **Nobody has listened to
-it yet**: the numbers say nothing clips or clicks, not that it sounds good.
+through an offline context and reports each part, with the synthesiser
+(`check()`) or with the made sounds (`check({ made: true })`): bed about
+−28 dB RMS, the cut peaking near −6, the type near −10, the clock and the
+counting ticks a few decibels over the bed's top end. It can also hand back
+that visit as a WAV. **Nobody has listened to any of it yet**: the takes were
+chosen and levelled by numbers, which say nothing clips, nothing is silent and
+every sound has energy a phone can play, not that it sounds good.
 
 The views do not know about sound. They report what happens (`onChapter`,
-`onStep`, `onLand` on the reel; `onStop` on Story; `onRound` on Party) and
-`main.js` passes it on.
+`onStep`, `onLand` on the reel; `onStop` on Story; `onRound` and `onVerdict` on
+Party) and `main.js` passes it on.
 
 ## Layout
 
 ```
-serve.py            local server (no caching); also answers /api/ask with slashed/api/ask.py
+serve.py            local server (no caching); also answers /api/ask and /api/sfx with the functions in slashed/api/
 tools/
   bake_card.py      Blender script: bakes the card asset into texture maps
+  sfx.py            renders the sounds that are missing into slashed/assets/sfx/
+  sfx_lab.py        several takes of a sound, measured; picks one
 slashed/
   index.html
   api/ask.py        the chat's server side (a Vercel Python function; serve.py runs it locally)
+  api/sfx.py        the sounds' briefs, and the function that makes one from its brief
+  vercel.json       gives that function a minute to answer
   requirements.txt  what that function needs (the anthropic SDK)
   styles.css        tokens, the pack screen, the reel, the chapter cards
   menu.css          the slash in the corner, its panel, the rail along the bottom
@@ -552,9 +750,16 @@ slashed/
   dive.css          the deep dive
   glass.css         liquid glass on the controls
   hub.css           the overview page and the share sheet
+  party.css         Slashed Party: the live show (strip, clock, chat, who is on Slash)
+  nudge.css         the invite that drops in at the top of the screen
+  party/            where a party invite lands (written by dev/pages.py)
+  t/<type>/         where a shared type lands (same)
+  c/<chapter>/      where a shared chapter lands (same)
   journey.css       Story: the caption, the progress slashes, the way out
   assets/card/      baked card maps: color.png, normal.png, orm.png
+  assets/sfx/       the made-to-order sounds, and index.json saying which are there
   assets/og.jpg     the picture a pasted link shows
+  assets/og-*.jpg   the same for a party invite, each type and each chapter; og-*.mp4 are their films
   assets/icon.svg   the tab icon (apple-touch-icon.png is the same, for home screens)
   classic/          the previous version, kept as it was
   dev/audit.js      sweep for text that runs off screen or is cut off
@@ -562,13 +767,21 @@ slashed/
   dev/share-check.js  every chapter's share picture side by side, and frames of its loop
   dev/score-check.js  measure the loop's score
   dev/sound-check.js  measure the app's own sound
-  dev/og.js         draws assets/og.jpg
+  dev/sounds.html   every made sound, to play and to read
+  dev/reel-step.js  step the reel by hand and measure one chapter giving way to the next
+  dev/og.js         draws assets/og.jpg and the per-link pictures, and films the invite
+  dev/pages.py      writes party/, t/ and c/ (the pages shared links land on)
   src/
     main.js         app shell: views, frame loop, WebXR session
     data.js         seeded demo data, in the shape of the spec's "data to pull"
     chapters.js     what each chapter says, and whether it appears
     story.js        the reel: layouts, gestures, the index
     party.js        Slashed Party: names, emblems, rounds, awards, invite links, saved games
+    partyfx.js      the party's air: votes, reactions, the host's words, confetti
+    crowd.js        who else is on Slash (stand-ins, made up on this device)
+    nudge.js        an invite or a message, shown wherever you are on the site
+    mint.js         strikes any words into the card's metal (overview cards, share pictures)
+    marks.js        one pictogram per type and per chapter: cut into the cards, set beside names in the party
     scene.js        the stage: light, haze, floor, cards, camera, cuts, input
     shots.js        one shot per chapter
     pack.js         the opening: the pack and the slash
@@ -586,14 +799,15 @@ slashed/
     types.js        the type chapter: the type engraved on the card
     kit.js          the card geometry and small 3D helpers
     post.js         cinematic pass: depth of field, bloom, streaks, grain, tilt-shift
-    dunes.js        the room behind everything: gold dunes rolling in from the horizon
+    dunes.js        the room behind everything: silver dunes rolling in from the horizon
     hub.js          the overview page
     share.js        the share poster and sheet
     chapterloop.js  one chapter as a share: its still and its ten-second loop, from the live stage
     loop.js         the share loop: ten seconds of the poster, any frame on demand
     score.js        the loop's score, and the instruments the app's sound plays
     film.js         the loop as an MP4, encoded in the browser
-    sound.js        the app's own sound: bed, clock, cut, counting
+    sound.js        the app's own sound: the music, and when each made sound plays
+    sfx.js          loads the made sounds, trims and tunes them, plays them
     spatial.js      360° sky + floating captions for spatial mode
     util.js         formatting, easing, fonts, icons
 ```
