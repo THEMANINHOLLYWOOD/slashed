@@ -16,6 +16,7 @@ import { sealed } from './sealed.js';
 import { cases } from './cases.js';
 import { rails } from './rails.js';
 import { finale } from './finale.js';   // the last chapter's shot: remove this line and `finale` below to go back to `returned`
+import { wreath } from './wreath.js';   // the finale as a loop (the year's share, the overview): remove this line and `wreath` below
 
 const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
@@ -1333,4 +1334,4 @@ const returned = {
   exit(S) { if (S.coins) S.coins.visible = false; if (S.spark) S.spark.intensity = 0; },
 };
 
-export const SHOTS = { pack, stream, calendar, tower, months, ribbon, dial, globe, agents, type, twins, returned, podium, sealed, cases, rails, finale };
+export const SHOTS = { pack, stream, calendar, tower, months, ribbon, dial, globe, agents, type, twins, returned, podium, sealed, cases, rails, finale, wreath };

@@ -28,18 +28,19 @@
 import * as THREE from 'three';
 import { CARD, TAU, AX, AY, AZ, lerp, clamp, smooth, damp, ease, span, canvas2d, LIGHT_ONLY } from './kit.js';
 
-const HERO_S = 1.55;
-const REACH = Math.hypot(CARD.w, CARD.h) * 0.5 * HERO_S;              // 1.45: the card's corner, from its middle
-const N = 44, HALF = N / 2, STEP = TAU / N;
-const BS = 0.42;                                                       // a blade is a card at this size
-const IN = 1.68;                                                       // the wreath's inner edge (REACH + 0.23)
-const RC = IN + CARD.w * BS * 0.5;                                     // where a blade's middle rides
-const OUT = IN + CARD.w * BS;
-const TWIST = 0.34, TWIST_MAX = 0.46;                                  // how far a blade shows its face, at rest and at most
+// (Exported for the wreath that loops, wreath.js: the same wreath, kept to the same rules.)
+export const HERO_S = 1.55;
+export const REACH = Math.hypot(CARD.w, CARD.h) * 0.5 * HERO_S;              // 1.45: the card's corner, from its middle
+export const N = 44, HALF = N / 2, STEP = TAU / N;
+export const BS = 0.42;                                                       // a blade is a card at this size
+export const IN = 1.68;                                                       // the wreath's inner edge (REACH + 0.23)
+export const RC = IN + CARD.w * BS * 0.5;                                     // where a blade's middle rides
+export const OUT = IN + CARD.w * BS;
+export const TWIST = 0.34, TWIST_MAX = 0.46;                                  // how far a blade shows its face, at rest and at most
 // At most twisted a blade is this wide across the circle; its neighbour is IN × STEP away.
 const CLEAR = IN * STEP - (CARD.h * BS * Math.sin(TWIST_MAX) + CARD.thick * BS);   // 0.05
-const OPEN = 0.5;                                                      // how far the wreath opens at the end
-const HERO_Y = OUT + OPEN + 0.35;                                      // 3.2: its lowest point stays 0.35 over the floor
+export const OPEN = 0.5;                                                      // how far the wreath opens at the end
+export const HERO_Y = OUT + OPEN + 0.35;                                      // 3.2: its lowest point stays 0.35 over the floor
 const COINS = { lanes: 4, per: 9 };
 const YIELD_FROM = 0.5, YIELD_BY = 0.62;                               // radians the card may be turned before the coins let go
 
@@ -49,7 +50,7 @@ const va = new THREE.Vector3(), vb = new THREE.Vector3();
 const ma = new THREE.Matrix4();
 
 /** The pieces that are this shot's own: silver coins, the ring of light, and the glow behind the card. */
-function kit(S) {
+export function kit(S) {
   if (S.finaleKit) return S.finaleKit;
   const g = new THREE.CylinderGeometry(0.105, 0.105, 0.018, 32);
   g.rotateX(Math.PI / 2);
@@ -91,7 +92,7 @@ function wide(S, k = 1) {
 const now = (S) => S.framing(S.cam && S.cam.dur > 0 ? S.cam.t / S.cam.dur : 1);
 
 /** A short swell and a long fall: something struck. */
-const struck = (t, fall = 3) => (t <= 0 ? 0 : (1 - Math.exp(-30 * t)) * Math.exp(-fall * t));
+export const struck = (t, fall = 3) => (t <= 0 ? 0 : (1 - Math.exp(-30 * t)) * Math.exp(-fall * t));
 
 export const finale = {
   lens: { range: 2.8, near: 3.2, bloom: 0.7, streak: 0.62, fog: 0.02, haze: 1, par: 3 },
