@@ -24,11 +24,12 @@
   position: relative; z-index: 1; min-height: 100%; max-width: var(--hub-w); margin: 0 auto;
   padding-bottom: calc(var(--sab) + 150px);
 }
-/* The page is black from the top; the dunes behind barely read through. */
+/* The dunes stand behind the whole page, as they do behind every other screen: a veil over them, darker at the
+   top where the title and the months sit, and light enough below for the silver to read through the cards. */
 .hub-inner::before {
   content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%);
   z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, rgba(6, 5, 4, .78) 0, rgba(6, 5, 4, .92) 180px, var(--bg) 420px);
+  background: linear-gradient(180deg, rgba(6, 5, 4, .7) 0, rgba(6, 5, 4, .42) 260px, rgba(6, 5, 4, .34) 520px);
 }
 
 .hub-nav {

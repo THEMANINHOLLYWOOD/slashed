@@ -221,13 +221,22 @@ export class CardScene {
     this.spark = new THREE.PointLight(0xcfdaf0, 0, 7, 1.5);
     this.world.add(this.spark);
 
-    // The floor only shows where the light lands on it.
+    // The floor only shows where the light lands on it. Past the pool of light it thins to nothing, and what is seen
+    // beyond it is the dunes behind the stage (the same way Story's ground gives out, rails.js `land`): a disc of
+    // unit radius, centred and sized on the pool by `light()`.
+    const fade = document.createElement('canvas');
+    fade.width = fade.height = 256;
+    const fg = fade.getContext('2d'), grad = fg.createRadialGradient(128, 128, 0, 128, 128, 128);
+    grad.addColorStop(0, '#fff'); grad.addColorStop(0.46, '#fff'); grad.addColorStop(0.68, '#666'); grad.addColorStop(0.87, '#141414'); grad.addColorStop(1, '#000');
+    fg.fillStyle = grad; fg.fillRect(0, 0, 256, 256);
     this.floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(240, 240),
-      new THREE.MeshStandardMaterial({ color: 0x090909, roughness: 0.6, metalness: 0.0, envMapIntensity: 0.1 }),
+      new THREE.CircleGeometry(1, 64),
+      new THREE.MeshStandardMaterial({ color: 0x090909, roughness: 0.6, metalness: 0.0, envMapIntensity: 0.1, alphaMap: new THREE.CanvasTexture(fade), transparent: true }),
     );
     this.floor.rotation.x = -Math.PI / 2;
     this.floor.receiveShadow = true;
+    this.floor.renderOrder = -1;                             // first of what is see-through: everything stands on it
+    this.floor.scale.setScalar(120);
     this.floor.visible = false;
     this.world.add(this.floor);
 
@@ -494,6 +503,11 @@ export class CardScene {
     u.uAxis.value.copy(v1);
     u.uCos.value = Math.cos(rad(angle));
     this.dust.position.fromArray(at);
+    // The floor goes as far as the light does, and a little further: centred under where the cone lands, solid
+    // across the pool and gone not far beyond its edge.
+    const pool = this.key.position.distanceTo(v2.fromArray(at)) * Math.tan(rad(angle));
+    this.floor.position.x = at[0]; this.floor.position.z = at[2];
+    this.floor.scale.setScalar(Math.max(4, pool * 1.9));
   }
 
   /** Put the floor at height `y`, or take it away with `null`. */
