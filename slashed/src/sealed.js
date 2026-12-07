@@ -278,8 +278,11 @@ export const sealed = {
     S.light({ from: [-2.6, 13, 6.5], at: AT, angle: 14, power: 540, haze: 1.1, rim: 2.2, rimFrom: [6, 3, -8], fill: 0.16 });
     // On a wide screen the pouch hangs in the room the words leave, clear of the label over the figure.
     const fr = S.above(AT[1] - PH * 0.62, AT[1] + PH * 0.62);
-    const to = fr ? { ...wide, at: [AT[0], fr.y, AT[2]], box: [wide.box[0], Math.max(wide.box[1], fr.h)], shift: [0, fr.shift] } : wide;
-    S.shoot({ ...to, az: 8, box: [2.7, to.box[1] * (fr ? 0.95 : 5.7 / 6.3)] }, to, 4.5, ease.out);
+    // On a tall one it hangs where it always has, unless that is in the words (a short phone): then it keeps to
+    // the room over them (scene.js banded).
+    const band = [AT[1] - PH * SCALE * 0.56, AT[1] + PH * SCALE * 0.56];   // the pouch as it hangs, seal to seal
+    const to = fr ? { ...wide, at: [AT[0], fr.y, AT[2]], box: [wide.box[0], Math.max(wide.box[1], fr.h)], shift: [0, fr.shift] } : { ...wide, band };
+    S.shoot({ ...to, az: 8, box: [2.7, to.box[1] * (fr ? 0.95 : 5.7 / 6.3)], band: fr ? null : [...band, 0.025, 5.7 / 6.3] }, to, 4.5, ease.out);
   },
 
   /** Move on to the next object now (a tap does this; so does the clock). */

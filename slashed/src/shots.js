@@ -131,6 +131,8 @@ function overStream(S, st) {
   return best;
 }
 
+const PX = {};                                                // a point on screen (S.project)
+
 const stream = {
   lens: { range: 3.2, near: 3.4, bloom: 0.5, streak: 0.36, fog: 0.03, haze: 0.8, par: 3, env: 0.6 },
   caption: [0, 0.5, 2, 1],
@@ -148,9 +150,39 @@ const stream = {
     const [cx, cy, cz] = STREAM.at;
     // Lit from behind: the faces stay dark silver and only catch the lamp as they roll.
     S.light({ from: [cx + 2, cy + 12, cz - 7], at: [cx, cy, cz], angle: 13, power: 130, haze: 1.6, rim: 1.0, rimFrom: [-7, 3, -9], fill: 0.3 });
+    // The stretch of the line the reel brings a month's card to (STREAM.cue) stays in the room over the words.
+    const band = [STREAM.at[1] + FLOW.y * STREAM.cue - 1.2, STREAM.at[1] + FLOW.y * STREAM.cue + 0.95];
     S.shoot(
-      { at: [0.1, 0.6, 0], az: -9, el: -4, box: [4.3, 9.2], focus: 2.5 },
-      { at: [0.1, 0.8, 0], az: 5, el: -1, box: [3.5, 7.6], focus: 2.5 }, 10, ease.out);
+      { at: [0.1, 0.6, 0], az: -9, el: -4, box: [4.3, 9.2], focus: 2.5, band },
+      { at: [0.1, 0.8, 0], az: 5, el: -1, box: [3.5, 7.6], focus: 2.5, band }, 10, ease.out);
+  },
+  /**
+   * The line runs down the frame toward the lens, and the figure it adds up to is set at the foot of the frame: so
+   * the line ends at the figure. Along each run, where a card is last whole (`d0`) and where it has gone (`d1`):
+   * gone as its middle reaches the words, and whole a card's reach above that, so no part of one is ever behind
+   * them. Asked of the picture every frame, since the lens is moving and the words change.
+   */
+  ends(S, st) {
+    const room = S.lent ? null : S.lee;
+    st.ends = RIBBONS.map((R) => {
+      if (!room) return null;
+      const limit = (room.bottom - 0.025) * S.h_;
+      let d0 = null, d1 = null, was = null;
+      for (let d = -9; d <= 14; d += 0.5) {
+        const x = STREAM.at[0] + R.off[0] + FLOW.x * d, y = STREAM.at[1] + R.off[1] + FLOW.y * d, z = STREAM.at[2] + R.off[2] + FLOW.z * d;
+        const on = S.project(x, y, z, PX);
+        if (on.behind) break;
+        const p = on.y, reach = 1.2 * (p - S.project(x, y + 1, z, PX).y);
+        const now = { d, a: p + reach - limit, b: p - limit };
+        if (was) {
+          if (d0 == null && now.a >= 0) d0 = was.a >= 0 ? was.d : lerp(was.d, d, -was.a / (now.a - was.a));
+          if (d1 == null && now.b >= 0) d1 = was.b >= 0 ? was.d : lerp(was.d, d, -was.b / (now.b - was.b));
+        }
+        if (d1 != null) break;
+        was = now;
+      }
+      return d0 == null ? null : [d0, Math.max(d1 == null ? d0 + 2 : d1, d0 + 0.5)];
+    });
   },
   update(S, dt, el) {
     const st = S.state;
@@ -177,7 +209,9 @@ const stream = {
     // The roll that runs down the line on its own, every few seconds.
     st.wave += dt;
     const front = -STREAM.len / 2 + ((st.wave * 9) % (STREAM.len + 6));
+    stream.ends(S, st);
     RIBBONS.forEach((R, r) => {
+      const end = st.ends[r];
       st.flow[r] += (R.speed * (r ? 1 : 1 - 0.96 * st.slow) + st.push * (r ? 0.5 : 1) + (r ? 0 : chase)) * dt;
       for (let j = 0; j < st.per; j++) {
         const i = r * st.per + j;
@@ -205,7 +239,7 @@ const stream = {
         const lift = 0.22 * up;                                     // along the line's own normal: clear of its neighbours either way
         S.put(i,
           STREAM.at[0] + R.off[0] + FLOW.x * d + FACE.x * lift, STREAM.at[1] + R.off[1] + FLOW.y * d + FACE.y * lift, STREAM.at[2] + R.off[2] + FLOW.z * d + FACE.z * lift,
-          qa, smooth(0, 3, s) * smooth(0, 3, STREAM.len - s));
+          qa, smooth(0, 3, s) * smooth(0, 3, STREAM.len - s) * (end ? 1 - smooth(end[0], end[1], d) : 1));
       }
     });
     st.live = true;
@@ -368,9 +402,11 @@ const tower = {
     S.floorAt(0);
     S.light({ from: [st.x0 - 1.2, st.H + 15, 2.2], at: [st.x0, st.H * 0.35, 0], angle: 11.5, power: 560, haze: 1.5, rim: 1.3, rimFrom: [7, -1, -9], fill: 0.14 });
     const bh = Math.max(3.6, st.H * 1.42 + 2.4);
+    // The whole tower, opened as far as a hand or the reel opens it (0.42), stands between the figure over it and
+    // the line under it, on a window of any shape (scene.js banded).
     S.shoot(
       { at: [st.x0, 0.3, 0], az: -34, el: 14, box: [2.8, 2.6], shift: [0, -0.1] },
-      { at: [0.1, st.H * 0.5, 0], az: -14, el: 8, box: [3.7, bh], shift: [0, -0.12] },
+      { at: [0.1, st.H * 0.5, 0], az: -14, el: 8, box: [3.7, bh], shift: [0, -0.12], band: [-0.1, st.H + 0.54] },
       st.pre + st.build * 0.92, ease.inOut);
   },
   /** How far down the string we are, in beads: bead k lands when this passes k + 1. */
@@ -409,6 +445,9 @@ const tower = {
     st.open += ((over || cued ? 0.42 : 0) - st.open) * damp(7, dt);
     for (const w of st.waves) w.t += dt;
     st.waves = st.waves.filter((w) => w.t < 3);
+    // The string comes down out of the figure, not through it: a card is nothing until it is under the words over
+    // the tower, and whole a little way below them (or by the time it lands, where the tower has grown that high).
+    const ceil = S.lee && !S.lent ? S.heightAt(S.lee.top + 0.02, st.x0, 0) : Infinity;
 
     for (let k = 0; k < n; k++) {
       const h = Math.max(0, tower.along(st, k + 1) - base);     // height above its place in the stack
@@ -426,7 +465,9 @@ const tower = {
       qa.setFromAxisAngle(AY, yaw + h * 0.32);
       qb.setFromAxisAngle(AX, tum + wob);
       qa.multiply(FLAT).multiply(qb);
-      S.put(k, st.x0, PITCH * (k + 0.5) + up + h, 0, qa, h < 17 ? 1 : 0);
+      const y = PITCH * (k + 0.5) + up + h;
+      const whole = h <= 0 || ceil === Infinity ? 1 : Math.max(1 - smooth(ceil - 0.65, ceil - 0.05, y), 1 - smooth(0, 0.3, h));
+      S.put(k, st.x0, y, 0, qa, h < 17 ? whole : 0);
       const since = st.landed[k] < 0 ? 9 : el - st.landed[k];
       const near = over || cued ? Math.exp(-(((k - st.kp) / 9) ** 2)) * 0.5 : 0;
       S.G[k] = Math.max(1.5 * Math.exp(-since * 5), near);
@@ -672,8 +713,14 @@ const dial = {
     // The cards are metal: each shows whatever lamp it is turned toward. Round a ring every card leans a
     // different way, so one lamp lights one side of it. A second, low and opposite, answers for the other.
     S.light({ from: [-3, 11, 9], at: [0, DIAL.cy, 0], angle: 17, power: 130, haze: 0.8, rim: 1.15, rimFrom: [3.5, -9, 9], fill: 0.14 });
+    // How tall the dial stands once its busiest card has stepped out of the ring and grown (a little more than its
+    // measure, for standing nearer the lens): that much is kept in the room the words leave, wherever the card is.
+    const pk = p.peak >= 0 && p.peak < n ? angleOf(p.peak, n) : 0;
+    const far = (st.r0 + (CARD.w * st.s) / 2 + st.reach + 0.1) * Math.sin(pk);
+    const half = ((Math.abs(Math.sin(pk)) * CARD.w + Math.abs(Math.cos(pk)) * CARD.h) * st.s * 1.58) / 2;
+    const band = [DIAL.cy - Math.max(st.out, (half - far) * 1.08), DIAL.cy + Math.max(st.out, (half + far) * 1.08)];
     // From a little to one side, so the roll reads in depth; then round to face it.
-    S.shoot({ at: [0, DIAL.cy, 0], az: 22, el: -7, box: [4.4, 6.5], shift: [0, 0.16] }, { at: [0, DIAL.cy, 0], az: -5, el: 2, box: [4.7, 7.15], shift: [0, 0.17] }, 10, ease.out);
+    S.shoot({ at: [0, DIAL.cy, 0], az: 22, el: -7, box: [4.4, 6.5], shift: [0, 0.16], band: [...band, 0.025, 6.5 / 7.15] }, { at: [0, DIAL.cy, 0], az: -5, el: 2, box: [4.7, 7.15], shift: [0, 0.17], band }, 10, ease.out);
   },
   update(S, dt, el) {
     const st = S.state, n = st.count, t = S.time;
@@ -1055,11 +1102,13 @@ function logTexture() {
 const WALL_VERT = /* glsl */ `
 varying vec2 vUv;
 varying float vDist;
+varying vec4 vClip;
 void main(){
   vUv = uv;
   vec4 mv = modelViewMatrix * vec4(position, 1.);
   vDist = -mv.z;
   gl_Position = projectionMatrix * mv;
+  vClip = gl_Position;
 }`;
 const WALL_FRAG = /* glsl */ `
 precision highp float;
@@ -1074,6 +1123,10 @@ uniform vec2 uPtr;
 uniform float uHover;
 uniform float uKind[${LINES}];
 uniform float uFilter;
+uniform vec4 uRoom;
+uniform float uRoomOn;
+uniform float uAspect;
+varying vec4 vClip;
 float hash(float n){ return fract(sin(n * 91.7) * 43758.5453); }
 void main(){
   vec2 uv = vec2(vUv.x, vUv.y * 1.1 + uScroll);
@@ -1089,7 +1142,11 @@ void main(){
   float edge = smoothstep(0., .08, vUv.x) * smoothstep(0., .1, vUv.y) * smoothstep(1., .9, vUv.y);
   vec3 col = mix(vec3(.72, .79, .92), vec3(.93, .96, 1.), hot + hover) * ink * (.34 + 2.6 * hot + 1.6 * hover);
   float f = exp(-pow(vDist * uFog, 2.));
-  gl_FragColor = vec4(col * keep * f * edge * uIn, 1.);
+  // Nothing is written where the words stand (uRoom: their middle and half their size, on screen): the lines come
+  // out of the dark a little way off from them, with no edge to it.
+  vec2 off = max(abs(vClip.xy / vClip.w - uRoom.xy) - uRoom.zw, 0.) * vec2(uAspect, 1.);
+  float clear = mix(1., smoothstep(0., .3, length(off)), uRoomOn);
+  gl_FragColor = vec4(col * keep * f * edge * uIn * clear, 1.);
 }`;
 
 const agents = {
@@ -1105,6 +1162,7 @@ const agents = {
           uKind: { value: tex.userData.kinds }, uFilter: { value: 0 },
           uMap: { value: tex }, uScroll: { value: 0 }, uTime: { value: 0 }, uFog: { value: 0.045 },
           uIn: { value: 0 }, uPtr: { value: new THREE.Vector2(0.5, 0.5) }, uHover: { value: 0 },
+          uRoom: { value: new THREE.Vector4(0, 0, 0, 0) }, uRoomOn: { value: 0 }, uAspect: { value: 1 },
         },
       }));
       S.wall.frustumCulled = false;
@@ -1113,8 +1171,9 @@ const agents = {
     S.wall.visible = true;
     S.wall.position.set(1.7, 0.2, -2.2);
     S.wall.rotation.set(0.04, -0.82, -0.03);
-    st.speed = 0.16; st.boost = 0; st.scroll = 0; st.filter = 0;
+    st.speed = 0.16; st.boost = 0; st.scroll = 0; st.filter = 0; st.room = null;
     S.wall.material.uniforms.uFilter.value = 0;
+    S.wall.material.uniforms.uRoomOn.value = 0;
     S.light({ from: [0, 12, 4], at: [0, 0, 0], angle: 10, power: 0, haze: 0, rim: 0, fill: 0 });
     // On a wide screen the wall stands to the right of the figure, not behind it.
     const side = S.aspect > 1.15 ? 0.34 : 0;
@@ -1127,6 +1186,17 @@ const agents = {
     u.uScroll.value = st.scroll;
     u.uTime.value = S.time;
     u.uIn.value = span(el, 0, 0.8);
+    // Where the words are (story.js says: `words.ink`, their letters' box in fractions of the frame), with a little
+    // air; the wall is written round them. It follows them as they change.
+    const ink = !S.lent && S.words && S.words.ink;
+    if (ink) {
+      const air = 0.03, to = [ink.l + ink.r - 1, 1 - ink.t - ink.b, ink.r - ink.l + (2 * air) / S.aspect, ink.b - ink.t + 2 * air];
+      const k = st.room ? damp(to[2] > st.room[2] + 1e-3 || to[3] > st.room[3] + 1e-3 ? 12 : 4, dt) : 1;   // sooner when the words grow
+      u.uRoomOn.value = st.room ? lerp(u.uRoomOn.value, 1, damp(4, dt)) : 1;
+      st.room = (st.room || to).map((v, i) => lerp(v, to[i], k));
+      u.uRoom.value.fromArray(st.room);
+    } else u.uRoomOn.value = lerp(u.uRoomOn.value, 0, damp(4, dt));
+    u.uAspect.value = S.aspect;
     // The pointer warms the lines under it.
     let hover = 0;
     if (S.ptr.on) {

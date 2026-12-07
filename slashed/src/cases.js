@@ -166,10 +166,11 @@ export const cases = {
     K.rig.visible = true;
     S.light({ from: [-2.5, 12, 8], at: [0, Y0, 0], angle: 24, power: 330, haze: 0.9, rim: 1.6, rimFrom: [6, 3, -8], fill: 0.18 });
     // The cases stand in the room the words leave (the year over them, the chapter's name and the buttons under
-    // them), on every screen: a small phone has as little of it as a laptop.
-    const fr = S.above(Y0 - CH / 2 - 0.1, Y0 + CH / 2 + 0.16, 0.02, true);
-    const to = fr ? { ...frame, at: [0, fr.y, 0], box: [2.0, Math.max(4.0, fr.h)], shift: [0, fr.shift] } : frame;
-    S.shoot({ ...to, box: [2.3, to.box[1] * 1.15] }, to, 3.4, ease.out);
+    // them), on every screen: a small phone has as little of it as a laptop. And they keep to it as the words under
+    // them change from case to case (scene.js banded). The case in the middle comes forward and stands a little
+    // taller than the rest (update): the stretch is its height, not theirs.
+    const lo = Y0 - CH / 2 - 0.13, hi = Y0 + CH / 2 + 0.16;
+    S.shoot({ ...frame, box: [2.3, 4.6], band: [lo, hi, 0.03, 1.15] }, { ...frame, band: [lo, hi, 0.03] }, 3.4, ease.out);
   },
 
   update(S, dt, el) {

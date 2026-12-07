@@ -31,6 +31,7 @@ const m1 = new THREE.Matrix4();
 const c1 = new THREE.Color();
 const sv = new THREE.Vector3();
 const pv = new THREE.Vector3();
+const pa = {};
 // The phone's own orientation → a camera looking out of the back of it (as three's old DeviceOrientationControls).
 const ZEE = new THREE.Vector3(0, 0, 1), UPY = new THREE.Vector3(0, 1, 0), mEuler = new THREE.Euler(), mq0 = new THREE.Quaternion(), mqYaw = new THREE.Quaternion();
 const BACK = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));   // -90° about x: out of the back, not the top
@@ -618,6 +619,7 @@ export class CardScene {
     this.el = 0;
     this.meter = 0;
     this.cam = null;
+    this.lee = null;                                    // the new shot composes in the room its own words leave (banded)
     this.fadeIn = 0;                                    // a shot's setup may lengthen its own fade up (an arrival)
     this.lens = { ...LENS, ...(this.shot.lens || {}) };
     this.shot.setup(this, params);
@@ -655,10 +657,49 @@ export class CardScene {
     return { y: (lo + hi) / 2, h: (hi - lo) / (bottom - top), shift: 1 - (top + bottom) };
   }
 
+  /**
+   * A framing's `box` and `shift` are numbers somebody chose looking at one window; the words are sized by another
+   * rule (the column, in styles.css), so on a window of another shape the subject can end up standing in them. A
+   * framing that names a `band` [lo, hi, air, k] (heights on the set; `air` a fraction of the frame, 0.025 unless
+   * given; `k`, for the other end of a move in or out: the stretch taken that many times its own height, about its
+   * middle) is held to the room the words leave: where that stretch of the set already stands clear, the framing is
+   * used as written; where it reaches into the words it is slid clear; and where the room is too short for it the
+   * lens backs off until it fits, and it is centred there. It follows the words when they change (a longer line, a
+   * bigger figure, a turned phone): `lee` is `words`, eased (camStep). With no words to mind, and in a frame lent
+   * to a film, the framing is used as it is written.
+   */
+  banded(f) {
+    const r = this.lee;
+    if (!f.band || !r || this.lent) return f;
+    const [l0, h0, air = 0.025, k = 1] = f.band;
+    const rt = r.top + air, rb = r.bottom - air;
+    if (rb - rt < 0.2) return f;
+    const lo = (l0 + h0) / 2 - (k * (h0 - l0)) / 2, hi = lo + k * (h0 - l0);
+    const sh = f.shift || [0, 0], need = (hi - lo) / (rb - rt);
+    let bh = f.box[1], vis = Math.max(bh, f.box[0] / this.aspect), c = 0.5 - sh[1] / 2;   // c: how far down the frame `at` is
+    if (need > vis) { bh = vis = need; c = (rt + rb) / 2 + ((lo + hi) / 2 - f.at[1]) / vis; }
+    else {
+      const top = c - (hi - f.at[1]) / vis, bot = c + (f.at[1] - lo) / vis;
+      if (bot > rb) c += rb - bot; else if (top < rt) c += rt - top; else return f;
+    }
+    return { ...f, box: [f.box[0], bh], shift: [sh[0], 1 - 2 * c] };
+  }
+
+  /** Where on the set (a height, on the upright through x, z) a height on screen falls: `v` from the top, 0…1. */
+  heightAt(v, x = 0, z = 0) {
+    const want = v * this.h_;
+    let y0 = 0, y1 = 1, s0 = this.project(x, y0, z, pa).y, s1 = this.project(x, y1, z, pa).y;
+    for (let i = 0; i < 3 && Math.abs(s1 - s0) > 1e-3; i++) {     // (the lens looks a little down or up: not quite a straight rule)
+      const y = y1 + ((want - s1) * (y1 - y0)) / (s1 - s0);
+      y0 = y1; s0 = s1; y1 = y; s1 = this.project(x, y1, z, pa).y;
+    }
+    return y1;
+  }
+
   framing(p) {
     const c = this.cam;
     const k = c.easing(clamp(p));
-    const A = c.a, B = c.b;
+    const A = this.banded(c.a), B = this.banded(c.b);
     const mix = (key, d, i) => {
       const x = A[key] ?? d, y = B[key] ?? x;
       return i === undefined ? lerp(x, y, k) : lerp((A[key] || d)[i], (B[key] || A[key] || d)[i], k);
@@ -692,6 +733,15 @@ export class CardScene {
     const c = this.cam;
     if (!c) return;
     c.t += dt;
+    // The room the words leave follows them without a jump; a shot on its way out keeps the room it had.
+    const said = this.words;
+    if (!said) this.lee = null;
+    else if (!this.lee) this.lee = { top: said.top, bottom: said.bottom };
+    else if (!this.pending) {
+      // (Sooner where the words are taking room than where they are giving it back.)
+      const L = this.lee;
+      L.top = lerp(L.top, said.top, damp(said.top > L.top ? 7 : 3, dt)); L.bottom = lerp(L.bottom, said.bottom, damp(said.bottom < L.bottom ? 7 : 3, dt));
+    }
     let f = this.framing(c.dur > 0 ? c.t / c.dur : 1);
     if (this.angleName !== 'cinema' || this.angleT < 1) {
       // Another angle on the same shot; while one is being left for another the lens glides between the two.

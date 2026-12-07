@@ -162,7 +162,12 @@ function returnedBeats(c, Y) {
     ] : [
       { kicker: 'On every dollar', big: pct(Y.cashback / Math.max(1, Y.spend), 1), line: `Back on ${usdShort(Y.spend)} of card spend.`, cue: 1 },
     ]),
-    { ...yearBeat(c), cue: 1, run: (el, ui) => ui.after(2200, () => el.classList.add('held')) },
+    // (The lens goes in on the wordmark a second after this is said, and not before: it is told from here, on the
+    // words' own clock, so a hand that holds the reel still never has the card come up behind the figure.)
+    { ...yearBeat(c), cue: 1, run: (el, ui, S) => {
+      ui.after(1000, () => { if (S && S.shotName === 'finale' && S.state && !S.state.hold) S.state.holdAt = S.el; });
+      ui.after(2200, () => el.classList.add('held'));
+    } },
   ];
 }
 
@@ -613,9 +618,10 @@ const VIEW = {
 
   // 10 — centred under the card; the words leave before the last frame.
   returned: {
-    // The camera goes in close on the wordmark a second after the last beat (so the words have the room first).
+    // The camera goes in close on the wordmark a second after the last beat (so the words have the room first): the
+    // last beat says when (returnedBeats), so `holdAt` is open here and `holdBy` is only when to expect it.
     // The finale (finale.js): the wreath closes round the card on the frame the count lands (0.5 s in, 2.4 s long).
-    shot: (c, Y) => ['finale', { lead: c.setup ? LEAD : 0, landAt: (c.setup ? LEAD : 0) + 2.9, holdAt: (c.setup ? LEAD : 0) + 2.9 + AFTER + (returnedBeats(c, Y).length - 1) * GAP + 1.0 }], landAt: 2.9, tail: 4.3, mood: 0.2,
+    shot: (c, Y) => ['finale', { lead: c.setup ? LEAD : 0, landAt: (c.setup ? LEAD : 0) + 2.9, holdAt: Infinity, holdBy: (c.setup ? LEAD : 0) + 2.9 + AFTER + (returnedBeats(c, Y).length - 1) * GAP + 1.0 }], landAt: 2.9, tail: 4.3, mood: 0.2,
     html: (c) => `<div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="30"')}<p class="line r" style="--d:800">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
     enter(el, ctx, c) {
       ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2400, delay: 500 });
@@ -935,7 +941,10 @@ export class Story {
     if (m && (w.big != null || w.count)) {
       this.tweens = this.tweens.filter((t) => t.el !== m);          // whatever was counting stops
       const text = w.count ? w.count.fmt(w.count.to) : w.big;
-      if (m.dataset.final !== text) { m.dataset.final = text; this.fit(el); }
+      // (A figure that counts is sized for the widest number it shows on the way, not only the one it ends on: so
+      // it never outgrows its line, or runs into what is set beside it, while it runs. See fit.)
+      const start = w.count ? w.count.fmt(w.count.from ?? Number(m.dataset.value || 0)) : '';
+      if (m.dataset.final !== text || (m.dataset.from || '') !== start) { m.dataset.final = text; m.dataset.from = start; this.fit(el); }
       if (w.count) {
         const from = w.count.from ?? Number(m.dataset.value || 0), to = w.count.to, fmt = w.count.fmt;
         this.tweens.push({ el: m, to: 1, fmt: (p) => fmt(from + (to - from) * p), dur: 0.7, wait: 0, easing: ease.inOutCubic, t: 0, done: false, last: null });
@@ -947,6 +956,7 @@ export class Story {
         m.dataset.value = w.value ?? '';                             // what a count from here starts at (the clock's hour)
       }
     }
+    if (!quiet && el === this.slidesEl.children[this.i]) this.band();   // the stage hears of the words to come now, not when they land
   }
 
   /**
@@ -963,6 +973,7 @@ export class Story {
       { duration: 280, delay, easing: 'cubic-bezier(.66,0,.2,1)', fill: 'both' });
     n._out.onfinish = () => {
       n.innerHTML = n._next;
+      this.band();                                             // the stage hears of the new words before they show
       const out = n._out;
       n._out = null;
       n.animate(
@@ -997,6 +1008,7 @@ export class Story {
     b.dataset.id = c.id;
     b.setAttribute('aria-label', `Open ${c.kicker}`);
     this.fit(el);
+    this.band();                                               // with or without a line under the figure: the cases keep clear of it
   }
 
   /** A word about whatever the pointer is over, beside the pointer. */
@@ -1030,7 +1042,8 @@ export class Story {
       t.style.fontSize = '';
       const keep = t.dataset.final != null ? t.innerHTML : null;
       if (keep != null) t.innerHTML = digitize(t.dataset.final);
-      const width = t.offsetWidth;
+      let width = t.offsetWidth;
+      if (keep != null && t.dataset.from) { t.innerHTML = digitize(t.dataset.from); width = Math.max(width, t.offsetWidth); }
       const base = parseFloat(getComputedStyle(t).fontSize);
       let size = base;
       if (width > avail) size = (base * avail) / width;
@@ -1223,7 +1236,7 @@ export class Story {
     const p = { ...params };
     if ('lead' in p) p.lead = 0;
     if ('auto' in p) p.auto = true;                        // nobody is there to say which fact is up: it steps through them
-    delete p.holdAt;                                       // the reel's beats set that; a share piece keeps its own
+    delete p.holdAt; delete p.holdBy;                      // the reel's beats set that; a share piece keeps its own
     if (c.id === 'field') {
       // The pouch shows one thing at a time: post the one that is in it now, with its own words.
       const f = c.feats[(c === this.chapter ? this.feat || 0 : 0) % c.feats.length];
@@ -1401,6 +1414,30 @@ export class Story {
   }
 
   /**
+   * Keep the stage told where this chapter's words are (tick, and whenever they are changed). Words on their way
+   * in are counted before they show: a line that is being swapped (swap) is measured as it will be as well as as it
+   * is, and the stage is given the tighter of the two, so it has moved by the time they arrive.
+   */
+  band() {
+    const el = this.slidesEl.children[this.i], S = this.stage;
+    if (!el || !S || S.lent || !this.wantWords) return;
+    let now = this.wordsBand(el);
+    const coming = [...el.querySelectorAll('.line, .eyebrow, .note, .chip')].filter((n) => n._out && n._next != null && !n.firstElementChild && n.innerHTML !== n._next);
+    if (coming.length) {
+      const was = coming.map((n) => n.innerHTML);
+      coming.forEach((n) => { n.innerHTML = n._next; });
+      const then = this.wordsBand(el);
+      coming.forEach((n, k) => { n.innerHTML = was[k]; });
+      const a = now.ink, b = then.ink;
+      now = {
+        top: Math.max(now.top, then.top), bottom: Math.min(now.bottom, then.bottom),
+        ink: a && b ? { l: Math.min(a.l, b.l), t: Math.min(a.t, b.t), r: Math.max(a.r, b.r), b: Math.max(a.b, b.b) } : a || b,
+      };
+    }
+    S.words = this.wantWords = now;
+  }
+
+  /**
    * The part of the screen this chapter's words leave free, as fractions of the height from the top: under the
    * slashes (and whatever is set in the top corner), over the block at the bottom. The stage composes in it on a
    * wide screen, where the subject would otherwise stand in the words (scene.js above()).
@@ -1413,7 +1450,24 @@ export class Story {
       if (!r.height) return;
       if (b.matches('.tl, .eyebrow')) top = Math.max(top, r.bottom - box.top); else bottom = Math.min(bottom, r.top - box.top);
     });
-    return { top: top / H, bottom: bottom / H };
+    // Words set in the middle of the frame have the picture all round them: there the stage is told where the
+    // letters themselves are (`ink`, fractions of the frame), and keeps out of that (shots.js, agents).
+    const mid = el.querySelector('.mid');
+    let ink = null;
+    if (mid) {
+      const W = box.width || innerWidth, walk = document.createTreeWalker(mid, NodeFilter.SHOW_TEXT), range = document.createRange();
+      let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (!n.nodeValue.trim()) continue;
+        range.selectNodeContents(n);
+        for (const q of range.getClientRects()) {
+          if (!q.width || !q.height) continue;
+          l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
+        }
+      }
+      if (r > l) ink = { l: (l - box.left) / W, t: (t - box.top) / H, r: (r - box.left) / W, b: (b - box.top) / H };
+    }
+    return { top: top / H, bottom: bottom / H, ink };
   }
 
   next() {
@@ -1443,6 +1497,9 @@ export class Story {
       if ((l.t -= dt) <= 0) { this.leavings.splice(k, 1); this.gone(l.el, l.anims); }
     }
     this.advance(dt);
+    // Where the words are, for the stage to compose around (scene.js banded): they move with every beat and touch,
+    // with a figure that grows, and with the window.
+    if ((this.bandT = (this.bandT || 0) + dt) > 0.2) { this.bandT = 0; this.band(); }
     const c = this.chapter;
     if (!c) return;
     const v = VIEW[c.id];

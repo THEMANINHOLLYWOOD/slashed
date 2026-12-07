@@ -135,10 +135,17 @@ export function dressType(S, id) {
 
 // The middle of the engraved word, in card units.
 const WORD_AT = [((WORD.x + WORD.w * 0.5) / 1024 - 0.5) * CARD.w, 0.5 - (WORD.y + WORD.h * 0.5) / 646];
-const wide = { at: [0, 1.05, 0], az: -8, el: 2, box: [4.1, 8.4], shift: [0, 0.16] };
-const close = { at: [AT[0] + WORD_AT[0] * SCALE + 0.12, AT[1] + WORD_AT[1] * SCALE - 0.1, 0], az: 7, el: -3, box: [2.15, 2.3], shift: [0, 0.14] };
-// On a wide screen height is what limits: the card is held higher, so its chip stays clear of the type below.
-const closeFor = (S) => (S.aspect > 1.15 ? { ...close, shift: [0, 0.44] } : close);
+// The card, top to bottom, with the little more it takes as it turns over (its near edge comes toward the lens):
+// both framings keep that out of the words under it (scene.js banded).
+const BAND = [AT[1] - SCALE * 0.5 - 0.2, AT[1] + SCALE * 0.5 + 0.15];
+const wide = { at: [0, 1.05, 0], az: -8, el: 2, box: [4.1, 8.4], shift: [0, 0.16], band: BAND };
+const close = { at: [AT[0] + WORD_AT[0] * SCALE + 0.12, AT[1] + WORD_AT[1] * SCALE - 0.1, 0], az: 7, el: -3, box: [2.15, 2.3], shift: [0, 0.14], band: BAND };
+// In close on the word, as near as the room over the words lets the card come. Where that frame is wide enough for
+// the whole card, the card is in the middle of it; where it is not (a phone), it is the word's end of the card.
+const closeFor = (S) => {
+  const f = S.banded(close), half = (Math.max(f.box[1], f.box[0] / S.aspect) * S.aspect) / 2;
+  return { ...close, at: [Math.max(close.at[0], -Math.max(0, (CARD.w * SCALE) / 2 + 0.1 - half)), close.at[1], 0] };
+};
 
 export const type = {
   lens: { range: 2.4, near: 2.8, bloom: 0.6, streak: 0.4, fog: 0.02, haze: 1.0, par: 3 },
@@ -160,8 +167,8 @@ export const type = {
     if (!st.mats) { st.mats = engraved(S, st.word); if (st.mats) S.hero.material = st.mats; }
 
     // In close on the word, hold, and back out.
-    if (st.beat === 0 && el > 2.8) { st.beat = 1; S.shoot(wide, closeFor(S), 2.6, ease.inOut); S.lens.range = 1.2; S.lens.near = 1.5; }
-    if (st.beat === 1 && el > 8.4) { st.beat = 2; S.shoot(closeFor(S), wide, 3.2, ease.inOut); S.lens.range = 2.4; S.lens.near = 2.8; }
+    if (st.beat === 0 && el > 2.8) { st.beat = 1; S.shoot(wide, (st.close = closeFor(S)), 2.6, ease.inOut); S.lens.range = 1.2; S.lens.near = 1.5; }
+    if (st.beat === 1 && el > 8.4) { st.beat = 2; S.shoot(st.close, wide, 3.2, ease.inOut); S.lens.range = 2.4; S.lens.near = 2.8; }
     const near = st.beat === 1 ? ease.inOut(span(el, 2.8, 2.4)) : st.beat === 2 ? 1 - ease.inOut(span(el, 8.4, 2.6)) : 0;
 
     // It arrives with its back to us and turns round, the opening in reverse.

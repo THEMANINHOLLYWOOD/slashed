@@ -211,9 +211,17 @@ export const globe = {
     S.light({ from: [-7, 9, 6], at: C, angle: 18, power: 240, haze: 0.5, rim: 0.8, rimFrom: [7, 2, -6], fill: 0.03 });
     // The box is as tall as it is so that on a wide screen, where height is what limits, the whole globe is in frame under the shift.
     // On a wide screen the globe goes in the room the words leave, whole, so the count does not stand on it.
-    const fr = S.above(C[1] - R * 1.06, C[1] + R * 1.12);
+    // (Over it, room for the flights as well: the long ones rise well clear of the ground, and the place's name is
+    // set up there. How much room is the longest flight's to say: turned to a place, its arc can stand on the rim.)
+    const over = R * Math.max(1.3, 1.02 + 0.1 + 0.42 * (K.list.reduce((m, a) => Math.max(m, a.ang), 0) / Math.PI));
+    const fr = S.above(C[1] - R * 1.06, C[1] + over);
     if (fr) S.shoot({ at: C, az: 8, el: 2, box: [3.9, Math.max(7.1, fr.h * 0.94)], shift: [0, fr.shift], focus: -R * 0.8 }, { at: C, az: -4, el: 5, box: [4.7, Math.max(8.0, fr.h)], shift: [0, fr.shift], focus: -R * 0.8 }, 9, ease.out);
-    else S.shoot({ at: C, az: 8, el: 2, box: [3.9, 7.1], shift: [0, 0.28], focus: -R * 0.8 }, { at: C, az: -4, el: 5, box: [4.7, 8.0], shift: [0, 0.32], focus: -R * 0.8 }, 9, ease.out);
+    else {
+      // On a tall one it stands where it always has, unless that is in the words (a short phone: the place's name
+      // over it, the list under it): then it keeps to the room between them (scene.js banded).
+      const band = [C[1] - R * 1.06, C[1] + over];
+      S.shoot({ at: C, az: 8, el: 2, box: [3.9, 7.1], shift: [0, 0.28], focus: -R * 0.8, band: [...band, 0.025, 3.9 / 4.7] }, { at: C, az: -4, el: 5, box: [4.7, 8.0], shift: [0, 0.32], focus: -R * 0.8, band }, 9, ease.out);
+    }
   },
   update(S, dt, el) {
     const st = S.state, K = st.K;

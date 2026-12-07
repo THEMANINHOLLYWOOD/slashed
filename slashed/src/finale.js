@@ -83,7 +83,8 @@ function kit(S) {
 function wide(S, k = 1) {
   const fr = S.above(HERO_Y - OUT - 0.3, HERO_Y + OUT + 0.3);
   if (fr) return { at: [0, fr.y, 0], az: -6, el: 2, box: [5.2 * k, Math.max(7.6, fr.h) * k], shift: [0, fr.shift] };
-  return { at: [0, HERO_Y, 0], az: -6, el: 2, box: [5.5 * k, 9.4 * k], shift: [0, 0.25] };
+  // (…unless that puts the foot of the wreath in the words, on a short phone: then it keeps to the room over them.)
+  return { at: [0, HERO_Y, 0], az: -6, el: 2, box: [5.5 * k, 9.4 * k], shift: [0, 0.25], band: [HERO_Y - OUT - 0.3, HERO_Y + OUT + 0.3, 0.025, k] };
 }
 
 /** Where the lens is this instant, to start the next move from (so one move hands over to the next without a jump). */
@@ -100,6 +101,7 @@ export const finale = {
     st.lead = p.lead || 0;                                       // how long the stage is alone before the words come
     st.landAt = p.landAt ?? st.lead + 2.9;                       // when the count lands: the wreath closes on it
     st.holdAt = p.holdAt ?? st.landAt + 6;                       // when the lens goes in on the wordmark
+    st.holdBy = p.holdBy ?? (isFinite(st.holdAt) ? st.holdAt : st.landAt + 6);   // (…or about when, where the reel's last beat is to say)
     st.from = Math.max(0.15, st.lead - 0.35);                    // when the wreath starts round
     st.n = S.use(N);
     st.u = new Float32Array(COINS.lanes * COINS.per);
@@ -121,8 +123,7 @@ export const finale = {
     st.rimWas = S.rim.color.getHex(); S.rim.color.set(0xe3e9f5); // and so is the light from behind
     S.light({ from: [-3.2, HERO_Y + 11, 8], at: [0, HERO_Y, 0], angle: 19, power: 285, haze: 1, rim: 1.5, rimFrom: [6, HERO_Y + 2.5, -8], fill: 0.34 });
     // It opens close on the card, edge-on in the dark, and draws back as the wreath goes round it.
-    const w = wide(S);
-    S.shoot({ ...w, az: 13, el: 4, box: [w.box[0] * 0.62, w.box[1] * 0.62] }, w, st.landAt + 0.25, ease.inOut);
+    S.shoot({ ...wide(S, 0.62), az: 13, el: 4 }, wide(S), st.landAt + 0.25, ease.inOut);
   },
 
   update(S, dt, el) {
@@ -135,14 +136,13 @@ export const finale = {
     if (!st.hit && since >= 0) {
       st.hit = true;
       st.flash = 1.6;
-      const w = wide(S);
-      S.shoot(now(S), { ...w, az: -2, box: [w.box[0] * 0.93, w.box[1] * 0.93] }, 0.5, ease.out);
+      S.shoot(now(S), { ...wide(S, 0.93), az: -2 }, 0.5, ease.out);
       S.emit('struck', {});
     }
     if (st.hit && !st.back && since >= 0.55) {                    // …and draws back, slowly, for the beats
       st.back = true;
       const w = wide(S);
-      S.shoot(now(S), { ...w, az: 4, el: 3 }, Math.max(2, st.holdAt - el), ease.inOut);
+      S.shoot(now(S), { ...w, az: 4, el: 3 }, Math.max(2, st.holdBy - el), ease.inOut);
     }
     // Once the last beat is said, come in close on the wordmark and stay there.
     if (!st.hold && el >= st.holdAt) {
@@ -191,6 +191,16 @@ export const finale = {
     // ---- the coins: down the lens's axis in four turning lanes, absorbed in the light in front of the card.
     const yielded = 1 - smooth(YIELD_FROM, YIELD_BY, turned);
     const C = K.coins, n = st.u.length;
+    // The lanes reach as far under the card as the room over the words lets them, and no further: a coin on its
+    // way in is never behind the figure it is being added to. (Over the card they are as tall as they were.)
+    let low = 0.86;
+    if (S.lee && !S.lent) {
+      for (let far = 1; far > 0.1; far -= 0.15) {
+        const w = Math.pow(far, 1.15);
+        low = Math.min(low, (HERO_Y - S.heightAt(S.lee.bottom - 0.03, 0, 0.52 + 3.6 * w) - 0.3) / (0.1 + 3.4 * w));
+      }
+      low = Math.max(0.15, low);
+    }
     for (let i = 0; i < n; i++) {
       let u = st.u[i];
       if (u < 1.5) {
@@ -201,7 +211,7 @@ export const finale = {
       const lane = i % COINS.lanes, on = u >= 0 && u < 1, k = clamp(u), far = 1 - k;
       const r = 0.1 + 3.4 * Math.pow(far, 1.15);
       const a = lane * (TAU / COINS.lanes) + 5.4 * k + 0.4;
-      va.set(Math.cos(a) * r, Math.sin(a) * r * 0.86, 0.52 + 3.6 * Math.pow(far, 1.15));
+      va.set(Math.cos(a) * r, Math.sin(a) * r * (Math.sin(a) < 0 ? low : 0.86), 0.52 + 3.6 * Math.pow(far, 1.15));
       q1.setFromAxisAngle(AY, t * 3.1 + i * 1.7);
       const s = on ? smooth(0, 0.1, k) * (1 - smooth(0.8, 0.97, k)) * yielded : 0;
       ma.compose(va, q1, vb.setScalar(Math.max(s, 0.0001)));
@@ -217,12 +227,14 @@ export const finale = {
     K.glow.scale.set(gs, gs, 1);
     const gk = (0.1 * arrive + 0.12 * run + st.flash * 0.08 + 0.34 * struck(since, 2.4)) * (1 - 0.6 * settle);
     K.glow.material.color.setRGB(gk * 0.92, gk * 0.95, gk);            // silver, a breath cool
+    // (A ring has gone out by the time it would reach the words under the wreath: it is not drawn across them.)
+    const edge = S.lee && !S.lent ? HERO_Y - S.heightAt(S.lee.bottom - 0.02, 0, 0) : Infinity;
     const ringAt = (m, delay, reach, life) => {
       const x = (since - delay) / life;
       if (x <= 0 || x >= 1) { m.material.color.setScalar(0); return; }
       const R = IN * 0.7 + reach * ease.outQuint(x);
       m.scale.set(R, R, 1);
-      m.material.color.setScalar(Math.pow(1 - x, 2.4) * 0.62);
+      m.material.color.setScalar(Math.pow(1 - x, 2.4) * 0.62 * (edge === Infinity ? 1 : 1 - smooth(edge - 0.6, edge - 0.05, R)));
     };
     ringAt(K.ring, 0, 5.0, 1.5);
     ringAt(K.ring2, 0.18, 3.3, 1.3);

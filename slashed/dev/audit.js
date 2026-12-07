@@ -72,16 +72,21 @@ export async function audit({ only = null, years = [2026, 2025, 2024] } = {}) {
     return boxes;
   }
   const said = (el) => el.textContent.trim().replace(/\s+/g, ' ').slice(0, 22);
-  // Where the subject is: the stage's own picture, read small. Its canvas is clear wherever nothing is drawn, so
-  // any words that sit on solid pixels are sitting on the cards (or the globe, the pouch, the coins).
+  // Where the subject is: the stage's own picture, read small, taken with the floor, the beam and the dust put
+  // away (the floor is in the picture from edge to edge, and would make everything the subject). What is left is
+  // clear wherever nothing stands, so any words on solid, lit pixels are on the cards (or the globe, the pouch, the
+  // coins). `dev/fit-check.js` measures the same thing in full, all the way through every chapter.
   const small = document.createElement('canvas'), smallG = small.getContext('2d', { willReadFrequently: true });
   function subject() {
     const cv = stage.renderer.domElement, r = cv.getBoundingClientRect();
     if (r.width < 2 || !cv.classList.contains('on')) return null;
     const w = Math.round(r.width / 4), h = Math.round(r.height / 4);
     small.width = w; small.height = h;
+    const away = [stage.floor, stage.beam, stage.dust].filter((o) => o && o.visible);
+    away.forEach((o) => { o.visible = false; });
     draw.call(stage);                                          // the picture is only there in the task that drew it
     smallG.drawImage(cv, 0, 0, w, h);
+    away.forEach((o) => { o.visible = true; });
     return { a: smallG.getImageData(0, 0, w, h).data, w, h, r };
   }
   /** How much of a box (CSS pixels) is over the subject, 0…1. */
@@ -89,7 +94,8 @@ export async function audit({ only = null, years = [2026, 2025, 2024] } = {}) {
     const x0 = Math.max(0, Math.floor((b.l - M.r.left) / 4)), x1 = Math.min(M.w, Math.ceil((b.r - M.r.left) / 4));
     const y0 = Math.max(0, Math.floor((b.t - M.r.top) / 4)), y1 = Math.min(M.h, Math.ceil((b.b - M.r.top) / 4));
     let on = 0, all = 0;
-    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { all++; if (M.a[(y * M.w + x) * 4 + 3] > 140) on++; }
+    // (Solid and lit: a black sheet with nothing on it is not there to see.)
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { const i = (y * M.w + x) * 4; all++; if (M.a[i + 3] > 140 && Math.max(M.a[i], M.a[i + 1], M.a[i + 2]) >= 12) on++; }
     return all ? on / all : 0;
   }
   // Type that belongs to the subject (a figure riding a bar, a label under a stack) is meant to be on or beside it.
