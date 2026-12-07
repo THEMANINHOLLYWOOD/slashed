@@ -45,6 +45,8 @@ function phoneQuat(q, alpha, beta, gamma, orient) {
 const HIGHLIGHTS = 0.7;
 
 // The look every shot starts from; a shot's `lens` overrides what it needs.
+/** How long the light takes to leave when one shot gives way to another. */
+export const DIP = 0.55;
 const LENS = {
   range: 3.2, near: 3.2, focus: 0, bloom: 0.5, streak: 0.42, threshold: 0.62, exposure: 0.9,
   tilt: 0, tiltY: 0.5, tiltBand: 0.12, fog: 0.03, haze: 1, dust: 1, par: 2.2,
@@ -181,6 +183,8 @@ export class CardScene {
     this.look = { ...LENS, fade: 0, time: 0 };
     this.lens = { ...LENS };
     this.fade = 0;
+    this.dip = DIP;                 // how long the light takes to leave on a cut
+    this.wait = 0;                  // and how long the picture is kept up before it starts to (go)
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x030303, LENS.fog);
@@ -572,11 +576,22 @@ export class CardScene {
 
   // ------------------------------------------------------------ shots
 
-  /** Cut to a shot. The stage dips to black first if something is playing. */
-  go(name, params = {}) {
+  /**
+   * Cut to a shot. The stage dips to black first if something is playing. `wait` keeps the picture up that long
+   * before the dip starts (the reel: its words leave first, and the picture follows them down).
+   */
+  go(name, params = {}, wait = 0) {
     if (!SHOTS[name]) return;
+    const fresh = !this.pending;
     this.pending = { name, params };
-    if (!this.shot || this.spatial) this.cut();
+    if (!this.shot || this.spatial) { this.cut(); return; }
+    if (fresh) {
+      // (Asked again while it waits or dips, the cut keeps the countdown it has: pressing on cannot hold it up.)
+      this.wait = Math.max(0, wait);
+      // The dip starts from however bright the picture is now: a cut asked for while the last one is still coming
+      // up goes down from there, without a step in the light.
+      this.fade = 0.5 - Math.sin(Math.asin(1 - 2 * clamp(this.look.fade, 0, 1)) / 3);
+    }
   }
 
   /**
@@ -768,7 +783,7 @@ export class CardScene {
     // Cuts: down to black, swap the set, back up — and the lens moves forward the whole way through.
     const travel = !this.reduced && !this.spatial;
     if (this.pending) {
-      this.fade -= dt / 0.42;
+      if (this.wait > 0) this.wait -= dt; else this.fade -= dt / DIP;
       this.push = travel && this.shot ? 0.075 * ease.inOut(1 - Math.max(0, this.fade)) : 0;
       if (this.fade <= 0) { this.fade = 0; const had = !!this.shot; this.cut(); this.arriveT = had && travel ? 0 : null; }
     } else if (this.arriveT != null) {
@@ -836,8 +851,10 @@ export class CardScene {
     const close = this.angleName === 'macro' && !this.spatial ? 0.5 : 1;   // close on it: the focus is thinner too
     for (const k of Object.keys(LENS)) L[k] += (T[k] * (k === 'range' || k === 'near' ? close : 1) - L[k]) * kl;
     L.focus = T.focus;
-    // The dip is eased at both ends: light leaves slowly, goes quickly, and comes back with a long tail.
-    L.fade = this.pending ? this.fade * this.fade : 1 - Math.pow(1 - this.fade, 3);
+    // The dip is eased at both ends, both ways: the light lets go softly and reaches the dark softly, and it comes
+    // back the same way with a longer tail. (`go` relies on the way down being a smoothstep: it inverts it.)
+    const sm = this.fade * this.fade * (3 - 2 * this.fade);
+    L.fade = this.pending ? sm : 1 - (1 - sm) * (1 - sm);
     L.time = t;
     this.scene.fog.density = this.spatial ? L.fog * 2.4 : L.fog;
     this.beam.material.uniforms.uTime.value = t;

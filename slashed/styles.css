@@ -199,10 +199,10 @@ body.no-3d .slash-it { bottom: 46vh; }
   text-shadow: 0 1px 30px rgba(0, 0, 0, .8);
 }
 .slide.on { display: block; }
-/* A chapter does not blink off: its words lift away while the stage dips. */
-.slide.out { display: block; pointer-events: none; animation: leave .44s cubic-bezier(.5, 0, .9, .4) both; }
-.slide.out * { animation-play-state: paused !important; }
-@keyframes leave { to { opacity: 0; transform: translate3d(0, -14px, 0) scale(1.015); filter: blur(10px); } }
+/* A chapter does not blink off, and it does not leave as one block: its pieces let go one after another (story.js
+   leave). While they do, everything on it is held where it was, and nothing on it answers a hand. */
+.slide.out { display: block; pointer-events: none; }
+.slide.out * { animation-play-state: paused !important; pointer-events: none !important; }
 
 /* Anchors. Each chapter picks its own corners. */
 .tl, .bl, .bc, .mid { position: absolute; left: var(--pad); right: var(--pad); }
@@ -232,15 +232,17 @@ body.no-3d .slash-it { bottom: 46vh; }
 }
 .setup-line { font: 400 clamp(32px, 9.6cqw, 56px)/1.04 var(--display); letter-spacing: -.015em; text-wrap: balance; }
 .setup-sub { margin-top: 14px; font: 400 clamp(14px, 3.9cqw, 16.5px)/1.4 var(--sans); color: var(--ink-2); }
-.slide.on.has-setup .setup { animation: setup var(--lead, 2500ms) linear both; }
-/* In on the long tail, held, and out on a short run-up: the same two moves every piece of type makes. */
+/* (`--in`: how long it waits for the last chapter's words to have left; `--lead` counts that wait too.) */
+.slide.on.has-setup .setup { animation: setup calc(var(--lead, 2500ms) - var(--in, 0ms)) linear var(--in, 0ms) both; }
+/* It is the first thing to arrive after a chapter has left, so it comes as softly as that one went: in and out on
+   the travelling curve, gentle at both ends, and held between. */
 @keyframes setup {
-  0% { opacity: 0; transform: translate3d(0, calc(-50% + 18px), 0); filter: blur(10px); animation-timing-function: cubic-bezier(.16, .84, .24, 1); }
-  26% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; }
-  84% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; animation-timing-function: cubic-bezier(.5, 0, .9, .4); }
+  0% { opacity: 0; transform: translate3d(0, calc(-50% + 14px), 0); filter: blur(10px); animation-timing-function: cubic-bezier(.66, 0, .2, 1); }
+  29% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; }
+  77% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; animation-timing-function: cubic-bezier(.66, 0, .2, 1); }
   100% { opacity: 0; transform: translate3d(0, calc(-50% - 10px), 0); filter: blur(8px); }
 }
-.slide.on.has-setup .setup-sub { animation: rise .9s var(--ease) .28s both; }
+.slide.on.has-setup .setup-sub { animation: rise .9s var(--ease) calc(.28s + var(--in, 0ms)) both; }
 /* While it holds, nothing pinned to the stage shows either. */
 .slide.pre .pin, .slide.pre .tags, .slide.pre .cue, .slide.pre .clip { opacity: 0 !important; }
 
@@ -534,8 +536,10 @@ body.spatial .ghost { display: none; }
 }
 .s-index .cc { aspect-ratio: auto; min-height: 0; padding: 9px 11px 8px; }
 .s-index .eyebrow, .s-index .actions { flex: none; }
-.slide.on .cc { animation: rise .8s var(--ease) both; animation-delay: calc(150ms + var(--i) * 55ms); }
-.s-index .actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 26px; pointer-events: auto; animation: rise .9s var(--ease) .9s both; }
+.slide.on .cc { animation: rise .8s var(--ease) both; animation-delay: calc(150ms + var(--i) * 55ms + var(--in, 0ms)); }
+.s-index .actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 26px; pointer-events: auto; animation: rise .9s var(--ease) calc(.9s + var(--in, 0ms)) both; }
+/* The year and the words under the case wait for the last chapter's words like everything else. */
+.slide.on.s-index .idx > .eyebrow, .slide.on.s-index .pick { animation: rise .9s var(--ease) var(--in, 0ms) both; }
 .s-index .actions .link { font-size: clamp(24px, 7cqw, 38px); }
 #story.no3d.at-index::before { background: rgba(var(--scrim), .55); }
 

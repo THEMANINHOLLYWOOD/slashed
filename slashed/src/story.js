@@ -34,6 +34,13 @@ function reach(el, text = el.textContent) {
 
 // How long the setup sentence holds the screen before a chapter's figure arrives.
 const LEAD = 2.5;
+// One chapter gives way to the next in three moves, each begun before the last has ended. The words on screen let
+// go a piece at a time, top to bottom (OUT each, STEP apart, on the travelling curve: gentle at both ends). The
+// picture follows them down into the dark. And the next chapter's first words wait HAND, until the old ones have
+// gone. Nothing is switched off, nothing leaves as a block, and nothing arrives on top of anything.
+const HAND = 0.46, OUT = 0.58, STEP = 0.045;
+// (The stage used to reach black 0.42 s after a chapter began, and every chapter is timed against that.)
+const CUT = 0.42;
 
 // Beats. A chapter does not land its figure and then sit there: AFTER seconds later the figure counts on to
 // another number and the words around it change, and again every GAP seconds, while whatever on stage the
@@ -642,6 +649,7 @@ export class Story {
     this.tweens = [];
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.hold = 0; this.seg = 0; this.lead = 0; this.durOverride = 0;
+    this.leavings = [];             // chapters on their way out: { el, t, anims }
     this.beats = null; this.beatK = -1; this.beatNext = Infinity; this.beatWords = null; this.beatWait = 0; this.handOn = false;
     this.stage = null;
     this.want = null;
@@ -951,15 +959,15 @@ export class Story {
     n._next = html;
     if (n._out) return;
     n._out = n.animate(
-      [{ opacity: 1, transform: 'none', filter: 'none' }, { opacity: 0, transform: 'translate3d(0,-7px,0)', filter: 'blur(5px)' }],
-      { duration: 150, delay, easing: 'cubic-bezier(.5,0,.9,.4)', fill: 'both' });
+      [{ opacity: 1, transform: 'none', filter: 'none' }, { opacity: 0, transform: 'translate3d(0,-6px,0)', filter: 'blur(5px)' }],
+      { duration: 280, delay, easing: 'cubic-bezier(.66,0,.2,1)', fill: 'both' });
     n._out.onfinish = () => {
       n.innerHTML = n._next;
       const out = n._out;
       n._out = null;
       n.animate(
-        [{ opacity: 0, transform: 'translate3d(0,10px,0)', filter: 'blur(7px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
-        { duration: 520, easing: 'cubic-bezier(.16,.84,.24,1)', fill: 'forwards' });
+        [{ opacity: 0, transform: 'translate3d(0,9px,0)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
+        { duration: 620, easing: 'cubic-bezier(.16,.84,.24,1)', fill: 'forwards' });
       out.cancel();
     };
   }
@@ -1109,7 +1117,8 @@ export class Story {
   close() {
     if (this.dive) this.dive.hide();
     this.active = false;
-    if (this.leaving) { this.leaving.el.classList.remove('out'); this.leaving = null; }
+    for (const l of this.leavings) this.gone(l.el, l.anims);
+    this.leavings = [];
     this.clear();
     this.want = null;
     this.probe(null);
@@ -1266,22 +1275,58 @@ export class Story {
     if (this.active && this.i >= 0) this.go(this.i);
   }
 
+  /** The pieces of type a chapter has on screen, in reading order: each line of each block, and whatever is pinned to the stage. */
+  pieces(el) {
+    const out = [];
+    for (const b of el.children) {
+      for (const n of b.matches('.tl, .bl, .bc, .mid, .idx') ? b.children : [b]) {
+        const r = n.getBoundingClientRect();
+        if (r.width && r.height && Number(getComputedStyle(n).opacity) > 0.02) out.push([n, r.top]);
+      }
+    }
+    return out.sort((a, b) => a[1] - b[1]).map((p) => p[0]);
+  }
+
+  /**
+   * A chapter's words do not blink off, and they do not go as one block either: each piece lets go in turn, top to
+   * bottom, lifting a little and going soft. Everything the chapter was doing is held where it was while they do
+   * (styles.css `.slide.out`), so a line that was half-way in leaves from there instead of jumping to its last frame.
+   */
+  leave(old) {
+    old.setAttribute('aria-hidden', 'true');
+    if (this.reduced || !old.animate) { this.gone(old); return false; }
+    // (Words that were half-way through changing finish going, and do not come back with the new ones: see swap.)
+    old.querySelectorAll('*').forEach((n) => { if (n._out) n._out.onfinish = null; });
+    const anims = this.pieces(old).map((n, k) => n.animate(
+      { opacity: 0, translate: '0 -10px', filter: 'blur(8px)' },                 // from wherever it is now
+      { duration: OUT * 1000, delay: Math.min(k, 4) * STEP * 1000, easing: 'cubic-bezier(.66,0,.2,1)', fill: 'forwards' }));
+    old.classList.add('out');
+    this.leavings.push({ el: old, t: OUT + Math.min(Math.max(0, anims.length - 1), 4) * STEP + 0.05, anims });   // cleared by the reel's own clock (tick)
+    return true;
+  }
+
+  /** A chapter that has left: off, and as it was before it played. */
+  gone(el, anims) {
+    if (anims) for (const a of anims) a.cancel();
+    el.classList.remove('on', 'out', 'landed', 'held', 'probing', 'ranked');
+    // A change of words it left in the middle of is settled, so the piece is whole the next time it plays.
+    el.querySelectorAll('*').forEach((n) => {
+      if (!n._out) return;
+      n._out.onfinish = null; n._out.cancel(); n._out = null;
+      if (n._next != null) n.innerHTML = n._next;
+    });
+  }
+
   go(i) {
     if (i < 0 || i > this.list.length || this.frozen) return;
     this.clear();
     this.probe(null);
     const els = this.slidesEl.children;
-    if (this.i >= 0 && els[this.i] && this.i !== i) {
-      const old = els[this.i];
-      old.classList.remove('on', 'landed', 'held', 'probing', 'ranked');
-      old.setAttribute('aria-hidden', 'true');
-      // It leaves in the time the stage takes to dip, rather than being switched off.
-      if (!this.reduced) {
-        if (this.leaving) this.leaving.el.classList.remove('out');
-        old.classList.add('out');
-        this.leaving = { el: old, t: 0.46 };                 // cleared by the reel's own clock (see tick)
-      }
-    }
+    // (Wanted again while it is still on its way out, a chapter comes back from its start.)
+    const back = this.leavings.findIndex((l) => l.el === els[i]);
+    if (back >= 0) { const [l] = this.leavings.splice(back, 1); this.gone(l.el, l.anims); void l.el.offsetWidth; }
+    // The chapter on screen lets go of its words, and this one waits for them (HAND, above).
+    const hand = this.i >= 0 && els[this.i] && this.i !== i && this.leave(els[this.i]) ? HAND : 0;
     this.i = i;
     this.elapsed = 0;
     this.hold = 0; this.seg = 0; this.feat = 0; this.focused = false; this.handOn = false; this.durOverride = 0;
@@ -1289,15 +1334,18 @@ export class Story {
     this.beats = null; this.beatK = -1; this.beatNext = Infinity; this.beatWords = null; this.beatWait = 0;
     if (this.i >= 0 && els[this.i]) els[this.i].querySelectorAll('video').forEach((v) => v.pause());
     const next = this.list[i];
-    this.lead = next && next.setup ? LEAD : 0;
+    this.lead = (next && next.setup ? LEAD : 0) + hand;
+    // The picture stays up while the words go and dips after them, so the stage reaches black as long after this
+    // chapter's clock starts as it always has.
+    const wait = hand && this.stage ? Math.max(0, hand + CUT - (this.stage.dip || CUT)) : 0;
     const el = els[i];
-    if (this.leaving && this.leaving.el === el) this.leaving = null;
     el.classList.remove('landed', 'held', 'out', 'probing', 'ranked', 'picked');
     // Its beats left it saying something else last time: start from its own words again.
     if (el._fresh == null) el._fresh = el.innerHTML;
     else if (el.dataset.beaten) { el.innerHTML = el._fresh; delete el.dataset.beaten; }
     el.classList.toggle('pre', this.lead > 0);
     el.style.setProperty('--lead', `${this.lead * 1000}ms`);
+    el.style.setProperty('--in', `${hand * 1000}ms`);        // how much of that is waiting for the last chapter's words
     if (this.lead) this.waits.push({ t: this.lead, fn: () => el.classList.remove('pre'), fired: false });
     el.classList.add('on');
     el.setAttribute('aria-hidden', 'false');
@@ -1317,7 +1365,7 @@ export class Story {
       this.setShot(['cases', {
         year: this.Y.year, at,
         items: this.list.map((x) => ({ id: x.id, kicker: x.kicker, big: x.big, rank: x.rank ? x.rank.text : x.chip || null })),
-      }], el);
+      }], el, wait);
       this.cb.onMood && this.cb.onMood(0.05);
       this.caption = null;
       return;
@@ -1325,7 +1373,7 @@ export class Story {
     const v = VIEW[c.id];
     this.caption = { kicker: c.kicker, big: c.big, bigLabel: '', quote: c.line, bigSerif: c.id === 'standing' };
     this.fit(el);
-    this.setShot(v.shot(c, this.Y), el);
+    this.setShot(v.shot(c, this.Y), el, wait);
     this.beats = v.beats ? v.beats(c, this.Y, el) : null;
     if (this.beats && !this.beats.length) this.beats = null;
     if (this.beats && v.beatAt != null) { this.beatNext = this.lead + v.beatAt; this.durOverride = this.planned(v); }
@@ -1334,11 +1382,11 @@ export class Story {
     this.stage && this.stage.setCaption(this.caption);
   }
 
-  setShot(shot, el = null) {
+  setShot(shot, el = null, wait = 0) {
     this.want = shot;
     this.wantWords = el ? this.wordsBand(el) : null;
     if (this.stage) this.stage.words = this.wantWords;
-    this.stage && this.stage.go(...shot);
+    this.stage && this.stage.go(shot[0], shot[1], wait);
   }
 
   /**
@@ -1379,7 +1427,10 @@ export class Story {
 
   tick(dt) {
     if (!this.active || this.frozen) return;                 // frozen: the share sheet is open over it
-    if (this.leaving && (this.leaving.t -= dt) <= 0) { this.leaving.el.classList.remove('out'); this.leaving = null; }
+    for (let k = this.leavings.length - 1; k >= 0; k--) {
+      const l = this.leavings[k];
+      if ((l.t -= dt) <= 0) { this.leavings.splice(k, 1); this.gone(l.el, l.anims); }
+    }
     this.advance(dt);
     const c = this.chapter;
     if (!c) return;
