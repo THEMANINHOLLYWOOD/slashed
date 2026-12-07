@@ -18,6 +18,7 @@ import { openShare } from './share.js';
 import { fontsReady } from './util.js';
 import { Sound } from './sound.js';
 import { Menu } from './menu.js';
+import { Ask } from './ask.js';
 // Liquid glass on the controls. Delete this one line to go back to plain type (see glass.css).
 import './glass.js';
 
@@ -125,6 +126,14 @@ party.cb.onStory = () => showJourney();
 const menu = new Menu($('#app'));
 const MENUS = { story: () => story.menuModel(), journey: () => journey.menuModel(), party: () => party.menuModel() };
 
+// Ask about your year (src/ask.js): a question about the year on screen, answered from it. The view waits underneath.
+const ask = new Ask($('#app'));
+const askHere = () => {
+  const m = MENUS[state.view] ? MENUS[state.view]() : null;
+  ask.show({ Y: getYear(state.year), pause: m && m.pause ? m.pause : null });
+};
+story.cb.onAsk = journey.cb.onAsk = party.cb.onAsk = askHere;
+
 // There is no sound switch on screen. M mutes it and brings it back.
 window.addEventListener('keydown', (e) => {
   if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input, textarea, [contenteditable]')) sfx.toggle();
@@ -162,6 +171,7 @@ function show(view) {
   state.view = view;
   document.body.dataset.view = view;
   menu.use(MENUS[view] || null);
+  ask.hide();
   for (const v of ['intro', 'story', 'hub', 'party', 'journey']) $('#' + v).classList.toggle('on', v === view);
   dunes.mood(MOODS[view]);
   sfx.scene(view);
@@ -383,7 +393,7 @@ function frame(now) {
       blade.render(dt);
       if (stage) {
         // The stage only listens to the pointer while it is the thing on screen.
-        stage.inputOn = state.view !== 'hub' && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open');
+        stage.inputOn = state.view !== 'hub' && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on');
         if (state.view !== 'hub' && !stage.lent) stage.update(dt);   // lent: the share sheet is stepping it
       }
       if (state.view === 'story') story.tick(dt);

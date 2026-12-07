@@ -6,14 +6,50 @@
 
 Binds to all interfaces so a phone on the same Wi-Fi can open
 http://<this-mac's-ip>:4173 for real-device testing.
+
+It also answers POST /api/ask the way the deployed site does, with the same code (slashed/api/ask.py). That needs
+the Anthropic SDK (`python3 -m pip install --user anthropic`) and a key: put ANTHROPIC_API_KEY=... in .env.local
+next to this file (it is never committed), or export it before starting the server. Without either, the chat
+says it isn't set up and everything else works as before.
 """
 import functools
 import http.server
+import importlib.util
 import os
 import sys
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "slashed")
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "slashed")
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 4173
+
+
+def load_env(path):
+    """KEY=value lines (quotes and comments allowed) into the environment, without overriding what is set."""
+    if not os.path.exists(path):
+        return
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            os.environ.setdefault(k.strip().removeprefix("export ").strip(), v.strip().strip("'\""))
+
+
+def load_ask():
+    """The chat endpoint, or None if the SDK isn't installed (then /api/ask says so)."""
+    try:
+        spec = importlib.util.spec_from_file_location("slashed_ask", os.path.join(ROOT, "api", "ask.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+    except ImportError as e:
+        sys.stderr.write(f"[slashed] /api/ask is off: {e}\n")
+        return None
+
+
+load_env(os.path.join(HERE, ".env.local"))
+ASK = load_ask()
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -23,6 +59,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         ".mjs": "text/javascript",
         ".webmanifest": "application/manifest+json",
     }
+
+    def do_POST(self):
+        if self.path.split("?")[0] != "/api/ask":
+            return self.send_error(404)
+        if ASK is None:
+            body = b"The chat isn't set up yet."
+            self.send_response(503)
+            self.send_header("Content-Type", "text/plain; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            return self.wfile.write(body)
+        ASK.serve(self)
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")

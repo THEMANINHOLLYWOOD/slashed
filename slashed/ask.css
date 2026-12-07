@@ -1,0 +1,110 @@
+/* Slashed — Ask about your year (src/ask.js). The same glass as the slash menu, words only, one gold accent. */
+
+.ask { position: fixed; inset: 0; z-index: 45; pointer-events: none; --kb: 0px; }
+
+/* Behind it the screen dims, and a tap there closes it. */
+.ask-scrim { position: absolute; inset: 0; background: rgba(4, 3, 2, 0); transition: background .4s var(--ease); }
+.ask.on .ask-scrim { pointer-events: auto; background: rgba(4, 3, 2, .5); }
+
+/* Phones: a sheet from the bottom, riding up on the keyboard. */
+.ask-panel {
+  position: absolute; left: 8px; right: 8px; bottom: calc(var(--kb) + var(--sab) + 8px);
+  height: min(560px, calc(100% - var(--kb) - var(--sat) - var(--sab) - 72px));
+  display: flex; flex-direction: column; border-radius: 30px; isolation: isolate; overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 250, 240, .07), rgba(255, 250, 240, .015) 40%), rgba(13, 10, 7, .8);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5) brightness(1.05); backdrop-filter: blur(28px) saturate(1.5) brightness(1.05);
+  box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .2), inset 0 0 24px rgba(255, 250, 240, .04), 0 30px 70px -24px rgba(0, 0, 0, .85);
+  transform: translate3d(0, 40px, 0) scale(.97); opacity: 0; filter: blur(8px); visibility: hidden;
+  transition: transform .5s var(--ease), opacity .3s var(--ease), filter .4s var(--ease), visibility 0s linear .5s, bottom .25s var(--ease), height .25s var(--ease);
+}
+.ask-panel::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .08) 26%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, .05) 76%, rgba(255, 255, 255, .2));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.ask.on .ask-panel {
+  transform: none; opacity: 1; filter: none; visibility: visible; pointer-events: auto;
+  transition: transform .62s var(--spring), opacity .3s var(--ease), filter .4s var(--ease), bottom .25s var(--ease), height .25s var(--ease);
+}
+/* Wide screens: a panel down the right, the year still in view to its left. */
+@media (min-width: 820px) and (min-aspect-ratio: 1/1) {
+  .ask-panel { left: auto; right: 12px; top: calc(var(--sat) + 12px); bottom: 12px; width: min(440px, 38vw); height: auto; transform: translate3d(32px, 0, 0); }
+}
+
+.ask-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 0 24px; }
+.ask-x { width: 40px; height: 40px; display: grid; place-items: center; color: var(--ink-2); }
+.ask-x svg { width: 17px; height: 17px; }
+.ask-x:not(.lg) { border-radius: 50%; background: rgba(255, 250, 240, .06); box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .2); }
+.lg.lg-round.ask-x { width: 40px; min-width: 40px; height: 40px; }
+
+/* What has been asked and answered. Its edges fade, so nothing is cut by a line. */
+.ask-log {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 10px 24px 18px;
+  -webkit-mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 18px), transparent); mask: linear-gradient(transparent, #000 14px, #000 calc(100% - 18px), transparent);
+}
+.ask-log::-webkit-scrollbar { display: none; }
+
+/* Empty: one line, and a few questions to start from. */
+.ask-hello h2 { margin: 6px 0 0; font: 400 30px/1.06 var(--display); letter-spacing: -.014em; color: var(--ink); text-wrap: balance; }
+.ask-hello h2 em { color: var(--gold); }
+.ask-hello p { margin: 10px 0 18px; font: 400 13.5px/1.4 var(--sans); color: var(--ink-3); }
+.ask-sugs { margin: 0; padding: 0; list-style: none; }
+.ask-sugs button { display: block; width: 100%; padding: 11px 0; text-align: left; border-top: .5px solid var(--hair); font: 400 18px/1.2 var(--display); color: var(--ink-2); transition: color .2s, opacity .2s; }
+.ask.on .ask-hello h2, .ask.on .ask-hello p, .ask.on .ask-sugs li { animation: ask-in .6s var(--ease) both; }
+.ask.on .ask-hello p { animation-delay: .06s; }
+.ask.on .ask-sugs li { animation-delay: calc(.12s + var(--i) * 45ms); }
+
+/* A question in the display face; its answer under it, plainly. */
+.ask-turn { animation: ask-in .5s var(--ease) both; }
+.ask-turn + .ask-turn { margin-top: 26px; }
+.ask-q { margin: 4px 0 8px; font: 400 22px/1.15 var(--display); letter-spacing: -.01em; color: var(--ink); overflow-wrap: anywhere; }
+.ask-a { margin: 0; font: 400 15.5px/1.55 var(--sans); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ask-a.err { color: var(--ink-3); }
+.ask-caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 2px; vertical-align: -.16em; border-radius: 1px; background: var(--gold); box-shadow: 0 0 8px rgba(240, 191, 82, .6); }
+
+/* Waiting for the first words: three gold points breathing. */
+.ask-dots { display: inline-flex; gap: 5px; padding: 8px 0; }
+.ask-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); animation: ask-dot 1.2s var(--ease-io) infinite; }
+.ask-dots i:nth-child(2) { animation-delay: .15s; }
+.ask-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes ask-dot { 0%, 100% { opacity: .2; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+
+/* The question box: a glass pill, and a gold disc to send it once there is something to send. */
+.ask-form {
+  flex: none; display: flex; align-items: center; gap: 6px; height: 52px; margin: 0 10px 10px; padding: 0 6px 0 20px; border-radius: 26px;
+  background: rgba(255, 250, 240, .055);
+  box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .2), inset 0 1px 0 rgba(255, 255, 255, .07);
+  transition: box-shadow .3s var(--ease), background .3s var(--ease);
+}
+.ask-form:focus-within { background: rgba(255, 250, 240, .075); box-shadow: inset 0 0 0 .5px rgba(240, 191, 82, .55), inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 4px rgba(240, 191, 82, .07); }
+.ask-in { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; font: 400 16px/1.2 var(--sans); color: var(--ink); caret-color: var(--gold); }
+.ask-in::placeholder { color: var(--ink-3); }
+.ask-send {
+  flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%;
+  color: #1c1306; background: linear-gradient(180deg, var(--gold-hi), var(--gold) 62%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), inset 0 -1px 2px rgba(120, 70, 0, .3), 0 6px 16px -4px rgba(240, 191, 82, .5);
+  transition: opacity .25s var(--ease), transform .4s var(--spring), filter .25s var(--ease);
+}
+.ask-send svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ask-send:disabled { opacity: .22; filter: saturate(.2); transform: scale(.9); }
+.ask-form.busy .ask-send { opacity: .22; }
+
+@media (hover: hover) {
+  .ask-sugs button:hover { color: var(--gold-hi); }
+  .ask-send:not(:disabled):hover { filter: brightness(1.08); }
+}
+.ask-sugs button:active { opacity: .55; }
+.ask-send:not(:disabled):active { transform: scale(.92); }
+
+@keyframes ask-in { from { opacity: 0; transform: translate3d(0, 8px, 0); } }
+
+@media (max-height: 560px) {
+  .ask-hello h2 { font-size: 24px; }
+  .ask-sugs button { padding: 8px 0; font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ask-panel, .ask.on .ask-panel { transition: opacity .2s, visibility 0s; transform: none; filter: none; }
+  .ask.on .ask-hello h2, .ask.on .ask-hello p, .ask.on .ask-sugs li, .ask-turn { animation: none; }
+  .ask-dots i { animation-duration: 2.4s; }
+}

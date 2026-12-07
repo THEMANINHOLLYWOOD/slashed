@@ -46,9 +46,15 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   digits quickly for 10 and up), Esc leaves. A quick flick down also leaves.
 - **One control.** The reel, Story and the party show the year and one glass
   disc at the top right with a gold slash in it (`src/menu.js`, `menu.css`).
-  Tap it and it opens into a small panel: share, your stats, every chapter (or stop) to go straight to, the other ways through the
+  Tap it and it opens into a small panel: share, your stats, ask about your
+  year, every chapter (or stop) to go straight to, the other ways through the
   year and the way out. Along the bottom a thin glass rail with a gold fill
   shows how far through you are; a tap on it goes to that part of the year.
+- **Ask about your year.** From the slash menu: a question in, the answer
+  written in as it comes (`src/ask.js`, `ask.css`, and the server side in
+  `api/ask.py`). It answers only from the year on screen, which the page sends
+  as plain text with each question; the server asks Claude with its own key, which
+  never reaches the page. See "The chat" below to switch it on.
 - **The deep dive.** "Your stats" in the slash menu opens the books
   behind the chapter on screen ("All 11 countries", "Every month", "Top ten
   days", "Every hour"…): its headline figures, then one row per country, month,
@@ -533,13 +539,16 @@ The views do not know about sound. They report what happens (`onChapter`,
 ## Layout
 
 ```
-serve.py            static server (no caching)
+serve.py            local server (no caching); also answers /api/ask with slashed/api/ask.py
 tools/
   bake_card.py      Blender script: bakes the card asset into texture maps
 slashed/
   index.html
+  api/ask.py        the chat's server side (a Vercel Python function; serve.py runs it locally)
+  requirements.txt  what that function needs (the anthropic SDK)
   styles.css        tokens, the pack screen, the reel, the chapter cards
   menu.css          the slash in the corner, its panel, the rail along the bottom
+  ask.css           Ask about your year
   dive.css          the deep dive
   glass.css         liquid glass on the controls
   hub.css           the overview page and the share sheet
@@ -570,6 +579,7 @@ slashed/
     journey.js      Story: where the train is, and what each stop says
     rails.js        Story: the viaduct, the train and the pop-up stops
     menu.js         the one control: the slash in the corner and its panel
+    ask.js          Ask about your year: the panel, and the year written out for it
     dive.js         the deep dive: every figure behind the chapter on screen
     glass.js        liquid glass, applied to the controls by selector
     globe.js        the globe
@@ -587,6 +597,24 @@ slashed/
     spatial.js      360° sky + floating captions for spatial mode
     util.js         formatting, easing, fonts, icons
 ```
+
+## The chat
+
+"Ask about your year" needs an Anthropic API key on the server. The page never
+sees it.
+
+- **Live (Vercel):** in the project's Settings → Environment Variables, add
+  `ANTHROPIC_API_KEY`, then redeploy. The function is `slashed/api/ask.py`
+  (deployed as `/api/ask`, since the deploy's root is `slashed/`).
+- **Locally:** put `ANTHROPIC_API_KEY=...` in `.env.local` beside `serve.py`
+  (it is git-ignored) and restart `python3 serve.py`. It needs the SDK:
+  `python3 -m pip install --user anthropic`.
+
+Without a key the panel opens and says the chat isn't set up yet. It uses
+`claude-opus-5-5` at low effort, streams the answer, caches the year between
+questions, and refuses requests from other sites, long questions and long
+histories. The endpoint is public and has no rate limit of its own, so give the
+key a monthly spend limit in the Anthropic console.
 
 ## Checking that nothing runs off screen
 
