@@ -17,6 +17,7 @@ import { Journey } from './journey.js';
 import { openShare } from './share.js';
 import { fontsReady } from './util.js';
 import { Sound } from './sound.js';
+import { Menu } from './menu.js';
 // Liquid glass on the controls. Delete this one line to go back to plain type (see glass.css).
 import './glass.js';
 
@@ -112,7 +113,17 @@ const party = new Party($('#party'), {
 });
 
 // Story: the year as a ride down a paper line (src/journey.js, shot `rails`).
-const journey = new Journey($('#journey'), { onClose: () => showHub(), onStop: (i) => sfx.chapter({ i, id: 'journey' }), ...counting });
+const journey = new Journey($('#journey'), {
+  onClose: () => showHub(), onStop: (i) => sfx.chapter({ i, id: 'journey' }), ...counting,
+  onReel: () => startReel(), onParty: () => showParty(), onShare: () => share(),
+});
+// Party and Story reach the rest of the year from the slash menu too.
+party.cb.onReel = () => startReel();
+party.cb.onStory = () => showJourney();
+
+// The one control on the reel, Story and the party: a slash in the top-right corner (src/menu.js).
+const menu = new Menu($('#app'));
+const MENUS = { story: () => story.menuModel(), journey: () => journey.menuModel(), party: () => party.menuModel() };
 
 // There is no sound switch on screen. M mutes it and brings it back.
 window.addEventListener('keydown', (e) => {
@@ -150,6 +161,7 @@ function show(view) {
   if (stage && state.view === 'hub' && view !== 'hub') stage.dark();
   state.view = view;
   document.body.dataset.view = view;
+  menu.use(MENUS[view] || null);
   for (const v of ['intro', 'story', 'hub', 'party', 'journey']) $('#' + v).classList.toggle('on', v === view);
   dunes.mood(MOODS[view]);
   sfx.scene(view);
@@ -371,7 +383,7 @@ function frame(now) {
       blade.render(dt);
       if (stage) {
         // The stage only listens to the pointer while it is the thing on screen.
-        stage.inputOn = state.view !== 'hub' && !document.querySelector('.sheet-backdrop');
+        stage.inputOn = state.view !== 'hub' && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open');
         if (state.view !== 'hub' && !stage.lent) stage.update(dt);   // lent: the share sheet is stepping it
       }
       if (state.view === 'story') story.tick(dt);

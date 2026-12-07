@@ -169,10 +169,12 @@ body.no-3d .slash-it { bottom: 46vh; }
 #story[data-slide="mix"]::before, #story[data-slide="agents"]::before { opacity: .45; }
 
 /* The only chrome: slashes for progress — each one a way back to its chapter. */
-.reel-chrome { position: absolute; inset: 0; max-width: min(620px, 76vh); margin: 0 auto; z-index: 5; pointer-events: none; transition: opacity .3s; }
+/* The chrome covers the window; the slashes line up with the column of type, the two discs sit in the window's corners. */
+.reel-chrome { position: absolute; inset: 0; z-index: 5; pointer-events: none; transition: opacity .3s; }
 .reel-chrome > * { pointer-events: auto; }
 #story.held .reel-chrome { opacity: .2; }
 .ticks { position: absolute; top: calc(var(--sat) + 14px); left: calc(var(--pad) - 4px); display: flex; }
+.reel-chrome .ticks { left: max(calc(var(--pad) - 4px), calc((100% - min(620px, 76vh)) / 2 + var(--pad) - 4px)); }
 .tick { position: relative; width: 12px; height: 38px; display: grid; place-items: center; cursor: pointer; }
 .tick i { position: relative; display: block; width: 3px; height: 18px; border-radius: 2px; background: rgba(245, 239, 226, .2); transform: skewX(-22deg); overflow: hidden; transition: height .5s var(--spring), background .3s var(--ease); }
 .tick b { position: absolute; inset: 0; background: var(--gold); transform-origin: 50% 100%; transform: scaleY(0); }
@@ -180,17 +182,14 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* On a desk each slash shows its number (the key that goes there) once the cursor is on the row. */
 .tick::after { content: attr(data-n); position: absolute; top: 100%; left: 50%; transform: translate(-50%, -2px); font: 500 8.5px/1 var(--mono); color: var(--ink-3); opacity: 0; transition: opacity .35s var(--ease), transform .45s var(--ease); pointer-events: none; }
 @media (hover: hover) { .ticks:hover .tick::after { opacity: 1; transform: translate(-50%, 2px); } .ticks:hover .tick.now::after { color: var(--gold); } }
-.reel-actions { position: absolute; top: calc(var(--sat) + 11px); right: 12px; display: flex; align-items: center; }
-.exit-btn { display: none; padding: 0 12px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
-.share-btn { visibility: hidden; color: var(--gold); }
-#story.can-share .share-btn { visibility: visible; animation: rise .8s var(--ease) 2.2s both; }
+/* The only other control is the slash in the top-right corner (menu.css), and the rail along the bottom. */
 
 /* The column is never wider than the window is tall allows: type is sized off the
    column, so a short window gets smaller type instead of type that runs off it. */
 .slides { position: absolute; inset: 0; max-width: min(620px, 76vh); margin: 0 auto; container-type: inline-size; pointer-events: none; }
 .slide {
   --top: calc(var(--sat) + 66px);
-  --bottom: calc(var(--sab) + 34px);
+  --bottom: calc(var(--sab) + 48px);   /* clear of the rail along the bottom (menu.css) */
   position: absolute; inset: 0; display: none;
   text-shadow: 0 1px 30px rgba(0, 0, 0, .8);
 }
@@ -542,9 +541,8 @@ body.no-3d .slash-it { bottom: 46vh; }
   background: linear-gradient(180deg, rgba(var(--scrim), .6) 0, rgba(var(--scrim), 0) 26%, rgba(var(--scrim), 0) 60%, rgba(var(--scrim), .8) 100%);
 }
 .party { position: absolute; inset: 0; max-width: min(620px, 76vh); margin: 0 auto; container-type: inline-size; --top: calc(var(--sat) + 66px); --bottom: calc(var(--sab) + 34px); text-shadow: 0 1px 30px rgba(0, 0, 0, .8); }
-.party-top { position: absolute; z-index: 3; top: calc(var(--sat) + 11px); left: 12px; right: 12px; display: flex; align-items: center; justify-content: space-between; }
-.party-top .bare { padding: 0 12px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; }
-.party-step { padding-right: 12px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.party-top { position: absolute; z-index: 3; top: calc(var(--sat) + 11px); left: 12px; right: 68px; height: 44px; display: flex; align-items: center; justify-content: flex-start; }
+.party-step { padding-left: 12px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
 
 /* One screen at a time. The one that is up leaves first (a short fade, sinking a little); then the next rises. */
 .party [data-phase] { display: none; transition: opacity .22s ease, transform .26s ease, filter .22s ease; }
@@ -652,7 +650,6 @@ button.pr-n { color: var(--gold); cursor: pointer; }
 body.spatial #dunes { visibility: hidden; }
 body.spatial #story::before, body.spatial .slides, body.spatial .probe { display: none; }
 body.spatial #story { cursor: grab; }
-body.spatial .exit-btn { display: grid; }
 
 /* ---------------------------------------------------------------- sideways */
 /* The reel is an upright format. A phone on its side gets asked to turn back. */
@@ -666,7 +663,7 @@ body.spatial .exit-btn { display: grid; }
 /* ------------------------------------------------------------- adaptations */
 
 @media (max-height: 700px) {
-  .slide { --top: calc(var(--sat) + 58px); --bottom: calc(var(--sab) + 22px); }
+  .slide { --top: calc(var(--sat) + 58px); --bottom: calc(var(--sab) + 38px); }
   .poster { font-size: 21cqw; }
   .ranks li { padding: 4px 0; }
   .s-index .cc { padding: 8px 10px; border-radius: 7px; }
@@ -682,8 +679,9 @@ body.spatial .exit-btn { display: grid; }
   /* Wide screens: four cards across so the index never outgrows the height. */
   .s-index .cc-grid { --cols: 4; }
   /* …and the slashes sit on the centre line of the window, over the stage. */
-  .ticks { left: 0; right: 0; justify-content: center; }
+  .ticks, .reel-chrome .ticks { left: 0; right: 0; justify-content: center; }
 }
+
 @media (hover: hover) {
   .cta:hover, .link:hover, .orb:hover, .bare:hover, .skip:hover { opacity: .7; }
   .segs button:hover { color: var(--ink); }

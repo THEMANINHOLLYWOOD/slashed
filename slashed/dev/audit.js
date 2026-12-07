@@ -46,6 +46,10 @@ export async function audit() {
 
   function check(where, root, { vertical = true, skip = '' } = {}) {
     const W = innerWidth, H = innerHeight;
+    // The controls on screen (the slash in the corner, the rail along the bottom): no words may run under them.
+    const corners = [...document.querySelectorAll('.slash-menu.on:not(.open) .slash-btn, .view.on .pline')]
+      .filter((b) => b.checkVisibility && b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+      .map((b) => ({ b, r: b.getBoundingClientRect(), name: b.classList[1] || b.className }));
     for (const el of root.querySelectorAll('*')) {
       let text = false;
       for (const n of el.childNodes) if (n.nodeType === 3 && n.textContent.trim()) { text = true; break; }
@@ -60,6 +64,10 @@ export async function audit() {
       if (r.right > W + 1) why.push(`${Math.round(r.right - W)}px off the right`);
       if (vertical && r.top < -1) why.push(`${Math.round(-r.top)}px off the top`);
       if (vertical && r.bottom > H + 1) why.push(`${Math.round(r.bottom - H)}px off the bottom`);
+      for (const k of corners) {
+        if (k.b.contains(el)) continue;
+        if (r.left < k.r.right - 2 && r.right > k.r.left + 2 && r.top < k.r.bottom - 2 && r.bottom > k.r.top + 2) why.push(`under the ${k.b.classList.contains('pline') ? 'rail' : 'slash'}`);
+      }
       for (let a = el; a && a !== root; a = a.parentElement) {
         const cs = getComputedStyle(a);
         if (/(hidden|clip)/.test(cs.overflowX)) {
@@ -111,6 +119,21 @@ export async function audit() {
       // What the chapter says by itself after its figure lands, one beat at a time (story.js).
       while (story.beats && story.beatK < story.beats.length - 1) { story.playBeat(); await look(`${where} beat ${story.beatK}`); }
       if (c.id === 'agents') for (const b of slide().querySelectorAll('[data-seg]')) { b.click(); await look(`${where} ${b.textContent}`); }
+      // The deep dive (dive.js): its panel, then rows picked in turn (every country; elsewhere the first, middle and
+      // last), with the reel's words saying what each one is. The panel scrolls, so only sideways overflow counts in it.
+      const D = story.dive;
+      if (D && D.books) {
+        D.show(); run(30); await settle();
+        check(`${where} dive`, D.el, { vertical: false });
+        const rows = D.books.rows;
+        const ks = c.id === 'map' ? rows.map((_, k) => k) : [...new Set([0, Math.floor(rows.length / 2), rows.length - 1])].filter((k) => rows[k]);
+        for (const k of ks) {
+          D.pick(k); run(14); await settle();
+          check(`${where} dive · ${rows[k].name}`, D.el, { vertical: false });
+          check(`${where} dive · ${rows[k].name} (words)`, document.getElementById('story'));
+        }
+        D.hide(); run(10); await settle();
+      }
     }
     story.go(story.list.length);
     await look(`${tag} index`);

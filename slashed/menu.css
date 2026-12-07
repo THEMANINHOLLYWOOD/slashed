@@ -1,0 +1,106 @@
+/* Slashed — the slash in the corner and what it opens (src/menu.js). Liquid glass, words only, one gold accent. */
+
+.slash-menu { position: fixed; inset: 0; z-index: 40; pointer-events: none; display: none; }
+.slash-menu.on { display: block; }
+
+/* The control: a glass disc with one gold slash in it, like the slashes along the top. Open, it is a ✕. */
+.slash-btn { position: absolute; top: calc(var(--sat) + 11px); right: 12px; width: 44px; height: 44px; display: grid; place-items: center; pointer-events: auto; color: var(--gold); animation: mn-fade .9s var(--ease) 1s both; }
+.slash-btn svg { width: 24px; height: 24px; overflow: visible; }
+.slash-btn path { fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; transform-box: fill-box; transform-origin: center; transition: transform .55s var(--spring), opacity .3s var(--ease); }
+.slash-btn .s1 { transform: rotate(22deg); }
+.slash-btn .s2 { transform: rotate(-45deg) scaleY(0); opacity: 0; }
+.slash-menu.open .slash-btn { color: var(--ink); }
+.slash-menu.open .slash-btn .s1 { transform: rotate(45deg) scaleY(.82); }
+.slash-menu.open .slash-btn .s2 { transform: rotate(-45deg) scaleY(.82); opacity: 1; }
+/* Without the glass (glass.js removed) it is still a finished control. */
+.slash-btn:not(.lg) { border-radius: 50%; background: rgba(14, 12, 10, .4); box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .2); }
+
+/* Behind the panel: the screen dims a little, and a tap there closes it (and never reaches the view). */
+.mn-scrim { position: absolute; inset: 0; background: rgba(4, 3, 2, 0); transition: background .4s var(--ease); }
+.slash-menu.open .mn-scrim { pointer-events: auto; background: rgba(4, 3, 2, .42); }
+
+/* The panel: glass, a little darker than the controls so long lists stay easy to read over the bright stage. */
+.mn {
+  position: absolute; top: calc(var(--sat) + 64px); right: 12px; width: min(340px, calc(100vw - 24px));
+  max-height: calc(100% - var(--sat) - var(--sab) - 88px); display: flex; flex-direction: column;
+  border-radius: 26px; isolation: isolate; overflow: hidden;
+  background: linear-gradient(180deg, rgba(255, 250, 240, .07), rgba(255, 250, 240, .015) 40%), rgba(13, 10, 7, .78);
+  -webkit-backdrop-filter: blur(28px) saturate(1.5) brightness(1.05); backdrop-filter: blur(28px) saturate(1.5) brightness(1.05);
+  box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .2), inset 0 0 24px rgba(255, 250, 240, .04), 0 30px 70px -24px rgba(0, 0, 0, .85);
+  transform-origin: calc(100% - 22px) -42px; transform: scale(.6); opacity: 0; filter: blur(8px); visibility: hidden;
+  transition: transform .5s var(--ease), opacity .3s var(--ease), filter .4s var(--ease), visibility 0s linear .5s;
+}
+.mn::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .08) 26%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, .05) 76%, rgba(255, 255, 255, .2));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.slash-menu.open .mn { transform: none; opacity: 1; filter: none; visibility: visible; pointer-events: auto; transition: transform .62s var(--spring), opacity .3s var(--ease), filter .4s var(--ease); }
+.mn-in {
+  flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 16px 22px 14px;
+  /* A long list fades into the foot instead of being cut by its line. */
+  -webkit-mask: linear-gradient(#000 calc(100% - 20px), transparent); mask: linear-gradient(#000 calc(100% - 20px), transparent);
+}
+.mn-in::-webkit-scrollbar { display: none; }
+
+/* What can be done here: a few words, the first in gold. */
+.mn-acts { display: flex; flex-direction: column; }
+.mn-act { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 0; text-align: left; font: 400 26px/1.08 var(--display); letter-spacing: -.012em; color: var(--ink); transition: opacity .2s; }
+.mn-act.gold { color: var(--gold); font-style: italic; }
+.mn-act small { flex: none; font: 500 10px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); font-style: normal; }
+
+/* Every chapter (or stop), to go straight to. */
+.mn-k { margin: 18px 0 6px; }
+.mn-list { margin: 0; }
+.mn-it { display: grid; grid-template-columns: 2.2em minmax(0, 1fr) auto; align-items: baseline; gap: 10px; width: 100%; padding: 8px 0; text-align: left; border-top: .5px solid var(--hair); color: var(--ink-2); transition: color .2s; }
+.mn-n { font: 500 10.5px/1 var(--mono); letter-spacing: .08em; color: var(--ink-3); }
+.mn-l { min-width: 0; font: 400 18px/1.15 var(--display); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-v { max-width: 9em; font: 500 11.5px/1 var(--mono); letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-it.on .mn-l, .mn-it.on .mn-v, .mn-it.on .mn-n { color: var(--gold); }
+
+/* The other ways through the year, in a row, and (last) the way out. */
+.mn-foot { flex: none; display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0 22px; padding: 10px 0 14px; border-top: .5px solid var(--hair); }
+.mn-foot[hidden] { display: none; }
+.mn-link { padding: 6px 0; font: 400 19px/1.1 var(--display); color: var(--ink-2); transition: color .2s; }
+.mn-link:last-child { color: var(--ink-3); }
+
+@media (hover: hover) {
+  .mn-act:hover, .mn-link:hover, .mn-it:hover .mn-l { color: var(--gold-hi); }
+  .mn-act.gold:hover { color: var(--gold-hi); }
+}
+.mn-act:active, .mn-it:active, .mn-link:active { opacity: .55; }
+
+/* Its contents come in one after another. */
+.slash-menu.open .mn-act, .slash-menu.open .mn-list li { animation: mn-in .55s var(--ease) both; }
+.slash-menu.open .mn-act { animation-delay: calc(.06s + var(--i) * 45ms); }
+.slash-menu.open .mn-list li { animation-delay: calc(.14s + var(--i) * 18ms); }
+@keyframes mn-in { from { opacity: 0; transform: translate3d(0, 6px, 0); } }
+/* (Fades only: these keep their own transforms, the glass's press swell and the rail's centring.) */
+@keyframes mn-fade { from { opacity: 0; filter: blur(8px); } }
+
+/* ------------------------------------------------------------- the line along the bottom: how far through */
+/* A thin glass rail with a gold fill, like the slashes along the top. A tap on it goes to that part of the year. */
+.pline {
+  position: absolute; z-index: 5; left: var(--pad); right: var(--pad); bottom: calc(var(--sab) + 8px); height: 26px;
+  padding: 0; pointer-events: auto; -webkit-tap-highlight-color: transparent; animation: mn-fade 1s var(--ease) 1.2s both;
+}
+.pline::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 11px; height: 4px; border-radius: 4px;
+  background: rgba(255, 250, 240, .1);
+  -webkit-backdrop-filter: blur(6px) saturate(1.6); backdrop-filter: blur(6px) saturate(1.6);
+  box-shadow: inset 0 0 0 .5px rgba(255, 250, 240, .22), inset 0 1px 0 rgba(255, 255, 255, .14), 0 2px 8px rgba(0, 0, 0, .35);
+}
+.pline i {
+  position: absolute; left: 0; top: 11px; height: 4px; width: 100%; border-radius: 4px;
+  background: linear-gradient(90deg, rgba(240, 191, 82, .55), var(--gold) 55%, var(--gold-hi));
+  box-shadow: 0 0 12px rgba(240, 191, 82, .45), inset 0 1px 0 rgba(255, 244, 214, .7);
+  transform-origin: left; transform: scaleX(var(--p, 0));
+}
+@media (min-aspect-ratio: 1/1) { .pline { left: 50%; right: auto; width: min(520px, calc(100% - 48px)); transform: translateX(-50%); } }
+@media (max-height: 700px) { .pline { bottom: calc(var(--sab) + 4px); } }
+body.spatial .pline { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mn, .slash-menu.open .mn { transition: opacity .2s, visibility 0s; transform: none; filter: none; }
+  .slash-menu.open .mn-act, .slash-menu.open .mn-list li { animation: none; }
+}

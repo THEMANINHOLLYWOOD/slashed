@@ -118,6 +118,24 @@ const PLACES = {
   au: { name: 'Australia', city: 'Sydney', lat: -33.87, lon: 151.21 },
 };
 
+// What each place means in the books. `cur`/`sym`: the money paid there; `rate`: units of it to the dollar (a fixed
+// demo rate); `tz`: hours ahead of HQ in New York in winter; `cat`: what the business mostly bought there; `w`: how
+// much of the money abroad goes there, before the year's own jitter.
+const BOOKS = {
+  ca: { cur: 'CAD', sym: 'CA$', rate: 1.37, tz: 0, cat: 'inventory', w: 1.5 },
+  mx: { cur: 'MXN', sym: 'MX$', rate: 18.6, tz: -1, cat: 'inventory', w: 1.3 },
+  gb: { cur: 'GBP', sym: '£', rate: 0.79, tz: 5, cat: 'saas', w: 2 },
+  ie: { cur: 'EUR', sym: '€', rate: 0.92, tz: 5, cat: 'ads', w: 1.7 },
+  nl: { cur: 'EUR', sym: '€', rate: 0.92, tz: 6, cat: 'inventory', w: 1 },
+  de: { cur: 'EUR', sym: '€', rate: 0.92, tz: 6, cat: 'saas', w: 0.9 },
+  ae: { cur: 'AED', sym: 'AED ', rate: 3.67, tz: 9, cat: 'travel', w: 0.45 },
+  in: { cur: 'INR', sym: '₹', rate: 84.2, tz: 10.5, cat: 'saas', w: 0.8 },
+  sg: { cur: 'SGD', sym: 'S$', rate: 1.34, tz: 13, cat: 'inventory', w: 0.6 },
+  jp: { cur: 'JPY', sym: '¥', rate: 152, tz: 14, cat: 'inventory', w: 0.7 },
+  au: { cur: 'AUD', sym: 'A$', rate: 1.52, tz: 16, cat: 'ads', w: 0.4 },
+};
+const EARTH = 24901;   // miles round the equator
+
 const PROFILE = {
   2026: {
     spend: 4821930, cards: 1284, firstCard: 0, ticket: 118,
@@ -221,6 +239,50 @@ function buildMonth(Y, m) {
   };
 }
 
+/**
+ * The places a year paid, each with its own books: what went there (it adds up to the year's money abroad), in how
+ * many payments, in which months, its biggest and its first payment, its money and its clock against HQ's.
+ */
+function placesOf(year, P, prior) {
+  const rnd = mulberry32(year * 131 + 7);
+  const total = Math.round(P.spend * P.crossBorder);
+  const was = prior ? new Set(prior.places) : null;
+  const amounts = allocate(total, P.places.map((id) => BOOKS[id].w * (0.75 + 0.5 * rnd())));
+  const out = P.places.map((id, i) => {
+    const B = BOOKS[id], at = PLACES[id], amount = amounts[i];
+    const mi = Math.round(miles(account.hq, at));
+    const isNew = !!was && !was.has(id);
+    // Places that are old friends are paid from January; a new one starts later in the year.
+    const from = isNew ? 2 + Math.floor(rnd() * 7) : rnd() < 0.7 ? 0 : 1 + Math.floor(rnd() * 2);
+    const monthly = allocate(amount, SEASON.map((s, m) => (m < from || (m > from && rnd() < 0.1) ? 0 : s * (0.4 + 1.2 * rnd()))));
+    const months = monthly.filter((v) => v > 0).length;
+    const ticket = P.ticket * (1.2 + 2.6 * rnd()) * (1 + mi / 9000);
+    const payments = Math.max(months, Math.round(amount / ticket));
+    let bm = 0;
+    monthly.forEach((v, m) => { if (v > monthly[bm]) bm = m; });
+    const fm = monthly.findIndex((v) => v > 0);
+    const big = Math.min(monthly[bm], Math.round((amount / payments) * (3 + 5 * rnd()) / 10) * 10);
+    const bd = 1 + Math.floor(rnd() * daysIn(year, bm)), fd = 1 + Math.floor(rnd() * Math.min(12, daysIn(year, fm)));
+    // Their working day (9 to 5 there) against HQ's night (10 pm to 6 am): the share of it that lands while New York sleeps.
+    let asleep = 0;
+    for (let h = 9; h < 17; h++) { const at0 = (((h - Math.round(B.tz)) % 24) + 24) % 24; if (at0 >= 22 || at0 < 6) asleep++; }
+    return {
+      id, ...at, miles: mi, amount, payments, monthly, months,
+      ticket: Math.round(amount / payments),
+      biggest: { amount: big, month: bm, label: `${MONTHS_LONG[bm]} ${bd}` },
+      first: { month: fm, label: `${MONTHS_LONG[fm]} ${fd}` },
+      cur: B.cur, sym: B.sym, rate: B.rate, local: Math.round(amount * B.rate),
+      tz: B.tz, asleep: asleep / 8,
+      flight: Math.round(mi / 500 + 0.7),
+      cat: B.cat, catLabel: CAT_LABEL[B.cat],
+      vendors: Math.max(1, Math.round((1 + 11 * (amount / Math.max(...amounts))) * (0.7 + 0.6 * rnd()))),
+      isNew,
+    };
+  });
+  [...out].sort((a, b) => b.amount - a.amount).forEach((c, k) => { c.rank = k + 1; c.share = c.amount / Math.max(1, total); });
+  return out.sort((a, b) => b.miles - a.miles);
+}
+
 function build(year) {
   const P = PROFILE[year];
   const rnd = mulberry32(year * 7919 + 13);
@@ -267,10 +329,18 @@ function build(year) {
   const quarters = [0, 1, 2, 3].map((q) => spendM[q * 3] + spendM[q * 3 + 1] + spendM[q * 3 + 2]);
   const hardestQuarter = quarters.indexOf(Math.max(...quarters)) + 1;
 
-  // ---- map
-  const countries = P.places
-    .map((id) => ({ id, ...PLACES[id], miles: Math.round(miles(account.hq, PLACES[id])) }))
-    .sort((a, b) => b.miles - a.miles);
+  // ---- map: every place paid, with its own year (money, payments, clock), farthest first
+  const countries = placesOf(year, P, prior);
+  const abroad = {
+    amount: countries.reduce((a, c) => a + c.amount, 0),
+    payments: countries.reduce((a, c) => a + c.payments, 0),
+    // Every payment abroad as a trip from HQ: how far they went between them.
+    paymentMiles: countries.reduce((a, c) => a + c.payments * c.miles, 0),
+    zones: new Set([0, ...countries.map((c) => c.tz)]).size,
+    top: countries.reduce((a, c) => (!a || c.amount > a.amount ? c : a), null),
+    newest: countries.filter((c) => c.isNew).sort((a, b) => b.first.month - a.first.month)[0] || null,
+  };
+  abroad.laps = abroad.paymentMiles / EARTH;
 
   // ---- time on Slash: hours signed in, by week
   const wk = Array.from({ length: 52 }, (_, i) => (0.55 + 0.9 * rnd()) * (0.8 + 2.4 * SEASON[Math.min(11, Math.floor(i / 4.34))] * 4));
@@ -305,7 +375,7 @@ function build(year) {
     hours, peakHour, peakShare: hours[peakHour], lateShare,
     hardestQuarter, streak: P.streak,
     // map
-    hq: account.hq, countries, crossBorder: P.crossBorder,
+    hq: account.hq, countries, crossBorder: P.crossBorder, abroad,
     // agents
     agents, automation: P.automation,
     // standing

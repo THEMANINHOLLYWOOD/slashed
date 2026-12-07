@@ -43,8 +43,27 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   for four seconds (a picked month for seven). Between chapters the lens keeps
   moving forward through the dip to black (`push` in `scene.js`). Keys: → ↓ D S
   or space on, ← ↑ A W back, a number goes straight to that chapter (type two
-  digits quickly for 10 and up), Esc leaves; there is a small Exit beside Share.
-  A quick flick down also leaves.
+  digits quickly for 10 and up), Esc leaves. A quick flick down also leaves.
+- **One control.** The reel, Story and the party show the year and one glass
+  disc at the top right with a gold slash in it (`src/menu.js`, `menu.css`).
+  Tap it and it opens into a small panel: share, your stats, every chapter (or stop) to go straight to, the other ways through the
+  year and the way out. Along the bottom a thin glass rail with a gold fill
+  shows how far through you are; a tap on it goes to that part of the year.
+- **The deep dive.** "Your stats" in the slash menu opens the books
+  behind the chapter on screen ("All 11 countries", "Every month", "Top ten
+  days", "Every hour"…): its headline figures, then one row per country, month,
+  vendor, hour or week. A row opens into its own facts (a country: what went
+  there and in its own money, payments, biggest and first payment, months
+  active, time difference, how much landed while HQ slept), the stage points at
+  it and the reel's words say what it is. The reel waits while it is open; a tap
+  beside it, its ✕ or Esc shuts it, and ↑ ↓ step through the rows. On a phone it
+  is a sheet with the stage lifted into the space above (`room` in `scene.js`);
+  on a wide screen a panel down the right. On the globe, a tap on a landing opens
+  that country. All of it is `src/dive.js` and `dive.css`: delete the two marked
+  lines in `story.js` and it is gone.
+- **The globe.** Payments keep flowing along each route once it is drawn
+  (beads of light from HQ, a ripple where each lands); naming a place, by a
+  beat or a row, turns the globe to it, lights its route and dims the rest.
 - **No still screens.** Once a chapter's figure lands, it keeps going: about
   every two seconds the figure counts on to another number with new words
   (Volume: average month, biggest month, biggest wire in), and the thing on
@@ -510,6 +529,9 @@ tools/
 slashed/
   index.html
   styles.css        tokens, the pack screen, the reel, the chapter cards
+  menu.css          the slash in the corner, its panel, the rail along the bottom
+  dive.css          the deep dive
+  glass.css         liquid glass on the controls
   hub.css           the overview page and the share sheet
   journey.css       Story: the caption, the progress slashes, the way out
   assets/card/      baked card maps: color.png, normal.png, orm.png
@@ -537,6 +559,9 @@ slashed/
     cases.js        the last screen: cards in clear cases
     journey.js      Story: where the train is, and what each stop says
     rails.js        Story: the paper line, the train and the pop-up stops
+    menu.js         the one control: the slash in the corner and its panel
+    dive.js         the deep dive: every figure behind the chapter on screen
+    glass.js        liquid glass, applied to the controls by selector
     globe.js        the globe
     types.js        the type chapter: the type engraved on the card
     kit.js          the card geometry and small 3D helpers

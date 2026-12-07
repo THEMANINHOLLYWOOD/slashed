@@ -80,12 +80,9 @@
 /* Fitting the glass to the controls it lands on. */
 .hub-nav .lg { margin: 0 2px; }
 .dock .lg-round { width: 46px; min-width: 46px; height: 46px; }
-.reel-actions { gap: 8px; }
-.reel-actions .lg-pill, .lg.jy-exit { height: 36px; padding: 0 15px; }
-.jy-exit.lg { top: calc(var(--sat) + 15px); right: 14px; }
-.jy-again.lg { padding: 0 20px; bottom: calc(var(--sab) + 34px); }
-/* The reel's way out, hidden as bare type, is offered as a small glass capsule beside Share. */
-.exit-btn.lg { display: inline-flex; }
+/* "Ride again" stands just above the rail along the bottom. */
+.jy-again.lg { padding: 0 20px; bottom: calc(var(--sab) + 46px); }
+@media (max-height: 700px) { .jy-again.lg { bottom: calc(var(--sab) + 38px); } }
 .year-pill.lg { height: 38px; padding: 0 12px 0 15px; }
 .sheet-actions { align-items: center; gap: 12px; }
 .sheet-actions .lg-big { font-size: 26px; min-width: 128px; }

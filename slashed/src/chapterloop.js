@@ -49,6 +49,13 @@ export const FRAMES = {
   },
 };
 
+// A subject that stands taller than a frame's box allows gets its own box there: the globe, in the square, would
+// otherwise touch the top edge with its halo. (Lower and a little smaller; still the full width, so the floor
+// reaches both edges.)
+const OWN = {
+  map: { square: { pic: { x: -10, y: -20, w: 1100, h: 1000 } } },
+};
+
 function layer(w, h) {
   const c = document.createElement('canvas');
   c.width = Math.max(2, Math.round(w)); c.height = Math.max(2, Math.round(h));
@@ -93,7 +100,8 @@ export class ChapterLoop {
   /** Switch frame and working resolution. The stage starts again at the next draw. */
   format(fmt, scale) {
     this.fmt = FRAMES[fmt] ? fmt : 'story';
-    this.F = FRAMES[this.fmt];
+    const own = OWN[this.spec && this.spec.id];
+    this.F = own && own[this.fmt] ? { ...FRAMES[this.fmt], ...own[this.fmt] } : FRAMES[this.fmt];
     this.resize(scale);
   }
 

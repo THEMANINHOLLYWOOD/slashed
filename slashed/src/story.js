@@ -14,6 +14,7 @@
 import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, clamp, FONT } from './util.js';
 import { chapters, chapterCards, tiltCards, typeFacts } from './chapters.js';
 import { MONTHS_LONG } from './data.js';
+import { Dive } from './dive.js';   // the deep dive: remove this line and the `new Dive` one below to take it out
 
 // How long the setup sentence holds the screen before a chapter's figure arrives.
 const LEAD = 2.5;
@@ -421,7 +422,10 @@ const VIEW = {
       const on = d ? d.place.short || d.place.name : ui.base(c).place;
       el.querySelectorAll('.far li').forEach((li) => li.classList.toggle('on', !!on && li.dataset.name === on));
       if (!d) return ui.say(el, ui.base(c));
-      ui.say(el, { kicker: `${d.place.city}, ${d.place.short || d.place.name}`, count: { to: d.place.miles, fmt: num }, line: `${num(d.place.miles)} miles from HQ in ${Y.hq.city}.` });
+      const P = d.place, where = P.city === (P.short || P.name) ? P.city : `${P.city}, ${P.short || P.name}`;
+      // From the deep dive the figure is what went there; from a hand on the globe, how far it is.
+      if (d.dive && P.amount != null) return ui.say(el, { kicker: where, count: { to: P.amount, fmt: usdShort }, line: `${num(P.payments)} payments, ${num(P.miles)} miles from HQ.` });
+      ui.say(el, { kicker: where, count: { to: P.miles, fmt: num }, line: `${num(P.miles)} miles from HQ in ${Y.hq.city}.` });
     },
   },
 
@@ -619,18 +623,17 @@ export class Story {
     root.innerHTML = `
       <div class="reel-chrome">
         <nav class="ticks" aria-label="Chapters"></nav>
-        <div class="reel-actions">
-          <button class="bare exit-btn" data-act="close">Exit</button>
-          <button class="bare share-btn" data-act="share" aria-label="Share this">${icon.share}</button>
-        </div>
+        <button class="pline" data-act="line" aria-label="How far through the year"><i></i></button>
       </div>
       <div class="slides"></div>
       <div class="probe" aria-hidden="true"></div>`;
     this.ticksEl = root.querySelector('.ticks');
+    this.lineEl = root.querySelector('.pline');
     this.slidesEl = root.querySelector('.slides');
     this.probeEl = root.querySelector('.probe');
     tiltCards(this.slidesEl);
     this.bind();
+    this.dive = typeof Dive === 'function' ? new Dive(this) : null;   // the deep dive (dive.js)
   }
 
   get count() { return this.list.length; }
@@ -645,6 +648,7 @@ export class Story {
     const release = () => { clearTimeout(holdTimer); this.paused = false; r.classList.remove('held'); };
 
     r.addEventListener('pointerdown', (e) => {
+      if (this.diving) { if (!e.target.closest('button, a')) this.dive.hide(); return; }   // a tap beside the deep dive shuts it
       if (e.target.closest('button, a')) return;
       down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
       holdTimer = setTimeout(() => { this.paused = true; r.classList.add('held'); }, 260);
@@ -689,6 +693,11 @@ export class Story {
       else if (a === 'party') this.cb.onParty && this.cb.onParty();
       else if (a === 'journey') this.cb.onStory && this.cb.onStory();
       else if (a === 'tick') this.go(Number(b.dataset.i));
+      else if (a === 'line') {
+        // The rail along the bottom is the whole year: a tap on it goes to the chapter at that point.
+        const rr = b.getBoundingClientRect();
+        this.go(clamp(Math.floor(((e.clientX - rr.left) / Math.max(1, rr.width)) * this.list.length), 0, this.list.length - 1));
+      }
       else if (a === 'seg') {
         const c = this.chapter, kind = Number(b.dataset.seg);
         this.seg = this.seg === kind ? 0 : kind;                    // the same word again shows everything
@@ -701,7 +710,7 @@ export class Story {
     // quickly make one number, so 1 then 2 is chapter 12); Esc leaves.
     const digits = { v: 0, t: 0 };
     window.addEventListener('keydown', (e) => {
-      if (!this.active || document.querySelector('.sheet-backdrop') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!this.active || this.diving || this.overlay || document.querySelector('.sheet-backdrop') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'd' || k === 's' || (k === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
@@ -736,6 +745,8 @@ export class Story {
    */
   focus(d) {
     if (this.frozen) return;                                // the share sheet has the stage: what it does there is not ours
+    if (d && d.explore != null) { if (this.dive && this.active && !this.atIndex) this.dive.show(d.explore); return; }   // open its books
+    if (this.diving && !(d && d.dive)) return;              // the deep dive is saying what is picked
     const c = this.chapter;
     if (this.active && this.atIndex && d) {
       // On the last screen the stage says which case is in the middle, and which one was opened.
@@ -998,6 +1009,7 @@ export class Story {
   }
 
   close() {
+    if (this.dive) this.dive.hide();
     this.active = false;
     if (this.leaving) { this.leaving.el.classList.remove('out'); this.leaving = null; }
     this.clear();
@@ -1119,6 +1131,32 @@ export class Story {
     };
   }
 
+  /** What the slash in the corner offers on this chapter (menu.js): share, its stats, Ask, every chapter, the ways on. */
+  menuModel() {
+    const c = this.chapter, Y = this.Y, books = this.dive && c ? this.dive.books : null;
+    const cb = this.cb;
+    return {
+      actions: [
+        { label: c ? 'Share this' : 'Share your year', gold: true, fn: () => cb.onShare(this.type, this.shareOf()) },
+        ...(books ? [{ label: 'Your stats', hint: books.pill, fn: () => this.dive.show() }] : []),
+        ...(cb.onAsk ? [{ label: 'Ask about your year', fn: () => cb.onAsk() }] : []),
+      ],
+      list: {
+        kicker: `Slashed ${Y.year}`,
+        items: [
+          ...this.list.map((x, i) => ({ n: String(i + 1).padStart(2, '0'), label: x.kicker, value: x.big, on: i === this.i, fn: () => this.go(i) })),
+          { n: '·', label: 'Every chapter', on: this.atIndex, fn: () => this.go(this.list.length) },
+        ],
+      },
+      links: [
+        ...(cb.onStory ? [{ label: 'Story', fn: () => cb.onStory() }] : []),
+        ...(cb.onParty ? [{ label: 'Party', fn: () => cb.onParty() }] : []),
+        { label: 'Overview', fn: () => cb.onClose() },
+      ],
+      pause: (on) => { this.overlay = on; },
+    };
+  }
+
   /** Play the chapter on screen again from its start (the stage was lent out and has come back empty-handed). */
   replay() {
     if (this.active && this.i >= 0) this.go(this.i);
@@ -1162,6 +1200,7 @@ export class Story {
     this.root.dataset.slide = c ? c.id : 'index';
     this.root.classList.toggle('can-share', !!c);            // every chapter can be posted (see shareOf)
     this.root.classList.toggle('at-index', !c);
+    if (this.dive) this.dive.chapter(c, this.Y);
     this.paintTicks();
     this.cb.onChapter && this.cb.onChapter({ i, id: c ? c.id : 'index', lead: this.lead });
 
@@ -1206,6 +1245,7 @@ export class Story {
 
   /** Each slash fills from the bottom as its chapter plays. */
   paintTicks(p = 0) {
+    this.lineEl.style.setProperty('--p', (Math.min(this.list.length, this.i + p) / Math.max(1, this.list.length)).toFixed(4));
     const ticks = this.ticksEl.children;
     for (let k = 0; k < ticks.length; k++) {
       const v = k < this.i ? 1 : k === this.i ? p : 0;
@@ -1226,7 +1266,8 @@ export class Story {
     if (v.track && S && !S.spatial && !S.pending && S.shot && S.shotName === this.want[0]) {
       v.track(this.slidesEl.children[this.i], S, S.state);
     }
-    if (this.paused) return;
+    if (this.dive) this.dive.tick();
+    if (this.paused || this.diving || this.overlay) return;  // diving: the deep dive is open over it; overlay: the menu or Ask
     if (this.hold > 0) { this.hold -= dt; return; }          // a hand is on something: wait (but not for ever)
     const dur = this.durOverride || (this.beats ? this.planned(v) : this.lead + (typeof v.dur === 'function' ? v.dur(c, this.Y, S && !S.pending ? S : null) : v.dur));
     this.elapsed += dt;
@@ -1237,6 +1278,7 @@ export class Story {
     }
     const p = Math.min(1, this.elapsed / dur);
     this.ticksEl.children[this.i].firstChild.firstChild.style.transform = `scaleY(${p})`;
+    this.lineEl.style.setProperty('--p', ((this.i + p) / Math.max(1, this.list.length)).toFixed(4));
     if (p >= 1) this.next();
   }
 }

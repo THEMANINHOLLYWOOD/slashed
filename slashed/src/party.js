@@ -214,7 +214,6 @@ export class Party {
     root.innerHTML = `
       <div class="party">
         <header class="party-top">
-          <button class="bare" data-act="close">Close</button>
           <span class="party-step" aria-live="polite"></span>
         </header>
 
@@ -259,7 +258,8 @@ export class Party {
             <button class="link" data-act="close">Done</button>
           </div>
         </section>
-      </div>`;
+      </div>
+`;
     const $ = (s) => root.querySelector(s);
     this.el = {
       step: $('.party-step'), form: $('.party-form'), input: $('.party-input'), hello: $('.party-name .party-note'),
@@ -326,6 +326,19 @@ export class Party {
     this.seat();
     const m = me();
     if (m && m.name) this.lobby(); else this.askName();
+  }
+
+  /** What the slash in the corner offers at the party (menu.js): Ask, and the other ways through the year. */
+  menuModel() {
+    const cb = this.cb;
+    return {
+      actions: cb.onAsk ? [{ label: 'Ask about your year', fn: () => cb.onAsk() }] : [],
+      links: [
+        ...(cb.onReel ? [{ label: 'The reel', fn: () => cb.onReel() }] : []),
+        ...(cb.onStory ? [{ label: 'Story', fn: () => cb.onStory() }] : []),
+        { label: 'Overview', fn: () => cb.onClose() },
+      ],
+    };
   }
 
   close() {
@@ -441,6 +454,7 @@ export class Party {
 
   /** Ask round `i`. */
   round(i, fresh = false) {
+    if (!this.players) return;                                 // nobody seated yet (the party has never opened)
     if (fresh) { this.right = 0; this.picks = []; }
     const turning = this.phase === 'round' && !fresh && !this.reduced;   // the next question, on the same screen
     this.i = i;

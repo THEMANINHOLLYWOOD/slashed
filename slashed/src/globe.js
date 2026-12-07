@@ -1,6 +1,8 @@
 // 07 — Countries. A dark globe made of points of light, turned to the HQ; then
 // an arc to every country that was paid, and the card itself flying the
-// longest one.
+// longest one. Once an arc is drawn its payments keep flowing along it, beads of
+// light that leave HQ and ripple where they land; naming a place (the reel's
+// beats, a row in the deep dive) turns the globe to it and lights its route.
 //
 // The continents come from sampling a public-domain-style land mask (the
 // specular map that ships with three.js) at a few thousand evenly spread
@@ -86,8 +88,9 @@ function build(S) {
   }));
   rig.add(air);
   const land = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({
-    size: 0.042, sizeAttenuation: true, map: dotTexture(32), transparent: true, depthWrite: false,
-    blending: THREE.AdditiveBlending, color: new THREE.Color(1.0, 0.88, 0.7).multiplyScalar(3.4), fog: false,
+    // (Sized for the long lens the shot is framed with: about a pixel and a half across on a phone.)
+    size: 0.078, sizeAttenuation: true, map: dotTexture(32), transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, color: new THREE.Color(1.0, 0.86, 0.62).multiplyScalar(2.1), fog: false,
   }));
   land.visible = false;
   land.frustumCulled = false;
@@ -101,14 +104,38 @@ function build(S) {
 
 function clearArcs(K) {
   for (const a of K.list) {
-    K.arcs.remove(a.tube, a.dot);
-    a.tube.geometry.dispose(); a.tube.material.dispose(); a.dot.material.dispose();
+    K.arcs.remove(a.tube, a.dot, a.ring);
+    a.tube.geometry.dispose(); a.tube.material.dispose(); a.dot.material.dispose(); a.ring.material.dispose();
   }
-  if (K.hq) { K.arcs.remove(K.hq); K.hq.material.dispose(); K.hq = null; }
+  if (K.hq) { K.arcs.remove(K.hq, K.hqRing); K.hq.material.dispose(); K.hqRing.material.dispose(); K.hq = null; }
+  if (K.beads) { K.arcs.remove(K.beads); K.beads.geometry.dispose(); K.beads.material.dispose(); K.beads = null; }
   K.list = [];
 }
 
 const dotGeo = new THREE.SphereGeometry(1, 16, 12);
+const ringGeo = new THREE.RingGeometry(0.78, 1, 48);
+const ZUP = new THREE.Vector3(0, 0, 1);
+const GOLD = new THREE.Color(0xffc35c);
+const CREAM = new THREE.Color(0xffe2b4);
+const BEADS = 8;                                                  // the most payments in flight on one route at once
+
+/** A ripple lying flat on the ground at `dir`. */
+function ripple(dir, hex) {
+  const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({
+    color: new THREE.Color(hex), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending, toneMapped: false, fog: false,
+  }));
+  m.position.copy(dir).multiplyScalar(R * 1.003);
+  m.quaternion.setFromUnitVectors(ZUP, dir);
+  m.scale.setScalar(0.0001);
+  return m;
+}
+
+/** Where the globe should face to show a place: on it if it is near home, else far enough round that it sits in view. */
+function viewOf(st, arc, out) {
+  const deg = (arc.ang * 180) / Math.PI;
+  return slerpDir(st.hqDir, arc.to, deg <= 60 ? 0.5 : 1 - 30 / deg, out).normalize();
+}
 
 export const globe = {
   lens: { range: 1.9, near: 3, bloom: 0.7, streak: 0.6, fog: 0.016, haze: 0.7, par: 2, threshold: 0.55 },
@@ -126,7 +153,8 @@ export const globe = {
     K.hq = new THREE.Mesh(dotGeo, glowMat(0xfff1d8, 3));
     K.hq.position.copy(hq).multiplyScalar(R * 1.004);
     K.hq.scale.setScalar(0.034);
-    K.arcs.add(K.hq);
+    K.hqRing = ripple(hq, 0xfff1d8);
+    K.arcs.add(K.hq, K.hqRing);
     places.forEach((c, i) => {
       const to = dirOf(c.lat, c.lon);
       const ang = hq.angleTo(to);
@@ -146,10 +174,30 @@ export const globe = {
       const dot = new THREE.Mesh(dotGeo, glowMat(isFar ? 0xffc35c : 0xffe9c8, isFar ? 5 : 2.2));
       dot.position.copy(to).multiplyScalar(R * 1.004);
       dot.scale.setScalar(0.0001);
-      K.arcs.add(tube, dot);
-      K.list.push({ c, to, ang, curve, tube, dot, isFar, at: 1.9 + (places.length - 1 - i) * 0.13, dur: 0.9 + 0.9 * (ang / Math.PI), grow: 0, hover: 0, total: 72 * 6 * 6 });
+      const ring = ripple(to, isFar ? 0xffc35c : 0xffe2b4);
+      K.arcs.add(tube, dot, ring);
+      K.list.push({
+        c, to, ang, curve, tube, dot, ring, isFar, at: 1.9 + (places.length - 1 - i) * 0.13, dur: 0.9 + 0.9 * (ang / Math.PI), grow: 0, hover: 0, dim: 1, total: 72 * 6 * 6,
+        base: tube.material.color.clone(),
+        path: curve.getSpacedPoints(120),
+        // Its payments in flight: more of them on a busier route, each crossing in a time set by the distance.
+        n: Math.max(2, Math.min(BEADS, Math.round((c.payments || 120) / 70))),
+        period: 2.1 + 2.8 * (ang / Math.PI), flow: 0, landed: 0, rip: 9,
+      });
     });
     st.far = K.list[0];
+    // The payments in flight, as one cloud of points (positions and brightness written each frame).
+    const bp = new Float32Array(K.list.length * BEADS * 3), bc = new Float32Array(K.list.length * BEADS * 3);
+    const bg = new THREE.BufferGeometry();
+    bg.setAttribute('position', new THREE.BufferAttribute(bp, 3));
+    bg.setAttribute('color', new THREE.BufferAttribute(bc, 3));
+    K.beads = new THREE.Points(bg, new THREE.PointsMaterial({
+      size: 0.2, sizeAttenuation: true, map: dotTexture(32), vertexColors: true, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, toneMapped: false, fog: false,
+    }));
+    K.beads.frustumCulled = false;
+    K.arcs.add(K.beads);
+    st.cue = null; st.pin = null; st.look = null; st.hqRip = 9; st.hqLaps = 0;
     // Three views: somewhere else on the planet, then home, then far enough
     // round that the longest arc lands in sight.
     const hqLon = p.hq.lon, hqLat = p.hq.lat;
@@ -166,15 +214,21 @@ export const globe = {
   },
   update(S, dt, el) {
     const st = S.state, K = st.K;
-    // Where the globe is facing.
+    // Where the globe is facing: the opening's three views, or the place being named, eased toward either.
     const a = ease.inOut(span(el, 0, 1.9)), b = ease.inOut(span(el, 2.9, 4.4));
     slerpDir(st.v0, st.v1, a, va);
     slerpDir(va.clone(), st.v2, b, vb).normalize();
-    const lat = Math.asin(clamp(vb.y, -1, 1)), lon = Math.atan2(vb.x, vb.z);
+    const named = st.cue ? K.list.find((x) => x.c.id === st.cue || (x.c.short || x.c.name) === st.cue) : null;
+    if (named && el > 2) viewOf(st, named, vb);
+    if (!st.look || el < 0.05) st.look = vb.clone();
+    else slerpDir(st.look.clone(), vb, damp(named ? 2.3 : 7, dt), st.look).normalize();
+    const lat = Math.asin(clamp(st.look.y, -1, 1)), lon = Math.atan2(st.look.x, st.look.z);
+    // A place being named takes the globe back from the hand: what a drag turned eases out.
+    if (named && !S.ptr.down) { st.yaw *= Math.exp(-2.4 * dt); st.pitch *= Math.exp(-2.4 * dt); st.yawV = st.pitchV = 0; }
     if (!S.ptr.down) { st.yawV *= Math.exp(-2.2 * dt); st.pitchV *= Math.exp(-2.2 * dt); st.yaw += st.yawV * dt; st.pitch += st.pitchV * dt; }
     st.pitch = clamp(st.pitch, -1.1, 1.1);
     qa.setFromAxisAngle(AX, lat * 0.85 + st.pitch);
-    qb.setFromAxisAngle(AY, -lon + st.yaw + (el > 6.8 ? (el - 6.8) * 0.02 : 0));
+    qb.setFromAxisAngle(AY, -lon + st.yaw + (el > 6.8 && !named ? Math.min(el - 6.8, 40) * 0.02 : 0));
     K.spin.quaternion.copy(qa).multiply(qb);
     K.spin.updateWorldMatrix(true, false);
 
@@ -193,16 +247,62 @@ export const globe = {
         if (d < best) { best = d; hot = arc; }
       }
     }
+    if (st.still) hot = null;                                  // the deep dive has the globe: a passing cursor is not a pick
     if (hot !== st.hot) {
       st.hot = hot;
       S.emit('focus', hot ? { place: hot.c } : null);
     }
+    const shown = hot || named;                                  // a hand's, else the reel's
+    const pos = K.beads.geometry.attributes.position, col = K.beads.geometry.attributes.color;
+    let bi = 0;
     for (const arc of K.list) {
-      const lit = arc === hot || (!hot && !!st.cue && (arc.c.short || arc.c.name) === st.cue);   // a hand's, else the reel's
+      const lit = arc === shown;
       arc.hover = lerp(arc.hover, lit ? 1 : 0, damp(10, dt));
+      // With one route lit the others step back.
+      arc.dim = lerp(arc.dim, shown && !lit ? (arc.isFar ? 0.16 : 0.35) : 1, damp(5, dt));   // (the long one burns brightest, so it steps back furthest)
       const pulse = arc.isFar ? 1 + 0.25 * Math.sin(S.time * 3.2) : 1;
       arc.dot.scale.setScalar((arc.isFar ? 0.04 : 0.024) * arc.grow * pulse * (1 + arc.hover * 0.9) + 0.0001);
+      arc.tube.material.color.copy(arc.base).multiplyScalar(arc.dim * (1 + arc.hover * 1.6));
+
+      // Payments in flight: once the route is drawn they leave HQ one after another and keep coming.
+      if (arc.grow > 0.5) arc.flow += dt / arc.period * (1 + arc.hover * 0.6);
+      const laps = Math.floor(arc.flow * arc.n);
+      if (laps > arc.landed) { arc.landed = laps; if (arc.flow >= 1) arc.rip = 0; }   // one has just landed
+      for (let j = 0; j < BEADS; j++, bi++) {
+        const u = arc.flow - j / arc.n;
+        let f = 0;
+        if (j < arc.n && u > 0) {
+          const t = u % 1, x = t * (arc.path.length - 1), i0 = Math.floor(x), i1 = Math.min(arc.path.length - 1, i0 + 1);
+          va.lerpVectors(arc.path[i0], arc.path[i1], x - i0);
+          pos.setXYZ(bi, va.x, va.y, va.z);
+          f = smooth(0, 0.06, t) * (1 - smooth(0.93, 1, t)) * arc.dim * (0.75 + arc.hover * 1.1);
+        }
+        const c = arc.isFar || lit ? GOLD : CREAM;
+        col.setXYZ(bi, c.r * f * 2.2, c.g * f * 2.2, c.b * f * 2.2);
+      }
+      // Where one lands, the ground rings.
+      arc.rip += dt;
+      const r = clamp(arc.rip / 1.15);
+      arc.ring.scale.setScalar((0.025 + (arc.isFar || lit ? 0.17 : 0.11) * ease.out(r)) * (r < 1 ? 1 : 0.0001));
+      arc.ring.material.opacity = (1 - r) * (1 - r) * arc.dim * (0.7 + arc.hover * 0.6);
     }
+    for (; bi < pos.count; bi++) col.setXYZ(bi, 0, 0, 0);
+    pos.needsUpdate = true; col.needsUpdate = true;
+    // Home sends them: a slower ring of its own.
+    const sent = Math.floor(Math.max(0, el - 3.4) / 1.4);
+    if (sent > st.hqLaps) { st.hqLaps = sent; st.hqRip = 0; }
+    st.hqRip += dt;
+    const hr = clamp(st.hqRip / 1.6);
+    K.hqRing.scale.setScalar((0.03 + 0.2 * ease.out(hr)) * (hr < 1 ? 1 : 0.0001));
+    K.hqRing.material.opacity = (1 - hr) * (1 - hr) * 0.55;
+
+    // Where the lit landing is on screen, for the words that sit beside it (story.js, map).
+    if (shown) {
+      va.copy(shown.dot.position).applyMatrix4(K.spin.matrixWorld);
+      vc.copy(va).sub(K.rig.position);
+      S.project(va.x, va.y, va.z, pr);
+      st.pin = { x: pr.x, y: pr.y, c: shown.c, front: vc.z > 0.15 };
+    } else st.pin = null;
 
     // The card rides the longest arc, belly to the ground.
     const far = st.far;
@@ -231,9 +331,14 @@ export const globe = {
     const st = S.state;
     if (!st.hot) return false;
     st.hot.at = S.el;                                          // send that one again
+    st.hot.flow = 0; st.hot.landed = 0;
+    S.emit('focus', { explore: st.hot.c.id });                 // and open its books (story.js passes it to the deep dive)
     return true;
   },
-  /** The reel names a place (null: none): its landing swells and lights, as under a finger. */
-  cue(S, name) { S.state.cue = name || null; },
+  /**
+   * The reel names a place (its id or its name; null: none): the globe turns to it, its route lights and the others
+   * step back. `still` keeps a passing cursor from picking another one meanwhile (the deep dive is open).
+   */
+  cue(S, name, still = false) { S.state.cue = name || null; S.state.still = !!still && !!name; },
   exit(S) { if (S.globeKit) S.globeKit.rig.visible = false; },
 };

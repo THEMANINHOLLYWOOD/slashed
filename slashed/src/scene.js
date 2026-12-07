@@ -724,6 +724,7 @@ export class CardScene {
       this.camStep(dt);
       this.applyCam();
     }
+    this.applyRoom(dt);
     this.updateRay();
 
     if (this.shot) this.shot.update(this, dt, this.el);
@@ -748,6 +749,27 @@ export class CardScene {
     this.scene.environmentIntensity = L.env;
 
     if (!this.blind) this.draw();                            // `blind`: time passes, nothing is painted
+  }
+
+  /**
+   * Make room for something laid over the stage (the deep dive's panel, dive.js): the picture eases to `s` of its
+   * size with its middle moved by (dx, dy) CSS pixels, dy up. `room()` gives the whole screen back. It is the lens
+   * that moves (a view offset), so what the stage projects and what the pointer hits move with the picture.
+   */
+  room(dx = 0, dy = 0, s = 1) { this.roomT = { dx, dy, s }; }
+
+  applyRoom(dt) {
+    const T = this.roomT || { dx: 0, dy: 0, s: 1 };
+    const N = this.roomNow || (this.roomNow = { dx: 0, dy: 0, s: 1 });
+    const k = damp(3.4, dt);
+    N.dx += (T.dx - N.dx) * k; N.dy += (T.dy - N.dy) * k; N.s += (T.s - N.s) * k;
+    const W = this.w_, H = this.h_, cam = this.camera;
+    if (this.lent || this.spatial || !W || !H || (Math.abs(N.dx) < 0.3 && Math.abs(N.dy) < 0.3 && Math.abs(N.s - 1) < 0.001)) {
+      if (cam.view && cam.view.enabled) cam.clearViewOffset();
+      return;
+    }
+    const FW = W * N.s, FH = H * N.s;
+    cam.setViewOffset(FW, FH, FW / 2 - W / 2 - N.dx, FH / 2 - H / 2 + N.dy, W, H);
   }
 
   /** One frame to the canvas: through the cinematic pass when it is available. */

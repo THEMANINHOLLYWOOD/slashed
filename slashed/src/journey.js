@@ -93,7 +93,7 @@ export class Journey {
     root.innerHTML = `
       <div class="jy">
         <div class="ticks jy-ticks" role="tablist" aria-label="Stops"></div>
-        <button class="bare jy-exit" data-act="close">Exit</button>
+        <button class="pline" data-act="line" aria-label="How far along the ride"><i></i></button>
         <div class="jy-cap out" aria-live="polite">
           <p class="eyebrow jy-k"></p>
           <p class="jy-fig"></p>
@@ -102,7 +102,7 @@ export class Journey {
         <button class="link quiet jy-again" data-act="again">Ride again</button>
       </div>`;
     const q = (s) => root.querySelector(s);
-    this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line') };
+    this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline') };
     this.bind();
   }
 
@@ -132,10 +132,16 @@ export class Journey {
       if (a === 'close') this.cb.onClose && this.cb.onClose();
       else if (a === 'tick') this.go(Number(b.dataset.i));
       else if (a === 'again') this.go(0);
+      else if (a === 'line') {
+        // The rail along the bottom is the whole ride: a tap on it goes to the stop at that point.
+        const rr = b.getBoundingClientRect();
+        this.go(Math.floor(((e.clientX - rr.left) / Math.max(1, rr.width)) * this.n));
+      }
     });
     // Keys drive the train: W / ↑ / → / D (or space) forward, S / ↓ / ← / A back, a number straight to that stop, Esc out.
     window.addEventListener('keydown', (e) => {
-      if (!this.active || document.querySelector('.sheet-backdrop') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!this.active || this.overlay || document.querySelector('.sheet-backdrop') || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (k === 'Escape') this.cb.onClose && this.cb.onClose();
       else if (k === 'w' || k === 'd' || k === 'ArrowUp' || k === 'ArrowRight' || (k === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
@@ -192,6 +198,25 @@ export class Journey {
     this.mark();
   }
   next() { if (this.at < this.n - 1) this.go(this.at + 1); }
+
+  /** What the slash in the corner offers on the ride (menu.js): every stop, the other ways through the year, out. */
+  menuModel() {
+    const cb = this.cb;
+    return {
+      actions: [
+        ...(this.done ? [{ label: 'Ride again', gold: true, fn: () => this.go(0) }] : []),
+        ...(cb.onShare ? [{ label: 'Share your year', gold: !this.done, fn: () => cb.onShare() }] : []),
+        ...(cb.onAsk ? [{ label: 'Ask about your year', fn: () => cb.onAsk() }] : []),
+      ],
+      list: { kicker: 'Stops', items: this.stops.map((s, i) => ({ n: String(i + 1).padStart(2, '0'), label: s.kicker, value: s.fmt ? s.fmt(s.value) : '', on: i === this.at, fn: () => this.go(i) })) },
+      links: [
+        ...(cb.onReel ? [{ label: 'The reel', fn: () => cb.onReel() }] : []),
+        ...(cb.onParty ? [{ label: 'Party', fn: () => cb.onParty() }] : []),
+        { label: 'Overview', fn: () => cb.onClose() },
+      ],
+      pause: (on) => { this.overlay = on; },
+    };
+  }
   prev() { if (this.at > 0) this.go(this.at - 1); }
 
   mark() {
@@ -272,7 +297,7 @@ export class Journey {
     }
 
     // Arrived and untouched, the stop holds, then the train moves on by itself.
-    const settled = !this.move && !this.down && off < 0.012;
+    const settled = !this.move && !this.down && !this.overlay && off < 0.012;   // (overlay: the menu or Ask is open)
     if (settled && this.dwell < DWELL && !(S && S.reduced)) {
       this.dwell = Math.min(DWELL, this.dwell + dt);
       if (this.dwell >= DWELL) {
@@ -285,6 +310,8 @@ export class Journey {
         const p = i < this.at ? 1 : i === this.at ? this.dwell / DWELL : 0;
         this.fills[i].style.transform = `scaleY(${p.toFixed(3)})`;
       }
+      // The rail: the stops behind, and this one as it is held.
+      this.$.rail.style.setProperty('--p', (this.done ? 1 : (Math.min(this.pos, this.n - 1) + this.dwell / DWELL) / this.n).toFixed(4));
     }
 
     for (const tw of this.tweens) {
