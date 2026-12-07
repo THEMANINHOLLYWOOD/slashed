@@ -1842,6 +1842,13 @@ function direct(S, st, dt) {
 const P = { x: 0, y: 0 }, O = {}, TR = {}, V = new THREE.Vector3();
 const TAN30 = Math.tan(Math.PI / 12);         // the stage frames for a 30° lens; a longer one stands further back
 const LOOKS = ['fog', 'range', 'near', 'tilt', 'tiltY', 'tiltBand', 'env'];
+// Looking round. A hand on the picture (journey.js, `st.look`) turns the lens about what the shot is looking at
+// and brings it nearer; let go, it eases back to the shot as composed. How far depends on the shot (`st.lookMax`,
+// which the Journey keeps the hand inside): a stop is a place to look round, the wide shots turn freely too, and a
+// travelling shot gives only a little, because its lens stands low among the cards. Whatever the hand asks, the
+// lens stays as far above the cards as the shot itself stands (0.6 at most is asked): see `clear` in `update`.
+const NOLOOK = { az: 0, el: [0, 0], zoom: [0, 0] };
+const AROUND = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]];
 
 export const rails = {
   // A miniature: a narrow band of the frame is sharp, the rest falls away.
@@ -1882,6 +1889,8 @@ export const rails = {
     st.slack = st.cars.map(() => ({ x: 0, v: 0 }));
     st.key = null; st.cutT = 0; st.zone = -1; st.move = null; st.last = null;
     st.act = new Float32Array(st.n);          // each stop's own clock: seconds its shot has been on
+    st.gaze = { az: 0, el: 0, zoom: 0 };      // how far the lens is turned from the shot right now
+    st.look = null; st.lookMax = NOLOOK;
     // Arriving from the overview, the ride fades up slowly and the first shot is a crane down onto the mountain.
     st.arrive = p.arrive && !S.reduced ? 0 : null;
     if (p.arrive) S.fadeIn = S.reduced ? 1.2 : 2.4;
@@ -2022,13 +2031,39 @@ export const rails = {
       const cam = S.camera, D = S.camDist, np = clamp(D * 0.04, 0.1, 12), fp = D * 2.5 + 160;
       if (cam.fov !== g.fov || cam.near !== np || cam.far !== fp) { cam.fov = g.fov; cam.near = np; cam.far = fp; cam.updateProjectionMatrix(); }
     };
+    // Looking round: how far this shot lets the lens be turned, and where the hand has it now.
+    const gz = st.gaze, lk = st.look, live = !!(lk && lk.live);
+    const lim = (st.lookMax = st.arrive != null ? NOLOOK
+      : f.wide > 0.5 ? { az: 70, el: [Math.max(-8, Math.min(0, 4 - f.el)), 26], zoom: [-0.5, 0.12] }
+      : f.stop != null ? { az: 58, el: [Math.min(0, 9 - f.el), Math.max(0, 62 - f.el)], zoom: [-0.6, 0.18] }
+      : { az: 16, el: [-4, Math.max(0, Math.min(8, 86 - f.el))], zoom: [-0.2, 0.1] });
+    if (st.snap && !live) gz.az = gz.el = gz.zoom = 0;                   // a cut starts from the shot as it was composed
+    {
+      const k = damp(live ? 14 : 3, dt);
+      gz.az += (clamp(lk ? lk.az : 0, -lim.az, lim.az) - gz.az) * k;
+      gz.el += (clamp(lk ? lk.el : 0, lim.el[0], lim.el[1]) - gz.el) * k;
+      gz.zoom += (clamp(lk ? lk.zoom : 0, lim.zoom[0], lim.zoom[1]) - gz.zoom) * k;
+    }
+    const turned = () => Math.abs(gz.az) + Math.abs(gz.el) + Math.abs(gz.zoom) * 40 > 0.02;
+    const gazed = (h) => { if (!turned()) return h; const z = Math.exp(gz.zoom); return { ...h, az: h.az + gz.az, el: h.el + gz.el, box: [h.box[0] * z, h.box[1] * z] }; };
+    // How far the lens stands above the cards under and beside it.
+    const clear = () => { const c = S.camPos; let top = 0; for (const [dx, dz] of AROUND) top = Math.max(top, st.hill.topAt(c.x + dx, c.z + dz)); return c.y - top; };
     frame(f);
+    const looking = turned();
+    if (looking) {
+      const need = Math.min(0.6, clear());
+      frame(gazed(f));
+      let gave = false;
+      for (let i = 0; i < 10 && turned() && clear() < need; i++) { gz.az *= 0.8; gz.el *= 0.8; gz.zoom *= 0.8; gave = true; frame(gazed(f)); }
+      if (gave && live) { lk.az = gz.az; lk.el = gz.el; lk.zoom = gz.zoom; }                     // the hand goes no further that way
+    }
 
     // The words stand above the set (st.cap: where they end, as a share of the screen's
     // height; the Journey measures it). If this stop's tallest card would reach them the
     // whole set sinks a little, eased, and never so far that the train leaves the frame.
-    let want = 0;
-    if (tall && f.stop != null && !st.move && S.h_ && st.cap > 0) {
+    // (While someone is looking round the words have stepped back, and the set stays where it is.)
+    let want = looking ? st.drop : 0;
+    if (!looking && tall && f.stop != null && !st.move && S.h_ && st.cap > 0) {
       const at = st.site[f.stop];
       let top = Infinity;
       for (const c of st.tops[f.stop]) for (const cx of [c.x0, c.x1]) {
@@ -2044,10 +2079,11 @@ export const rails = {
       if (st.snap) { st.drop = want; f = st.last = master(S, st, f.stop, tall); frame(f); }
     }
     st.drop += (want - st.drop) * damp(2.5, dt);
+    const g = gazed(f);                       // the shot as the lens now stands: the lights and the air go by this
 
     // The key lamp belongs to the shot; the rim and the fill keep their place relative to the lens. From far off
     // the rim stands behind the whole mountain and is turned up: it is what cuts the mountain out of the dark.
-    const ra = (f.az + 155) / DEG, fa = (f.az - 28) / DEG;
+    const ra = (g.az + 155) / DEG, fa = (g.az - 28) / DEG;
     S.light({ ...f.light, rim: f.rim ?? RIM, rimFrom: f.rimFrom || [Math.sin(ra) * 10.8, 3, Math.cos(ra) * 10.8], fill: f.fill ?? FILL });
     S.fill.position.set(Math.sin(fa) * 10, 1, Math.cos(fa) * 10);
     // Far off it is moonlight that lights the mountain, and that light is silver, a little bluer with distance.
@@ -2061,7 +2097,7 @@ export const rails = {
     L.fog = f.fog ?? Math.min(0.015, 0.5 / D);
     // From far off the air has a colour: the far side of the mountain sinks into a cold haze, not into black.
     S.scene.fog.color.setRGB(lerp(0.012, 0.050, f.wide || 0), lerp(0.012, 0.056, f.wide || 0), lerp(0.012, 0.070, f.wide || 0));
-    st.air.update(st, t, dt, f);
+    st.air.update(st, t, dt, g);
     L.range = Math.max(9, D * 0.55);
     L.near = Math.max(6, D * 0.5);
     L.tilt = f.tilt;

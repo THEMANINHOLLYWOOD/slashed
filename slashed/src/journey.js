@@ -12,6 +12,11 @@ import { account, MONTHS, MONTHS_LONG } from './data.js';
 import { usd, usdCompact, num, pct, hourShort, esc, digitize, ease } from './util.js';
 
 const DWELL = 5;              // seconds a stop holds before the train moves on
+const HOLD = 4;               // …and how long it goes on waiting after a hand has been on the picture
+const RESUME = 1.2;           // the same, out on the line: the train stops for a hand and soon rolls again
+const STAY = 0.9;             // a press cannot send the train on before a stop has been there this long
+const HURRY = 2.2;            // pressing on again while it rolls only hurries it, this much at most
+const NOLOOK = { az: 0, el: [0, 0], zoom: [0, 0] };
 const START = -0.4;           // the train rolls in along the summit, while the whole mountain is in view (rails.js has the same number)
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sine = (p) => 0.5 - 0.5 * Math.cos(Math.PI * p);
@@ -88,6 +93,11 @@ export class Journey {
     this.at = 0;                    // the stop it is at, or on its way to
     this.dwell = 0;
     this.down = null;               // a finger on the screen
+    // Looking round: how far a hand has turned the lens from the shot (degrees round, degrees up) and brought it
+    // nearer (a log of the frame's size). The stage reads it and eases to it (`st.look` in rails.js).
+    this.look = { az: 0, el: 0, zoom: 0, live: false };
+    this.hold = 0;                  // seconds the train still waits after a hand has left the picture
+    this.stay = 0;                  // seconds this stop's words have been up
     this.cap = { shown: -1, out: 0 };
     this.tweens = [];
     root.innerHTML = `
@@ -99,6 +109,7 @@ export class Journey {
           <p class="jy-fig"></p>
           <p class="jy-line"></p>
         </div>
+        <p class="jy-hint" aria-hidden="true">Drag to look around</p>
         <button class="link quiet jy-again" data-act="again">Ride again</button>
       </div>`;
     const q = (s) => root.querySelector(s);
@@ -110,21 +121,54 @@ export class Journey {
     const r = this.root;
     window.addEventListener('resize', () => { this.capY = null; });
     if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => { this.capY = null; });
-    // The train runs itself, stop to stop: there is no dragging the line. A tap on the right half goes on to the
-    // next stop now, on the left half back to the last one.
+    // The train runs itself, stop to stop: there is no dragging the line. A hand on the picture does three things.
+    // A tap on the right goes on to the next stop, on the left back to the last one. A drag turns the lens about
+    // what it is looking at; two fingers, or the wheel, bring it nearer. And while a hand is on the picture, and for
+    // a few seconds after, the train waits: at a stop it holds, out on the line it draws to a halt.
+    const pts = new Map();
+    const spread = () => { const [p, q] = [...pts.values()]; return Math.hypot(p.x - q.x, p.y - q.y); };
     r.addEventListener('pointerdown', (e) => {
       if (!this.active || e.target.closest('button')) return;
-      this.down = { x: e.clientX, y: e.clientY, t: performance.now() };
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      try { r.setPointerCapture(e.pointerId); } catch { /* a pointer that is already gone */ }
+      if (pts.size === 1) this.down = { x: e.clientX, y: e.clientY, lx: e.clientX, ly: e.clientY, t: performance.now(), drag: false, pinch: null };
+      else if (this.down && pts.size === 2) { this.down.drag = true; this.down.pinch = { d: Math.max(1, spread()), z: this.look.zoom }; }
+    });
+    r.addEventListener('pointermove', (e) => {
+      const p = pts.get(e.pointerId), d = this.down;
+      if (!p || !d) return;
+      p.x = e.clientX; p.y = e.clientY;
+      if (d.pinch && pts.size >= 2) { this.turn(0, 0, d.pinch.z - Math.log(Math.max(1, spread()) / d.pinch.d) - this.look.zoom); return; }
+      if (!d.drag) {
+        if (Math.hypot(e.clientX - d.x, e.clientY - d.y) <= 10) return;
+        d.drag = true; d.lx = e.clientX; d.ly = e.clientY;
+      }
+      // The picture follows the hand, as if it had been taken hold of: the full width of a phone is a third of a turn.
+      const k = clamp(120 / Math.max(1, window.innerWidth), 0.09, 0.3);
+      this.turn(-(e.clientX - d.lx) * k, (e.clientY - d.ly) * k * 0.7, 0);
+      d.lx = e.clientX; d.ly = e.clientY;
     });
     const up = (e, cancelled) => {
+      if (!pts.delete(e.pointerId)) return;
       const d = this.down;
       if (!d) return;
+      // One of two fingers lifted: the one still down goes on turning from where it is.
+      if (pts.size) { const q = [...pts.values()][0]; d.lx = q.x; d.ly = q.y; d.pinch = null; return; }
       this.down = null;
-      if (cancelled || performance.now() - d.t > 450 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 14) return;
+      this.root.classList.remove('grab');
+      const long = performance.now() - d.t > 450;
+      if (d.drag || long) { this.hold = this.move ? RESUME : HOLD; return; }   // it was a look, or a hand held still: the train waits a little longer
+      if (cancelled) return;
       if (e.clientX > window.innerWidth * 0.34) this.next(); else this.prev();
     };
     r.addEventListener('pointerup', (e) => up(e, false));
     r.addEventListener('pointercancel', (e) => up(e, true));
+    r.addEventListener('wheel', (e) => {
+      if (!this.active || this.overlay || e.target.closest('button')) return;
+      e.preventDefault();
+      this.turn(0, 0, clamp(e.deltaY, -80, 80) * 0.0024);
+      this.hold = this.move ? RESUME : HOLD;
+    }, { passive: false });
     r.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
       if (!b) return;
@@ -161,10 +205,12 @@ export class Journey {
     this.active = true;
     this.pos = this.goal = START;
     this.down = null;
+    this.hinted = false; this.hintT = 0;
+    this.letGo();
     this.tweens = [];
     this.cap = { shown: -1, out: 0 };
     this.$.cap.classList.add('out');
-    this.root.classList.remove('done');
+    this.root.classList.remove('done', 'hint', 'grab');
     this.$.ticks.innerHTML = this.stops.map((s, i) =>
       `<button class="tick" data-act="tick" data-i="${i}" data-n="${i + 1}" role="tab" aria-label="${esc(s.kicker)}"><i><b></b></i></button>`).join('');
     this.fills = [...this.$.ticks.querySelectorAll('b')];
@@ -183,7 +229,32 @@ export class Journey {
     this.move = null;
     this.down = null;
     this.tweens = [];
+    this.letGo();
+    this.root.classList.remove('hint', 'grab');
   }
+
+  /** A hand turns the lens: so much round, so much up, so much nearer. The stage says how far this shot allows. */
+  turn(daz, del, dzoom) {
+    const L = this.look, M = (this.stage && this.stage.shotName === 'rails' && this.stage.state.lookMax) || NOLOOK;
+    L.az = clamp(L.az + daz, -M.az, M.az);
+    L.el = clamp(L.el + del, M.el[0], M.el[1]);
+    L.zoom = clamp(L.zoom + dzoom, M.zoom[0], M.zoom[1]);
+    L.live = true;
+    this.hinted = true; this.hintT = 0;
+    // The words step back while someone is looking round, and the picture is theirs.
+    this.root.classList.add('looking');
+    this.root.classList.toggle('grab', !!this.down);
+    this.root.classList.remove('hint');
+  }
+  /** The lens goes back to the shot (eased, by the stage). */
+  letGo() {
+    const L = this.look;
+    L.az = L.el = L.zoom = 0; L.live = false;
+    this.hold = 0;
+    this.root.classList.remove('looking');
+  }
+  /** Whether the train is rolling right now (a held train is on the line but standing). */
+  get rolling() { return !!this.move && this.move.rate > 0.3; }
 
   /** Send the train to stop `i`. Further is longer, but never a slog. */
   go(i, dur) {
@@ -191,13 +262,30 @@ export class Journey {
     i = clamp(i, 0, this.n - 1);
     this.at = i;
     this.dwell = 0;
+    this.stay = 0;
     this.done = false;
     this.root.classList.remove('done');
+    this.letGo();
     // One stop on is a leg with a travelling shot of its own (rails.js), so it is given the time to be one.
-    this.move = { from: this.goal, to: i, t: 0, dur: dur || clamp(1.8 + Math.abs(i - this.goal) * 5.2, 1.2, 9) };
+    // (`rate` is how fast its clock runs: 1, more when hurried, down to nothing while a hand holds the train.)
+    this.move = { from: this.goal, to: i, t: 0, dur: dur || clamp(1.8 + Math.abs(i - this.goal) * 5.2, 1.2, 9), rate: 1, fast: 1 };
     this.mark();
   }
-  next() { if (this.at < this.n - 1) this.go(this.at + 1); }
+  /**
+   * On by one stop, and never more: pressing again and again cannot skip a stop. While the train is already on its
+   * way forward another press only hurries it. At a stop the first press lands the figure if it is still counting,
+   * and a press sends the train on only once the stop has had a moment on screen.
+   */
+  next() {
+    const m = this.move;
+    if (m && m.to > m.from) { m.fast = Math.min(HURRY, m.fast * 1.5); return; }
+    if (!m) {
+      if (this.cap.shown !== this.at) return;
+      if (this.tweens.length) { for (const tw of this.tweens) tw.t = tw.dur; return; }
+      if (this.stay < STAY) return;
+    }
+    if (this.at < this.n - 1) this.go(this.at + 1);
+  }
 
   /** What the slash in the corner offers on the ride (menu.js): every stop, the other ways through the year, out. */
   menuModel() {
@@ -218,7 +306,12 @@ export class Journey {
       pause: (on) => { this.overlay = on; },
     };
   }
-  prev() { if (this.at > 0) this.go(this.at - 1); }
+  /** Back by one stop; pressing again while it rolls back only hurries it. */
+  prev() {
+    const m = this.move;
+    if (m && m.to < m.from) { m.fast = Math.min(HURRY, m.fast * 1.5); return; }
+    if (this.at > 0) this.go(this.at - 1);
+  }
 
   mark() {
     [...this.$.ticks.children].forEach((el, i) => {
@@ -258,10 +351,16 @@ export class Journey {
     const live = !!S && S.shotName === 'rails' && !S.pending;
     if (S && !live) return;                       // the ride waits for the stage to cut to it
 
-    // Where the train is heading: the run in progress.
+    // A hand on the picture (pressed for more than a moment, or turning it), and a few seconds after it has gone.
+    const busy = !!this.down && (this.down.drag || performance.now() - this.down.t > 220);
+    if (!this.down && this.hold > 0) { this.hold -= dt; if (this.hold <= 0) this.letGo(); }
+    const held = busy || this.hold > 0;
+
+    // Where the train is heading: the run in progress. It draws to a halt for a hand, and picks up again after.
     if (this.move) {
       const m = this.move;
-      m.t += dt;
+      m.rate += ((held ? 0 : m.fast) - m.rate) * (1 - Math.exp(-(held ? 6 : 2.4) * dt));
+      m.t += dt * m.rate;
       const p = Math.min(1, m.t / m.dur);
       this.goal = m.from + (m.to - m.from) * sine(p);
       if (p >= 1) this.move = null;
@@ -277,6 +376,7 @@ export class Journey {
       S.state.to = this.at;
       S.state.span = this.move ? Math.abs(this.move.to - this.move.from) : 0;
       S.state.done = this.done;
+      S.state.look = this.look;
     }
 
     const near = clamp(Math.round(this.pos), 0, this.n - 1);
@@ -297,8 +397,14 @@ export class Journey {
       else { c.out = 0.3; this.tweens = []; this.$.cap.classList.add('out'); }
     }
 
+    // How long this stop's words have been up (a press cannot leave before they have had a moment: `next`).
+    if (!this.move && c.shown === this.at) this.stay += dt;
+    // Once, at the first stop: that the picture can be taken hold of.
+    if (!this.hinted && this.at === 0 && !this.move && this.stay > 1.4) { this.hinted = true; this.hintT = 4.5; this.root.classList.add('hint'); }
+    if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0 || this.move) { this.hintT = 0; this.root.classList.remove('hint'); } }
+
     // Arrived and untouched, the stop holds, then the train moves on by itself.
-    const settled = !this.move && !this.down && !this.overlay && off < 0.012;   // (overlay: the menu or Ask is open)
+    const settled = !this.move && !this.down && !held && !this.overlay && off < 0.012;   // (overlay: the menu or Ask is open)
     if (settled && this.dwell < DWELL && !(S && S.reduced)) {
       this.dwell = Math.min(DWELL, this.dwell + dt);
       if (this.dwell >= DWELL) {
