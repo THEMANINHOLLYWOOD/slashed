@@ -7,6 +7,12 @@
   position: fixed; z-index: 80; left: 0; right: 0; top: calc(var(--sat, 0px) + 58px);
   display: flex; justify-content: center; padding: 0 14px; pointer-events: none;
 }
+/* On a tall screen the ride and the reel set their words at the top, under the slashes: exactly where this lands.
+   There it takes the row of the slashes instead (marks, not words) and stops short of the menu in the corner. The
+   ride's way out of the train stands in that row too: it steps aside for as long as this is up (journey.css). */
+@media (max-aspect-ratio: 9/10) {
+  body:has(#journey.on) #nudge, body:has(#story.on) #nudge { top: calc(var(--sat, 0px) + 10px); justify-content: flex-start; padding: 0 72px 0 12px; }
+}
 .nd {
   position: relative; isolation: isolate; pointer-events: auto; cursor: default;
   display: flex; align-items: center; gap: 10px; min-width: 0; max-width: min(100%, 440px);
@@ -25,7 +31,8 @@
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude;
 }
-.nd.out { animation: nd-out .5s var(--ease-io) both; pointer-events: none; }
+.nd.out, .nd.new { pointer-events: none; }
+.nd.out { animation: nd-out .5s var(--ease-io) both; }
 @keyframes nd-in { from { opacity: 0; transform: translate3d(0, -26px, 0) scale(.94); filter: blur(8px); } }
 @keyframes nd-out { to { opacity: 0; transform: translate3d(0, -18px, 0) scale(.97); filter: blur(6px); } }
 

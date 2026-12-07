@@ -16,6 +16,7 @@
 import { crowd } from './crowd.js';
 
 const STAY = 11;          // seconds a nudge waits for an answer
+const ARM = 450;         // ms before a nudge that has just landed takes a tap
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const mono = (name) => name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 
@@ -67,6 +68,10 @@ export function nudge({ who, text, act = '', fn = null, tap = null }) {
     if (go && fn) { dismiss(); return fn(); }
     if (tap) { dismiss(); tap(); }
   });
+  // While it is still dropping in it takes no taps: a finger already on its way to whatever was there (on a phone, in
+  // Story, the way out of the train) reaches that, not a "Join" that slid under it.
+  el.classList.add('new');
+  setTimeout(() => el.classList.remove('new'), ARM);
   root.appendChild(el);
   timer = setTimeout(dismiss, STAY * 1000);
   return el;
