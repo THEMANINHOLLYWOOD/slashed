@@ -56,6 +56,7 @@ const LINES = {
   youWrong: ['{you}…', 'so close {you}', 'we believed in you {you}'],
   youLead: ['{you} stop', 'someone catch {you}', 'all eyes on {you}'],
   slow: ['tick tock', 'any day now', '{you}?'],
+  wait: ['press start already', 'who else is coming', 'stretching', 'i’ve got my spreadsheet open', 'ready', 'loser buys lunch', 'is it on yet'],
   end: ['gg', 'rematch', 'again.', 'good game all', 'i demand a recount', 'same time next year'],
 };
 /** A line for `kind`, or '' when nobody has anything to say. */

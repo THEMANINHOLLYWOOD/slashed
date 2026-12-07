@@ -109,6 +109,9 @@ const party = new Party($('#party'), {
   onClose: () => showHub(), onRound: (i) => sfx.chapter({ i: i + 1, id: 'party' }), ...counting,
   // The show's own sounds: a tick for each of the last three seconds, a soft one when anyone locks in, and whether you called it.
   onTick: (s) => sfx.step(1 - s / 4), onLock: () => sfx.step(0.15), onVerdict: (called) => sfx.verdict(called),
+  // The slash that opens the row: the pack's own blade and its sound, and a wave out through the dunes.
+  blade,
+  onCut: (d) => { sfx.cut(0.1); if (!reduced) dunes.pulse(d.x0 / innerWidth, d.y0 / innerHeight, d.x1 / innerWidth, d.y1 / innerHeight); },
   // A finished game as a picture: each player's card, with their type cut in, leaning back far enough to catch the lamp and read as silver.
   onShare: (facts) => openShare({
     Y: getYear(state.year), party: facts,

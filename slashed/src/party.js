@@ -310,8 +310,9 @@ export class Party {
         </section>
 
         <section class="party-round" data-phase="round">
-          <div class="pt-timer" aria-hidden="true"><span class="pt-ticks">${'<i></i>'.repeat(LIMIT)}</span><b class="pt-sec"></b></div>
-          <div class="pt-ask"><h2 class="party-q"></h2><p class="pt-tease"></p></div>
+          <div class="pt-ask"><h2 class="party-q"></h2><p class="pt-tease"></p>
+            <div class="pt-timer" aria-hidden="true"><i class="pt-drain"></i><b class="pt-sec"></b></div></div>
+          <div class="pt-lock" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           <div class="party-labels"></div>
           <p class="party-hint" aria-live="polite"></p>
           <button class="pt-next" data-act="next" hidden><span>Next</span><i></i></button>
@@ -345,7 +346,7 @@ export class Party {
     this.el = {
       step: $('.party-step'), form: $('.party-form'), input: $('.party-input'), hello: $('.party-name .party-note'),
       roster: $('.party-roster'), note: $('.party-lobby .party-note'), people: $('.pt-people'), count: $('.pt-count'),
-      strip: $('.pt-strip'), ticks: [...root.querySelectorAll('.pt-ticks i')], sec: $('.pt-sec'),
+      strip: $('.pt-strip'), drain: $('.pt-drain'), sec: $('.pt-sec'), lock: $('.pt-lock'),
       q: $('.party-q'), tease: $('.pt-tease'), hint: $('.party-hint'),
       labels: $('.party-labels'), next: $('.pt-next'), nextBar: $('.pt-next i'), nextWord: $('.pt-next span'),
       list: $('.party-list'), score: $('.party-score span'), read: $('.pt-read'), awardsK: $('.party-awards .eyebrow'), won: $('.pt-won'), again: $('[data-act="again"]'),
@@ -360,8 +361,20 @@ export class Party {
   bind() {
     const r = this.root;
     let down = null;
-    r.addEventListener('pointerdown', (e) => { if (!e.target.closest('button, input, .pt-log')) down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+    r.addEventListener('pointerdown', (e) => {
+      // While the row waits to be slashed, a stroke may start anywhere but the bar you talk from.
+      if (this.waitingCut() && !e.target.closest('.pt-bar, .pt-log')) { this.stroke = [{ x: e.clientX, y: e.clientY }]; return; }
+      if (!e.target.closest('button, input, .pt-log')) down = { x: e.clientX, y: e.clientY, t: performance.now() };
+    });
+    r.addEventListener('pointermove', (e) => {
+      if (!this.stroke || !this.waitingCut()) return;
+      this.stroke.push({ x: e.clientX, y: e.clientY });
+      this.tryCut();
+    }, { passive: true });
+    const lift = () => { if (this.stroke && this.waitingCut()) this.tryCut(true); this.stroke = null; };
+    r.addEventListener('pointercancel', lift);
     r.addEventListener('pointerup', (e) => {
+      if (this.stroke) return lift();
       if (!down) return;
       const tap = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12 && performance.now() - down.t < 450;
       down = null;
@@ -447,7 +460,7 @@ export class Party {
     this.fx.clear();
     this.showLog(false);
     this.el.feed.textContent = '';
-    this.root.classList.remove('leaving', 'turn', 'shown', 'replay', 'voting', 'hurry', 'drum');
+    this.root.classList.remove('leaving', 'turn', 'shown', 'replay', 'voting', 'hurry', 'drum', 'slashing');
     this.right = 0;
     crowd.quiet = true;
     const game = watch ? savedGames().find((g) => g.id === watch) : null;
@@ -490,6 +503,8 @@ export class Party {
 
   close() {
     this.active = false;
+    if (this.cb.blade && this.clock && this.clock.stage === 'slash') this.cb.blade.arm(false);
+    this.root.classList.remove('slashing');
     this.tweens = []; this.rolls = []; this.cues = [];
     this.token++;
     this.replay = null;
@@ -740,25 +755,80 @@ export class Party {
     if (note) this.note({ p: j, m: text });
   }
 
-  /** Player `j` sends a reaction: it drifts up the side with their name under it. */
-  emote(j, emoji, from = null, note = true) {
+  /**
+   * Where reactions go up (as on a live stream): one column at the right edge, rising from just above the bar, or
+   * from above Next while Next is showing. Every line of text on the screen is centred or on the left, so nothing
+   * in the column ever crosses a word. In the party's box.
+   */
+  lane() {
+    const box = this.fx.root.getBoundingClientRect();
+    const barEl = this.root.querySelector('.pt-bar'), bar = barEl && barEl.offsetParent ? barEl.getBoundingClientRect() : null;
+    // Over the last button of the bar: the screen's right edge on a phone, the column's on a wide screen.
+    const right = bar ? bar.right : box.right - 12, cx = right - 18;
+    const nx = this.el.next && !this.el.next.hidden && this.el.next.offsetParent ? this.el.next.getBoundingClientRect() : null;
+    const next = nx && nx.right > cx - 24 && nx.left < cx + 24 ? nx : null;
+    const floor = next ? next.top : bar ? bar.top : box.bottom - 96;
+    // How high the column may go: it fades out under the lowest thing in its path (the names under the cards;
+    // in the lobby, the row of people), so a reaction never floats across a word either.
+    let top = box.height * 0.42;
+    const x0 = cx - 22, x1 = cx + 24, below = floor - 40;
+    const over = (el) => { const r = el.getBoundingClientRect(); if (r.width && r.height && r.right > x0 && r.left < x1 && r.bottom < below) top = Math.max(top, r.bottom - box.top + 10); };
+    if (this.phase === 'round') [...this.el.labels.children].forEach(over);
+    else { const pane = this.root.querySelector(`section[data-phase="${this.phase}"]`); if (pane) pane.querySelectorAll('b, span, i, button, h2, p, li').forEach(over); }
+    return { x: cx - box.left, y: floor - box.top - 14, right: right - box.left, top };
+  }
+
+  /**
+   * The lobby is a room with people in it: the stand-ins say hello, and now and then one of them says something
+   * or sends a reaction while you wait. A handful at most, so it never turns into noise.
+   */
+  mingle() {
+    const L = this.lobbyLife || (this.lobbyLife = { next: this.now + 1.3, n: 0 });
+    if (this.now < L.next || L.n >= 5 || this.root.dataset.phase !== 'lobby') return;
+    const b = this.bots();
+    if (!b.length) return;
+    const j = b[(L.n + (b.length > 1 && L.n > 1 ? 1 : 0)) % b.length], Q = persona(this.players[j].id);
+    if (L.n === 0) this.say(j, line('hello'), false);
+    else if (L.n === 3) this.say(j, line('wait'), false);
+    else this.emote(j, pickOf(Q.faves), false, false);
+    L.n++;
+    L.next = this.now + [0, 2.4, 4.2, 5.5, 7][L.n] + Math.random() * 2;
+  }
+
+  /**
+   * Player `j` sends a reaction. Yours (`mine`) goes up the column at the right; someone else's pops out on their
+   * disc in the row of players, or, where there is no row (the lobby, the final), goes up the same column with their
+   * name under it.
+   */
+  emote(j, emoji, mine = false, note = true) {
     const p = this.players && this.players[j];
     if (!p || !emoji) return;
-    this.fx.react(emoji, p.you ? '' : p.name.split(' ')[0], from);
+    const chip = this.phase === 'round' && this.root.dataset.phase === 'round' ? this.chip(j) : null;
+    const box = this.fx.root.getBoundingClientRect(), L = this.lane();
+    if (mine) this.fx.react(emoji, { x: L.x, y: L.y - 26, top: L.top, mine: true });
+    else if (chip && chip.offsetParent) {
+      const r = chip.querySelector('.pc-a').getBoundingClientRect();
+      this.fx.badge(emoji, { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height });
+    } else this.fx.react(emoji, { name: p.you ? '' : p.name.split(' ')[0], x: L.x - 14, y: L.y - 34, top: L.top });
     this.nudge(j);
     if (note) this.note({ p: j, e: emoji });
   }
 
-  /** Your own reaction, from the button it was sent with. A few a second at most. */
+  /** Your own reaction: the button bumps and it goes up the column. The same one again and again builds a streak. */
   react(btn) {
     if (this.replay) return;
-    const t = performance.now();
+    const t = performance.now(), e = btn.dataset.e;
+    if (t - (this.lastSent || 0) < 80) return;                 // a finger drumming the button: one each 80 ms
+    this.lastSent = t;
     this.sent = (this.sent || []).filter((x) => t - x < 2000);
-    if (this.sent.length >= 8) return;
-    this.sent.push(t);
-    const box = this.fx.root.getBoundingClientRect(), r = btn.getBoundingClientRect();
     btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
-    this.emote(0, btn.dataset.e, r.left + r.width / 2 - box.left);
+    const C = this.streakOf && this.streakOf.e === e && t - this.streakOf.t < 900 ? this.streakOf : { e, n: 0 };
+    C.n++; C.t = t; this.streakOf = C;
+    if (C.n >= 3) { const L = this.lane(); this.fx.combo(e, C.n, L.right, L.y); }
+    // Past a dozen in two seconds the count still climbs, but no more go up into the air (and none into the chat).
+    if (this.sent.length >= 12) return;
+    this.sent.push(t);
+    this.emote(0, e, true, C.n < 3 || C.n % 4 === 0);
   }
 
   /** Keep a line or a reaction with the game: which question it came at, and how far into it. */
@@ -859,6 +929,11 @@ export class Party {
       this.el.labels.innerHTML = this.players.map((p, k) => `
         <button class="pl" data-act="guess" data-i="${k}" aria-label="${esc(p.name)}"><b class="pl-v">&nbsp;</b><span class="pl-n">${esc(p.name)}</span>${badges(p, true)}<span class="pl-votes"></span></button>`).join('');
     }
+    // When one name has to take two lines, every name gets two (the short ones sit on the lower), so the marks
+    // under them stay in one straight row. Measured the way the styles size them (see .pl-n).
+    const W = this.root.clientWidth || innerWidth, n = this.players.length;
+    const room = Math.min(0.27 * W, 0.9 * W / n - 10), em = Math.min(9.5, 0.86 * W / n / 7) * 0.69;
+    this.el.labels.classList.toggle('two', this.players.some((p) => p.name.length * em > room));
     this.el.labels.querySelectorAll('.pl').forEach((b) => {
       b.classList.remove('picked', 'won');
       b.querySelector('.pl-v').innerHTML = '&nbsp;';
@@ -909,7 +984,7 @@ export class Party {
     this.root.classList.toggle('replay', !!this.replay);
     this.fx.say('');
     const fill = () => {
-      this.root.classList.remove('shown', 'turn', 'voting', 'hurry', 'drum');
+      this.root.classList.remove('shown', 'turn', 'voting', 'hurry', 'drum', 'slashing');
       this.el.step.textContent = `${this.replay ? 'Replay · ' : ''}${i + 1} / ${ROUNDS.length}`;
       this.el.q.textContent = R.ask;
       this.el.tease.textContent = R.tease;
@@ -917,10 +992,11 @@ export class Party {
       this.el.next.hidden = !this.replay;
       this.el.nextWord.textContent = this.replay ? 'Skip' : 'Next';
       this.el.nextBar.style.transform = 'scaleX(0)';
-      this.el.ticks.forEach((t) => t.classList.remove('off'));
+      this.el.drain.style.transform = 'scaleX(1)';
       this.el.sec.textContent = String(LIMIT);
       this.labels();
       this.el.strip.querySelectorAll('.pc').forEach((c) => c.classList.remove('in', 'hit', 'miss'));
+      this.el.lock.classList.remove('on');
       [this.el.q, this.el.tease].forEach((el) => { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); });
       if (this.picked >= 0) this.mark(this.picked);            // a pick made while the last question was still leaving
     };
@@ -959,8 +1035,15 @@ export class Party {
     if (S && S.shot.lock) S.shot.lock(S, j);
     if (first) this.cb.onLock && this.cb.onLock(j);
     if (p.you) {
+      const again = this.picked === k;
       this.picked = k;
       this.mark(k);
+      if (!again) {
+        if (S && S.shot.picked) S.shot.picked(S, k);
+        const L = this.el.lock;
+        L.classList.remove('on'); void L.offsetWidth; L.classList.add('on');
+        if (!this.replay && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(12);
+      }
       const who = this.players[k];
       this.el.hint.textContent = this.replay ? `You said ${who.you ? 'yourself' : who.name}.` : who.you ? 'Backing yourself. Bold.' : `Locked in: ${who.name}.`;
     } else if (!this.replay && first && Math.random() < persona(p.id).chatty * 0.2) this.later(0.3, () => this.say(j, line('locked')));
@@ -973,12 +1056,12 @@ export class Party {
     if (this.picked < 0 && !this.replay) this.el.hint.textContent = 'Ten seconds. Tap a card.';
   }
 
-  /** The clock, drawn: one slash goes out a second, and the last three are counted aloud. */
+  /** The clock, drawn: a line that drains toward its middle, the seconds beside it, the last three counted aloud. */
   drawClock(left) {
+    this.el.drain.style.transform = `scaleX(${Math.max(0, left / LIMIT).toFixed(4)})`;
     const gone = Math.min(LIMIT, Math.floor(LIMIT - left + 1e-4));
     if (gone === this.spent) return;
     this.spent = gone;
-    this.el.ticks.forEach((el, k) => el.classList.toggle('off', k < gone));
     const s = Math.max(0, Math.ceil(left - 1e-4));
     this.el.sec.textContent = String(s);
     if (s <= 3 && s >= 1) {
@@ -996,12 +1079,106 @@ export class Party {
     this.clock = { stage: 'drum', t: 0 };
     this.root.classList.remove('voting', 'hurry');
     this.root.classList.add('drum');
-    this.el.ticks.forEach((t) => t.classList.add('off'));
+    this.el.drain.style.transform = 'scaleX(0)';
     this.el.sec.textContent = '';
     this.fx.say(word, 'say');
     const S = this.onStage();
     if (S && S.shot.tension) S.shot.tension(S, 1);
     if (this.picked < 0 && !this.replay) this.el.hint.textContent = 'Too slow.';
+  }
+
+  // ---------------------------------------------------------------- the slash
+
+  /** True while the row is closed and waiting for its slash. */
+  waitingCut() { return this.phase === 'round' && !!this.clock && this.clock.stage === 'slash' && !this.clock.cut; }
+
+  /**
+   * The votes are in and the cards are still closed: the host asks for the slash. Anyone at the table can make it
+   * (a stroke across the row); if nobody has within a few seconds the host makes it, so the game never stops for a hand.
+   */
+  toSlash() {
+    this.clock = { stage: 'slash', t: 0, cut: 0, hintAt: 0.55 };
+    this.stroke = null;
+    this.root.classList.add('slashing');
+    if (this.replay || this.reduced) return;
+    // The word stands under the row, in the room between the names and the bar: never over a card.
+    const B = this.rowBox(), names = [...this.el.labels.children].reduce((m, el) => Math.max(m, el.getBoundingClientRect().bottom), 0);
+    this.fx.call.style.setProperty('--cue', B ? `${Math.round(Math.max(B.y1, names) + 34)}px` : '58vh');
+    // One word; the ghost of the blade crossing the row shows the stroke.
+    this.fx.say('Slash it.', 'cue');
+    if (this.cb.blade) this.cb.blade.arm(true);
+  }
+
+  /** The row on screen, as one box (client pixels), or null when the stage is not showing it. */
+  rowBox() {
+    const S = this.onStage();
+    if (!S || !S.shot.rects) return null;
+    const R = S.shot.rects(S);
+    const x0 = Math.min(...R.map((r) => r.x)), y0 = Math.min(...R.map((r) => r.y));
+    const x1 = Math.max(...R.map((r) => r.x + r.w)), y1 = Math.max(...R.map((r) => r.y + r.h));
+    return { x0, y0, x1, y1, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 };
+  }
+
+  /** A slash's line through the middle of the row at `ang` (radians from the horizontal, screen y down), well past both ends. */
+  lineAt(ang, B, off = 0) {
+    const half = B.w * 0.5 + 90, dx = Math.cos(ang), dy = Math.sin(ang), nx = -dy, ny = dx;
+    const cx = B.cx + nx * off, cy = B.cy + ny * off;
+    return [cx - dx * half, cy - dy * half, cx + dx * half, cy + dy * half];
+  }
+
+  /** The stroke to make, shown by a ghost of the blade crossing the row. */
+  hintCut() {
+    const B = this.rowBox();
+    if (B && this.cb.blade) this.cb.blade.hint(...this.lineAt(-0.5, B));
+  }
+
+  /**
+   * A stroke is being made: once it has run far enough and crossed the row, that is the slash, along the way the hand
+   * went (it does not wait for the finger to lift). `done`: the hand has lifted; a short stroke that crossed still counts.
+   */
+  tryCut(done = false) {
+    const P = this.stroke, B = this.rowBox();
+    if (!P || P.length < 2 || !B) return;
+    const a = P[0], b = P[P.length - 1], len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < (done ? 34 : 64)) return;
+    // Did the stroke pass over the row? Its points, and the straight line between its ends, are asked.
+    const pad = 14, inside = (x, y) => x > B.x0 - pad && x < B.x1 + pad && y > B.y0 - pad && y < B.y1 + pad;
+    let over = P.some((q) => inside(q.x, q.y));
+    for (let k = 0; !over && k <= 16; k++) over = inside(a.x + (b.x - a.x) * k / 16, a.y + (b.y - a.y) * k / 16);
+    if (!over) return;
+    this.cutRow(Math.atan2(b.y - a.y, b.x - a.x));
+  }
+
+  /**
+   * The slash lands: a line of light across the row (yours along your stroke; the host's, the way the mark leans), then
+   * one from each of the others, a beat apart and a little fainter, every card knocked once round as each crosses it.
+   * `ang` null: the host's.
+   */
+  cutRow(ang) {
+    const c = this.clock;
+    if (!c || c.stage !== 'slash' || c.cut) return;
+    c.cut = Math.max(0.001, c.t);
+    this.stroke = null;
+    this.root.classList.remove('slashing');
+    const blade = this.cb.blade;
+    if (blade) blade.arm(false);
+    this.fx.say('');
+    const mine = ang != null, B = this.rowBox(), S = this.onStage();
+    if (this.reduced || !B) return;
+    const a0 = mine ? ang : -0.62;
+    const [x0, y0, x1, y1] = this.lineAt(a0, B);
+    const dir = Math.cos(a0) >= 0 ? 1 : -1;
+    if (blade) blade.cut(x0, y0, x1, y1, B.cx, B.cy, B.w * 0.5 + 80, 0.1);
+    if (S && S.shot.knock) S.shot.knock(S, dir, 0.05);
+    this.cb.onCut && this.cb.onCut({ x0, y0, x1, y1 });
+    if (mine && !this.replay && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(16);
+    // Everyone else's: each at its own lean, crossing the row a little off the middle, fainter than the first.
+    this.bots().forEach((j, n) => {
+      const lean = a0 + (n % 2 ? 0.42 : -0.36) * (1 + n * 0.15), off = (n % 2 ? 1 : -1) * B.h * 0.16;
+      const L = this.lineAt(lean, B, off);
+      if (blade) blade.strike(...L, { delay: 0.16 + n * 0.13, k: 0.5, w: 0.6 });
+      this.later(0.16 + n * 0.13, () => { const T = this.onStage(); if (T && T.state.flash) T.state.flash.forEach((_, i) => { T.state.flash[i] = Math.max(T.state.flash[i], 0.55); }); this.nudge(j); });
+    });
   }
 
   /** Count every player's number up, and let the cards answer. */
@@ -1051,7 +1228,7 @@ export class Party {
     const S = this.onStage();
     if (S && S.state.under) {
       const a = S.state.under[win], at = S.project(a[0], a[1] + 1.1, a[2]), box = this.fx.root.getBoundingClientRect();
-      this.fx.burst(at.x - box.left, at.y - box.top, mine === win ? 56 : 30, mine === win ? 1.1 : 0.85);
+      this.fx.burst(at.x - box.left, at.y - box.top, mine === win ? 34 : 16, mine === win ? 0.9 : 0.7);   // a handful, not a storm
     }
     this.flyVotes(win, gained);
     this.later(1.3, () => this.rank());
@@ -1126,7 +1303,8 @@ export class Party {
     if (s === 'ask' || s === 'vote') {
       this.plan.forEach((pl, j) => { if (pl && !pl.done) { pl.done = true; this.lock(j, pl.k, pl.at); } });
       this.toDrum('');
-    } else if (s === 'drum') this.reveal();
+    } else if (s === 'drum') this.toSlash();
+    else if (s === 'slash') { if (!this.clock.cut) this.cutRow(null); }
     else if (s === 'count') this.tweens.forEach((t) => { t.t = t.dur; });
   }
 
@@ -1145,7 +1323,13 @@ export class Party {
       if (c.t >= LIMIT) return this.toDrum('Time.');
     } else if (c.stage === 'drum') {
       c.t += dt;
-      if (c.t >= 0.95) this.reveal();
+      if (c.t >= 0.85) this.toSlash();
+    } else if (c.stage === 'slash') {
+      c.t += dt;
+      // Nobody waits on a hand: shown the stroke, and if nobody makes it the host does.
+      if (!c.cut && !this.replay && c.t >= c.hintAt) { c.hintAt += 1.6; this.hintCut(); }
+      if (!c.cut && c.t >= (this.replay ? 0.35 : 2.9)) this.cutRow(null);
+      if (c.cut && c.t >= c.cut + 0.42) this.reveal();
     } else if (c.stage === 'count') {
       c.t += dt;
       if (this.tweens.length && this.tweens.every((t) => t.done)) this.verdict();
@@ -1162,6 +1346,8 @@ export class Party {
   awards() {
     this.token++;
     this.cues = [];
+    if (this.cb.blade) this.cb.blade.arm(false);
+    this.root.classList.remove('slashing');
     this.setPhase('awards');
     this.clock = { stage: 'final', t: 0 };
     this.root.classList.remove('voting', 'hurry', 'drum');
@@ -1255,10 +1441,33 @@ export class Party {
     return true;
   }
 
+  /** The brackets of your lock-in, closed round the card you picked (eased there when the pick changes). */
+  placeLock(S, dt) {
+    const L = this.el.lock, k = this.picked;
+    const on = this.phase === 'round' && k >= 0 && S && S.shot.rects && !this.root.classList.contains('shown') && !this.root.classList.contains('turn');
+    L.classList.toggle('off', !on);
+    if (!on) { this.lockAt = null; return; }
+    const r = S.shot.rects(S)[k];
+    if (!r) return;
+    const pad = 9, to = { x: r.x - pad, y: r.y - pad, w: r.w + pad * 2, h: r.h + pad * 2 };
+    // They sit on the card exactly, wherever it goes; a new pick starts them from where they were, and the
+    // difference eases away.
+    if (this.lockAt && this.lockK !== k) this.lockOff = { x: this.lockAt.x - to.x, y: this.lockAt.y - to.y, w: this.lockAt.w - to.w, h: this.lockAt.h - to.h };
+    this.lockK = k;
+    const o = this.lockOff || { x: 0, y: 0, w: 0, h: 0 }, f = Math.exp(-dt * 13);
+    for (const key in o) o[key] *= f;
+    this.lockOff = o;
+    this.lockAt = { x: to.x + o.x, y: to.y + o.y, w: to.w + o.w, h: to.h + o.h };
+    const q = this.lockAt;
+    L.style.transform = `translate3d(${q.x.toFixed(1)}px, ${q.y.toFixed(1)}px, 0)`;
+    L.style.width = `${q.w.toFixed(1)}px`; L.style.height = `${q.h.toFixed(1)}px`;
+  }
+
   tick(dt) {
     if (!this.active) return;
     this.now += dt;
     if (this.phase === 'awards' && !this.posed) this.posed = this.pose();
+    if (this.phase === 'lobby' && !this.replay) this.mingle(); else this.lobbyLife = null;
     this.fit();
     if (this.cues.length) {
       const due = this.cues.filter((c) => c.at <= this.now);
@@ -1296,6 +1505,7 @@ export class Party {
     else if (this.phase === 'awards' && this.clock) { this.clock.t += dt; this.echo(); }
     // Each player's name sits under their card.
     const S = this.onStage();
+    this.placeLock(S, dt);
     if (live && S && S.state.under) {
       const off = this.el.labels.getBoundingClientRect();
       this.el.labels.querySelectorAll('.pl').forEach((b, k) => {

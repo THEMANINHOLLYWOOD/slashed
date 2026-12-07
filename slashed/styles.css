@@ -634,7 +634,7 @@ button.pr-n { color: var(--gold); cursor: pointer; }
 .bdgs.marks em { display: none; }
 .bdgs.marks .bdg { width: var(--tile); height: calc(var(--tile) * .68); padding: 0; justify-content: center; border-radius: calc(var(--tile) * .17); }
 .bdgs.marks svg { width: calc(var(--tile) * .5); height: calc(var(--tile) * .5); }
-.pl .bdgs.marks { --tile: min(20px, calc(84cqw / var(--n, 3) / 3 - 3px)); }
+.pl .bdgs.marks { --tile: min(20px, calc(78cqw / var(--n, 3) / 3 - 3px)); }   /* a clear gap between one player's marks and the next */
 /* A full table: one line a player. */
 .party-roster.dense li { grid-template-columns: 1fr auto auto; align-items: center; gap: 0 12px; padding: 7px 0; }
 .party-roster.dense .bdgs { grid-column: auto; --tile: 22px; }
@@ -650,8 +650,9 @@ button.pr-n { color: var(--gold); cursor: pointer; }
 .pl { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 6px 4px; cursor: pointer; will-change: transform; opacity: 0; transition: opacity .5s; }
 .pl.placed { opacity: 1; }
 .pl-v { font: 400 clamp(10px, min(6.2cqw, 19cqw / var(--n, 3)), 34px)/1 var(--display); letter-spacing: -.01em; color: var(--ink); min-height: 1em; white-space: nowrap; transition: color .4s, opacity .24s, filter .24s; }
-.pl-n { width: min(27cqw, 90cqw / var(--n, 3)); text-align: center; font: 500 min(9.5px, calc(86cqw / var(--n, 3) / 7))/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); overflow-wrap: normal; overflow: hidden; text-overflow: ellipsis; max-height: 2.6em; transition: color .3s; }   /* (breaks between words, never inside one; two lines at most) */
+.pl-n { width: min(27cqw, 90cqw / var(--n, 3) - 10px); text-align: center; font: 500 min(9.5px, calc(86cqw / var(--n, 3) / 7))/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); overflow-wrap: normal; overflow: hidden; text-overflow: ellipsis; max-height: 2.6em; transition: color .3s; }   /* (breaks between words, never inside one; two lines at most) */
 /* Your pick: the name goes gold and a point of gold sits under it. (Nothing is added to the line, so a long name does not wrap.) */
+.party-labels.two .pl-n { min-height: 2.6em; display: flex; align-items: flex-end; justify-content: center; }
 .pl.picked .pl-n { color: var(--gold); }
 .pl::after { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--gold); opacity: 0; transform: scale(.2); transition: opacity .3s, transform .5s var(--spring); }
 .pl.picked::after { opacity: 1; transform: none; }
