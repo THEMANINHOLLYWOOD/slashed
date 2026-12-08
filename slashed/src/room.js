@@ -1,0 +1,259 @@
+// Slashed — a live party room: people at one table from their own devices.
+//
+// Whoever opens the party hosts a room; the Invite link carries its name (`?room=`), and whoever opens the link
+// joins it. The devices talk to each other directly (WebRTC data channels, through PeerJS). PeerJS's free public
+// server only introduces them (it sees the room name and connection details, never what is said); when two phones
+// cannot reach each other directly it relays the encrypted traffic. Until Slash runs a room server of its own, that
+// is the whole backend. Nothing here knows about the game: party.js decides what is sent.
+//
+// The host is the hub: guests talk to the host, and the host passes on what one guest says to the others.
+//
+// A closed tab does not always close its connections: the other side can go on seeing it open for half a minute or
+// more. So both sides send a heartbeat every two seconds, and a line silent for twelve is taken as gone. A page that
+// is closed says goodbye first, so leaving shows at once. A guest whose line drops without a goodbye (a phone that
+// slept, a tunnel) knocks again a few times before giving up on the host.
+//
+//   const room = new Room({ message(msg, from), joined(conn, hello), left(id), lost(why) })
+//   await room.host()            → the room's name (kept on this device, so a link sent yesterday still works)
+//   await room.join(name, hello) → true once the host has the hello
+//   room.send(msg)               host: to every guest; guest: to the host (who passes it on)
+//   room.to(id, msg)             host: to one guest
+//   room.close()
+
+const LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/+esm';
+const PREFIX = 'slashed-party-';
+const KEEP = 'slashed.room';                   // this device's room name, when it hosts
+const BEAT = 2000;                             // a heartbeat this often, both ways
+const GRACE = 12000;                           // nothing heard for this long: that device has gone
+const KNOCKS = 3;                              // a guest whose line dropped tries the host this many times
+
+let lib = null;
+const load = () => (lib || (lib = import(LIB).then((m) => m.Peer || (m.default && m.default.Peer) || m.default)));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('');
+
+export const roomLink = (name) => {
+  const url = new URL('party/', new URL('.', location.href));
+  url.searchParams.set('room', name);
+  return url.toString();
+};
+
+export class Room {
+  constructor(cb) {
+    this.cb = cb;
+    this.peer = null;
+    this.conns = new Map();                     // host: guest id → connection
+    this.hub = null;                            // guest: the connection to the host
+    this.isHost = false;
+    this.name = '';
+    this.hello = null;
+    this.closed = false;
+    this.timer = 0;
+    this.bye = (e) => this.leave(e);
+  }
+
+  /** The heartbeat, and a goodbye when the page goes. */
+  start() {
+    if (this.timer || this.closed) return;
+    this.timer = setInterval(() => this.beat(), BEAT);
+    addEventListener('pagehide', this.bye);
+  }
+
+  beat() {
+    if (this.closed) return;
+    const now = Date.now();
+    const lines = this.isHost ? [...this.conns.values()] : this.hub ? [this.hub] : [];
+    // This page was asleep (a phone in a pocket): the silence was ours, so nobody is dropped for it. If the other side
+    // gave up on us meanwhile, its closing the line says so.
+    const slept = now - (this.lastBeat || now) > BEAT * 3;
+    this.lastBeat = now;
+    if (slept) lines.forEach((c) => { c.heard = Math.max(c.heard || 0, now - BEAT); });
+    for (const c of lines) {
+      if (now - (c.heard || now) > GRACE) { c.drop && c.drop(); continue; }
+      if (c.open) try { c.send({ t: '~' }); } catch (_) { /* the next beat will tell */ }
+    }
+  }
+
+  /** The page is going: tell everyone, so they do not wait for the silence. */
+  leave(e) {
+    if (this.closed) return;
+    const lines = this.isHost ? [...this.conns.values()] : this.hub ? [this.hub] : [];
+    for (const c of lines) if (c.open) try { c.send({ t: 'bye' }); } catch (_) { /* going anyway */ }
+    if (!e || !e.persisted) this.close();
+  }
+
+  /** Open a room on this device. Resolves with its name. */
+  async host() {
+    const Peer = await load();
+    this.isHost = true;
+    let name = '';
+    try { name = localStorage.getItem(KEEP) || ''; } catch (_) { /* private mode */ }
+    if (!/^[a-z0-9]{6,12}$/.test(name)) { name = rand(); try { localStorage.setItem(KEEP, name); } catch (_) { /* fine */ } }
+    const open = (id) => new Promise((resolve, reject) => {
+      const peer = new Peer(PREFIX + id, { debug: 0 });
+      const fail = (err) => { peer.destroy(); reject(err); };
+      peer.once('open', () => { peer.off('error', fail); resolve(peer); });
+      peer.once('error', fail);
+    });
+    try { this.peer = await open(name); }
+    catch (err) {
+      // The name is in use (this room is already open in another tab, or the server still holds it): a fresh one.
+      if (!err || err.type !== 'unavailable-id') throw err;
+      name = rand();
+      try { localStorage.setItem(KEEP, name); } catch (_) { /* fine */ }
+      this.peer = await open(name);
+    }
+    if (this.closed) { this.peer.destroy(); throw new Error('closed'); }
+    this.name = name;
+    this.peer.on('connection', (conn) => this.greet(conn));
+    this.peer.on('disconnected', () => { if (!this.closed && this.peer && !this.peer.destroyed) this.peer.reconnect(); });
+    this.peer.on('error', (err) => { if (err && err.type === 'peer-unavailable') return; });
+    this.start();
+    return name;
+  }
+
+  /** Host: a guest is knocking. Their first message is a hello; after that, everything is the game's. */
+  greet(conn) {
+    let id = null, done = false;
+    const gone = () => {
+      if (done) return;
+      done = true;
+      if (conn.open) conn.close();
+      if (!id || this.conns.get(id) !== conn) return;
+      this.conns.delete(id);
+      if (!this.closed) this.cb.left && this.cb.left(id);
+    };
+    conn.heard = Date.now();
+    conn.drop = gone;
+    conn.on('data', (msg) => {
+      conn.heard = Date.now();
+      if (!msg || typeof msg !== 'object' || msg.t === '~') return;
+      if (msg.t === 'bye') return gone();
+      if (!id) {
+        if (msg.t !== 'hello' || !msg.player || !msg.player.id) return;
+        id = String(msg.player.id);
+        const was = this.conns.get(id);
+        if (was && was !== conn) was.close();
+        this.conns.set(id, conn);
+        this.cb.joined && this.cb.joined(id, msg);
+        return;
+      }
+      msg.from = id;                            // a guest speaks only for themself
+      if (msg.relay) this.send(msg, id);
+      this.cb.message && this.cb.message(msg, id);
+    });
+    conn.on('close', gone);
+    conn.on('error', gone);
+  }
+
+  /** Join the room called `name`, saying hello. Resolves once the host has it; rejects if there is nobody there. */
+  async join(name, hello) {
+    const Peer = await load();
+    this.isHost = false;
+    this.name = name;
+    this.hello = hello;
+    this.peer = await new Promise((resolve, reject) => {
+      const peer = new Peer({ debug: 0 });
+      const fail = (err) => { peer.destroy(); reject(err); };
+      peer.once('open', () => { peer.off('error', fail); resolve(peer); });
+      peer.once('error', fail);
+    });
+    if (this.closed) { this.peer.destroy(); throw new Error('closed'); }
+    this.peer.on('error', () => { /* each knock listens for its own */ });
+    await this.dial();
+    this.start();
+    return true;
+  }
+
+  /** Guest: the signalling line is needed to knock; a phone that slept may have lost it. */
+  awake() {
+    const peer = this.peer;
+    if (!peer || peer.destroyed) return Promise.reject(new Error('closed'));
+    if (peer.open) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const ok = () => { clearTimeout(t); resolve(); };
+      const t = setTimeout(() => { peer.off('open', ok); reject(new Error('offline')); }, 8000);
+      peer.once('open', ok);
+      if (peer.disconnected) try { peer.reconnect(); } catch (err) { clearTimeout(t); peer.off('open', ok); reject(err); }
+    });
+  }
+
+  /** Guest: knock on the host's door and say hello. */
+  async dial() {
+    await this.awake();
+    if (this.closed) throw new Error('closed');
+    return new Promise((resolve, reject) => {
+      const conn = this.peer.connect(PREFIX + this.name, { reliable: true, serialization: 'json' });
+      if (!conn) return reject(new Error('offline'));
+      let settled = false;
+      const fail = (err) => {
+        if (settled) return;
+        settled = true; clearTimeout(timer); this.peer && this.peer.off('error', onErr);
+        conn.close();
+        reject(err);
+      };
+      const onErr = (err) => { if (err && err.type === 'peer-unavailable') fail(err); };
+      const timer = setTimeout(() => fail(new Error('timeout')), 15000);
+      this.peer.on('error', onErr);
+      conn.on('open', () => {
+        if (settled) return;
+        settled = true; clearTimeout(timer); this.peer && this.peer.off('error', onErr);
+        if (this.closed) { conn.close(); return reject(new Error('closed')); }
+        conn.heard = Date.now();
+        this.hub = conn;
+        conn.send({ t: 'hello', ...this.hello });
+        resolve(true);
+      });
+      conn.on('data', (msg) => {
+        conn.heard = Date.now();
+        if (!msg || typeof msg !== 'object' || msg.t === '~') return;
+        if (msg.t === 'bye') return this.lose(conn, true);
+        this.cb.message && this.cb.message(msg, msg.from || null);
+      });
+      const lost = () => { if (settled) this.lose(conn, false); else fail(new Error('closed')); };
+      conn.drop = lost;
+      conn.on('close', lost);
+      conn.on('error', lost);
+    });
+  }
+
+  /** Guest: the line to the host has closed or gone quiet. Unless the host said goodbye, knock again a few times. */
+  async lose(conn, bye) {
+    if (this.hub !== conn || this.closed) return;
+    this.hub = null;
+    if (conn.open) conn.close();
+    if (!bye) {
+      for (let k = 0; k < KNOCKS && !this.closed && !this.hub; k++) {
+        try { await this.dial(); return; } catch (_) { await wait(1500 * (k + 1)); }
+      }
+    }
+    if (!this.closed && !this.hub) this.cb.lost && this.cb.lost(bye ? 'bye' : 'host');
+  }
+
+  get guests() { return [...this.conns.keys()]; }
+
+  /** Host: to every guest (but `except`). Guest: to the host, marked to be passed on when `relay`. */
+  send(msg, except = null) {
+    if (this.closed) return;
+    if (this.isHost) { for (const [id, c] of this.conns) if (id !== except && c.open) c.send(msg); }
+    else if (this.hub && this.hub.open) this.hub.send(msg);
+  }
+
+  to(id, msg) {
+    const c = this.conns.get(id);
+    if (c && c.open) c.send(msg);
+  }
+
+  close() {
+    this.closed = true;
+    clearInterval(this.timer);
+    this.timer = 0;
+    removeEventListener('pagehide', this.bye);
+    for (const c of this.conns.values()) c.close();
+    this.conns.clear();
+    if (this.hub) this.hub.close();
+    this.hub = null;
+    if (this.peer && !this.peer.destroyed) this.peer.destroy();
+    this.peer = null;
+  }
+}

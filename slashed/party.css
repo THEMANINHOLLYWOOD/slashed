@@ -176,6 +176,7 @@
   transition: box-shadow .3s var(--ease), background .3s var(--ease);
 }
 .pt-say::placeholder { color: var(--ink-3); }
+#party.typing .pt-bar, #party.typing .pt-feed { transition: none; }
 .pt-say:focus { background: rgba(242, 246, 255, .075); box-shadow: inset 0 0 0 .5px rgba(var(--glow), .55), inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 4px rgba(var(--glow), .07); }
 .pt-emos { flex: none; display: flex; }
 .pt-emo { width: 38px; height: 44px; display: grid; place-items: center; font: 400 21px/1 var(--sans); transition: transform .4s var(--spring); }
@@ -309,3 +310,15 @@
   .pc-g.on { opacity: 1; transform: translate(-50%, 4px); }
   .pt-log { transition: opacity .2s; transform: none; }
 }
+
+/* ---- the live room (src/room.js) */
+/* A bot's row says so, with a ✕ to take it from the table (for testing; anyone at the table can). */
+.pr-r { display: inline-flex; align-items: center; gap: 2px; }
+.pr-x { width: 26px; height: 26px; margin: -8px -8px -8px 0; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; transition: color .25s, transform .45s var(--spring); }
+.pr-x svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+@media (hover: hover) { .pr-x:hover { color: var(--ink); transform: rotate(90deg); } }
+.pr-x:active { transform: scale(.8); transition-duration: .1s; }
+/* At someone else's table the row of people to ask in is the host's. */
+#party.guest .pt-on, #party.guest .pt-people { display: none; }
+/* A line from nobody in particular: someone left, someone is waiting for the next game. */
+.pt-feed p.sys { color: var(--ink-2); font-style: italic; }

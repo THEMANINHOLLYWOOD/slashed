@@ -19,11 +19,14 @@
 // The only thing a player chooses is the name they go by. When accounts have
 // data, `spoof` is the one function to replace.
 //
-// How people join. A real party needs a room on a server; this build has none,
-// so joining is done with links. "Invite" copies a link that carries your name,
-// numbers, type and badges; anyone who opens it gets you as a player in their
-// party, and sends theirs back the same way. Until two real players have
-// joined, two made-up businesses fill the other seats so the game can be played.
+// How people join. Whoever opens the party hosts a live room (room.js): Invite
+// sends a link to it, and whoever opens the link sits down at the same table from
+// their own device and plays the same game at the same moment. The host's device
+// keeps the game in step (it asks each question, closes each vote, moves everyone
+// on); every device runs its own clock and draws its own stage. Votes, the slash,
+// what is said and the reactions reach everyone. Bots (made-up businesses) are
+// there for testing: two sit at an empty table, anyone at the table can add or
+// remove them in the lobby, and they all leave the moment a real person joins.
 //
 // What is kept. A finished game is saved on the device: the players, what everyone
 // picked each round and when, the points, and everything that was said and sent.
@@ -40,6 +43,7 @@ import { usd, usdShort, num, esc, digitize, ease } from './util.js';
 import { crowd, persona, line } from './crowd.js';
 import { Fx } from './partyfx.js';
 import { TYPE_MARK, markSvg } from './marks.js';
+import { Room, roomLink } from './room.js';
 
 // `move` is how the cards answer on stage (shot `podium` in shots.js).
 // `tease` is the host's aside under the question.
@@ -52,7 +56,6 @@ const ROUNDS = [
 ];
 const KEYS = ROUNDS.map((r) => r.key);
 const ME = 'slashed.me';            // { name, seed }: who this device is in a party
-const STORE = 'slashed.party';      // people who joined by link
 const GAMES = 'slashed.parties';    // finished games, newest first
 const NAME_MAX = 18;
 
@@ -128,38 +131,16 @@ export function spoof(Y, seed) {
 const me = () => read(ME, null);
 const setMe = (name) => { const m = me() || { seed: Math.random().toString(36).slice(2, 10) }; m.name = name; write(ME, m); return m; };
 const tidy = (s) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+/** This tab, so one person in two tabs is two seats (the same year, though). */
+const tabId = () => {
+  try { let t = sessionStorage.getItem('slashed.tab'); if (!t) { t = Math.random().toString(36).slice(2, 6); sessionStorage.setItem('slashed.tab', t); } return t; } catch (_) { return 'x'; }
+};
 
 /** The name this device goes by (in a party, and wherever else a name is shown); '' before one is chosen. */
 export const myName = () => ((me() || {}).name || '');
 /** Change it (the slash menu offers this everywhere). Returns the name kept, or '' if there was nothing to keep. */
 export function setMyName(raw) { const n = tidy(raw); if (n) setMe(n); return n; }
 export { NAME_MAX };
-
-/** A player, as text that fits in a link. */
-export function encodePlayer(p) {
-  const raw = JSON.stringify([p.name, p.type, ...KEYS.map((k) => Math.round(p[k] || 0)), (p.badges || []).filter((b) => b[0] !== 'type')]);
-  return btoa(unescape(encodeURIComponent(raw))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-/** …and back. Returns null for anything that is not a player. */
-export function decodePlayer(code) {
-  try {
-    const raw = decodeURIComponent(escape(atob(code.replace(/-/g, '+').replace(/_/g, '/'))));
-    const a = JSON.parse(raw);
-    if (!Array.isArray(a) || typeof a[0] !== 'string' || a.length < 2 + KEYS.length) return null;
-    const type = TYPES[a[1]] ? a[1] : 'operator';
-    const p = { id: `j-${code.slice(0, 10)}`, name: tidy(a[0]) || 'Guest', type, joined: true, badges: cleanBadges(a[2 + KEYS.length], type) };
-    KEYS.forEach((k, i) => { p[k] = Math.max(0, Number(a[2 + i]) || 0); });
-    return p;
-  } catch (_) { return null; }
-}
-
-const saved = () => read(STORE, []);
-
-/** Remember someone who joined by link. */
-export function addJoined(p) {
-  write(STORE, saved().filter((x) => x.id !== p.id).concat(p).slice(-5));
-}
 
 // ------------------------------------------------------------------ games played
 
@@ -224,7 +205,7 @@ function titles(players) {
  */
 export function partyFacts(game, year) {
   const P = game.players, won = P.map(() => 0);
-  for (const R of ROUNDS) { const v = P.map((p) => p[R.key] || 0); won[v.indexOf(Math.max(...v))]++; }
+  for (const R of ROUNDS) won[most(P, R.key)]++;
   const said = game.right >= ROUNDS.length ? `all ${ROUNDS.length}` : game.right > 0 ? `${game.right} of ${ROUNDS.length}` : 'none';
   return {
     year, day: day(game.at), head: `I called ${said}.`, caption: `Slashed Party: I called ${said}. #Slashed${year}`,
@@ -240,6 +221,12 @@ const REACTIONS = ['🔥', '👏', '😂', '😮', '💸'];
 const SAY_MAX = 80;
 
 const pickOf = (list) => list[Math.floor(Math.random() * list.length)];
+/** Who has the most of `key`. A tie goes to the same player on every device at a live table (by id, not by seat). */
+const most = (P, key) => P.reduce((w, p, j) => {
+  if (w < 0) return j;
+  const a = p[key] || 0, b = P[w][key] || 0;
+  return a > b || (a === b && String(p.id) < String(P[w].id)) ? j : w;
+}, -1);
 /** Two letters for a player's disc: "Kestrel Supply" → KS, "Ada" → AD. */
 const mono = (name) => {
   const w = String(name).trim().split(/\s+/).filter(Boolean);
@@ -274,7 +261,11 @@ export class Party {
     this.tweens = [];
     this.rolls = [];
     this.cues = [];
-    this.guests = [];                    // people from the crowd who said yes, this visit
+    this.botList = null;                 // the bots at the table (null: the two an empty table starts with)
+    this.remote = [];                    // real people at the table, on their own devices
+    this.waiting = [];                   // real people who arrived mid-game: they sit down for the next one
+    this.net = null;                     // the live room (room.js) while the party is open
+    this.joinRoom = null;                // the room a link asked us into
     this.now = 0;
     this.token = 0;
     this.reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -305,6 +296,7 @@ export class Party {
           <div class="actions">
             <button class="link gold" data-act="start">Start</button>
             <button class="link" data-act="invite">Invite</button>
+            <button class="link" data-act="bot">Add a bot</button>
           </div>
           <p class="party-note" aria-live="polite"></p>
         </section>
@@ -385,8 +377,10 @@ export class Party {
       if (!b) return;
       const a = b.dataset.act;
       if (a === 'close') this.cb.onClose();
-      else if (a === 'start') this.round(0, true);
-      else if (a === 'again') (this.replay ? this.watch(this.replay) : this.round(0, true));
+      else if (a === 'start') this.start();
+      else if (a === 'again') (this.replay ? this.watch(this.replay) : this.start());
+      else if (a === 'bot') this.addBot();
+      else if (a === 'unbot') this.dropBot(b.dataset.id);
       else if (a === 'invite') this.invite();
       else if (a === 'share') { const game = this.replay || this.last; if (game && this.cb.onShare) this.cb.onShare(partyFacts(game, this.Y.year)); }
       else if (a === 'rename') this.askName();
@@ -404,12 +398,19 @@ export class Party {
       this.el.say.value = '';
       if (text && !this.replay) this.say(0, text);
     });
-    // On a phone the bar rides up on the keyboard, so what is being typed is never under it.
+    // On a phone the bar rides up on the keyboard, so what is being typed is never under it. Only while a field here
+    // is being typed in, and straight there (no easing to chase Safari's own move, which made it let go of the field);
+    // let go of, the bar is back at the foot at once (viewport.js puts the page right after the keyboard).
     const vv = window.visualViewport;
-    if (vv) {
-      const lift = () => this.root.style.setProperty('--kb', `${Math.max(0, innerHeight - vv.height - vv.offsetTop)}px`);
-      vv.addEventListener('resize', lift); vv.addEventListener('scroll', lift);
-    }
+    const typing = () => document.activeElement === this.el.say || document.activeElement === this.el.input;
+    const rise = () => {
+      const kb = vv && typing() ? Math.round(innerHeight - vv.height - vv.offsetTop) : 0;
+      this.root.style.setProperty('--kb', `${kb > 60 ? kb : 0}px`);
+      this.root.classList.toggle('typing', typing());
+    };
+    if (vv) { vv.addEventListener('resize', rise); vv.addEventListener('scroll', rise); }
+    this.root.addEventListener('focusin', () => requestAnimationFrame(rise));
+    this.root.addEventListener('focusout', () => setTimeout(rise, 0));
     window.addEventListener('keydown', (e) => {
       if (!this.active || document.querySelector('.sheet-backdrop')) return;
       if (e.key === 'Escape') {
@@ -422,7 +423,7 @@ export class Party {
       if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
         if (e.target.closest && e.target.closest('button') && e.key !== 'ArrowRight') return;   // a focused button answers for itself
         e.preventDefault();
-        if (this.phase === 'lobby') this.round(0, true); else this.advance(true);
+        if (this.phase === 'lobby') this.start(); else this.advance(true);
       }
     });
   }
@@ -448,7 +449,7 @@ export class Party {
    * Open the party; `watch` (a saved game's id) plays that game back, or with `final` opens it on its last
    * screen; `host` is someone who asked you in.
    */
-  open(Y, { watch = null, host = null, final = false } = {}) {
+  open(Y, { watch = null, host = null, final = false, room = null } = {}) {
     this.Y = Y;
     this.active = true;
     this.replay = null;
@@ -465,11 +466,12 @@ export class Party {
     crowd.quiet = true;
     const game = watch ? savedGames().find((g) => g.id === watch) : null;
     if (game) return final ? this.finalOf(game) : this.watch(game);
-    if (host && !this.guests.some((g) => g.id === host.id)) this.guests.push(this.guestOf(host));
+    if (room) this.joinRoom = room;
+    if (host && !this.joinRoom) { this.bench(); if (!this.botList.some((g) => g.id === host.id)) this.botList.push(this.guestOf(host)); }
     this.seat();
     const m = me();
-    if (m && m.name) this.lobby(); else this.askName();
-    if (host) this.later(0.9, () => { this.el.note.textContent = `${host.name} asked you in.`; this.say(this.players.findIndex((p) => p.id === host.id), line('hello')); });
+    if (m && m.name) { this.lobby(); this.link(); } else this.askName();
+    if (host && !this.joinRoom) this.later(0.9, () => { this.el.note.textContent = `${host.name} asked you in.`; this.say(this.players.findIndex((p) => p.id === host.id), line('hello')); });
   }
 
   /** What the slash in the corner offers at the party (menu.js): Ask, the chat, and the other ways through the year. */
@@ -496,6 +498,8 @@ export class Party {
     if (!n) return;
     this.players[0].name = n;
     this.labelsFor = null;
+    if (this.guest()) this.send({ t: 'name', name: n });
+    else this.share();
     if (this.phase === 'lobby') this.lobby();
     else if (this.phase === 'name') { this.seat(); this.lobby(); }
     else if (this.phase === 'round') { this.drawStrip(true); }
@@ -512,7 +516,8 @@ export class Party {
     clearTimeout(this.swapT); clearTimeout(this.turnT);
     this.el.input.blur(); this.el.say.blur();
     this.fx.clear();
-    this.guests = [];
+    this.unlink();
+    this.botList = null;
     crowd.release();
     crowd.quiet = false;
   }
@@ -520,16 +525,20 @@ export class Party {
   /** Something to do a little later, on the game's own clock. It is dropped if the game has moved on by then. */
   later(sec, fn) { this.cues.push({ at: this.now + sec, fn, token: this.token }); }
 
-  guestOf(person) { return { id: person.id, name: person.name, joined: true, crowd: true, ...spoof(this.Y, person.id) }; }
+  /** A bot from the crowd (someone on Slash who said yes, made up on this device). */
+  guestOf(person) { return { id: person.id, name: person.name, bot: true, crowd: true, ...spoof(this.Y, person.id) }; }
+  /** A bot from the businesses a table starts with. */
+  botOf(f) { return { ...f, bot: true, badges: [['type', f.type], ...spoof(this.Y, f.id).badges.slice(1)] }; }
+  /** The bots an empty table starts with, unless they have been changed this visit. */
+  bench() { if (this.botList == null) this.botList = friends(this.Y).map((f) => this.botOf(f)); }
 
-  /** Who is playing: you, anyone who joined by link or said yes when asked, and stand-ins up to three. */
+  /** Who is playing: you, the real people at the table from their own devices, and any bots (six at most). */
   seat() {
     const m = me() || { name: '', seed: 'nobody' };
-    const you = { id: 'you', you: true, name: m.name || 'You', ...spoof(this.Y, `me:${m.seed}`) };
-    const joined = saved().map((p) => ({ ...p, badges: cleanBadges(p.badges, p.type) }));
-    const fill = friends(this.Y).slice(0, Math.max(0, 2 - joined.length - this.guests.length))
-      .map((f) => ({ ...f, badges: [['type', f.type], ...spoof(this.Y, f.id).badges.slice(1)] }));
-    this.players = [you, ...joined, ...this.guests, ...fill].slice(0, 6);
+    const you = { id: `u-${m.seed}-${tabId()}`, you: true, name: m.name || 'You', ...spoof(this.Y, `me:${m.seed}`) };
+    this.bench();
+    // On the way to someone else's table, only you until their host says who is there.
+    this.players = [you, ...this.remote, ...(this.joinRoom ? [] : this.botList)].slice(0, 6);
   }
 
   /** One screen at a time: the one that is up leaves first, then the next rises. */
@@ -607,6 +616,316 @@ export class Party {
     for (const el of [this.el.roster, this.el.list]) el.classList.toggle('runs', el.scrollHeight > el.clientHeight + 2);
   }
 
+  // ---------------------------------------------------------------- starting, and bots
+
+  /** A new game, from the lobby or the final. At someone else's table their host is asked to start it. */
+  start() {
+    if (this.replay) return;
+    if (this.guest()) { this.send({ t: 'start' }); if (this.phase === 'lobby') this.el.note.textContent = 'Starting…'; return; }
+    if (this.hosting()) this.settle();
+    if (this.players.length < 2) { if (this.phase === 'lobby') this.el.note.textContent = 'It takes two: add a bot, or invite someone.'; return; }
+    this.round(0, true);
+  }
+
+  /** Another bot at the table (for testing). At someone else's table, their host is asked. */
+  addBot() {
+    if (this.replay) return;
+    if (this.guest()) return this.send({ t: 'bot', op: 'add' });
+    if (this.phase !== 'lobby') return;
+    if (this.players.length >= 6) { this.el.note.textContent = 'The table is full: six is the most.'; return; }
+    this.bench();
+    const seated = new Set(this.players.map((p) => p.id));
+    const f = friends(this.Y).find((x) => !seated.has(x.id)), c = f ? null : crowd.people.find((x) => !seated.has(x.id));
+    const bot = f ? this.botOf(f) : c ? this.guestOf(c) : null;
+    if (!bot) return;
+    this.botList.push(bot);
+    this.seat();
+    this.lobby(bot.id);
+    this.share();
+  }
+
+  /** A bot leaves the table. */
+  dropBot(id) {
+    if (this.replay) return;
+    if (this.guest()) return this.send({ t: 'bot', op: 'drop', id });
+    if (this.phase !== 'lobby' || !this.botList) return;
+    this.botList = this.botList.filter((p) => p.id !== id);
+    this.seat();
+    this.lobby();
+    this.share();
+  }
+
+  // ---------------------------------------------------------------- the live room (room.js)
+
+  live() { return !!(this.net && !this.replay); }
+  hosting() { return !!(this.net && this.net.host && !this.replay); }
+  guest() { return !!(this.net && !this.net.host && !this.replay); }
+  /** Whether what player `p` does here goes to the room: yours, and the bots' when this device plays for them. */
+  speaks(p) { return !this.inbound && this.live() && (p.you || (p.bot && this.hosting())); }
+  send(msg) { if (this.live()) this.net.room.send({ ...msg, from: this.players[0].id }); }
+  /** Run `fn` as something heard from the room (so it is not sent back). */
+  heard(fn) { const was = this.inbound; this.inbound = true; try { fn(); } finally { this.inbound = was; } }
+  ix(id) { return this.players ? this.players.findIndex((p) => p.id === id) : -1; }
+
+  pack(p) {
+    return { id: p.id, name: p.name, type: p.type, bot: !!p.bot, badges: (p.badges || []).filter((b) => b[0] !== 'type'), ...Object.fromEntries(KEYS.map((k) => [k, Math.round(p[k] || 0)])) };
+  }
+
+  unpack(o) {
+    if (!o || typeof o !== 'object' || !o.id) return null;
+    const type = TYPES[o.type] ? o.type : 'operator';
+    const p = { id: String(o.id).slice(0, 48), name: tidy(o.name) || 'Guest', type, bot: !!o.bot, badges: cleanBadges(o.badges, type) };
+    KEYS.forEach((k) => { p[k] = Math.max(0, Number(o[k]) || 0); });
+    return p;
+  }
+
+  roster() { return this.players.map((p) => this.pack(p)); }
+
+  /** Host: everyone's devices get the table as it is now. */
+  share() { if (this.hosting()) this.send({ t: 'roster', host: this.players[0].id, players: this.roster() }); }
+
+  /** Host, before a game: whoever left goes, whoever was waiting sits down (and with a real person here, no bots). */
+  settle() {
+    if (this.waiting.length) this.botList = [];
+    this.remote = [...this.remote.filter((p) => !p.gone), ...this.waiting].slice(0, 5);
+    this.waiting = [];
+    this.seat();
+    this.labelsFor = null;
+  }
+
+  /**
+   * Open this table's room, or with a link to someone else's, join theirs. The game never waits for it: a table
+   * with no room is still a table.
+   */
+  link() {
+    if (this.net || this.replay || !this.active || !this.players) return;
+    const name = this.joinRoom;
+    const room = new Room({
+      message: (msg, from) => this.hear(msg, from),
+      joined: (id, hello) => this.arrived(id, hello),
+      left: (id) => this.departed(id),
+      lost: () => this.hostGone(),
+    });
+    const net = this.net = { room, host: !name, state: 'connecting', hostId: null, ready: null };
+    // The frame loop stops while this page is in the background, but the others at the table are waiting on it: a live
+    // game goes on from here at a few steps a second.
+    clearInterval(this.awayTimer);
+    let last = performance.now();
+    this.awayTimer = setInterval(() => {
+      const now = performance.now(), gap = Math.min(1, (now - last) / 1000);
+      last = now;
+      if (!document.hidden || !this.active || this.net !== net || this.phase === 'lobby') return;
+      for (let t = gap; t > 1e-3; t -= 0.05) this.tick(Math.min(0.05, t));
+    }, 250);
+    const done = () => { if (this.net === net) { net.state = 'open'; this.status(); } };
+    if (name) net.ready = room.join(name, { player: this.pack(this.players[0]) }).then(done, () => { if (this.net === net) this.unreachable(); });
+    else net.ready = room.host().then(done, () => { if (this.net === net) { this.net = null; room.close(); this.status(); } });
+    this.status();
+  }
+
+  /** Leave the room (close it, if it is ours). */
+  unlink() {
+    const N = this.net;
+    this.net = null;
+    clearInterval(this.awayTimer);
+    if (N) N.room.close();
+    this.remote = []; this.waiting = [];
+  }
+
+  /** The line under the lobby that says where this table is. */
+  roomLine() {
+    const N = this.net;
+    if (this.ended) return this.ended;
+    if (this.joinRoom && (!N || N.state === 'connecting')) return 'Joining the party…';
+    if (!N || N.state !== 'open') return '';
+    if (!N.host) return this.sitting === false ? 'A game is on. You sit down for the next one.' : `At ${this.hostName() || 'their'}’s table. Anyone here can start.`;
+    const live = this.remote.filter((p) => !p.gone).length;
+    return live ? `Live: ${live + 1} at the table.` : 'Your table is live. Invite sends the link.';
+  }
+
+  hostName() { const N = this.net, h = N && this.players && this.players.find((p) => p.id === N.hostId); return h ? h.name : ''; }
+
+  status() {
+    if (!this.active || this.phase !== 'lobby') return;
+    this.el.note.textContent = this.roomLine();
+    this.root.classList.toggle('guest', this.guest() || !!this.joinRoom);
+  }
+
+  /** A line in the corner from nobody in particular (someone left; someone is waiting for the next game). */
+  notice(text) {
+    const el = document.createElement('p');
+    el.className = 'sys';
+    el.textContent = text;
+    el.addEventListener('animationend', (e) => { if (e.animationName === 'pt-feed-out') el.remove(); });
+    this.el.feed.appendChild(el);
+    while (this.el.feed.childElementCount > 3) this.el.feed.firstElementChild.remove();
+    if (this.reduced) setTimeout(() => el.remove(), 6500);
+  }
+
+  /** Host: a real person has opened the link. In the lobby they sit down at once (and the bots get up). */
+  arrived(id, hello) {
+    if (!this.active || !this.hosting()) return;
+    const p = this.unpack(hello && hello.player);
+    if (!p) return;
+    p.bot = false; p.remote = true; p.id = id;
+    this.ended = null;
+    const here = this.remote.findIndex((x) => x.id === id);
+    if (here < 0 && 1 + this.remote.length + this.waiting.length >= 6) { this.net.room.to(id, { t: 'full', from: this.players[0].id }); return; }
+    if (this.phase !== 'lobby') {
+      if (here >= 0) { this.remote[here].gone = false; const q = this.players.find((x) => x.id === id); if (q) q.gone = false; return; }
+      this.waiting = [...this.waiting.filter((x) => x.id !== id), p];
+      this.net.room.to(id, { t: 'wait', host: this.players[0].id, players: this.roster(), from: this.players[0].id });
+      this.notice(`${p.name} is here for the next game.`);
+      return;
+    }
+    if (here >= 0) this.remote[here] = p; else this.remote.push(p);
+    this.botList = [];                                         // a real person: the bots get up
+    this.seat();
+    this.lobby(p.id);
+    this.el.note.textContent = `${p.name} is in.`;
+    this.share();
+    this.cb.onLock && this.cb.onLock(0);
+  }
+
+  /** Host: someone's device has gone. In the lobby their seat goes; mid-game it stays empty until the game ends. */
+  departed(id) {
+    if (!this.active) return;
+    this.waiting = this.waiting.filter((p) => p.id !== id);
+    const p = this.remote.find((x) => x.id === id);
+    if (!p) return;
+    if (this.phase === 'lobby') {
+      this.remote = this.remote.filter((x) => x.id !== id);
+      this.seat();
+      this.lobby();
+      this.el.note.textContent = `${p.name} left.`;
+      this.share();
+    } else {
+      p.gone = true;
+      const q = this.players.find((x) => x.id === id);
+      if (q) q.gone = true;
+      this.notice(`${p.name} left.`);
+    }
+  }
+
+  /** Guest: the host's device has gone. Whatever is on carries on here, and this becomes a table of its own. */
+  hostGone() {
+    const name = this.hostName();
+    this.unlink();
+    this.joinRoom = null;
+    this.botList = null;
+    this.sitting = null;
+    (this.players || []).forEach((p) => { if (!p.you) p.gone = true; });
+    this.ended = `${name || 'The host'} left. This is your table now: Invite sends the link.`;
+    if (this.phase === 'lobby' || this.phase === 'name') { this.seat(); this.lobby(); }
+    else this.notice(`${name || 'The host'} left.`);
+    this.link();
+  }
+
+  /** Guest: the link's room is not there (or full). This becomes a table of its own. */
+  unreachable(why = '') {
+    this.unlink();
+    this.joinRoom = null;
+    this.botList = null;
+    this.sitting = null;
+    this.ended = why === 'full' ? 'That table is full. This one is yours: Invite sends the link.' : 'That party has ended, or the link is old. This table is yours: Invite sends the link.';
+    this.seat();
+    if (this.phase === 'lobby') this.lobby();
+    this.link();
+  }
+
+  /** Guest: the host says who is at the table (`wait`: everyone but you, until the next game). */
+  setRoster(msg, waiting = false, quiet = false) {
+    const you = this.players[0];
+    if (msg.host) this.net.hostId = String(msg.host);
+    const list = (msg.players || []).map((o) => this.unpack(o)).filter(Boolean);
+    this.sitting = !waiting && list.some((p) => p.id === you.id);
+    this.ended = null;
+    const others = list.filter((p) => p.id !== you.id).map((p) => ({ ...p, remote: !p.bot }));
+    if (this.phase === 'round' && !quiet) {                    // mid-game only names change; the seats stay as they are
+      others.forEach((o) => { const q = this.players.find((p) => p.id === o.id); if (q) q.name = o.name; });
+      this.drawStrip(true);
+      return;
+    }
+    this.players = [you, ...others].slice(0, 6);
+    this.remote = others.filter((p) => !p.bot);
+    this.botList = others.filter((p) => p.bot);
+    this.labelsFor = null; this.stripFor = null;
+    if (quiet) return;
+    if (this.phase === 'lobby' || waiting) this.lobby();
+  }
+
+  /** Guest: the host has closed the vote: what everyone had locked in by then is what counts, here too. */
+  closeFrom(msg) {
+    if (this.phase !== 'round' || !this.votes) return;
+    const got = new Map();
+    (msg.votes || []).forEach((v) => { const j = this.ix(v.id); if (j >= 0) got.set(j, v); });
+    this.closing = true;
+    try {
+      this.votes.forEach((v, j) => {
+        const w = got.get(j);
+        if (!w) {                                              // the host never had it in time
+          if (v.k >= 0) { this.votes[j] = { k: -1, t: null }; if (j === 0) { this.picked = -1; this.mark(-1); } }
+          return;
+        }
+        const k = this.ix(w.k);
+        if (k >= 0 && (v.k !== k || v.t !== Number(w.at))) this.lock(j, k, Number(w.at) || 0);
+      });
+    } finally { this.closing = false; }
+    if (this.clock && (this.clock.stage === 'ask' || this.clock.stage === 'vote')) this.toDrum(msg.word || 'Time.');
+  }
+
+  /** Something from the room. */
+  hear(msg, from) {
+    if (!this.active || !msg || this.replay || !this.players) return;
+    // Asks of the host (from a guest): handled as if done here, so they reach the room.
+    if (this.hosting() && msg.t === 'start') { if (this.phase === 'lobby' || this.phase === 'awards') this.start(); return; }
+    if (this.hosting() && msg.t === 'bot') { if (this.phase === 'lobby') (msg.op === 'drop' ? this.dropBot(String(msg.id)) : this.addBot()); return; }
+    if (this.hosting() && msg.t === 'name') {
+      const n = tidy(msg.name), p = this.remote.find((x) => x.id === from);
+      if (!p || !n) return;
+      p.name = n;
+      const q = this.players.find((x) => x.id === from);
+      if (q) q.name = n;
+      this.labelsFor = null;
+      if (this.phase === 'lobby') this.lobby(); else this.drawStrip(true);
+      this.share();
+      return;
+    }
+    this.heard(() => {
+      const j = this.ix(msg.id != null ? String(msg.id) : from);
+      switch (msg.t) {
+        case 'roster': if (this.guest()) this.setRoster(msg); break;
+        case 'wait': if (this.guest()) this.setRoster(msg, true); break;
+        case 'full': if (this.guest()) this.unreachable('full'); break;
+        case 'round':
+          if (!this.guest()) break;
+          if (msg.players) this.setRoster(msg, false, true);
+          if (this.sitting) this.round(Number(msg.i) || 0, !!msg.fresh);
+          break;
+        case 'vote': {
+          // A guest votes only for themself; the host also for its bots.
+          const k = this.ix(String(msg.k));
+          if (j > 0 && k >= 0 && (this.guest() || String(msg.id) === from)) this.lock(j, k, Number(msg.at) || 0);
+          break;
+        }
+        case 'close': if (this.guest()) this.closeFrom(msg); break;
+        case 'cut': {
+          const ang = msg.ang == null ? null : Number(msg.ang);
+          if (this.waitingCut()) this.cutRow(ang);
+          else if (this.phase === 'round' && this.clock && ['ask', 'vote', 'drum'].includes(this.clock.stage)) this.pendingCut = ang;
+          break;
+        }
+        case 'say': if (j > 0 && typeof msg.text === 'string') this.say(j, msg.text.replace(/\s+/g, ' ').trim().slice(0, SAY_MAX), msg.keep !== false); break;
+        case 'emo': if (j > 0 && typeof msg.e === 'string' && msg.e.length <= 8) this.emote(j, msg.e, false, msg.keep !== false); break;
+        case 'final':
+          if (this.guest() && this.phase === 'round') this.awards();
+          else if (this.guest() && this.phase === 'lobby' && this.sitting === false) { this.sitting = null; this.el.note.textContent = 'That game is over. Anyone here can start the next.'; }
+          break;
+        default: break;
+      }
+    });
+  }
+
   // ---------------------------------------------------------------- name
 
   askName() {
@@ -614,8 +933,7 @@ export class Party {
     this.setPhase('name');
     this.el.step.textContent = '';
     this.el.input.value = (m && m.name) || '';
-    const guest = saved().slice(-1)[0];
-    this.el.hello.textContent = guest ? `${guest.name} is waiting. Everyone plays with a made-up year for now.` : 'Everyone plays with a made-up year for now.';
+    this.el.hello.textContent = this.joinRoom ? 'You’re joining a party. Everyone plays with a made-up year for now.' : 'Everyone plays with a made-up year for now.';
     this.setStage();
     // A pointer that can hover has a keyboard under it: take the name straight away. (On a phone the
     // keyboard would cover the page before it has been seen; there the field waits for a tap.)
@@ -633,6 +951,7 @@ export class Party {
     this.el.input.blur();
     this.seat();
     this.lobby();
+    this.link();
   }
 
   // ---------------------------------------------------------------- lobby
@@ -641,14 +960,15 @@ export class Party {
     this.setPhase('lobby');
     this.clock = null;
     this.el.step.textContent = '';
-    this.el.note.textContent = '';
+    this.el.note.textContent = this.roomLine();
+    this.root.classList.toggle('guest', this.guest() || !!this.joinRoom);
     // A line each: the name, then the plates with their marks alone (what each mark says is in its title).
     const dense = true;
     this.el.roster.classList.toggle('dense', dense);
     this.el.roster.innerHTML = this.players.map((p, i) => `
       <li class="${p.id === fresh ? 'new' : ''}" style="--i:${p.id === fresh ? 0 : i}">
         ${p.you ? `<button class="pr-n" data-act="rename" aria-label="${esc(p.name)}. Change your name">${esc(p.name)}</button>` : `<b class="pr-n">${esc(p.name)}</b>`}
-        <span class="pr-r">${p.you ? 'You' : p.joined && !p.crowd ? 'Joined' : 'Stand-in'}</span>
+        <span class="pr-r">${p.you ? 'You' : p.bot ? `Bot<button class="pr-x" data-act="unbot" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>` : p.gone ? 'Left' : 'Live'}</span>
         ${badges(p, dense)}
       </li>`).join('');
     this.peopleFor = null;
@@ -708,31 +1028,39 @@ export class Party {
         return;
       }
       const g = this.guestOf(person);
-      this.guests.push(g);
+      this.bench();
+      this.botList.push(g);
       this.seat();
+      this.share();
       this.cb.onLock && this.cb.onLock(0);
       if (this.phase === 'lobby') { this.lobby(g.id); this.el.note.textContent = `${person.name} is in.`; }
       this.later(0.5 + Math.random(), () => this.say(this.players.findIndex((p) => p.id === g.id), said));
     });
   }
 
-  /** The link that brings someone to your table. It opens on a page of its own, so what it shows when pasted is the party's. */
-  inviteLink() {
-    const url = new URL('party/', new URL('.', location.href));
-    url.searchParams.set('join', encodePlayer(this.players[0]));
-    return url.toString();
+  /**
+   * The link to this table's live room (someone else's table: theirs). It opens on a page of its own, so what it
+   * shows when pasted is the party's. Null if the room could not open.
+   */
+  async inviteLink() {
+    if (!this.net) this.link();
+    if (!this.net) return null;
+    try { await this.net.ready; } catch (_) { /* below */ }
+    return this.net && this.net.state === 'open' && this.net.room.name ? roomLink(this.net.room.name) : null;
   }
 
   async invite() {
-    const link = this.inviteLink();
+    if (!this.net || this.net.state !== 'open') this.el.note.textContent = 'Opening the room…';
+    const link = await this.inviteLink();
+    if (!link) { this.el.note.textContent = 'The live room would not open. Check the connection, then Invite again.'; return; }
     // Where the device has a share sheet, the invite goes out through it (Messages, Slack, wherever).
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-      try { await navigator.share({ title: 'Let’s Slash', text: `${this.players[0].name} wants to see whose year was bigger.`, url: link }); this.el.note.textContent = 'Sent. They land at your table.'; return; }
+      try { await navigator.share({ title: 'Let’s Slash', text: `${this.players[0].name} wants to see whose year was bigger.`, url: link }); this.el.note.textContent = 'Sent. Whoever opens it sits down here, live.'; return; }
       catch (err) { if (err && err.name === 'AbortError') return; }
     }
     try {
       await navigator.clipboard.writeText(link);
-      this.el.note.textContent = 'Link copied. Whoever opens it gets you at their table; ask for theirs back.';
+      this.el.note.textContent = 'Link copied. Whoever opens it sits down here and plays live.';
     } catch (_) {
       this.el.note.innerHTML = `Send this link: <span class="party-link">${esc(link)}</span>`;
     }
@@ -744,6 +1072,7 @@ export class Party {
   say(j, text, note = true) {
     const p = this.players && this.players[j];
     if (!p || !text) return;
+    if (this.speaks(p)) this.send({ t: 'say', id: p.id, text, keep: note, relay: 1 });
     const el = document.createElement('p');
     el.className = p.you ? 'you' : '';
     el.innerHTML = `<b>${esc(p.you ? 'You' : p.name)}</b> ${esc(text)}`;
@@ -803,6 +1132,7 @@ export class Party {
   emote(j, emoji, mine = false, note = true) {
     const p = this.players && this.players[j];
     if (!p || !emoji) return;
+    if (this.speaks(p)) this.send({ t: 'emo', id: p.id, e: emoji, keep: note, relay: 1 });
     const chip = this.phase === 'round' && this.root.dataset.phase === 'round' ? this.chip(j) : null;
     const box = this.fx.root.getBoundingClientRect(), L = this.lane();
     if (mine) this.fx.react(emoji, { x: L.x, y: L.y - 26, top: L.top, mine: true });
@@ -944,7 +1274,7 @@ export class Party {
   /** When each of the others locks in this round, and on whom. (In a replay: when everyone did, you included.) */
   planFor(i) {
     const P = this.players, R = ROUNDS[i];
-    const vals = P.map((p) => p[R.key] || 0), win = vals.indexOf(Math.max(...vals));
+    const vals = P.map((p) => p[R.key] || 0), win = most(P, R.key);
     if (this.replay) {
       const kept = (this.replay.votes || [])[i];
       return P.map((p, j) => {
@@ -953,7 +1283,7 @@ export class Party {
       });
     }
     return P.map((p, j) => {
-      if (p.you) return null;
+      if (p.you || !p.bot || this.guest()) return null;       // people pick for themselves; the host's device picks for the bots
       const Q = persona(p.id);
       let k = win;
       if (Math.random() > Q.sharp) {
@@ -967,6 +1297,10 @@ export class Party {
   /** Ask round `i`. */
   round(i, fresh = false) {
     if (!this.players) return;                                 // nobody seated yet (the party has never opened)
+    if (this.guest() && !this.inbound) return;                 // at someone else's table their host moves the game
+    if (fresh && this.hosting()) this.settle();
+    if (this.hosting()) this.send({ t: 'round', i, fresh, host: this.players[0].id, players: fresh ? this.roster() : null });
+    this.pendingCut = undefined;
     this.token++;
     this.cues = [];
     if (fresh) this.begin();
@@ -1009,7 +1343,10 @@ export class Party {
     if (!this.replay && i === 0) this.later(1.2, () => { const b = this.bots(); if (b.length) this.say(pickOf(b), line('ask')); });
   }
 
-  bots() { return this.players.map((p, j) => (p.you ? -1 : j)).filter((j) => j >= 0); }
+  /** The bots this device plays for: all of them, unless this is someone else's table (there the host plays them). */
+  bots() { return this.guest() ? [] : this.players.map((p, j) => (p.bot ? j : -1)).filter((j) => j >= 0); }
+  /** Everyone at the table but you. */
+  others() { return this.players.map((p, j) => (p.you ? -1 : j)).filter((j) => j >= 0); }
 
   /** Your pick. It can be changed until the clock runs out; the points go by when it was last made. */
   guess(k) {
@@ -1026,9 +1363,11 @@ export class Party {
   /** Player `j` locks in on player `k`, `t` seconds into the ten. Everyone sees that they have, not on whom. */
   lock(j, k, t) {
     const p = this.players[j];
-    if (!p || !this.players[k]) return;
+    if (!p || !this.players[k] || !this.votes) return;
+    if (this.inbound && !this.voting && !this.closing) return;   // from the room, after the vote closed: too late
     const first = this.votes[j].k < 0;
     this.votes[j] = { k, t: Math.round(t * 10) / 10 };
+    if (this.speaks(p)) this.send({ t: 'vote', id: p.id, k: this.players[k].id, at: this.votes[j].t, relay: 1 });
     const c = this.chip(j);
     if (c) { c.classList.remove('in'); void c.offsetWidth; c.classList.add('in'); }
     const S = this.onStage();
@@ -1076,6 +1415,8 @@ export class Party {
 
   /** Votes are closed. A held breath, and then the answer. */
   toDrum(word) {
+    // At a live table the host says when the vote closed, and what everyone had locked in by then.
+    if (this.hosting() && !this.inbound) this.send({ t: 'close', word, votes: this.votes.map((v, j) => (v.k >= 0 ? { id: this.players[j].id, k: this.players[v.k].id, at: v.t } : null)).filter(Boolean) });
     this.clock = { stage: 'drum', t: 0 };
     this.root.classList.remove('voting', 'hurry');
     this.root.classList.add('drum');
@@ -1100,6 +1441,8 @@ export class Party {
     this.clock = { stage: 'slash', t: 0, cut: 0, hintAt: 0.55 };
     this.stroke = null;
     this.root.classList.add('slashing');
+    // Someone at the table slashed before this device got here: theirs lands as soon as the row is up.
+    if (this.pendingCut !== undefined) { const a = this.pendingCut; this.pendingCut = undefined; this.later(0.08, () => { if (this.waitingCut()) this.heard(() => this.cutRow(a)); }); }
     if (this.replay || this.reduced) return;
     // The word stands under the row, in the room between the names and the bar: never over a card.
     const B = this.rowBox(), names = [...this.el.labels.children].reduce((m, el) => Math.max(m, el.getBoundingClientRect().bottom), 0);
@@ -1159,6 +1502,7 @@ export class Party {
     if (!c || c.stage !== 'slash' || c.cut) return;
     c.cut = Math.max(0.001, c.t);
     this.stroke = null;
+    if (!this.inbound && this.live()) this.send({ t: 'cut', ang, relay: 1 });
     this.root.classList.remove('slashing');
     const blade = this.cb.blade;
     if (blade) blade.arm(false);
@@ -1173,7 +1517,7 @@ export class Party {
     this.cb.onCut && this.cb.onCut({ x0, y0, x1, y1 });
     if (mine && !this.replay && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(16);
     // Everyone else's: each at its own lean, crossing the row a little off the middle, fainter than the first.
-    this.bots().forEach((j, n) => {
+    this.others().forEach((j, n) => {
       const lean = a0 + (n % 2 ? 0.42 : -0.36) * (1 + n * 0.15), off = (n % 2 ? 1 : -1) * B.h * 0.16;
       const L = this.lineAt(lean, B, off);
       if (blade) blade.strike(...L, { delay: 0.16 + n * 0.13, k: 0.5, w: 0.6 });
@@ -1186,7 +1530,7 @@ export class Party {
     const R = ROUNDS[this.i];
     const vals = this.players.map((p) => p[R.key] || 0);
     const max = Math.max(...vals, 1);
-    const win = vals.indexOf(Math.max(...vals));
+    const win = most(this.players, R.key);
     this.revealed = true;
     this.clock = { stage: 'count', t: 0 };
     this.root.classList.remove('drum');
@@ -1205,7 +1549,7 @@ export class Party {
   /** The numbers are in: name the winner, send every vote to the card it was for, and hand out the points. */
   verdict() {
     const R = ROUNDS[this.i], P = this.players;
-    const vals = P.map((p) => p[R.key] || 0), win = vals.indexOf(Math.max(...vals));
+    const vals = P.map((p) => p[R.key] || 0), win = most(P, R.key);
     this.clock = { stage: 'verdict', t: 0 };
     this.el.labels.querySelectorAll('.pl').forEach((b, j) => b.classList.toggle('won', j === win));
     const led = this.leader();
@@ -1290,6 +1634,7 @@ export class Party {
 
   /** On to the next question, or to the final. */
   onward() {
+    if (this.guest()) return;                                  // the host's device moves everyone on
     if (this.i < ROUNDS.length - 1) this.round(this.i + 1);
     else this.awards();
   }
@@ -1318,9 +1663,12 @@ export class Party {
       c.t += dt * (this.replay ? 2 : 1);                         // a replay's ten seconds pass in five
       this.plan.forEach((pl, j) => { if (pl && !pl.done && c.t >= pl.at) { pl.done = true; this.lock(j, pl.k, pl.at); } });
       this.drawClock(LIMIT - c.t);
-      const all = this.votes.every((v, j) => v.k >= 0 || (this.replay && !this.plan[j]));
-      if (all) { c.all = (c.all || 0) + dt; if (c.all > 0.75) return this.toDrum(this.replay ? '' : 'All in.'); }
-      if (c.t >= LIMIT) return this.toDrum('Time.');
+      const all = this.votes.every((v, j) => v.k >= 0 || (this.replay && !this.plan[j]) || this.players[j].gone);
+      if (this.guest()) { if (c.t >= LIMIT + 3) return this.toDrum('Time.'); }   // the host closes the vote; this only if it never does
+      else {
+        if (all) { c.all = (c.all || 0) + dt; if (c.all > 0.75) return this.toDrum(this.replay ? '' : 'All in.'); }
+        if (c.t >= LIMIT) return this.toDrum('Time.');
+      }
     } else if (c.stage === 'drum') {
       c.t += dt;
       if (c.t >= 0.85) this.toSlash();
@@ -1328,7 +1676,7 @@ export class Party {
       c.t += dt;
       // Nobody waits on a hand: shown the stroke, and if nobody makes it the host does.
       if (!c.cut && !this.replay && c.t >= c.hintAt) { c.hintAt += 1.6; this.hintCut(); }
-      if (!c.cut && c.t >= (this.replay ? 0.35 : 2.9)) this.cutRow(null);
+      if (!c.cut && c.t >= (this.replay ? 0.35 : this.guest() ? 4.5 : 2.9)) this.cutRow(null);
       if (c.cut && c.t >= c.cut + 0.42) this.reveal();
     } else if (c.stage === 'count') {
       c.t += dt;
@@ -1344,6 +1692,8 @@ export class Party {
 
   /** The final: everyone in order of points, each with the title their year earns them. */
   awards() {
+    if (this.guest() && !this.inbound) return;
+    if (this.hosting()) this.send({ t: 'final' });
     this.token++;
     this.cues = [];
     if (this.cb.blade) this.cb.blade.arm(false);
@@ -1392,7 +1742,7 @@ export class Party {
     const at = Date.now();
     const game = {
       id: at.toString(36), at, right: this.right, picks: ROUNDS.map((_, i) => (this.picks[i] ?? -1)),
-      players: this.players.map((p) => ({ id: p.id, you: !!p.you, joined: !!p.joined, name: p.name, type: p.type, badges: p.badges, ...Object.fromEntries(KEYS.map((k) => [k, p[k] || 0])) })),
+      players: this.players.map((p) => ({ id: p.id, you: !!p.you, bot: !!p.bot, name: p.name, type: p.type, badges: p.badges, ...Object.fromEntries(KEYS.map((k) => [k, p[k] || 0])) })),
       votes: ROUNDS.map((_, i) => this.allVotes[i] || this.players.map(() => ({ k: -1, t: null }))),
       scores: this.scores.slice(),
       chat: (this.chat || []).slice(),

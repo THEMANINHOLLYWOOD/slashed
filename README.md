@@ -355,13 +355,37 @@ the same seed. That one function is what real data replaces: it should return
 the five totals (`spend`, `cards`, `miles`, `hours`, `returned`), `type` and
 `badges` for an account.
 
-**Joining is done with links, because there is no server here.** "Invite"
-copies a link that carries your name, type, five totals and emblems
-(`encodePlayer()`). Whoever opens it gets you as a player in their party, kept
-in `slashed.party` (five at most, so six at the table). Until two people have
-joined, made-up businesses (`friends()` in `data.js`) fill the seats. A live,
-shared room where everyone sees the same round at once needs a small backend:
-a room id, a roster, and each account's five numbers.
+**A party is a live room.** Opening the party opens a room on your device
+(`src/room.js`), and "Invite" copies its link (`/party/?room=<name>`). Whoever
+opens the link sits down at your table from their own phone or computer, and
+everyone sees the same round at once: the same question, each other's picks
+locking in, the same cut, the same points. Six at a table at most. The devices
+talk to each other directly (WebRTC data channels, through PeerJS); PeerJS's
+free public server only introduces them, and relays the encrypted traffic when
+two phones cannot reach each other directly. That is the whole backend until
+Slash runs a room server of its own (`LIB` and the `Peer` options in
+`room.js`).
+
+- **The host runs the game.** The device that opened the room keeps the
+  clock: it starts each round, closes the vote ("All in." or "Time.") and sends
+  what everyone had locked in by then, so every device scores the same picks.
+  Anyone at the table can press Start or Again; it reaches the host. Ties go to
+  the same player everywhere (`most()` in `party.js`).
+- **Bots are for testing.** An empty table gets made-up businesses
+  (`friends()` in `data.js`). Anyone at the table can add one ("Add a bot") or
+  take one away (the ✕ by "Bot"). The moment a real person sits down, the bots
+  get up. Someone who opens the link mid-game waits and sits down for the next
+  one.
+- **Leaving.** Both sides send a heartbeat every two seconds; a line silent for
+  twelve is taken as gone, and a page that is closed says goodbye first. Mid-game
+  a seat that empties stays empty until the game ends. A guest whose line drops
+  without a goodbye knocks again three times before giving up. When the host
+  leaves, each guest's table becomes a table of its own.
+- **One known limit:** a phone that locks or switches app stops its page, so a
+  host's phone in a pocket stops the game for everyone (a computer in another
+  tab carries on). The room keeps the same name on the same device
+  (`slashed.room`), so a link sent yesterday finds the same host when they are
+  back.
 
 **Who else is on Slash is made up too.** The lobby's "On Slash now" row and
 the invites that reach you elsewhere on the site come from `src/crowd.js`:
@@ -650,7 +674,7 @@ three), `journey.css`.
 | `/?type=rocket` | Preview another type (`globetrotter` `admachine` `saas` `nightshift` `rocket` `operator`) |
 | `/?view=hub` | The overview |
 | `/?view=party` | Slashed Party |
-| `/party/?join=…` | A party invite: shows "Let's Slash" where it is pasted, then opens the lobby with whoever asked at the table |
+| `/party/?room=…` | A party invite: shows "Let's Slash" where it is pasted, then sits you down at that live table (an old `?join=` link opens the party) |
 | `/t/rocket/` | A shared type: shows that type's picture, then opens the reel at it |
 | `/c/returned/` | A shared chapter: shows that chapter's picture, then opens the reel there |
 | `/?view=story` | Story: the year by train |
@@ -879,8 +903,8 @@ to the matching chapter's page (`LINKS` in `journey.js`). Closing the sheet
 puts the ride back where it was, on the same page.
 
 Sharing one stop sends a picture or a film of it. Riding the same train
-together, live, would need a server with rooms: the party's links carry
-numbers, not a session.
+together, live, would need the party's rooms (`room.js`) to carry the ride as
+well.
 
 ### A party's result
 

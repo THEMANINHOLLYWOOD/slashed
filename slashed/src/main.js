@@ -12,7 +12,7 @@ import { Dunes } from './dunes.js';
 import { Blade } from './blade.js';
 import { Story } from './story.js';
 import { Hub, shelfData, typePiece } from './hub.js';
-import { Party, decodePlayer, addJoined, myName, setMyName, NAME_MAX, savedGames, partyFacts } from './party.js';
+import { Party, myName, setMyName, NAME_MAX, savedGames, partyFacts } from './party.js';
 import { chapters } from './chapters.js';
 import { Journey, stopsFor } from './journey.js';
 import { openShare } from './share.js';
@@ -620,15 +620,15 @@ requestAnimationFrame(frame);
 
 detectXR();
 
-// Deep links: ?view=hub | reel | space | party | story, ?at=<chapter id>, ?type=<type id>, ?join=<a player's link>
-if (params.get('join')) {
-  // Someone sent their party link: seat them, then tidy the address bar.
-  const guest = decodePlayer(params.get('join'));
-  if (guest) addJoined(guest);
+// Deep links: ?view=hub | reel | space | party | story, ?at=<chapter id>, ?type=<type id>, ?room=<a live party>
+if (params.get('room') || params.get('join')) {
+  // A party link: sit down at that table (room.js), then tidy the address bar. (`join` is the old kind of link,
+  // which carried a player rather than a room: it opens the party.)
+  const room = /^[a-z0-9]{6,12}$/.test(params.get('room') || '') ? params.get('room') : null;
   const url = new URL(location.href);
-  url.searchParams.delete('join');
+  url.searchParams.delete('room'); url.searchParams.delete('join');
   history.replaceState(null, '', url);
-  showParty();
+  showParty(room ? { room } : {});
 } else if (params.get('view') === 'party') showParty();
 else if (params.get('view') === 'story') showJourney();
 else if (params.get('view') === 'hub') showHub();
