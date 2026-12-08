@@ -274,20 +274,39 @@ export function setPortals(PT, dests, F) {
 export function pullOf(PT, F) {
   let best = null, bw = 0, near = 1e9;
   PT.lined = null;
+  // (A line that is not the player's own, flight.js F.mine: none draws it in, and one it would meet, or pass close by,
+  // steers it off to the side it is already on, clear of the frame.)
+  const mine = F.mine !== false;
   for (const P of PT.list) {
-    if (!P.dest || P.dest.figure) continue;                          // (sky party: a figure leads nowhere, nor pulls)
+    if (!P.dest || (mine && P.dest.figure)) continue;                 // (sky party: a figure leads nowhere, nor pulls)
     const l = v1.copy(F.p).applyMatrix4(P.inv), d = v2.copy(F.fw).transformDirection(P.inv);
     if (l.z * d.z >= 0 || Math.abs(l.z) > 34 || Math.abs(d.z) < 0.2) continue;
     const s = -l.z / d.z, cx = l.x + d.x * s, cy = l.y + d.y * s;
     const m = Math.max(Math.abs((cx - SHEAR * cy) / (W / 2)), Math.abs(cy / (H / 2)));
+    if (!mine) {
+      const w = smooth(32, 14, Math.abs(l.z)) * smooth(2.7, 2.1, m);
+      // (over the top of it if its line would pass high in it or over it; otherwise out beside it, on the side it is on)
+      const my = cy / (H / 2), mx = Math.abs((cx - SHEAR * cy) / (W / 2));
+      if (w > bw) { bw = w; best = P; P.lz = l.z; P.side = Math.sign(cx - SHEAR * cy) || 1; P.over = my > 0.7 && my > mx ? cx : null; }
+      continue;
+    }
     // (lined up on it, some way off yet: the one to name)
     if (m < 1.15 && Math.abs(l.z) > 9 && Math.abs(l.z) < near) { near = Math.abs(l.z); PT.lined = P; }
     const w = smooth(18, 6, Math.abs(l.z)) * smooth(2, 1.25, m) * lerp(0.25, 0.7, smooth(0.45, 0.95, m));
     if (w > bw) { bw = w; best = P; P.lz = l.z; }
   }
   if (!best) return null;
-  // Aim for a point a little past the middle of it, so it is flown straight through.
   const out = PT.pull;
+  if (!mine) {
+    // Clear of it: for a point well over the top of it, or well out beside the opening at the height the plane is
+    // flying, a little past it.
+    if (best.over != null) v3.set(best.over, H / 2 + 3.5, -Math.sign(best.lz) * 3).applyMatrix4(best.m);
+    else v3.set(best.side * (W / 2 + 7), 0, -Math.sign(best.lz) * 3).applyMatrix4(best.m);
+    const dx = v3.x - F.p.x, dy = v3.y - F.p.y, dz = v3.z - F.p.z;
+    out.psi = Math.atan2(-dx, -dz); out.th = best.over != null ? Math.max(F.th, Math.atan2(dy, Math.hypot(dx, dz))) : F.th; out.w = bw; out.P = null;
+    return out;
+  }
+  // Aim for a point a little past the middle of it, so it is flown straight through.
   v2.set(0, 0, -Math.sign(best.lz)).transformDirection(best.m);
   v3.copy(best.c).addScaledVector(v2, 6);
   const dx = v3.x - F.p.x, dy = v3.y - F.p.y, dz = v3.z - F.p.z;
@@ -309,7 +328,8 @@ export function stepPortals(PT, S, F, dt) {
     if (!P.dest) continue;
     const l = v1.copy(F.p).applyMatrix4(P.inv);
     const inside = Math.abs(l.x - SHEAR * l.y) < W / 2 - 0.2 && Math.abs(l.y) < H / 2 - 0.2;
-    if (!passing && Math.sign(l.z) !== Math.sign(P.z) && Math.abs(l.z) < 3 && inside) {
+    // (only on the player's own line: one only watched, or the turn back's, never takes it anywhere. See pullOf.)
+    if (!passing && F.mine !== false && Math.sign(l.z) !== Math.sign(P.z) && Math.abs(l.z) < 3 && inside) {
       P.flash = 1;
       F.flash = Math.max(F.flash || 0, 0.8);
       if (Hd && Hd.sound) Hd.sound('ring');

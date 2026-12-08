@@ -482,6 +482,9 @@ export class SkyParty {
   /** One lined up on an open rift is drawn through its middle, as a portal does: { psi, th, w } or null. */
   pullOf(F) {
     if (!this.k3 || this.going) return null;
+    // (Not the player's own line, flight.js F.mine: none draws it in, and one it would meet steers it off to the side
+    // it is already on, as a portal does.)
+    const mine = F.mine !== false;
     let best = null, bw = 0;
     for (let j = 0; j <= this.k3.rifts.length; j++) {
       const R = j < this.k3.rifts.length ? this.k3.rifts[j] : this.k3.homeRift;
@@ -490,12 +493,19 @@ export class SkyParty {
       if (l.z * d.z >= 0 || Math.abs(l.z) > 24 || Math.abs(d.z) < 0.25) continue;
       const s = -l.z / d.z, cx = l.x + d.x * s, cy = l.y + d.y * s;
       const m = Math.max(Math.abs((cx - SHEAR * cy) / 1.6), Math.abs(cy / 4.8));   // (portal.js RIFT: half its width, half its height)
-      const w = smooth(22, 6, Math.abs(l.z)) * smooth(2.4, 1.1, m) * 0.85;
-      if (w > bw) { bw = w; best = R; best.lz = l.z; }
+      const w = mine ? smooth(22, 6, Math.abs(l.z)) * smooth(2.4, 1.1, m) * 0.85 : smooth(26, 10, Math.abs(l.z)) * smooth(3.2, 2.3, m);
+      if (w > bw) { bw = w; best = R; best.lz = l.z; best.side = Math.sign(cx - SHEAR * cy) || 1; }
     }
     if (!best) return null;
-    // (for a point a little past the middle of it, along its own way through, so it is flown straight through)
     const out = this.k3.pull, e = best.mesh.matrix.elements;
+    if (!mine) {
+      // (for a point well out beside it, a little past it, at the height the plane is flying)
+      v1.copy(best.c).addScaledVector(v2.set(e[0], e[1], e[2]).normalize(), best.side * 6).addScaledVector(v2.set(e[8], e[9], e[10]), -Math.sign(best.lz) * 3);
+      const dx = v1.x - F.p.x, dz = v1.z - F.p.z;
+      out.psi = Math.atan2(-dx, -dz); out.th = F.th; out.w = bw;
+      return out;
+    }
+    // (for a point a little past the middle of it, along its own way through, so it is flown straight through)
     v1.copy(best.c).addScaledVector(v2.set(e[8], e[9], e[10]), -Math.sign(best.lz) * 6);
     const dx = v1.x - F.p.x, dy = v1.y - F.p.y, dz = v1.z - F.p.z;
     out.psi = Math.atan2(-dx, -dz); out.th = Math.atan2(dy, Math.hypot(dx, dz)); out.w = bw;
@@ -630,7 +640,7 @@ export class SkyParty {
       HR.step(t, fog);
       if (HR.open > 0) {
         const l = v3.copy(F.p).applyMatrix4(HR.inv);
-        if (this.homeZ != null && HR.open > 0.6 && !out && Math.sign(l.z) !== Math.sign(this.homeZ) && Math.abs(l.z) < 3 && HR.inside(l)) this.through(null);
+        if (this.homeZ != null && HR.open > 0.6 && !out && F.mine !== false && Math.sign(l.z) !== Math.sign(this.homeZ) && Math.abs(l.z) < 3 && HR.inside(l)) this.through(null);
         this.homeZ = l.z || 1e-6;
         paint(L, 'YOUR SKY', 'Fly through to go home', this.me.ink);
         L.at.copy(HR.c); L.at.y += 4.9;
@@ -706,10 +716,11 @@ export class SkyParty {
       R.set(v2, fw, p.ink);
       R.step(t, fog);
       const l = v3.copy(F.p).applyMatrix4(R.inv);
-      if (p.rift.z != null && R.open > 0.6 && !out && Math.sign(l.z) !== Math.sign(p.rift.z) && Math.abs(l.z) < 3 && R.inside(l)) this.through(p);
+      if (p.rift.z != null && R.open > 0.6 && !out && F.mine !== false && Math.sign(l.z) !== Math.sign(p.rift.z) && Math.abs(l.z) < 3 && R.inside(l)) this.through(p);
       p.rift.z = l.z || 1e-6;
-      // (where it leads, said once each time it opens)
-      if (R.open > 0.6 && !p.told && !out && !(H.busy && H.busy())) { p.told = true; H.say(`Through to ${first(p.name)}’s sky`, 1.8); }
+      // (where it leads, said once each time it opens: to the player, flying their own line. Only that line goes
+      // through one; any other is steered clear of it. See pullOf.)
+      if (R.open > 0.6 && !p.told && !out && F.mine !== false && !(H.busy && H.busy())) { p.told = true; H.say(`Through to ${first(p.name)}’s sky`, 1.8); }
       if (R.open === 0) p.told = false;
     }
 

@@ -40,6 +40,7 @@ const FOG = 0x1a1d24;                      // the haze along the horizon: the fa
 const MOON = new THREE.Vector3(-0.55, 0.3, -0.78).normalize();
 const BOLTS = 48, RATE = 9, BOLT_V = 72;
 const DRAFT = 0.25;                        // in one of the crew's wake, this much faster than cruising (ghosts.js)
+const MINE = 5;                            // a hand on the controls within this (s): the plane's line is the player's (portals)
 const BAND = ['.fl-head', '.fl-acts', '.agb-row'];   // the HUD's pieces along the top the crew keep clear of (ghosts.js)
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
@@ -735,6 +736,7 @@ SHOTS.flight = {
     F.homeDests = p.portals;                                             // sky party: your own sky's, to go back to
     if (F.hud.party) F.hud.party.reset();                                // sky party: a fresh map is your own sky
     F.ap = 0; F.lockSeen = false; F.lockRef = { x: 0, y: 0 };            // ghosts: flying with one of them
+    F.handT = 99; F.autoT = 99; F.mine = false;                          // portals: nobody's line until a hand is on it
     K.smoke.clear();                                                     // smoke
     for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.ei = 0.06; R.ec.setHex(0xe3e9f6); R.fo = 0.22; }
     ringLook(K.rings);
@@ -805,6 +807,18 @@ SHOTS.flight = {
         flyV = G.slotV + clamp(eL * 0.6, -2.5, 2.5); fly = w;
       }
     }
+    // ---- whose line it is: the player's while a hand has been on the stick within the last MINE seconds (a key, a
+    //      finger on the screen, the mouse moved or off the middle; the guns and the throttle choose no way) and the
+    //      plane has not turned itself back from the edge of the map since. A flight only watched (or carried round by
+    //      the turn back) is nobody's: then no portal or rift draws it in or opens, and the plane is steered clear of
+    //      their frames (portals.js, skyparty.js). Only a deliberate pass takes it anywhere.            (portals)
+    {
+      const hand = I.held || I.moved || Math.abs(I.x) > 0.04 || Math.abs(I.y) > 0.04;
+      I.moved = false;
+      F.handT = hand ? 0 : F.handT + dt;
+      F.autoT += dt;
+      F.mine = F.handT < Math.min(F.autoT, MINE);
+    }
     // ---- lined up on a portal, the plane is drawn through the middle of it (not while flying with one of the crew,
     //      nor once it is through and on its way out)                                                   (portals)
     const pull = F.apH || (H.passing && H.passing()) ? null : pullOf(K.portals, F) || (H.party && H.party.on ? H.party.pullOf(F) : null);   // (sky party: a rift too)
@@ -818,6 +832,7 @@ SHOTS.flight = {
     if (r > BOUND) {
       const d = wrap(Math.atan2(F.p.x, F.p.z) - F.psi);
       tx = lerp(tx, clamp(-d * 1.4, -1, 1), smooth(BOUND, BOUND + 10, r));
+      F.autoT = 0;                                                       // (portals: the line is the edge's now)
       if (F.t - F.backT > 4) { F.backT = F.t; H.say('Turning back', 1.8); }
     }
     // It will not fly into the ground, nor out of the sky.
@@ -1133,7 +1148,7 @@ export class Flight {
     this.onLand = onLand; this.onPortal = onPortal; this.onBail = onBail; this.sfx = sfx;
     this.passing = null;                                 // portals: the way out being taken
     this.bailing = false;                                // chute: out of the plane
-    this.input = { x: 0, y: 0, fire: false, boost: false, burst: 0, bail: false };
+    this.input = { x: 0, y: 0, fire: false, boost: false, burst: 0, bail: false, held: false, moved: false };
     this.on = false;
     this.keys = new Set();
     this.mouse = { x: 0, y: 0, on: false };
@@ -1329,11 +1344,13 @@ export class Flight {
   aim(e) {
     const W = innerWidth, H = innerHeight, m = this.mouse;
     m.x = (e.clientX - W / 2) / (W / 2); m.y = -(e.clientY - H / 2) / (H / 2); m.on = true;
+    this.input.moved = true;                                             // (a hand on the mouse: portals)
     this.mix();
   }
 
   mix() {
     const I = this.input, K = this.keys, dz = (v, d = 0.07) => Math.sign(v) * clamp((Math.abs(v) - d) / (1 - d));
+    I.held = K.size > 0 || !!this.steer;                                 // (a key down or a finger on the stick: portals)
     if (this.passing || this.bailing) { I.x = 0; I.y = 0; }            // (portals, chute: on its way out, no hands on it)
     else if (K.size) { I.x = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0); I.y = (K.has('u') ? 1 : 0) - (K.has('d') ? 1 : 0); }
     else if (this.steer) { I.x = clamp(this.steer.dx / 70, -1, 1); I.y = clamp(-this.steer.dy / 70, -1, 1); }
@@ -1358,7 +1375,7 @@ export class Flight {
   show(year) {
     this.endPass();                                                      // portals
     const I = this.input;
-    I.x = I.y = 0; I.fire = I.boost = false; I.burst = 0;
+    I.x = I.y = 0; I.fire = I.boost = false; I.burst = 0; I.held = I.moved = false;
     this.keys.clear(); this.steer = null; this.mouse.on = false; this.heardYet = false;
     this.$.kicker.textContent = year ? `Flight · ${year}` : 'Flight';
     this.$.rings.textContent = '0'; this.$.cards.textContent = '0';
