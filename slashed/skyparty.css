@@ -1,0 +1,25 @@
+/* Slashed — a party in the air (src/skyparty.js): what is said, rising in the corner, and the bar to say it, over the
+   flight. The lines and the bar are the party's own (party.css: .pt-feed, .pt-bar); here they only find their places
+   round the flight's: low on the left on a computer, along the foot beside the fire button on a phone. */
+
+.flight { --kb: 0px; }
+.flight:not(.party) .sk-feed, .flight:not(.party) .sk-bar { display: none; }
+
+.flight .sk-feed { z-index: 3; left: var(--pad); right: auto; width: min(380px, calc(100% - var(--pad) * 2)); bottom: calc(var(--sab) + 72px + var(--kb)); }
+.flight .sk-bar { z-index: 4; left: var(--pad); right: auto; width: min(380px, calc(100% - var(--pad) * 2)); bottom: calc(var(--sab) + 18px + var(--kb)); cursor: auto; }
+.flight .sk-bar .pt-say { cursor: text; }
+
+/* A phone: the bar along the foot, clear of the fire button (it has the whole foot while it is typed in). */
+.flight.touch .sk-bar { left: 12px; right: calc(var(--pad) + 74px); width: auto; bottom: calc(var(--sab) + 42px + var(--kb)); }
+.flight.touch .sk-feed { right: calc(var(--pad) + 74px); width: auto; bottom: calc(var(--sab) + 98px + var(--kb)); }
+.flight.touch.sk-typing .sk-bar { right: 12px; }
+.flight.touch.sk-typing .sk-feed { right: var(--pad); }
+.flight.touch.sk-typing .fl-fire { opacity: 0; pointer-events: none; }
+.flight.sk-typing .sk-bar, .flight.sk-typing .sk-feed { transition: none; }
+
+/* The hint goes up over them while the party is on. */
+.flight.party .fl-hint { bottom: calc(var(--sab) + 154px); }
+.flight.party.touch .fl-hint { bottom: calc(var(--sab) + 178px); }
+
+/* While one of the agents talks (its sheet at the foot on a phone), the party keeps out of its way. */
+.flight.ag-talking .sk-bar, .flight.ag-talking .sk-feed { opacity: 0; pointer-events: none; }

@@ -411,7 +411,7 @@ function rings(K) {
   }
   body.computeBoundingSphere(); hairs.computeBoundingSphere();
   K.root.add(body, hairs);
-  list.mesh = { em, op };
+  list.mesh = { em, op, fine };                                     // (sky party tints the hairlines: fine)
   ringLook(list);
   return list;
 }
@@ -731,6 +731,8 @@ SHOTS.flight = {
     F.fw = new THREE.Vector3(); F.look = new THREE.Vector3(); F.snap = true; F.flash = 0;
     F.ground = (x, z) => floorAt(K, x, z); resetGhosts(K.ghosts, F);                            // ghosts
     setPortals(K.portals, p.portals, F);                                 // portals: where they lead this time
+    F.homeDests = p.portals;                                             // sky party: your own sky's, to go back to
+    if (F.hud.party) F.hud.party.reset();                                // sky party: a fresh map is your own sky
     F.ap = 0; F.lockSeen = false; F.lockRef = { x: 0, y: 0 };            // ghosts: flying with one of them
     K.smoke.clear();                                                     // smoke
     for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.ei = 0.06; R.ec.setHex(0xe3e9f6); R.fo = 0.22; }
@@ -804,7 +806,7 @@ SHOTS.flight = {
     }
     // ---- lined up on a portal, the plane is drawn through the middle of it (not while flying with one of the crew,
     //      nor once it is through and on its way out)                                                   (portals)
-    const pull = F.apH || (H.passing && H.passing()) ? null : pullOf(K.portals, F);
+    const pull = F.apH || (H.passing && H.passing()) ? null : pullOf(K.portals, F) || (H.party && H.party.on ? H.party.pullOf(F) : null);   // (sky party: a rift too)
     if (pull) {
       tx = lerp(tx, clamp(-wrap(pull.psi - F.psi) * 2.6 / 1.15, -1, 1), pull.w);
       ty = lerp(ty, clamp((pull.th - F.th) * 2.6 / 0.95, -1, 1), pull.w);
@@ -997,6 +999,7 @@ SHOTS.flight = {
     }
     stepGhosts(K.ghosts, S, F, dt);                                      // ghosts (after the lens: their tags face it)
     stepPortals(K.portals, S, F, dt);                                    // portals (after the crew: clear of the plane)
+    if (H.party && H.party.on) H.party.step(S, F, K, dt);               // sky party (after both: its names give way to theirs)
     K.smoke.step(t);                                                     // smoke (after the crew have puffed theirs)
     K.water.step(dt, t, K.fire);                                         // water (its mist, before the pool moves on)
     K.fire.step(dt, t, S.camera, S.renderer); K.scorch.step(dt);         // blaze (after the crew's sparks)
@@ -1140,7 +1143,7 @@ export class Flight {
     el.innerHTML = `
       <div class="fl-top">
         <div class="fl-head"><div class="fl-kicker">Flight</div><div class="fl-score"><span class="fl-rings">Rings <b>0</b>/${RINGS}</span><span class="fl-cards">Cards <b>0</b>/${CARDS}</span></div></div>
-        <div class="fl-acts"><button class="fl-bail lg" type="button" aria-label="Bail out (B)" title="Bail out (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 7 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4 11h16M4 11l7.4 8M20 11l-7.4 8M12 11v8" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg><span>Bail out</span></button><button class="fl-land lg" type="button">Land</button></div>
+        <div class="fl-acts"><button class="fl-party lg" type="button" aria-label="Party: fly with other people" title="Party"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 19 10 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12.5 19 17 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".55"/></svg><span>Party</span><b></b></button><button class="fl-bail lg" type="button" aria-label="Bail out (B)" title="Bail out (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 7 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4 11h16M4 11l7.4 8M20 11l-7.4 8M12 11v8" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg><span>Bail out</span></button><button class="fl-land lg" type="button">Land</button></div>
       </div>
       <div class="fl-msg" aria-live="polite"></div>
       <div class="fl-ret"><i></i></div>
@@ -1152,12 +1155,14 @@ export class Flight {
       <canvas class="fl-pass" aria-hidden="true"></canvas>`;
     document.body.appendChild(el);
     const $ = (s) => el.querySelector(s);
-    this.$ = { kicker: $('.fl-kicker'), rings: $('.fl-rings b'), cards: $('.fl-cards b'), msg: $('.fl-msg'), ret: $('.fl-ret'), hold: $('.fl-hold'), holdSvg: $('.fl-hold svg'), holdPg: $('.fl-hold .pg'), chev: $('.fl-chev'), stick: $('.fl-stick'), knob: $('.fl-stick i'), hint: $('.fl-hint'), fire: $('.fl-fire'), land: $('.fl-land'), pass: $('.fl-pass'), bail: $('.fl-bail') };
+    this.$ = { kicker: $('.fl-kicker'), rings: $('.fl-rings b'), cards: $('.fl-cards b'), msg: $('.fl-msg'), ret: $('.fl-ret'), hold: $('.fl-hold'), holdSvg: $('.fl-hold svg'), holdPg: $('.fl-hold .pg'), chev: $('.fl-chev'), stick: $('.fl-stick'), knob: $('.fl-stick i'), hint: $('.fl-hint'), fire: $('.fl-fire'), land: $('.fl-land'), pass: $('.fl-pass'), bail: $('.fl-bail'), party: $('.fl-party') };
     this.$.land.addEventListener('click', (e) => { e.stopPropagation(); if (this.on && !this.passing && !this.bailing) this.onLand(); });
     this.$.land.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.$.bail.addEventListener('click', (e) => { e.stopPropagation(); this.bail(); });                  // chute
     this.$.bail.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.$.bail.hidden = !onBail;
+    this.$.party.addEventListener('click', (e) => { e.stopPropagation(); this.party(); });             // sky party
+    this.$.party.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     // The fire button (on a phone): held, the guns keep going.
     const F = this.$.fire;
@@ -1242,6 +1247,7 @@ export class Flight {
     let sayT = 0;
     this.hud = {
       agents: [], agentsV: 0, tags: [], chat: null,                   // ghosts: who flies, where their names are, who talks
+      party: null,                                                     // sky party: the party in the air, once there is one
       score: (r, c) => {
         const R = this.$.rings, Cd = this.$.cards;
         if (R.textContent !== String(r)) { R.textContent = r; if (r) this.bump(R); }
@@ -1386,6 +1392,22 @@ export class Flight {
     this.$.hold.style.opacity = '0'; this.holdA = 0;
     clearTimeout(this.hintT); this.hintT = 0;
     this.unwireAgents();                                                 // ghosts
+    if (this.hud.party) this.hud.party.close();                          // sky party: landing leaves it
+  }
+
+  // ---- a party in the air (skyparty.js, fetched the first time Party is pressed)                        (sky party)
+
+  /** Party: open one in this sky; once open, Invite. `join`: get into somebody else's (a link with ?sky=). */
+  async party(join = null) {
+    if (!this.on || this.passing || this.bailing || this.partyBusy) return;
+    const P = this.hud.party;
+    if (P && P.on) { if (!join) P.invite(); return; }
+    this.partyBusy = true;
+    try {
+      if (!P) { const { SkyParty } = await import('./skyparty.js'); this.hud.party = new SkyParty(this); }
+      if (this.on) this.hud.party.open(join);                            // (the room opens as it flies: Invite once it is up)
+    } catch (err) { console.warn('[slashed] no party in the air:', err); }
+    this.partyBusy = false;
   }
 
   // ---- bailing out                                                                                      (chute)

@@ -124,6 +124,18 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
     if (on) land();
   }
 
+  // ---- a party in the air: a link with ?sky= takes off into the sky of whoever sent it, once Spatial is up (sky party)
+  const sky = new URLSearchParams(location.search).get('sky');
+  if (sky && /^[a-z0-9]{6,12}$/.test(sky)) {
+    let tries = 0;
+    const join = async () => {
+      if (!can() || busy) { if (++tries < 60) setTimeout(join, 500); return; }
+      await enter();
+      if (on && F && F.party) F.party(sky);
+    };
+    setTimeout(join, 600);
+  }
+
   const api = { enter, land, get on() { return on; }, get ctl() { return F; } };
   if (new URLSearchParams(location.search).has('debug')) window.__flight = api;
   return api;

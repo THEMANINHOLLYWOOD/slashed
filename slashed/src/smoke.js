@@ -9,6 +9,7 @@
 //   const smoke = new Smoke(parent, trails, { reduced })
 //   smoke.puff(i, x, y, z, k)    trail i is at x, y, z this frame, going at k (0 slow … 1 flat out); call every frame
 //   smoke.stop(i)                trail i stops (what it left behind thins out as usual)
+//   smoke.reset(i)               trail i starts over, for another emitter (skyparty.js)
 //   smoke.step(t)                once a frame, after the puffs
 //   smoke.clear()
 //
@@ -116,6 +117,9 @@ export class Smoke {
   }
 
   stop(i) { const T = this.trails[i]; T.on = false; T.has = false; }
+
+  /** Trail i starts over (another emitter takes it: nothing of the last one's is joined to the next one's). */
+  reset(i) { const T = this.trails[i]; T.s = T.n = 0; T.on = T.has = false; }
 
   step(t) {
     this.now = t;

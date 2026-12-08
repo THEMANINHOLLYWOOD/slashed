@@ -145,7 +145,7 @@ const PAD = 14;                                  // room round the words for the
 
 /** A name over a portal: its line in mono caps, the name under it in the display face. No box behind it. */
 function paintName(P) {
-  const kick = SPOTS[P.kind].kick.toUpperCase(), name = P.dest.name;
+  const kick = (P.dest.kicker || SPOTS[P.kind].kick).toUpperCase(), name = P.dest.name;   // (sky party: a figure's own line)
   const [, m] = canvas2d(4, 4);
   m.font = NAME; const nw = m.measureText(name).width / LS;
   m.font = KICK; const kw = (m.measureText(kick).width + kick.length * 2 * LS) / LS;
@@ -250,7 +250,7 @@ export function makePortals(K, groundAt) {
 export function setPortals(PT, dests, F) {
   for (const P of PT.list) {
     const d = (dests || []).find((x) => x.kind === P.kind) || null;
-    const same = P.dest && d && P.dest.name === d.name;
+    const same = P.dest && d && P.dest.name === d.name && P.dest.kicker === d.kicker;
     P.dest = d;
     P.flash = 0; P.near = 0; P.o = 0; P.lift = 0; P.told = false;
     P.z = F ? (v1.copy(F.p).applyMatrix4(P.inv).z || 1e-6) : 1;
@@ -275,7 +275,7 @@ export function pullOf(PT, F) {
   let best = null, bw = 0, near = 1e9;
   PT.lined = null;
   for (const P of PT.list) {
-    if (!P.dest) continue;
+    if (!P.dest || P.dest.figure) continue;                          // (sky party: a figure leads nowhere, nor pulls)
     const l = v1.copy(F.p).applyMatrix4(P.inv), d = v2.copy(F.fw).transformDirection(P.inv);
     if (l.z * d.z >= 0 || Math.abs(l.z) > 34 || Math.abs(d.z) < 0.2) continue;
     const s = -l.z / d.z, cx = l.x + d.x * s, cy = l.y + d.y * s;
@@ -313,7 +313,8 @@ export function stepPortals(PT, S, F, dt) {
       P.flash = 1;
       F.flash = Math.max(F.flash || 0, 0.8);
       if (Hd && Hd.sound) Hd.sound('ring');
-      if (Hd && Hd.portal) Hd.portal(P.dest);
+      if (P.dest.figure) { if (Hd && Hd.say) Hd.say(P.dest.say, 2.4); }  // (sky party: through a figure, it is said)
+      else if (Hd && Hd.portal) Hd.portal(P.dest);
     }
     P.z = l.z || 1e-6;
     P.dist = S.camera.position.distanceTo(P.c);

@@ -47,7 +47,7 @@ body.flying #app { opacity: 0; pointer-events: none; }
   100% { transform: none; }
 }
 .fl-acts { display: flex; gap: 8px; pointer-events: none; }
-.fl-land, .fl-bail {
+.fl-land, .fl-bail, .fl-party {
   pointer-events: auto; height: 40px; padding: 0 18px; border: 0; cursor: pointer;
   font: 500 11px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--ink);
 }
@@ -120,6 +120,22 @@ body.flying #app { opacity: 0; pointer-events: none; }
 .flight.touch .fl-bail span { display: none; }
 .flight.bailing { cursor: default; }
 .flight.bailing > * { opacity: 0 !important; pointer-events: none !important; transition: opacity .5s var(--ease) !important; }
+
+/* ---- sky party: Party, and once one is open, Invite with how many fly with you (skyparty.js, skyparty.css) */
+.fl-party { position: relative; display: inline-flex; align-items: center; gap: 8px; padding: 0 16px 0 13px; }
+.fl-party svg { width: 16px; height: 16px; flex: none; opacity: .85; }
+.flight.touch .fl-party { padding: 0 13px; }
+.flight.touch .fl-party span { display: none; }
+.fl-party b { font: 600 9.5px/1 var(--mono); letter-spacing: .06em; color: var(--ink-2); margin-left: -2px; }
+.fl-party b:empty { display: none; }
+.flight.touch .fl-party b { position: absolute; top: 7px; right: 7px; margin: 0; }
+/* (a narrow phone: under Land, so the count keeps its one line) */
+@media (max-width: 419px) {
+  .fl-acts { display: grid; grid-template-columns: auto auto; justify-items: end; row-gap: 8px; }
+  .fl-bail { grid-column: 1; grid-row: 1; }
+  .fl-land { grid-column: 2; grid-row: 1; }
+  .fl-party { grid-column: 2; grid-row: 2; }
+}
 
 /* ---- portals: through one, the layer clears and its passage plays over the screen (portals.js) */
 .fl-pass { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; display: none; }
