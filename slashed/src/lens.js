@@ -645,10 +645,12 @@ export class Lens {
     return (nav ? nav.getBoundingClientRect().bottom : 0) + 30;
   }
 
-  /** The lowest line the page can be seen down to: above the suggestions over the dock and the fade behind them. */
+  /** The lowest line the page can be seen down to: above the menu and suggestions over the dock, and the fade behind. */
   floor() {
-    const r = (this.on ? this.ways : this.hub.root && this.hub.root.querySelector('.dock')) || null;
-    return r ? r.getBoundingClientRect().top - 24 : innerHeight;
+    // Open: the menu of places sits over the suggestions, so the highest of the two (and the fade behind them).
+    const over = this.on ? [this.places, this.ways] : [this.hub.root && this.hub.root.querySelector('.dock')];
+    const tops = over.filter(Boolean).map((el) => el.getBoundingClientRect()).filter((r) => r.height > 0).map((r) => r.top);
+    return tops.length ? Math.min(...tops) - 24 : innerHeight;
   }
 
   /** Up to the answer, if they were further down than it: the question comes to just under the discs. */
