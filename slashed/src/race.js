@@ -80,6 +80,7 @@ const num = (v, a, b, d = 0) => { const n = Number(v); return Number.isFinite(n)
 const tidy = (s, n = 18) => String(s == null ? '' : s).replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, n);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const first = (n) => String(n || '').split(' ')[0];
+const short = (n) => (n.length <= 11 ? n : first(n));   // (a party's bots are two words, "Burn Rate": kept whole)
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const seeded = (s) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -188,12 +189,13 @@ function kit3d(K) {
   root.name = 'race';
   root.visible = false;
   const geo = planeGeometry();
-  const ink = new THREE.InstancedBufferAttribute(new Float32Array((MAX - 1) * 3), 3);
+  const ink = new THREE.InstancedBufferAttribute(new Float32Array((MAX - 1) * 4).fill(1), 4);   // (rgb, and how much of it shows)
   geo.setAttribute('aInk', ink);
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.58, metalness: 0.12, flatShading: true, emissive: 0xffffff, envMapIntensity: 0.7 });
   mat.onBeforeCompile = (sh) => {
-    sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aTone;\nattribute vec3 aInk;\nvarying float vTone;\nvarying vec3 vInk;\nvoid main() {\n  vTone = aTone; vInk = aInk;');
-    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vTone;\nvarying vec3 vInk;\nvoid main() {')
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aTone;\nattribute vec4 aInk;\nvarying float vTone;\nvarying vec3 vInk;\nvarying float vShow;\nvoid main() {\n  vTone = aTone; vInk = aInk.rgb; vShow = aInk.a;');
+    // (one close to the lens, as one in your wake is, thins out in a fine screen of pixels rather than filling it)
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vTone;\nvarying vec3 vInk;\nvarying float vShow;\nvoid main() {\n  if ( vShow < 0.995 && vShow < fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) discard;')
       .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( mix( vec3( 0.085, 0.09, 0.1 ), vInk, vTone ), opacity );')
       // (lit from within a little, in their ink: a plane far from the moon over yours still reads, and never blooms)
       .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = vInk * vTone * 0.4 + vec3( 0.012 );');
@@ -241,7 +243,7 @@ class Race {
     // Each of the others: a plane, a name and a trail of their own.
     for (const p of this.others) {
       const j = p.slot;
-      this.k3.ink.setXYZ(j, p.lin.r, p.lin.g, p.lin.b);
+      this.k3.ink.setXYZW(j, p.lin.r, p.lin.g, p.lin.b, 1);
       p.label = this.k3.labels[j];
       paint(p.label, p.nm.toUpperCase(), '', p.ink);
       p.smoke = SLOT0 + j < 1 + CREW_SIZE ? SLOT0 + j : -1;
@@ -274,7 +276,7 @@ class Race {
       const lin = new THREE.Color().setRGB(ink[0] / 255, ink[1] / 255, ink[2] / 255, THREE.SRGBColorSpace);
       const css = `rgb(${ink.join(', ')})`;
       P.push({
-        id, name, nm: q.me ? 'You' : first(name), ink, css, lin, fire: [lin.r, lin.g, lin.b], me: !!q.me, bot: !!q.bot,
+        id, name, nm: q.me ? 'You' : short(name), ink, css, lin, fire: [lin.r, lin.g, lin.b], me: !!q.me, bot: !!q.bot,
         spect: !!(q.spect || q.spectate || q.watch), slot: -1, lane: 0, n: 0, pen: 0, fin: null, seq: 0, gone: false, place: 0, key: 0,
         p: new THREE.Vector3(), psi: 0, th: 0, ph: 0, s: 8.5, u: 0, zPrev: -1, skill: 0.9, wob: 0, smoke: -1, label: null,
         at: { p: new THREE.Vector3(), psi: 0, th: 0, ph: 0, s: 0, t: 0, ok: false }, M: null, blip: { x: 0, z: 0, css, on: false },
@@ -284,7 +286,7 @@ class Race {
     let n = 0, mine = null;
     for (const p of P) {
       if (!p.spect && ++n > MAX) p.spect = true;
-      if (p.me) { if (mine) { p.me = false; p.nm = first(p.name); } else mine = p; }
+      if (p.me) { if (mine) { p.me = false; p.nm = short(p.name); } else mine = p; }
     }
     this.my = mine && !mine.spect ? mine : null;
     this.watch = !this.my;
@@ -546,13 +548,27 @@ class Race {
     const RK = this.RK, cruise = RK.cruise;
     if (this.phase === 'count') { this.lanePos(p.lane, this.t - T_SNAP, p.p); p.psi = this.psi0; p.th = 0; p.ph = 0; p.s = cruise; return; }
     if (this.phase !== 'race' && this.phase !== 'done') return;
+    let room = 1;
     if (p.fin == null) {
       const R = this.C[Math.min(N - 1, p.n)], T = this.T[Math.min(N - 1, p.n)];
       v1.subVectors(R, p.p);
       const d = v1.length(), back = d > 9 ? clamp(d * 0.35, 0, 7) : -5;
+      room = smooth(7, 14, d);                                          // (no pulling out with the ring close)
       v1.copy(R).addScaledVector(T, -back);
       v1.addScaledVector(v3.set(-T.z, 0, T.x).normalize(), Math.sin(this.t * 0.8 + p.wob) * (1 - p.skill) * 5 * smooth(6, 20, d));
     } else v1.set(Math.sin(this.t * 0.1 + p.wob) * 30, 24, -Math.cos(this.t * 0.1 + p.wob) * 30);   // (home: on round the middle)
+    // (close behind someone, it pulls out to one side and goes by, rather than sitting on their tail)
+    FW(p.psi, 0, v3);
+    if (room > 0) for (const q of this.A) {
+      if (q === p || q.u < 0.5 || q.gone) continue;
+      v2.subVectors(q.p, p.p);
+      const ahead = v2.dot(v3), lat = v2.x * -v3.z + v2.z * v3.x;      // (q ahead of it, and to its right)
+      if (ahead < -1 || ahead > 9 || Math.abs(lat) > 3.2) continue;
+      const side = Math.abs(lat) > 0.3 ? -Math.sign(lat) : Math.sign(Math.sin(p.wob)) || 1;
+      const off = side * 3.4 * smooth(9, 4, ahead) * room;
+      v1.x += -v3.z * off; v1.z += v3.x * off;
+      break;
+    }
     v1.sub(p.p);
     const yaw = clamp(wrap(Math.atan2(-v1.x, -v1.z) - p.psi) * 2.4, -1.1, 1.1);
     p.psi = wrap(p.psi + yaw * dt);
@@ -561,7 +577,7 @@ class Race {
     const g = RK.ground(p.p.x, p.p.z);
     if (p.p.y - g < 5) p.th = Math.max(p.th, 0.25);
     p.ph = lerp(p.ph, yaw * 0.8, damp(5, dt));
-    const want = cruise * (0.9 + 0.08 * p.skill) - Math.sin(p.th) * 3 + cruise * DRAFT * this.wake(p);   // (a touch under a hand's pace)
+    const want = cruise * (0.86 + 0.08 * p.skill) - Math.sin(p.th) * 3 + cruise * DRAFT * this.wake(p);   // (a touch under a hand's pace)
     p.s = lerp(p.s, want, damp(1.3, dt));
     p.p.addScaledVector(FW(p.psi, p.th, v2), p.s * dt);
     // (never through anyone: it gives way, softly)
@@ -570,6 +586,12 @@ class Race {
       v2.subVectors(p.p, q.p);
       const dd = v2.length();
       if (dd < 1.8 && dd > 1e-4) p.p.addScaledVector(v2, ((1.8 - dd) / dd) * Math.min(1, dt * 3));
+    }
+    // (nor into the space between your plane and the lens behind it)
+    if (this.my) {
+      v2.subVectors(p.p, this.S.camera.position);
+      const dc = v2.length();
+      if (dc < 3.4 && dc > 1e-4) p.p.addScaledVector(v2, ((3.4 - dc) / dc) * Math.min(1, dt * 3));
     }
     p.p.y = Math.max(p.p.y, g + 1.5);
     if (p.fin == null && this.phase === 'race') { const c = this.cross(p); if (c) this.passed(p, c < 0); }
@@ -651,11 +673,11 @@ class Race {
     for (const p of this.A) {
       let k = 1;
       for (const q of this.A) if (q !== p && q.key > p.key) k++;
-      if (p.fin == null) p.place = k;
+      p.place = k;                                                      // (home with a miss: someone after can go above)
     }
   }
 
-  ranking() { return this.A.slice().sort((a, b) => b.key - a.key); }
+  ranking() { this.places(); return this.A.slice().sort((a, b) => b.key - a.key); }   // (fresh: the last one home may be this frame's)
 
   // ------------------------------------------------------------ the end
 
@@ -781,9 +803,13 @@ class Race {
       : this.phase === 'count' ? SUB[0][0] : SUB[Math.min(N, this.my.n)][this.my.place];
     if (sub !== this.subNow) { this.subNow = sub; this.fl.hud.race(sub); }
     // The others' planes, and their trails.
-    const k3 = this.k3, M = k3.mesh;
+    const k3 = this.k3, M = k3.mesh, cam = this.S.camera.position;
+    let thin = false;
     for (const p of this.others) {
       if (p.u <= 0.001) { M.setMatrixAt(p.slot, ZERO); if (p.smoke >= 0) K.smoke.stop(p.smoke); continue; }
+      // (within a few metres of the lens it thins away: one in your wake sits between it and you)
+      const show = smooth(2, 4, p.p.distanceTo(cam));
+      if (Math.abs(k3.ink.getW(p.slot) - show) > 0.01 || (show === 1 && k3.ink.getW(p.slot) !== 1)) { k3.ink.setW(p.slot, show); thin = true; }
       e1.set(p.th, p.psi, p.ph, 'YXZ');
       m1.compose(p.p, q1.setFromEuler(e1), sc.setScalar(0.35 + 0.65 * p.u));
       M.setMatrixAt(p.slot, m1);
@@ -793,6 +819,7 @@ class Race {
       }
     }
     M.instanceMatrix.needsUpdate = true;
+    if (thin) k3.ink.needsUpdate = true;
     void dt;
   }
 
