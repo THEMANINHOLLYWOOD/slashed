@@ -85,7 +85,7 @@ export const VIEWS = {
 export const VIEW_IDS = Object.keys(VIEWS);
 
 /** One figure, when one figure is the answer: `focus` names it. */
-const FIGURES = {
+export const FIGURES = {
   spend: (Y) => ({ value: usdShort(Y.spend), label: `moved through Slash in ${Y.year}`, spark: Y.spendM }),
   cards: (Y) => ({ value: num(Y.cards), label: 'cards issued', spark: Y.cardsM }),
   returned: (Y) => ({ value: usd(Y.returned), label: 'came back, in cashback and yield' }),
@@ -98,7 +98,7 @@ const FIGURES = {
 export const FIGURE_IDS = Object.keys(FIGURES);
 
 /** A free-form chart from an answer: kept to what can be drawn, and to a sensible size. */
-function tidy(c) {
+export function tidy(c) {
   if (!c || typeof c !== 'object' || !Array.isArray(c.items)) return null;
   const items = c.items.slice(0, 12)
     .map((x) => ({ label: String(x && x.label != null ? x.label : '').slice(0, 22), long: String(x && x.label != null ? x.label : '').slice(0, 40), value: Number(x && x.value), note: x && x.note ? String(x.note).slice(0, 60) : '' }))

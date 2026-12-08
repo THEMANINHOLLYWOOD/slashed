@@ -13,7 +13,7 @@
 const ROUND = '.hub-nav .orb, .dock-btn, .slash-btn, .dive-x, .ask-x, .jy-jump, .jy-go, .shelf-x';
 const PILL = [
   '.jy-again', '.year-pill', '.sheet-head .link', '.skip',
-  '.s-index .actions .link', '#party .link[data-act="share"]', '#party .link[data-act="close"]', '.shelf-act:not(.shelf-x)',
+  '.s-index .actions .link', '#party .link[data-act="share"]', '#party .link[data-act="close"]', '.shelf-act:not(.shelf-x)', '.dock-way',
 ].join(', ');
 const BIG = '.sheet-actions .cta, .hub-actions .cta';
 // A bar: a wide capsule that other glass sits in (the overview's dock), frosted more, so what is written on it reads.

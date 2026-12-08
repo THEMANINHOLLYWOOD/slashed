@@ -140,7 +140,51 @@ function vet(f) {
     if (d === 'invite') return str(f.to, 40) ? { t: 'act', act: { do: d, to: str(f.to, 40) } } : null;
     if (['party', 'story', 'share', 'spatial', 'overview', 'online'].includes(d)) return { t: 'act', act: { do: d } };
   }
+  // Asked from the overview (lens.js): a figure followed through the year, and the page arranged.
+  if (f.t === 'track' && typeof f.series === 'string') return { t: 'track', track: { series: str(f.series, 20), name: str(f.name, 40), against: f.against === true } };
+  if (f.t === 'lay') {
+    const parts = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x) => str(x, 20)).slice(0, 6) : []);
+    return { t: 'lay', lay: { first: str(f.first, 20), hide: parts(f.hide), show: parts(f.show), reset: f.reset === true } };
+  }
   return null;
+}
+
+/**
+ * Ask the model on the server about a year: `context` (contextOf), the conversation so far (`messages`, ending with
+ * the question), and where it is being asked from (`surface`: '' for this panel, 'overview' for the page's own box,
+ * which may also have the page arranged). `say(words)` is called with all the words so far as they arrive.
+ * Resolves { text, notes } (each note vetted); throws if it can't, with `final` (a question the server would not
+ * take: say so) or `gone` (no model here: answer on the device from now on).
+ */
+export async function askServer({ context, messages, surface = '', signal, say = () => {} }) {
+  const res = await fetch(ENDPOINT, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ context, messages: messages.slice(-HISTORY).map(({ role, content }) => ({ role, content })), ...(surface ? { surface } : {}) }),
+    signal,
+  });
+  if (!res.ok) {
+    const said = res.status === 404 || res.status === 405 ? '' : (await res.text()).trim();
+    const err = new Error(said.length && said.length < 200 ? said : 'The chat isn’t set up yet.');
+    // A question the server would not take is said back; anything else (no model, no room, no network) is
+    // answered on the device instead.
+    err.final = res.status === 400 || res.status === 403 || res.status === 413;
+    err.gone = res.status === 404 || res.status === 405 || res.status === 503;
+    throw err;
+  }
+  const rd = res.body.getReader(), dec = new TextDecoder();
+  let raw = '';
+  const words = () => raw.split(FRAME).filter((_, i) => i % 2 === 0).join('');
+  for (;;) {
+    const { done, value } = await rd.read();
+    if (done) break;
+    raw += dec.decode(value, { stream: true });
+    say(words());
+  }
+  raw += dec.decode();
+  const parts = raw.split(FRAME), notes = [];
+  for (let i = 1; i < parts.length; i += 2) { try { const n = vet(JSON.parse(parts[i])); if (n) notes.push(n); } catch (_) { /* a note cut short: left out */ } }
+  return { text: words().trim(), notes };
 }
 
 // ------------------------------------------------------------------ the panel
@@ -396,35 +440,8 @@ export class Ask {
   }
 
   /** Ask the model on the server. Resolves { text, notes } as the words are typed out by `say`; throws if it can't. */
-  async remote(ctrl, say) {
-    const res = await fetch(ENDPOINT, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ context: this.context, messages: this.msgs.slice(-HISTORY).map(({ role, content }) => ({ role, content })) }),
-      signal: ctrl.signal,
-    });
-    if (!res.ok) {
-      const said = res.status === 404 || res.status === 405 ? '' : (await res.text()).trim();
-      const err = new Error(said.length && said.length < 200 ? said : 'The chat isn’t set up yet.');
-      // A question the server would not take is said back; anything else (no model, no room, no network) is
-      // answered on the device instead.
-      err.final = res.status === 400 || res.status === 403 || res.status === 413;
-      err.gone = res.status === 404 || res.status === 405 || res.status === 503;
-      throw err;
-    }
-    const rd = res.body.getReader(), dec = new TextDecoder();
-    let raw = '';
-    const words = () => raw.split(FRAME).filter((_, i) => i % 2 === 0).join('');
-    for (;;) {
-      const { done, value } = await rd.read();
-      if (done) break;
-      raw += dec.decode(value, { stream: true });
-      say(words());
-    }
-    raw += dec.decode();
-    const parts = raw.split(FRAME), notes = [];
-    for (let i = 1; i < parts.length; i += 2) { try { const n = vet(JSON.parse(parts[i])); if (n) notes.push(n); } catch (_) { /* a note cut short: left out */ } }
-    return { text: words().trim(), notes };
+  remote(ctrl, say) {
+    return askServer({ context: this.context, messages: this.msgs, signal: ctrl.signal, say });
   }
 
   async send(raw) {

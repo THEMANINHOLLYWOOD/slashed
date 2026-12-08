@@ -22,6 +22,7 @@ import { Menu } from './menu.js';
 import { Ask } from './ask.js';
 // Flight: the plane in the flat Spatial preview (fly.js, flight.js, flight.css). Remove the lines marked "flight".
 import { wireFlight } from './fly.js';
+import { Lens } from './lens.js';
 // Liquid glass on the controls. Delete this one line to go back to plain type (see glass.css).
 import './glass.js';
 
@@ -220,6 +221,10 @@ const hub = new Hub($('#hub'), {
   // The page has drawn its hero (again): the wreath stands in it while the overview is what is showing.
   ring: (el) => { if (hubRing && state.view === 'hub') hubRing.show(el); },
 });
+// The overview's own ask (src/lens.js): the dock's name opens it, and the page reshapes round each answer. A quiz or a
+// line to someone goes to the Ask panel, which has the means for those. Removable: this line, its import and
+// `lens.leave()` in show(); the dock's name then plays the reel again.
+const lens = new Lens(hub, { acts: ASK_ACTS, panel: (q) => { askHere(); ask.send(q); } });
 
 function setYear(y) {
   state.year = y;
@@ -237,6 +242,7 @@ function show(view) {
   document.body.dataset.view = view;
   menu.use(MENUS[view] || null);
   ask.hide();
+  if (view !== 'hub') lens.leave();
   for (const v of ['intro', 'story', 'hub', 'party', 'journey']) $('#' + v).classList.toggle('on', v === view);
   dunes.mood(MOODS[view]);
   sfx.scene(view);

@@ -7,6 +7,11 @@
       three buttons that lead on from it, and something to do in the app. The page checks each before using it
       (src/ask.js `vet`), and a page that knows nothing of them can drop everything between the marks.
 
+    With "surface": "overview" (the ask in the overview's dock, src/lens.js) the model has two more tools, and two
+    more notes can come: {"t": "track", "series", "name", "against"}, one figure followed month by month (the page
+    turns its month chart into it; src/track.js reads the twelve figures from the year itself), and
+    {"t": "lay", "first", "hide", "show", "reset"}, the page's parts put in another order or away.
+
 One file serves both places it runs: on Vercel it is a Python function (`handler`), and the local server
 (serve.py, at the project root) imports it and calls `serve()` for the same path, so what is tested locally is
 what ships.
@@ -77,6 +82,9 @@ VIEWS = ["months", "weekdays", "spike", "cards", "hours", "weeks", "vendors", "m
 FIGURES = ["spend", "cards", "returned", "countries", "streak", "spike", "agents", "hours"]
 CHAPTERS = ["volume", "spike", "issued", "vendors", "mix", "clock", "map", "agents", "hours", "standing", "field", "twin", "thanks", "returned"]
 ANGLES = ["cinema", "orbit", "overhead", "low", "macro", "tilt"]
+# Asked from the overview's own box (src/lens.js): a figure followed through the year, and the page's parts.
+SERIES = ["spend", "cards", "abroad", "hours", "bigday", "avgday", "country"]
+PARTS = ["chapters", "parties", "months", "types", "actions"]
 
 
 def tool(name, description, properties):
@@ -148,6 +156,40 @@ TOOLS = [
 ]
 
 
+# Only when the question comes from the overview's own box: the page itself rearranges round the answer there.
+OVERVIEW_TOOLS = [
+    tool("track", "Chart one figure of their year month by month, large, right under your answer: what they want to "
+         "follow through the year. The page draws the exact twelve figures; you choose which. Prefer it to show for "
+         "anything by month.", {
+             "series": {"type": "string", "enum": SERIES, "description":
+                        "spend: card spend. cards: cards issued. abroad: spend in other countries. hours: hours in "
+                        "Slash. bigday: the biggest day of each month. avgday: the average day of each month. "
+                        "country: one country they paid into, named in `name`."},
+             "name": {"type": "string", "description": "With country: the country as the year names it. Otherwise empty."},
+             "against": {"type": "boolean", "description": "true lays the year before behind it, when they ask to compare. Otherwise false."},
+         }),
+    tool("layout", "Arrange their overview page. Only when they ask to: put a part first or last, hide one, bring one "
+         "back, or put everything back as it was.", {
+             "first": {"type": "string", "enum": PARTS + [""], "description": "A part to put first, under the answer. Otherwise empty."},
+             "hide": {"type": "array", "items": {"type": "string", "enum": PARTS}, "description": "Parts to put away."},
+             "show": {"type": "array", "items": {"type": "string", "enum": PARTS}, "description": "Parts to bring back."},
+             "reset": {"type": "boolean", "description": "true puts the page back as it was. Otherwise false."},
+         }),
+]
+
+OVERVIEW = """
+
+Where they are asking from. This question comes from the box at the foot of their overview page, not from the chat \
+panel. There is no conversation on screen: the page itself rearranges round your answer. Your words stand under \
+one large figure at the top of the page, the picture you choose is drawn large right under them, and the shelf of \
+chapters turns to the chapter it belongs to. So:
+- One or two sentences, about 30 words at most.
+- For anything followed through the year ("track", "by month", "over the year", "trend"), call track rather than show.
+- The parts of the page are chapters (a shelf of the reel's chapters), parties (games played), months (the month \
+chart), types (the six types), actions (the buttons at the end). Call layout only when they ask to arrange the page, \
+and say in a few words what you did."""
+
+
 class Bad(ValueError):
     """A request this endpoint will not send on (the message is safe to show)."""
 
@@ -179,7 +221,8 @@ def clean(raw):
         messages.append({"role": m["role"], "content": text})
     if messages[-1]["role"] != "user":
         raise Bad("Ask a question first.")
-    return context, messages
+    surface = "overview" if body.get("surface") == "overview" else ""
+    return context, messages, surface
 
 
 def note(kind, data):
@@ -202,9 +245,13 @@ def notes(calls):
             yield note("paths", {"items": d.get("items")})
         elif c.name == "act":
             yield note("act", d)
+        elif c.name == "track":
+            yield note("track", d)
+        elif c.name == "layout":
+            yield note("lay", d)
 
 
-def answer(context, messages):
+def answer(context, messages, surface=""):
     """The answer, as it is written, and after the words its notes. API errors raise before the first piece, so
     the caller can still say so."""
     client = anthropic.Anthropic(max_retries=1, timeout=60.0)
@@ -220,9 +267,9 @@ def answer(context, messages):
             # If the model declines, the API runs the same request on the fallback it picks for that kind of decline.
             betas=["server-side-fallback-2026-07-01"],
             fallbacks="default",
-            tools=TOOLS,
+            tools=TOOLS + (OVERVIEW_TOOLS if surface == "overview" else []),
             system=[
-                {"type": "text", "text": SYSTEM},
+                {"type": "text", "text": SYSTEM + (OVERVIEW if surface == "overview" else "")},
                 # The same year for every question about it: cached (with the tools above it), so follow-ups cost
                 # less and start sooner.
                 {"type": "text", "text": "Their year:\n\n" + context, "cache_control": {"type": "ephemeral"}},
@@ -282,13 +329,13 @@ def serve(h):
     if size <= 0 or size > MAX_BODY:
         return reply(h, 413 if size > MAX_BODY else 400, "That wasn't a question I could read.")
     try:
-        context, messages = clean(h.rfile.read(size))
+        context, messages, surface = clean(h.rfile.read(size))
     except Bad as e:
         return reply(h, 400, str(e))
     if not os.environ.get("ANTHROPIC_API_KEY"):
         return reply(h, 503, "The chat isn't set up yet.")
 
-    pieces = answer(context, messages)
+    pieces = answer(context, messages, surface)
     try:
         first = next(pieces, "")
     except anthropic.AuthenticationError:

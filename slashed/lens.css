@@ -1,0 +1,213 @@
+/* Slashed — the overview's ask (src/lens.js loads this sheet).
+
+   The dock's words evaporate a letter at a time and a box comes up in their place; the play glyph turns up into
+   send, the share glyph gives way to a close. Over the dock, a row of things to tap. On the page: the hero as the
+   answer, the year's bars turning into whatever was asked for, and the page's own pictures of the year drawn large.
+   House rules: the type is the graphic, nothing gets a box, one silver accent. */
+
+/* ------------------------------------------------------------------ the dock */
+
+/* The keyboard on a phone: the dock rides up on it (lens.js sets --kb). */
+#hub .dock { padding-bottom: calc(var(--sab) + 14px + var(--kb, 0px)); }
+/* While asking, the page fades out under the suggestions and the box, as it does under the discs at the top, so
+   nothing reads through the glass. */
+#hub .dock::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(100% + 84px); z-index: -1; pointer-events: none;
+  background: linear-gradient(0deg, var(--bg) 0, rgba(7, 4, 2, .96) calc(100% - 28px), rgba(7, 4, 2, 0) 100%);
+  opacity: 0; transition: opacity .5s var(--ease);
+}
+#hub .dock.asking::before { opacity: 1; }
+
+/* Its words as letters: they go up and apart like breath on glass, one after another, and come back the same way. */
+.dock-text b, .dock-text span { position: relative; }
+.dock-text i {
+  display: inline-block; font-style: inherit; white-space: pre;
+  transition: opacity .46s var(--ease-io), filter .52s var(--ease-io), transform .64s var(--ease);
+  transition-delay: calc(var(--k, 0) * 17ms);
+}
+.dock-bar.asking .dock-text i {
+  opacity: 0; filter: blur(6px);
+  transform: translate3d(calc(var(--dx, 0) * 1px), -9px, 0) scale(1.05);
+}
+.dock-bar.asking .dock-main { pointer-events: none; }
+
+/* The box, where the words were: the same italic as the name it replaces, and never under 16px (a phone would zoom). */
+/* (.dock-bar > …: the glass sheet sets everything inside glass to position: relative.) */
+.dock-bar > .dock-ask {
+  position: absolute; left: 22px; right: 108px; top: 0; bottom: 0; z-index: 2;
+  display: flex; align-items: center;
+  opacity: 0; filter: blur(6px); transform: translate3d(0, 6px, 0); pointer-events: none;
+  transition: opacity .4s var(--ease-io), filter .4s var(--ease-io), transform .5s var(--ease-io);
+}
+.dock-bar.asking > .dock-ask {
+  opacity: 1; filter: none; transform: none; pointer-events: auto;
+  transition: opacity .7s var(--ease) .26s, filter .7s var(--ease) .26s, transform .9s var(--ease) .26s;
+}
+.dock-in {
+  width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none;
+  font: italic 400 22px/1 var(--display); letter-spacing: -.005em; color: var(--ink);
+  caret-color: var(--gold-hi); -webkit-appearance: none; appearance: none;
+}
+/* The box is the glass it sits in: no ring of its own round it (the caret says where the keys go). */
+.dock-in:focus, .dock-in:focus-visible { outline: none; }
+.dock-in::placeholder { color: var(--ink-3); opacity: 1; }
+
+/* Play turns up and is send; dim until there is something to send. */
+.dock-bar .dock-btn[data-act="play"] svg { transition: transform .8s var(--spring), opacity .3s var(--ease); }
+.dock-bar.asking .dock-btn[data-act="play"] svg { transform: rotate(-90deg); }
+.dock-bar.asking.lz-idle .dock-btn[data-act="play"] svg { opacity: .4; }
+/* Share gives way to close, in the same disc. */
+.dock-btn[data-act="share"] > svg { transition: opacity .35s var(--ease-io), transform .6s var(--ease), filter .35s var(--ease-io); }
+.dock-btn .dk-x {
+  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; font-size: 17px;
+  opacity: 0; transform: rotate(-45deg) scale(.6); filter: blur(4px);
+  transition: opacity .35s var(--ease-io), transform .6s var(--ease), filter .35s var(--ease-io);
+}
+.dock-bar.asking .dock-btn[data-act="share"] > svg { opacity: 0; transform: scale(.6); filter: blur(4px); }
+.dock-bar.asking .dock-btn .dk-x { opacity: 1; transform: none; filter: none; transition-delay: .12s; }
+
+/* Things to tap, over the dock: small glass capsules in a row that scrolls sideways on a phone. */
+.dock-ways {
+  position: absolute; left: 0; right: 0; bottom: 100%;
+  display: flex; gap: 8px; padding: 10px 12px 12px; overflow-x: auto; scrollbar-width: none;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent);
+}
+.dock-ways::-webkit-scrollbar { display: none; }
+.dock.asking .dock-ways { pointer-events: auto; }
+.dock-ways > :first-child { margin-left: auto; }
+.dock-ways > :last-child { margin-right: auto; }
+.dock-way.lg.lg-pill {
+  flex: none; height: 34px; padding: 0 14px; font-size: 13.5px !important; color: var(--ink-2); white-space: nowrap;
+  animation: lz-way .7s var(--ease) backwards; animation-delay: calc(80ms + var(--k, 0) * 55ms);
+  transition: transform .7s var(--spring), box-shadow .35s var(--ease), background .35s var(--ease), color .3s var(--ease), opacity .22s var(--ease-io), filter .22s var(--ease-io), translate .22s var(--ease-io);
+}
+.dock-way.lz-reset.lg.lg-pill { color: var(--ink-3); }
+.dock-way.gone { opacity: 0; filter: blur(6px); translate: 0 -6px; pointer-events: none; }
+@keyframes lz-way { from { opacity: 0; translate: 0 10px; filter: blur(8px); } }
+@media (hover: hover) { .dock-way.lg.lg-pill:hover { color: var(--ink); } }
+
+/* ------------------------------------------------------------------ the hero, as the answer */
+
+/* What was asked stands where "Highlight Reel" did: quiet, and two lines at most. */
+.hero.lz-asked .hero-k {
+  max-width: 40ch; line-height: 1.55;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+}
+/* Still reading: the last headline steps back. */
+.hero h2 { transition: opacity .5s var(--ease), filter .5s var(--ease); }
+.hero h2.lz-wait { opacity: .28; filter: blur(2px); }
+/* One figure, large, and what it is under it in the italic. A long figure (a name) is set smaller. */
+.hero h2.lz-fig { font-variant-numeric: tabular-nums; }
+.hero h2.lz-fig[data-len="m"] { font-size: calc(clamp(60px, 18.5vw, 104px) * .72); }
+.hero h2.lz-fig[data-len="l"] { font-size: calc(clamp(60px, 18.5vw, 104px) * .56); }
+.hero h2.lz-fig b { margin-top: .16em; font-size: max(22px, .3em); line-height: 1.12; letter-spacing: -.012em; max-width: 17em; }
+/* The sentence, written in as it comes. */
+.hero-line { max-width: 38ch; font: 400 15px/1.5 var(--sans); color: var(--ink-2); text-wrap: pretty; }
+/* Its room opens and closes by easing (lens.js), so the words over it settle instead of jumping. */
+.hero-line { transition: min-height .6s var(--ease-io), margin-top .6s var(--ease-io); }
+.lz-caret { display: inline-block; width: 1px; height: 1.05em; margin-left: 2px; vertical-align: -.16em; background: var(--gold-hi); animation: lz-blink 1s steps(1) infinite; }
+@keyframes lz-blink { 50% { opacity: 0; } }
+/* Reading: a point of light that breathes. */
+.lz-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--gold-hi); box-shadow: 0 0 10px rgba(var(--glow), .8); animation: lz-breathe 1.4s var(--ease-io) infinite; }
+@keyframes lz-breathe { 0%, 100% { opacity: .35; transform: scale(.75); } 50% { opacity: 1; transform: scale(1); } }
+
+/* ------------------------------------------------------------------ the year's bars, turning into what was asked */
+
+.chart.year button { position: relative; }
+/* The chart that answers sits close under the answer; on a low window it gives up some height (lens.js sets it). */
+.part.lz-near > .sec:first-child { margin-top: 40px; }
+.chart.year.lz-morph { transition: height .7s var(--ease-io); }
+.chart.year.lz-morph button > i { transition: height .95s var(--ease-io) calc(var(--i, 0) * 28ms), background .45s var(--ease); }
+.chart.year button.lit { color: var(--ink); }
+.chart.year button.lit > i { background: var(--ink); }
+/* Last year, standing just behind each bar, fainter. */
+.chart.year .lz-was {
+  position: absolute; bottom: 22px; left: calc(50% - 7px); width: 3px; border-radius: 1.5px;
+  height: calc(var(--g, 0) * (100% - 22px)); background: rgba(245, 239, 226, .13);
+  transition: height .95s var(--ease-io) calc(var(--i, 0) * 28ms + 60ms), opacity .5s var(--ease);
+}
+.chart.year:not(.lz-vs) .lz-was { opacity: 0; }
+
+/* ------------------------------------------------------------------ the page's own pictures, large */
+
+/* What lens.js puts away is away: the chart and its caption set their own display, which the hidden attribute
+   alone does not beat. */
+#hub [data-part][hidden], #hub [data-part] > .chart.year[hidden], #hub [data-part] > .shift[hidden], #hub .lens-pic[hidden] { display: none !important; }
+.lens-pic { padding: 0 var(--pad); }
+.lens-pic .caption { margin-left: 0; margin-right: 0; }
+
+/* Columns: strokes, as the year's bars are. */
+.lz-cols { display: flex; align-items: flex-end; gap: 0; height: 168px; }
+.lz-cols button {
+  flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px;
+  font: 500 9.5px/1 var(--mono); color: var(--ink-3); transition: color .4s var(--ease);
+}
+.lz-cols i { display: block; width: min(3px, 60%); min-height: 2px; height: calc(var(--h) * (100% - 22px)); border-radius: 1.5px; background: rgba(245, 239, 226, .22); transform-origin: 50% 100%; transition: background .4s var(--ease); }
+.lz-cols span { height: 10px; white-space: nowrap; }
+.lz-cols .pk, .lz-cols .lit { color: var(--ink); }
+.lz-cols .pk i { background: var(--gold); box-shadow: 0 0 12px rgba(var(--glow), .35); }
+.lz-cols .lit i { background: var(--ink); }
+
+/* Ranked things: names in the display face, figures in mono, a hairline under each as long as its share. */
+.lz-rows { display: flex; flex-direction: column; }
+.lz-row {
+  position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+  width: 100%; padding: 14px 0 16px; text-align: left;
+}
+.lz-row .lz-l { min-width: 0; font: 400 clamp(24px, 7vw, 32px)/1.1 var(--display); letter-spacing: -.012em; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .3s var(--ease); }
+.lz-row .lz-v { flex: none; display: flex; align-items: baseline; gap: 10px; font: 500 12px/1 var(--mono); letter-spacing: .04em; color: var(--ink-2); }
+.lz-row .lz-v em { font-style: normal; color: var(--ink-3); }
+.lz-row > i { position: absolute; left: 0; bottom: 0; height: 1px; width: calc(var(--w) * 100%); background: rgba(245, 239, 226, .22); transform-origin: 0 50%; }
+.lz-row:first-child .lz-l, .lz-row.lit .lz-l { color: var(--ink); }
+.lz-row:first-child > i { background: var(--gold); box-shadow: 0 0 10px rgba(var(--glow), .4); }
+.lz-row.lit > i { background: var(--ink); }
+
+/* A whole and its parts, as one bar across the top: the biggest part brightest. */
+.lz-track { display: flex; gap: 3px; height: 6px; margin: 4px 0 18px; }
+.lz-track i { flex: var(--w) 1 0; min-width: 3px; border-radius: 3px; background: rgba(245, 239, 226, calc(.5 - var(--t) * .07)); transform-origin: 0 50%; }
+.lz-track i:first-child { background: var(--gold); box-shadow: 0 0 10px rgba(var(--glow), .4); }
+
+/* This year against the last: two hairlines each, the year before under it and fainter. */
+.lz-pairs { display: flex; flex-direction: column; }
+.lz-pair { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 14px 0 22px; }
+.lz-pair .lz-l { font: 400 clamp(24px, 7vw, 32px)/1.1 var(--display); letter-spacing: -.012em; color: var(--ink); }
+.lz-pair .lz-v { display: flex; align-items: baseline; gap: 10px; font: 500 12px/1 var(--mono); letter-spacing: .04em; color: var(--ink-2); }
+.lz-pair em { font-style: normal; color: var(--ink); }
+.lz-pair em.down { color: var(--ink-3); }
+.lz-pair .lz-now, .lz-pair .lz-then { position: absolute; left: 0; height: 1px; width: calc(var(--w) * 100%); transform-origin: 0 50%; }
+.lz-pair .lz-now { bottom: 7px; background: var(--gold); }
+.lz-pair .lz-then { bottom: 2px; background: rgba(245, 239, 226, .2); }
+
+/* Coming in: a piece at a time, and the strokes and hairlines grow from where they stand. */
+.lens-pic.lz-in .lz-row, .lens-pic.lz-in .lz-pair { animation: lz-rise .8s var(--ease) backwards; animation-delay: calc(120ms + var(--k, 0) * 60ms); }
+.lens-pic.lz-in .lz-row > i, .lens-pic.lz-in .lz-pair > i, .lens-pic.lz-in .lz-track i { animation: lz-draw 1s var(--ease) backwards; animation-delay: calc(260ms + var(--k, 0) * 60ms); }
+.lens-pic.lz-in .lz-cols i { animation: lz-grow .95s var(--ease) backwards; animation-delay: calc(140ms + var(--k, 0) * 14ms); }
+.lens-pic.lz-in .lz-cap { animation: lz-rise .8s var(--ease) .4s backwards; }
+@keyframes lz-rise { from { opacity: 0; translate: 0 12px; filter: blur(8px); } }
+@keyframes lz-draw { from { scale: 0 1; } }
+@keyframes lz-grow { from { scale: 1 0; } }
+
+@media (min-width: 700px) { .lz-cols { height: 200px; } }
+@media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
+  .hero h2.lz-fig[data-len="m"] { font-size: calc(clamp(120px, 11.5vw, 172px) * .72); }
+  .hero h2.lz-fig[data-len="l"] { font-size: calc(clamp(120px, 11.5vw, 172px) * .56); }
+  .hero h2.lz-fig b { font-size: max(30px, .24em); max-width: 15em; }
+  .hero-line { font-size: 17px; max-width: 44ch; }
+  .lz-cols { height: 260px; }
+  .lz-cols button { font-size: 11px; }
+  .lz-rows, .lz-pairs { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; }
+  .dock-ways { padding-left: 24px; padding-right: 24px; }
+}
+@media (hover: hover) {
+  .lz-cols button:hover { color: var(--ink); }
+  .lz-cols button:hover i { background: rgba(245, 239, 226, .5); }
+  .lz-cols button.pk:hover i { background: var(--gold-hi); }
+  .lz-row:hover .lz-l { color: var(--ink); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-text i, .dock-bar > .dock-ask, .dock-bar.asking > .dock-ask, .dock-btn svg, .dock-btn .dk-x, .hero-line, .chart.year.lz-morph, .chart.year.lz-morph button > i, .chart.year .lz-was { transition: none !important; }
+  .dock-way.lg.lg-pill, .lens-pic.lz-in *, .lz-dot, .lz-caret { animation: none !important; }
+}

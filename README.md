@@ -1165,6 +1165,53 @@ questions, and refuses requests from other sites, long questions and long
 histories. The endpoint is public and has no rate limit of its own, so give the
 key a monthly spend limit in the Anthropic console.
 
+## Asking the overview
+
+The dock's name ("Highlight Reel 2026") is also where you ask. Tap it and its
+letters evaporate into a box, "Ask your 2026 anything", with a few things to
+ask above it; play becomes send and share becomes close. An answer is not a
+chat message: the overview reshapes itself round it, in place.
+
+- **The hero says it.** What was asked stands where "Highlight Reel" did, the
+  figure that answers it is set large, a sentence is written in under it, and
+  its play becomes "Watch" the chapter the answer is about.
+- **The month chart becomes what was asked.** "Track cards issued by month",
+  "spend abroad, month by month", "Japan over the year", "biggest day of each
+  month": the bars turn into that, one by one, and "against 2025" stands last
+  year faintly behind each bar. An answer that isn't by month (vendors,
+  weekdays, countries) puts its own picture there instead.
+- **The parts move.** Chapters, parties, the months, your type and the actions
+  reorder so what the answer is about comes first. "Hide the parties", "put my
+  type first", "just the numbers" and "start over" arrange them as asked.
+- The page eases so the answer and its picture sit together above the dock
+  (on a low window the chart gives up a little height to fit), and the
+  suggestions over the box lead on from the answer.
+- Close (the × or Escape): the letters condense back and the page goes back to
+  its own order.
+
+How it is built:
+
+- `slashed/src/lens.js` and `slashed/lens.css`: the box, a record of what has
+  been asked, and the page drawn from that record. Each ask is numbered, so a
+  newer one drops whatever is still arriving for an older one.
+- `slashed/src/track.js`: the twelve monthly figures for everything that can
+  be followed, read from the year's own data (nothing is estimated), and the
+  same twelve for the year before when there is one.
+- Asks go to `/api/ask` with `"surface": "overview"`, which gives the model two
+  more tools, `track` and `layout` (see `slashed/api/ask.py`). "Track …" and
+  layout words are understood on the page first, so they never wait on the
+  server. Without a key (locally, or before one is set) the page answers from
+  the year itself (`asklocal.js`), so the box always works. A quiz, or a line to
+  send to someone, opens the Ask panel, which has the means for those.
+- The deployed site needs a redeploy before the model can use `track` and
+  `layout`. Until then the live endpoint ignores `surface` and answers as the
+  Ask panel does, which the overview also understands.
+
+To take it out, delete the `Lens` line in `slashed/src/main.js`, its import
+and `lens.leave()` in `show()`. The dock's name then plays the reel again, and
+the `data-part` wrappers in `hub.js` are just the page in its own order. With
+`?debug=1` the lens is `window.lens`, for checks in the console.
+
 ## Checking that nothing runs off screen
 
 `slashed/dev/audit.js` walks every chapter (all three years, all six types),

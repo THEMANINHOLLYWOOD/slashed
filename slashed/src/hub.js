@@ -191,8 +191,10 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
   const peak = Math.max(1, Y.spendM[Y.peakMonth]);
   const own = Y.type;
   const others = TYPE_IDS.filter((id) => id !== own);
+  // Each group is a part (`data-part`): the page's ask (lens.js) moves them about as one, and without it they are
+  // simply the page in its own order.
   return `
-    <section class="stage">
+    <section class="stage" data-part="hero">
       <div class="stage-art"><div class="hero-art"></div></div>
       <div class="shift" data-home="top">
         <div class="hero lay" data-act="play" role="button" tabindex="0" aria-label="Play the ${Y.year} Highlight Reel">
@@ -206,17 +208,20 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
       </div>
     </section>
 
+    <div class="part" data-part="chapters">
     ${sec('Chapters', String(list.length).padStart(2, '0'))}
     ${shelfHtml('chapters', 'Chapters', shelves.chapters)}
     <div class="hub-cards flat-3d">${chapterCards(list, { holder: account.owner, year: Y.year })}</div>
-    ${parties.length ? `
+    </div>
+    ${parties.length ? `<div class="part" data-part="parties">
     ${sec('Parties', String(parties.length).padStart(2, '0'))}
     ${shelves.parties ? shelfHtml('parties', 'Parties played', shelves.parties) : ''}
     <div class="hub-cards hub-parties flat-3d">
       <div class="cc-grid">${parties.slice(0, PARTY_ROW).map(partyCard).join('')}</div>
       ${parties.length > PARTY_ROW ? `<button class="more" data-act="parties-all"><span>All ${parties.length}</span></button>` : ''}
-    </div>` : ''}
+    </div></div>` : ''}
 
+    <div class="part" data-part="months">
     ${sec('Month by month')}
     <div class="chart year" role="group" aria-label="Monthly spend" data-rv>
       ${Y.spendM.map((v, m) => `
@@ -227,7 +232,9 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
     <div class="shift" data-home="chart" data-rv>
       <p class="caption lay" data-p>${MONTHS_LONG[Y.peakMonth]} ran hottest: ${usdShort(Y.spendM[Y.peakMonth])}.</p>
     </div>
+    </div>
 
+    <div class="part" data-part="types">
     ${sec('Your type', '1 of 6')}
     ${shelfHtml('types', 'The six types', shelves.types)}
     <div class="types flat-3d">
@@ -237,7 +244,9 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
       </button>
       ${others.map((id, i) => `<button class="type" data-act="type" data-id="${id}" data-rv style="--i:${i + 1}" aria-label="Preview ${esc(TYPES[id].name)}"><b>${esc(TYPES[id].name)}</b></button>`).join('')}
     </div>
+    </div>
 
+    <div class="part" data-part="actions">
     <div class="hub-actions">
       <button class="cta" data-act="story" data-rv><span>Story</span></button>
       <button class="cta gold" data-act="party" data-rv style="--i:1"><span>Play Slashed Party</span></button>
@@ -245,7 +254,8 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
       <button class="cta" data-act="space" data-rv style="--i:3" title="${esc(space.sub)}"><span>${esc(space.title)}</span></button>
     </div>
 
-    <p class="fine" data-rv>Demo data for ${esc(account.business)}. Calendar year ${Y.year}.</p>`;
+    <p class="fine" data-rv>Demo data for ${esc(account.business)}. Calendar year ${Y.year}.</p>
+    </div>`;
 }
 
 /**
@@ -308,7 +318,7 @@ export class Hub {
       </div>
       <div class="dock">
         <div class="dock-bar">
-          <button class="dock-main" data-act="play" aria-label="Play Highlight Reel">
+          <button class="dock-main" data-act="ask" aria-label="Play Highlight Reel">
             <span class="dock-text"><b>Highlight Reel</b><span></span></span>
           </button>
           <button class="dock-btn" data-act="play" aria-label="Play">${icon.play}</button>
@@ -364,7 +374,7 @@ export class Hub {
     this.scroll.addEventListener('scroll', () => root.classList.toggle('scrolled', this.scroll.scrollTop > 60), { passive: true });
     root.addEventListener('click', (e) => this.onClick(e));
     root.addEventListener('keydown', (e) => {
-      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.hero[data-act]')) { e.preventDefault(); this.cb.onPlay(); }
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.hero[data-act]')) { e.preventDefault(); e.target.click(); }
       if (e.key === 'Escape') {
         if (this.menuOpen) { this.toggleMenu(false); return; }
         const held = this.shelf && Object.keys(this.shelf).find((k) => this.shelf[k].inspect != null);
@@ -388,6 +398,7 @@ export class Hub {
     const a = b.dataset.act;
     if (a !== 'year-menu') this.toggleMenu(false);
     if (a === 'play') this.cb.onPlay();
+    else if (a === 'ask') { if (this.cb.onAsk) this.cb.onAsk(); else this.cb.onPlay(); }
     else if (a === 'chapter') this.cb.onChapter(b.dataset.id, b);
     else if (a === 'type') this.cb.onType(b.dataset.id);
     else if (a === 'share') this.cb.onShare(this.sharePiece());
@@ -1040,6 +1051,7 @@ export class Hub {
     this.mark();
     this.watch();
     this.dress();
+    if (this.cb.onFill) this.cb.onFill(still);
   }
 
   /**
