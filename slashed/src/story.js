@@ -12,7 +12,7 @@
 // chapter. Flick down (or Esc) to leave.
 
 import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, clamp, FONT } from './util.js';
-import { chapters, chapterCards, tiltCards, typeFacts, caseItems } from './chapters.js';
+import { chapters, chapterCards, tiltCards, typeFacts, typeCard, caseItems } from './chapters.js';
 import { MONTHS_LONG } from './data.js';
 import { Dive } from './dive.js';   // the deep dive: remove this line and the `new Dive` one below to take it out
 
@@ -515,7 +515,7 @@ const VIEW = {
 
   // 09 — a poster: the type, a word to a line, under the little scene on the card.
   standing: {
-    shot: (c) => ['type', { type: c.type }], beatAt: 3.0, gap: 2.0, mood: 0.12, share: true,
+    shot: (c, Y) => ['type', { type: c.type, holo: typeCard(Y, c.type) }], beatAt: 3.0, gap: 2.0, mood: 0.12, share: true,
     // One more thing about the type every two seconds, and the card turns over with each.
     beats: (c, Y) => [...typeFacts(Y, c.type).filter(Boolean).slice(0, 3).map((line) => ({ line, cue: 1 })), { line: c.line, cue: 1 }],
     html: (c) => `

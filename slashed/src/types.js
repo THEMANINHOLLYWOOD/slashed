@@ -1,5 +1,10 @@
 // 09 — Your type. The card says it.
 //
+// Given the type's collector card (`holo`: typecards.js, the same card its case holds on the overview), that is the
+// card: it stands on end, the lens goes in close on its mosaic and back out, and each beat of the reel turns it over
+// to its back, where the year is measured against the type, and round again. Without one (a still for the share
+// poster), it is the Slash card with the type's name cut in where the wordmark was, as below.
+//
 // One card, turning to face the lens. Where the Slash wordmark is cut into the
 // metal, this card has the business's type instead: "Globetrotter", "Night
 // Shift". The lens goes in close on the word, holds, and comes back out.
@@ -13,6 +18,7 @@ import * as THREE from 'three';
 import { CARD, lerp, damp, ease, span } from './kit.js';
 import { TYPES } from './data.js';
 import { FONT } from './util.js';
+import { typeCardMats } from './typecards.js';
 
 const AT = [0, 1.2, 0];
 const SCALE = 2.1;
@@ -147,6 +153,13 @@ const closeFor = (S) => {
   return { ...close, at: [Math.max(close.at[0], -Math.max(0, (CARD.w * SCALE) / 2 + 0.1 - half)), close.at[1], 0] };
 };
 
+// The collector card on end: a little smaller, so its height (the card's long side) sits where the card's width did.
+const PSCALE = 1.5;
+const PBAND = [AT[1] - (CARD.w * PSCALE) / 2 - 0.2, AT[1] + (CARD.w * PSCALE) / 2 + 0.15];
+const holoWide = { at: [0, 1.15, 0], az: -8, el: 2, box: [3.0, 3.3], shift: [0, 0.16], band: PBAND };
+// In close on the mosaic (its window is the top two thirds of the card's height, centred across it).
+const holoClose = { at: [0, AT[1] + 0.2 * PSCALE, 0], az: 7, el: -3, box: [1.55, 1.7], shift: [0, 0.12], band: PBAND };
+
 export const type = {
   lens: { range: 2.4, near: 2.8, bloom: 0.6, streak: 0.4, fog: 0.02, haze: 1.0, par: 3 },
   caption: [0, -1.5, 0.6, 0.8],
@@ -156,19 +169,23 @@ export const type = {
     st.mats = null;
     st.flip = 0; st.flipV = 0; st.pokes = 0; st.beat = 0;
     S.heroOn();
+    st.holo = p.holo ? typeCardMats(S, p.holo) : null;
+    st.scale = st.holo ? PSCALE : SCALE;
+    st.wide = st.holo ? holoWide : wide;
+    if (st.holo) { S.hero.material = st.holo; S.hero.rotation.z = Math.PI / 2; }
     S.heroRig.position.fromArray(AT);
-    S.heroRig.scale.setScalar(SCALE);
+    S.heroRig.scale.setScalar(st.scale);
     S.light({ from: [-3, 13, 7], at: AT, angle: 15, power: 300, haze: 1, rim: 1.4, rimFrom: [6, 3, -8], fill: 0.16 });
-    S.shoot({ ...wide, az: 12, box: [3.6, 7.6] }, wide, 3.2, ease.out);
+    S.shoot({ ...st.wide, az: 12, box: [st.wide.box[0] * 0.88, st.wide.box[1] * 0.9] }, st.wide, 3.2, ease.out);
   },
   update(S, dt, el) {
     const st = S.state, t = S.time;
     // The maps may still be arriving; cut the word in as soon as they are here.
-    if (!st.mats) { st.mats = engraved(S, st.word); if (st.mats) S.hero.material = st.mats; }
+    if (!st.mats && !st.holo) { st.mats = engraved(S, st.word); if (st.mats) S.hero.material = st.mats; }
 
-    // In close on the word, hold, and back out.
-    if (st.beat === 0 && el > 2.8) { st.beat = 1; S.shoot(wide, (st.close = closeFor(S)), 2.6, ease.inOut); S.lens.range = 1.2; S.lens.near = 1.5; }
-    if (st.beat === 1 && el > 8.4) { st.beat = 2; S.shoot(st.close, wide, 3.2, ease.inOut); S.lens.range = 2.4; S.lens.near = 2.8; }
+    // In close on the word (on the collector card, its mosaic), hold, and back out.
+    if (st.beat === 0 && el > 2.8) { st.beat = 1; S.shoot(st.wide, (st.close = st.holo ? holoClose : closeFor(S)), 2.6, ease.inOut); S.lens.range = 1.2; S.lens.near = 1.5; }
+    if (st.beat === 1 && el > 8.4) { st.beat = 2; S.shoot(st.close, st.wide, 3.2, ease.inOut); S.lens.range = 2.4; S.lens.near = 2.8; }
     const near = st.beat === 1 ? ease.inOut(span(el, 2.8, 2.4)) : st.beat === 2 ? 1 - ease.inOut(span(el, 8.4, 2.6)) : 0;
 
     // It arrives with its back to us and turns round, the opening in reverse.
@@ -181,7 +198,7 @@ export const type = {
       (1 - turn) * Math.PI + (0.24 + Math.sin(t * 0.36) * 0.2) * sway + g.ry + g.hy + st.flip,
       0.03 * sway));
     S.heroRig.position.y = AT[1] + Math.sin(t * 0.8) * 0.035 * sway;
-    S.heroRig.scale.setScalar(SCALE * lerp(0.9, 1, ease.out(span(el, 0, 1.2))));
+    S.heroRig.scale.setScalar(st.scale * lerp(0.9, 1, ease.out(span(el, 0, 1.2))));
     S.key.intensity = lerp(S.key.intensity, 300 - 110 * near, damp(3, dt));     // bare metal this close needs less lamp
   },
   down(S) { S.grab.on = !!S.pickHero(); },
@@ -195,5 +212,5 @@ export const type = {
   },
   /** Each beat of the reel turns the card over and back, as a tap does. */
   cue(S) { S.state.flipV += 19; },
-  exit(S) { S.hero.material = S.cardMats; },
+  exit(S) { S.hero.material = S.cardMats; S.hero.rotation.z = 0; },
 };

@@ -17,7 +17,7 @@
 
 import { usd, usdShort, esc, icon, fontsReady } from './util.js';
 import { YEARS, MONTHS, MONTHS_LONG, TYPES, TYPE_IDS, account } from './data.js';
-import { chapters, chapterCards, tiltCards, typeLine, caseItems } from './chapters.js';
+import { chapters, chapterCards, tiltCards, typeLine, typeCard, caseItems } from './chapters.js';
 import { savedGames, partyCard, partySpec } from './party.js';
 import { CHAPTER_MARK, TYPE_MARK } from './marks.js';
 import { Dunes } from './dunes.js';
@@ -83,15 +83,27 @@ export function shelfData(Y) {
         id, tag: id === own ? 'Your type' : TYPE_TAG[id], kicker: TYPES[id].name, big: TYPES[id].name,
         rank: id === own && standing ? (standing.rank ? standing.rank.text : standing.chip || null) : null,
         mark: TYPE_MARK[id],
+        // Each case holds that type's own collector card (typecards.js), and its back says how the year measured up.
+        holo: typeCard(Y, id),
       })),
       ids: order,
       caps: order.map((id) => ({
         k: id === own ? 'Your type' : TYPES[id].rule,
         big: TYPES[id].name,
         line: id === own ? typeLine(Y, own) : TYPE_FOR[id],
-        label: id === own ? `Watch your type, ${TYPES[id].name}` : `Try ${TYPES[id].name}`,
+        label: id === own ? `Hold your card, ${TYPES[id].name}` : `Hold the ${TYPES[id].name} card`,
       })),
-      cue: 'Swipe. Tap the card to try it on.',
+      // Held out (hub.js inspect): what it says while the card is in the hand, face up and turned over.
+      held: order.map((id) => {
+        const no = TYPE_IDS.indexOf(id) + 1, score = Math.round((Y.scores[id] || 0) * 100);
+        return {
+          k: `${String(no).padStart(2, '0')} of ${String(TYPE_IDS.length).padStart(2, '0')} · ${id === own ? 'Your type' : TYPE_TAG[id]}`,
+          line: typeLine(Y, id),
+          back: `Your year scored ${score}% of the bar: ${TYPES[id].rule.toLowerCase()}.`,
+          go: id === own ? 'Watch your type' : `Watch as ${TYPES[id].name}`,
+        };
+      }),
+      cue: 'It never stops turning. Tap a card to hold it.',
     },
   };
 }
@@ -106,9 +118,19 @@ function shelfHtml(key, label, d) {
         <p class="shelf-k">${esc(c.k)}</p>
         <button class="shelf-big" data-act="shelf-open" data-shelf="${key}" aria-label="${esc(c.label)}"><span>${esc(c.big)}</span></button>
         <p class="shelf-line">${esc(c.line)}</p>
-        <nav class="shelf-ticks" aria-label="${esc(label)}">${d.caps.map((x, i) =>
-          `<button data-act="shelf-to" data-shelf="${key}" data-k="${i}" class="${i === d.at ? 'on' : ''}" aria-label="${esc(x.k)}: ${esc(x.big)}"${i === d.at ? ' aria-current="true"' : ''}></button>`).join('')}</nav>
-        <p class="shelf-cue">${esc(d.cue)}</p>
+        <div class="shelf-foot">
+          <div class="shelf-nav">
+            <nav class="shelf-ticks" aria-label="${esc(label)}">${d.caps.map((x, i) =>
+              `<button data-act="shelf-to" data-shelf="${key}" data-k="${i}" class="${i === d.at ? 'on' : ''}" aria-label="${esc(x.k)}: ${esc(x.big)}"${i === d.at ? ' aria-current="true"' : ''}></button>`).join('')}</nav>
+            <p class="shelf-cue">${esc(d.cue)}</p>
+          </div>
+          ${d.held ? `
+          <div class="shelf-acts" inert>
+            <button class="shelf-act" data-act="shelf-flip" data-shelf="${key}"><span>Turn it over</span></button>
+            <button class="shelf-act" data-act="shelf-go" data-shelf="${key}"><span></span></button>
+            <button class="shelf-act shelf-x" data-act="shelf-close" data-shelf="${key}" aria-label="Put it back">${icon.close}</button>
+          </div>` : ''}
+        </div>
       </div>
     </div>`;
 }
@@ -234,14 +256,20 @@ export class Hub {
         </div>
       </div>
       <div class="dock">
-        <button class="dock-main" data-act="play" aria-label="Play Highlight Reel">
-          <span class="dock-text"><b>Highlight Reel</b><span></span></span>
-        </button>
-        <button class="dock-btn" data-act="play" aria-label="Play">${icon.play}</button>
-        <button class="dock-btn" data-act="share" aria-label="Share your type">${icon.share}</button>
+        <div class="dock-bar">
+          <button class="dock-main" data-act="play" aria-label="Play Highlight Reel">
+            <span class="dock-text"><b>Highlight Reel</b><span></span></span>
+          </button>
+          <button class="dock-btn" data-act="play" aria-label="Play">${icon.play}</button>
+          <button class="dock-btn" data-act="share" aria-label="Share your type">${icon.share}</button>
+        </div>
       </div>`;
 
     this.scroll = root.querySelector('.hub-scroll');
+    this.dockBar = root.querySelector('.dock-bar');
+    this.dk = { y: null, v: 0, s: 0, sv: 0, over: false, live: false, put: '' };
+    this.dockBar.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.dk.over = true; }, { passive: true });
+    this.dockBar.addEventListener('pointerleave', () => { this.dk.over = false; }, { passive: true });
     this.body = root.querySelector('.hub-body');
     this.monthsEl = root.querySelector('.months');
     this.menu = root.querySelector('.menu');
@@ -288,6 +316,12 @@ export class Hub {
       if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('.hero[data-act]')) { e.preventDefault(); this.cb.onPlay(); }
       if (e.key === 'Escape') {
         if (this.menuOpen) { this.toggleMenu(false); return; }
+        const held = this.shelf && Object.keys(this.shelf).find((k) => this.shelf[k].inspect != null);
+        if (held) {
+          const art = this.body.querySelector(`.shelf[data-shelf="${held}"] .shelf-art`);
+          if (!(this.ring && art && this.ring.close(art))) this.uninspect(held);
+          return;
+        }
         // Out of the month the keys are in, or else whichever is open.
         const at = e.target.closest ? e.target.closest('[data-home]') : null;
         const H = (at && this.homes[at.dataset.home].month !== null && this.homes[at.dataset.home])
@@ -319,6 +353,14 @@ export class Hub {
     else if (a === 'fold') { const at = b.closest('[data-home]'); if (at) this.pick(at.dataset.home, null); }
     else if (a === 'shelf-open') this.openShelf(b.dataset.shelf);
     else if (a === 'shelf-to') this.turnShelf(b.dataset.shelf, Number(b.dataset.k));
+    else if (a === 'shelf-flip' || a === 'shelf-close') {
+      const art = this.body.querySelector(`.shelf[data-shelf="${b.dataset.shelf}"] .shelf-art`);
+      if (this.ring && art && (a === 'shelf-flip' ? this.ring.flip(art) : this.ring.close(art))) return;
+      if (a === 'shelf-close') this.uninspect(b.dataset.shelf);
+    } else if (a === 'shelf-go') {
+      const d = this.shelf && this.shelf[b.dataset.shelf];
+      if (d && d.inspect != null) this.goShelf(b.dataset.shelf, d.inspect, true);
+    }
   }
 
   // ------------------------------------------------------------ the shelves (hubring.js draws them)
@@ -330,9 +372,11 @@ export class Hub {
       const el = this.body.querySelector(`.shelf[data-shelf="${key}"] .shelf-art`), d = this.shelf[key];
       if (!el || !d) return null;
       return {
-        el, year: this.Y.year, items: d.items, at: d.at,
+        el, year: this.Y.year, items: d.items, at: d.at, hold: !!d.held,
         onCentre: (k) => this.capShelf(key, k),
-        onOpen: (k) => this.goShelf(key, k),
+        onOpen: (k) => (d.held ? this.inspect(key, k) : this.goShelf(key, k)),
+        onClose: () => this.uninspect(key),
+        onFlip: (side) => this.flipped(key, side),
       };
     }).filter(Boolean);
   }
@@ -343,6 +387,7 @@ export class Hub {
     if (!d || !box || !d.caps[k]) return;
     d.now = k;
     const c = d.caps[k];
+    if (d.inspect != null) return;                 // a card is in the hand: its words stand until it is put back
     let beat = 0;
     const put = (n, text) => {
       if (!n || n.dataset.now === text) return;
@@ -380,11 +425,64 @@ export class Hub {
     };
   }
 
+  /**
+   * A type's card is in the hand (the case has come out of the arc and stays): the words under it become that
+   * card's, what it says about this year, and what can be done with it (turn it over, watch the reel as that type,
+   * put it back). The slashes and the cue step aside for those.
+   */
+  inspect(key, k) {
+    const d = this.shelf && this.shelf[key], box = this.body.querySelector(`.shelf[data-shelf="${key}"]`);
+    if (!d || !d.held || !box) return;
+    d.inspect = k; d.side = 0;
+    const h = d.held[k];
+    box.classList.add('inspect');
+    const acts = box.querySelector('.shelf-acts'), nav = box.querySelector('.shelf-nav');
+    if (acts) acts.inert = false;
+    if (nav) nav.inert = true;
+    const go = box.querySelector('[data-act="shelf-go"] span');
+    if (go) go.textContent = h.go;
+    const flip = box.querySelector('[data-act="shelf-flip"] span');
+    if (flip && flip.dataset.now !== 'Turn it over') { flip.dataset.now = 'Turn it over'; flip.textContent = 'Turn it over'; }
+    this.swapText(box.querySelector('.shelf-k'), h.k);
+    this.swapText(box.querySelector('.shelf-line'), h.line, 45);
+    box.querySelector('.shelf-k').dataset.now = h.k;
+    box.querySelector('.shelf-line').dataset.now = h.line;
+  }
+
+  /** …and is back in the arc: the words go back to the shelf's. */
+  uninspect(key) {
+    const d = this.shelf && this.shelf[key], box = this.body.querySelector(`.shelf[data-shelf="${key}"]`);
+    if (!d || d.inspect == null || !box) return;
+    d.inspect = null;
+    box.classList.remove('inspect');
+    const acts = box.querySelector('.shelf-acts'), nav = box.querySelector('.shelf-nav');
+    if (acts) acts.inert = true;
+    if (nav) nav.inert = false;
+    const c = d.caps[d.now ?? d.at];
+    if (!c) return;
+    for (const [sel, text, delay] of [['.shelf-k', c.k, 0], ['.shelf-line', c.line, 45]]) {
+      const n = box.querySelector(sel);
+      if (n && n.dataset.now !== text) { n.dataset.now = text; this.swapText(n, text, delay); }
+    }
+  }
+
+  /** The card in the hand has turned over (1) or back (0): the line under it says what that side says. */
+  flipped(key, side) {
+    const d = this.shelf && this.shelf[key], box = this.body.querySelector(`.shelf[data-shelf="${key}"]`);
+    if (!d || d.inspect == null || !box) return;
+    d.side = side;
+    const h = d.held[d.inspect], line = side ? h.back : h.line, n = box.querySelector('.shelf-line');
+    if (n && n.dataset.now !== line) { n.dataset.now = line; this.swapText(n, line); }
+    const f = box.querySelector('[data-act="shelf-flip"] span'), t = side ? 'Turn it back' : 'Turn it over';
+    if (f && f.dataset.now !== t) { f.dataset.now = t; this.swapText(f, t, 60); }
+  }
+
   /** The words under a shelf are its middle case too: they open it (the case comes forward first, where it can). */
   openShelf(key) {
     const d = this.shelf && this.shelf[key];
     if (!d) return;
     const art = this.body.querySelector(`.shelf[data-shelf="${key}"] .shelf-art`);
+    if (d.inspect != null) { if (this.ring && art) this.ring.flip(art); return; }   // a card in the hand: its name turns it
     if (this.ring && art && this.ring.open(art)) return;             // it will say so when it has (goShelf)
     this.goShelf(key, d.now ?? d.at, true);
   }
@@ -1010,8 +1108,42 @@ export class Hub {
     this.scroll.scrollTop = top;
   }
 
+  /**
+   * The dock is glass the page runs under, and it answers the page moving: a fast scroll squashes it a hair, as if
+   * the drop were pressed flat by the speed, and it springs back with a small wobble when the page stops; its light
+   * slides the way the page is going. Under the cursor the light is the cursor's (glass.js) instead.
+   */
+  dockTick(dt) {
+    const D = this.dk, bar = this.dockBar;
+    if (!bar || this.reduced || !(dt > 0)) return;
+    const y = this.scroll.scrollTop;
+    const v = D.y === null ? 0 : (y - D.y) / dt;
+    D.y = y;
+    const want = Math.max(-1, Math.min(1, v / 2400));
+    D.v += (want - D.v) * (1 - Math.exp(-12 * dt));
+    // A spring a little under critical, so a stop leaves a wobble rather than a jolt.
+    const k = 210, c = 17, step = Math.min(dt, 1 / 30);
+    D.sv += ((Math.abs(D.v) - D.s) * k - D.sv * c) * step;
+    D.s += D.sv * step;
+    const moving = Math.abs(D.s) > 0.002 || Math.abs(D.sv) > 0.01 || Math.abs(D.v) > 0.002;
+    if (moving !== D.live) { D.live = moving; bar.classList.toggle('lg-live', moving); }
+    if (!moving && D.put === 'rest') return;
+    const s = moving ? D.s : 0;
+    const put = moving ? `${(1 + 0.016 * s).toFixed(4)} ${(1 - 0.075 * s).toFixed(4)} ${(2.6 * s).toFixed(2)} ${D.v.toFixed(3)}` : 'rest';
+    if (put === D.put) return;
+    D.put = put;
+    bar.style.setProperty('--dk-x', (1 + 0.016 * s).toFixed(4));
+    bar.style.setProperty('--dk-y', (1 - 0.075 * s).toFixed(4));
+    bar.style.setProperty('--dk-t', `${(2.6 * s).toFixed(2)}px`);
+    if (!D.over) {
+      bar.style.setProperty('--lg-x', `${(50 + 34 * Math.tanh(D.v * 2.2)).toFixed(1)}%`);
+      bar.style.setProperty('--lg-y', `${(8 + 30 * Math.min(1, Math.abs(D.v) * 1.5)).toFixed(1)}%`);
+    }
+  }
+
   tick(t, dt) {
     if (this.heroVisible) this.heroDunes.render(t * 1.5 + 40, dt);
+    this.dockTick(dt);
     this.strikeTick();
     if (this.counts.size) this.countTick(dt);
   }

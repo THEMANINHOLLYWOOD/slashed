@@ -10,12 +10,14 @@
 // frosted and lit, without the bend.
 
 // Which controls, and what shape of glass each gets.
-const ROUND = '.hub-nav .orb, .dock-btn, .slash-btn, .dive-x, .ask-x, .jy-jump, .jy-go';
+const ROUND = '.hub-nav .orb, .dock-btn, .slash-btn, .dive-x, .ask-x, .jy-jump, .jy-go, .shelf-x';
 const PILL = [
   '.jy-again', '.year-pill', '.sheet-head .link', '.skip',
-  '.s-index .actions .link', '#party .link[data-act="share"]', '#party .link[data-act="close"]',
+  '.s-index .actions .link', '#party .link[data-act="share"]', '#party .link[data-act="close"]', '.shelf-act:not(.shelf-x)',
 ].join(', ');
 const BIG = '.sheet-actions .cta, .hub-actions .cta';
+// A bar: a wide capsule that other glass sits in (the overview's dock), frosted more, so what is written on it reads.
+const BAR = '.dock-bar';
 const GOLD = '.sheet-actions .cta.gold';
 
 const link = document.createElement('link');
@@ -70,8 +72,8 @@ function map(w, h, r) {
   return c.toDataURL('image/png');
 }
 
-function filterFor(w, h, r) {
-  const key = `${w}x${h}x${r}`;
+function filterFor(w, h, r, blur = 1.4) {
+  const key = `${w}x${h}x${r}x${blur}`;
   if (filters.has(key)) return filters.get(key);
   if (!defs) {
     const svg = document.createElementNS(NS, 'svg');
@@ -81,7 +83,7 @@ function filterFor(w, h, r) {
     svg.appendChild(defs);
     document.body.appendChild(svg);
   }
-  const id = `lg-${key}`;
+  const id = `lg-${key.replace(/\./g, '_')}`;
   const f = document.createElementNS(NS, 'filter');
   f.setAttribute('id', id);
   f.setAttribute('x', '0'); f.setAttribute('y', '0'); f.setAttribute('width', String(w)); f.setAttribute('height', String(h));
@@ -100,7 +102,7 @@ function filterFor(w, h, r) {
   dm.setAttribute('yChannelSelector', 'G');
   f.append(img, dm);
   defs.appendChild(f);
-  const value = `url(#${id}) blur(1.4px) saturate(1.7) brightness(1.1)`;
+  const value = `url(#${id}) blur(${blur}px) saturate(1.7) brightness(1.1)`;
   filters.set(key, value);
   return value;
 }
@@ -110,7 +112,7 @@ const sized = bend && 'ResizeObserver' in window ? new ResizeObserver((entries) 
     const el = e.target, w = Math.round(el.offsetWidth), h = Math.round(el.offsetHeight);
     if (w < 8 || h < 8) continue;
     const r = Math.min(h / 2, w / 2);
-    el.style.setProperty('--lg-filter', filterFor(w, h, Math.round(r)));
+    el.style.setProperty('--lg-filter', filterFor(w, h, Math.round(r), el.classList.contains('lg-bar') ? 7 : 1.4));
   }
 }) : null;
 
@@ -123,6 +125,7 @@ function dress(root = document) {
   mark(ROUND, 'lg-round');
   mark(PILL, 'lg-pill');
   mark(BIG, 'lg-big');
+  mark(BAR, 'lg-bar');
   root.querySelectorAll(GOLD).forEach((el) => el.classList.add('lg-gold'));
 }
 

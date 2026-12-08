@@ -11,7 +11,10 @@
 //
 // A shelf answers a hand the way the reel's last screen does: drag or swipe runs along it, a tap on a case to one
 // side brings it to the middle, a tap on the middle one opens it (what that does is the page's: hub.js `shelves`).
-// The arrow keys and Enter do the same. Left alone it goes on by itself, a case every few seconds, there and back.
+// The arrow keys and Enter do the same. It never stands still: it goes round for ever, slowing as each case passes
+// the middle (cases.js caseDrift), and a hand only hurries it or holds it for a moment. A shelf whose cases are held
+// out when opened (the types: `hold`) keeps the one opened in the hand until the page closes it (`close`), and it
+// turns over on a tap (`flip`).
 //
 // Anywhere else the canvas goes back where it lives, full-window behind every other view, and the view it goes to
 // cuts to its own shot from black. Light the stage adds is composited by the page as it is everywhere else, over the
@@ -23,7 +26,7 @@
 // CSS, and the hero is words over the dunes again, the chapters flat cards, the types a list.
 
 import { OUT } from './finale.js';
-import { openCase, caseTo, caseStep, caseAt } from './cases.js';
+import { openCase, closeCase, flipCase, caseTo, caseStep, caseAt, caseDrift } from './cases.js';
 
 // The wreath closed and struck (its widest while it is whole), in the stage's units: it fills 84 % of the box's
 // shorter side, and opening as it lets go it runs a little into the box's feathered edge.
@@ -32,8 +35,8 @@ const FILL = 0.84;
 const RING = { box: [SPAN / FILL, SPAN / FILL], shift: [0, 0], az: -6, el: 2 };
 // A shelf: the case in the middle nearly the box's height, label and all; on a wide box the arc either side of it.
 const SHELF = { at: [0, 1.25, 0], az: 0, el: 2, box: [2.3, 2.62], shift: [0, 0] };
-const AUTO = 4.2;      // seconds a case holds the middle while the shelf is left alone
-const IDLE = 8;        // …and how long after a hand was on the shelf before it goes on by itself
+const SPIN = 0.5;      // a shelf left alone turns this many cases a second at its quickest (about one every 3.3 s)
+const IDLE = 2.4;      // …and starts again this long after a hand was last on it
 const ARRIVE = 2.8;    // a shelf seen for the first time keeps the stage this long while its arc turns into place
 const STAY = 0.6;      // any box keeps it at least this long: scrolling past does not make the canvas jump about
 
@@ -101,7 +104,7 @@ export class HubRing {
     const b = {
       el, spec, kind: spec ? 'shelf' : 'ring', still,
       seen: !this.io, vis: this.io ? 0 : 1e4, h: 1,
-      mem: null,                     // where it was left: { el } for the wreath, { at } for a shelf
+      mem: null,                     // where it was left: { el } for the wreath, { at, pos } for a shelf
       fresh: true,                   // never shown yet
       arriving: false, at: 0, clock: 0, dir: 1, off: [],
     };
@@ -174,7 +177,26 @@ export class HubRing {
     if (b !== this.cur) { this.want = b; return false; }
     const at = caseAt(this.S);
     if (!at) return false;
-    openCase(this.S, at.k);
+    this.touchT = performance.now();
+    openCase(this.S, at.i);
+    return true;
+  }
+
+  /** The case held out on shelf `el` goes back into the arc. */
+  close(el) {
+    const b = this.boxes.find((x) => x.el === el);
+    if (!b || b !== this.cur) return false;
+    this.touchT = performance.now();
+    closeCase(this.S);
+    return true;
+  }
+
+  /** The case held out on shelf `el` turns over (or back). */
+  flip(el) {
+    const b = this.boxes.find((x) => x.el === el);
+    if (!b || b !== this.cur) return false;
+    this.touchT = performance.now();
+    flipCase(this.S);
     return true;
   }
 
@@ -183,7 +205,7 @@ export class HubRing {
     const b = this.boxes.find((x) => x.el === el);
     if (!b || b.kind !== 'shelf') return;
     this.touchT = performance.now();
-    if (b !== this.cur) { b.mem = { at: k }; this.want = b; return; }
+    if (b !== this.cur) { b.mem = { at: k, pos: null }; this.want = b; return; }
     caseTo(this.S, k);
   }
 
@@ -196,6 +218,8 @@ export class HubRing {
       if (b.spec.onCentre) b.spec.onCentre(d.centre);
     }
     if (d.open != null && b.spec.onOpen) b.spec.onOpen(d.open);
+    if (d.closed != null && b.spec.onClose) b.spec.onClose(d.closed);
+    if (d.flip != null && b.spec.onFlip) b.spec.onFlip(d.flip);
   }
 
   /**
@@ -217,7 +241,7 @@ export class HubRing {
     to.arriving = !back && to.kind === 'shelf' && !this.reduced;
     S.pending = to.kind === 'ring'
       ? { name: 'wreath', params: { frame: RING } }
-      : { name: 'cases', params: { year: to.spec.year, items: to.spec.items, at: back ? to.mem.at : to.spec.at || 0, frame: SHELF, back: back || this.reduced, loop: true } };
+      : { name: 'cases', params: { year: to.spec.year, items: to.spec.items, at: back ? to.mem.at : to.spec.at || 0, pos: back ? to.mem.pos : null, frame: SHELF, back: back || this.reduced, loop: true, hold: !!to.spec.hold } };
     S.cut();
     S.arriveT = null; S.push = 0;
     if (to.kind === 'ring') { if (this.reduced) S.state.tau = 0; else if (back) S.el = to.mem.el; }
@@ -245,7 +269,9 @@ export class HubRing {
     try { g.drawImage(c, 0, 0); } catch (_) { /* a lost context gives nothing: the box is empty until it wakes */ }
     p.style.visibility = 'visible';
     const at = caseAt(S);
-    b.mem = b.kind === 'ring' ? { el: S.el } : { at: at ? at.k : 0 };
+    b.mem = b.kind === 'ring' ? { el: S.el } : { at: at ? at.k : 0, pos: at ? Math.round(at.pos * 1000) / 1000 : null };
+    // A case held out is put back when its shelf is left (the picture keeps it out; the shelf comes back with it in).
+    if (b.kind === 'shelf' && at && at.open != null && b.spec.onClose) { b.mem.pos = Math.round(at.pos); b.spec.onClose(at.open); }
   }
 
   /** Draw at the box's own size (and, unless told not to, draw the frame again at it). */
@@ -284,18 +310,11 @@ export class HubRing {
     return best;
   }
 
-  /** Left alone, a shelf goes on to the next case every few seconds: round and round, or there and back. */
+  /** Left alone, a shelf keeps turning, round and round; under the cursor it slows, but it does not stop. */
   auto(b, dt) {
-    const S = this.S, st = S.state;
-    if (b.kind !== 'shelf' || this.reduced || b.arriving) return;
-    if (S.shotName !== 'cases' || st.open != null || st.drag || !(st.n > 1)
-      || this.hover === b || performance.now() - this.touchT < IDLE * 1000) { b.clock = 0; return; }
-    if ((b.clock += dt) < AUTO) return;
-    b.clock = 0;
-    const at = caseAt(S);
-    if (!at) return;
-    if (!at.loop && (at.k + b.dir < 0 || at.k + b.dir > at.n - 1)) b.dir = -b.dir;
-    caseStep(S, b.dir);
+    if (b.kind !== 'shelf' || this.reduced || b.arriving || this.S.shotName !== 'cases') return;
+    if (performance.now() - this.touchT < IDLE * 1000) return;
+    caseDrift(this.S, dt, SPIN * (this.hover === b ? 0.4 : 1));
   }
 
   /** The share sheet is borrowing the stage: its box keeps a picture until it is given back. */

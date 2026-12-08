@@ -10,6 +10,11 @@
 // box (`frame`), and when a shelf comes back to life it is as it was left
 // (`back`), not arriving again.
 //
+// The overview's shelves go round for ever, turning by themselves (hubring.js: `caseDrift`), and the types' shelf
+// holds each type's own collector card (typecards.js) instead of the plain Slash card. Opened there, a case comes
+// forward and stays (`hold`): it leans with the hand, or sways by itself so its foil plays, turns over to show the
+// back of its card, and goes back into the arc when it is closed.
+//
 // Clearance: the cases are tangent to a circle, and the distance between
 // neighbours along it is 14% more than a case is wide, so they cannot touch.
 // The arrangement only ever turns as a whole (and each case moves along its own
@@ -20,6 +25,7 @@ import * as THREE from 'three';
 import { CARD, lerp, clamp, damp, ease, span, canvas2d } from './kit.js';
 import { plasticMat, slabGeometry } from './plastic.js';
 import { FONT } from './util.js';
+import { typeCardMats } from './typecards.js';
 
 const CW = 1.2, CH = 2.08, CD = 0.085;          // the case
 const CARD_S = 0.94, CARD_Y = -0.225;            // the card inside it, on end
@@ -34,9 +40,12 @@ const MAX = 16, COLS = 4, CELL_W = 512, CELL_H = 160;
 const SHEETS = 3;
 
 // A long shelf (`loop`) goes round: the case after the last is the first again. There are never more cases on it
-// than half the circle holds (14 at most, the circle holds 19), so the one going round from one end to the other
-// does it out of sight, behind, where nothing is drawn (update: |angle| ≥ 1.5 is hidden).
+// than half the circle holds (16 at most, the circle holds 19), so the one going round from one end to the other
+// does it out of sight, behind, where nothing is drawn (update: |angle| ≥ 1.5 is hidden). A shelf asked to go round
+// with fewer than this many on it is dealt twice over (or more), so that is true of it too: the six types are twelve
+// cases, each type twice, and which one a case is is its place on the shelf modulo the six (`st.base`).
 const LOOP_MIN = 9;
+const OPEN = 1.1;      // seconds a case takes to come out of the arc (and, held, to go back)
 /** How far case `k` is from the middle, `pos` being where the arc stands: round the shortest way on a loop. */
 const off = (st, k, pos) => {
   const d = k - pos;
@@ -62,6 +71,9 @@ function build(S) {
   const slab = slabGeometry(CW, CH, CD, 0.07, 0.014);
   // Hard, polished plastic: all but invisible face-on, bright along every edge.
   const shell = plasticMat({ base: 0.075, edge: 0.7, gloss: 1.15, rough: 0.06, env: 3.4 });
+  // The same plastic, its gloss turned down, for a case held out and leaning in the hand: leaned toward the lamp, the
+  // full gloss would mirror it in one white patch over the card. (Same program: nothing new is compiled for it.)
+  const held = plasticMat({ base: 0.075, edge: 0.55, gloss: 0.42, rough: 0.14, env: 2.4 });
   // Inside it, a frosted frame holds the card: a rounded window a little larger than the card.
   const fw = CW - 0.1, fh = CARD.w * CARD_S + 0.16, iw = CARD.h * CARD_S + 0.05, ih = CARD.w * CARD_S + 0.05;
   const ring = (w, h, r, P) => {
@@ -104,11 +116,13 @@ function build(S) {
     frame.renderOrder = 1;
     g.add(card, label, frame, shellMesh);
     g.userData.label = label;
+    g.userData.card = card;
+    g.userData.shell = shellMesh;
     g.visible = false;
     rig.add(g);
     list.push(g);
   }
-  S.casesKit = { rig, list, sheets, uses: 0 };
+  S.casesKit = { rig, list, sheets, uses: 0, shell, held };
   return S.casesKit;
 }
 
@@ -219,20 +233,33 @@ export const cases = {
    * @param p.at     the case in the middle to begin with
    * @param p.frame  a framing of its own (the overview's shelves): the words are not over the stage there
    * @param p.back   as it was left: no turning into place, no rising
-   * @param p.loop   a long shelf goes round (the overview's chapters)
+   * @param p.loop   the shelf goes round (the overview's): dealt twice over if it is short
+   * @param p.pos    where the arc stood, to the fraction (coming back to a shelf that was turning)
+   * @param p.hold   an opened case stays out, in the hand (the overview's types), until it is closed
    */
   setup(S, p) {
     const st = S.state, K = build(S);
-    const items = (p.items || []).slice(0, MAX);
+    let items = (p.items || []).slice(0, MAX);
+    st.base = Math.max(1, items.length);
+    if (p.loop && items.length > 1 && items.length < LOOP_MIN) {
+      const one = items;
+      items = Array.from({ length: Math.min(MAX, one.length * Math.ceil(LOOP_MIN / one.length)) }, (_, i) => one[i % one.length]);
+    }
     const sh = sheetFor(K, items, p.year || '');
     for (const g of K.list) g.userData.label.material = sh.mat;
     st.n = items.length;
     st.loop = !!p.loop && st.n >= LOOP_MIN;
-    st.target = clamp(p.at ?? 0, 0, Math.max(0, st.n - 1));
+    st.hold = !!p.hold;
+    st.target = p.pos != null && p.back ? p.pos : clamp(p.at ?? 0, 0, Math.max(0, st.base - 1));
     st.skip = p.back ? 10 : 0;                     // added to the shot's clock: arrived long ago
     st.pos = p.back ? st.target : st.target - 3.2;  // the arc turns into place
-    st.centre = -1; st.drag = false; st.moved = 0; st.open = null; st.openT = 0;
-    K.list.forEach((g, k) => { g.visible = k < st.n; });
+    st.centre = -1; st.drag = false; st.moved = 0; st.open = null; st.openT = 0; st.closing = false;
+    st.flip = 0; st.flipV = 0; st.flipTo = 0; st.ix = 0; st.iy = 0; st.dir = 1;
+    K.list.forEach((g, k) => {
+      g.visible = k < st.n;
+      const it = items[k];
+      g.userData.card.material = (it && it.holo && typeCardMats(S, it.holo)) || S.cardMats;
+    });
     K.rig.visible = true;
     S.light({ from: [-2.5, 12, 8], at: [0, Y0, 0], angle: 24, power: 330, haze: 0.9, rim: 1.6, rimFrom: [6, 3, -8], fill: 0.18 });
     // The cases stand in the room the words leave (the year over them, the chapter's name and the buttons under
@@ -254,15 +281,28 @@ export const cases = {
     if (!st.drag) st.pos = lerp(st.pos, st.target, damp(el < 2.4 ? 3.0 : 8, dt));
     // A case that has been opened comes forward out of the arc, toward the lens, and the others give it room, each
     // sliding further along the circle it stands on (in its own order, so none crosses another; the opened one leaves
-    // the circle forwards, away from all of them). The light goes down on that move and the chapter comes up.
-    if (st.open != null) st.openT += dt;
-    const o = st.open != null ? ease.out(clamp(st.openT / 1.1)) : 0;
+    // the circle forwards, away from all of them). The light goes down on that move and the chapter comes up. Held
+    // (the overview's types), it comes out less far, stays, and goes back the way it came when it is closed.
+    if (st.open != null) {
+      st.openT += st.closing ? -dt : dt;
+      if (st.closing && st.openT <= 0) { st.open = null; st.openT = 0; st.closing = false; }
+    }
+    const o = st.open != null ? (st.hold ? ease.inOut : ease.out)(clamp(st.openT / OPEN)) : 0;
+    // Turned over and back on a spring with a little give, so it lands rather than stops.
+    st.flipV += (st.flipTo - st.flip) * 46 * dt; st.flipV *= Math.exp(-8.5 * dt); st.flip += st.flipV * dt;
+    if (st.open == null && Math.abs(st.flip) < 1e-3 && Math.abs(st.flipV) < 1e-3) st.flip = st.flipV = 0;
     const c = middle(st);
     // While the arc is still turning into place the words stay on the case it is heading for.
-    if (c !== st.centre && (el > 2.2 || st.drag)) { st.centre = c; S.emit('focus', { centre: c }); }
+    if (c !== st.centre && (el > 2.2 || st.drag)) { st.centre = c; S.emit('focus', { centre: c % st.base }); }
     const hover = S.ptr.on && !S.ptr.touch && st.open == null;
     st.hx = lerp(st.hx || 0, hover ? -S.ptr.y * 0.1 : 0, damp(6, dt));
     st.hy = lerp(st.hy || 0, hover ? S.ptr.x * 0.18 : 0, damp(6, dt));
+    // Held out, it leans with the hand (or, left alone, sways by itself so its foil plays) and turns over on a tap.
+    if (st.hold && st.open != null) {
+      const hand = S.ptr.on && (!S.ptr.touch || S.ptr.down);
+      st.ix = lerp(st.ix, hand ? -S.ptr.y * 0.34 : Math.sin(t * 0.55) * 0.11 + Math.sin(t * 1.3) * 0.03, damp(hand ? 7 : 2.5, dt));
+      st.iy = lerp(st.iy, hand ? S.ptr.x * 0.52 : Math.sin(t * 0.37) * 0.32, damp(hand ? 7 : 2.5, dt));
+    }
     for (let k = 0; k < st.n; k++) {
       const g = K.list[k];
       const opened = k === st.open, d = off(st, k, st.pos), th = d * DTH * (opened ? 1 : 1 + 0.7 * o);
@@ -270,10 +310,15 @@ export const cases = {
       if (!g.visible) continue;
       const near = ease.inOut(clamp(1 - Math.abs(d)));            // 1 for the case in the middle
       const rise = ease.out(span(el, 0.1 + Math.min(6, Math.abs(off(st, k, st.target))) * 0.08, 1.2));
-      const r = R + 0.26 * near + (opened ? 1.15 * o : 0);
+      const r = R + 0.26 * near + (opened ? (st.hold ? 0.16 : 1.15) * o : 0);   // held: the box is only so tall
       const sink = opened ? 0 : 0.3 * o;
       g.position.set(Math.sin(th) * r, Y0 - (1 - rise) * 0.45 - sink + Math.sin(t * 0.7 + k * 1.3) * 0.018 * (1 - o), Math.cos(th) * r - R);
-      g.rotation.set((-0.03 + st.hx * near) * (opened ? 1 - o : 1), th + (Math.sin(t * 0.4 + k) * 0.03 + st.hy) * near * (opened ? 1 - o : 1), 0);
+      g.userData.shell.material = opened && st.hold && o > 0.02 ? K.held : K.shell;
+      if (opened && st.hold) {
+        g.rotation.set(-0.03 * (1 - o) + st.hx * near * (1 - o) + st.ix * o, th + (Math.sin(t * 0.4 + k) * 0.03 + st.hy) * near * (1 - o) + st.iy * o + st.flip * Math.PI, 0);
+      } else {
+        g.rotation.set((-0.03 + st.hx * near) * (opened ? 1 - o : 1), th + (Math.sin(t * 0.4 + k) * 0.03 + st.hy) * near * (opened ? 1 - o : 1), 0);
+      }
       g.scale.setScalar(lerp(0.9, 1, rise) * (1 + 0.04 * near) * (opened ? 1 : 1 - 0.08 * o));
     }
   },
@@ -299,28 +344,79 @@ export const cases = {
   },
   tap(S) {
     const st = S.state, k = pick(S);
+    if (st.open != null) {
+      // Held out: a tap on it turns it over, a tap on any other case puts it back.
+      if (!st.hold || st.closing) return k >= 0;
+      if (k === st.open) flipCase(S); else if (k >= 0) closeCase(S);
+      return k >= 0;
+    }
     if (k < 0) return false;
-    if (st.open != null) return true;
-    if (k === middle(st) && Math.abs(off(st, k, st.pos)) < 0.3) openCase(S, k);
+    if (k === middle(st)) openCase(S, k);
     else st.target = standFor(st, k);
     return true;
   },
   exit(S) { if (S.casesKit) S.casesKit.rig.visible = false; },
 };
 
-/** Open case `k`: it comes out of the arc toward the lens, and whoever is listening hears which. */
+/** Open case `k` (its place on the shelf): it comes out of the arc toward the lens, and whoever is listening hears which. */
 export function openCase(S, k) {
   const st = S.state;
-  if (S.shotName !== 'cases' || st.open != null || k < 0 || k >= st.n) return;
-  st.open = k; st.openT = 0; st.target = standFor(st, k); st.drag = false;
-  S.emit('focus', { open: k });
+  if (S.shotName !== 'cases' || k < 0 || k >= st.n) return;
+  if (st.open != null) {
+    if (st.closing && st.open === k) { st.closing = false; S.emit('focus', { open: k % st.base }); }   // asked back while going
+    return;
+  }
+  st.open = k; st.openT = 0; st.closing = false; st.flipTo = 0; st.target = standFor(st, k); st.drag = false;
+  st.ix = st.hx || 0; st.iy = st.hy || 0;
+  S.emit('focus', { open: k % st.base });
 }
 
-/** Bring case `k` to the middle (the nearest way round, on a loop). */
+/** A case held out goes back into the arc (turning face up again on the way). */
+export function closeCase(S) {
+  const st = S.state;
+  if (S.shotName !== 'cases' || st.open == null || st.closing) return;
+  st.closing = true;
+  st.openT = Math.min(st.openT, OPEN);
+  st.flipTo = 0;
+  S.emit('focus', { closed: st.open % st.base });
+}
+
+/** A case held out turns over, or back. */
+export function flipCase(S) {
+  const st = S.state;
+  if (S.shotName !== 'cases' || st.open == null || st.closing || !st.hold) return;
+  st.flipTo = st.flipTo ? 0 : 1;
+  S.emit('focus', { flip: st.flipTo });
+}
+
+/** Bring case `k` (which of the items: on a shelf dealt twice over, the nearer of its places) to the middle. */
 export function caseTo(S, k) {
   const st = S.state;
   if (S.shotName !== 'cases' || st.open != null || !(st.n > 0)) return;
-  st.target = standFor(st, k);
+  let best = null;
+  for (let c = ((k % st.base) + st.base) % st.base; c < st.n; c += st.base) {
+    const to = standFor(st, c);
+    if (best === null || Math.abs(to - st.pos) < Math.abs(best - st.pos)) best = to;
+  }
+  if (best !== null) st.target = best;
+}
+
+/**
+ * Left alone, a shelf that goes round keeps turning: never still, but slowest as each case passes the middle, so
+ * each is there long enough to be read. `speed` is cases a second at the quickest. Returns whether it turned.
+ */
+export function caseDrift(S, dt, speed) {
+  const st = S.state;
+  if (S.shotName !== 'cases' || st.open != null || st.drag || !(st.n > 1)) return false;
+  if (Math.abs(st.target - st.pos) > 0.45) return false;       // still on its way where a hand sent it
+  if (!st.loop) {
+    const to = st.target + st.dir * 0.5;
+    if (to < 0 || to > st.n - 1) st.dir = -st.dir;
+  }
+  const f = st.target - Math.floor(st.target);
+  st.target += speed * (0.2 + 0.8 * (1 - Math.cos(f * Math.PI * 2)) / 2) * dt * st.dir;
+  if (!st.loop) st.target = clamp(st.target, 0, st.n - 1);
+  return true;
 }
 
 /** Move the arc `d` cases along: on a loop for ever, otherwise to either end. */
@@ -330,10 +426,15 @@ export function caseStep(S, d) {
   st.target = st.loop ? Math.round(st.target) + d : clamp(Math.round(st.target) + d, 0, st.n - 1);
 }
 
-/** The case in the middle now, and whether the shelf goes round. */
+/**
+ * The case in the middle now: which of the items it is (`k`), its place on the shelf (`i`), where the arc stands to
+ * the fraction (`pos`), whether the shelf goes round, how many items, and which is held out (or null).
+ */
 export function caseAt(S) {
   const st = S.state;
-  return S.shotName === 'cases' && st.n > 0 ? { k: middle(st), loop: !!st.loop, n: st.n } : null;
+  if (S.shotName !== 'cases' || !(st.n > 0)) return null;
+  const i = middle(st);
+  return { k: i % st.base, i, pos: st.pos, loop: !!st.loop, n: st.base, open: st.open == null || st.closing ? null : st.open % st.base };
 }
 
 // The card's own size, for anyone laying type out against a case.

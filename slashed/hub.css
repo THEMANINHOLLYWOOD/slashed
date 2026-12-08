@@ -242,6 +242,21 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
 }
 .shelf-ticks button.on::before { background: var(--gold-hi); box-shadow: 0 0 10px rgba(var(--glow), .55); transform: skewX(-26deg) scaleY(1.3); }
 .shelf-cue { margin-top: 6px; font: 500 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+/* Under a shelf, the slashes and the cue; while a card is held out (hub.js inspect), what can be done with it, in
+   the same place: one set steps aside, blurring away, and the other comes up after it. Neither ever simply appears. */
+.shelf-foot { display: grid; justify-items: center; width: 100%; }
+.shelf-foot > * { grid-area: 1 / 1; }
+.shelf-nav { display: flex; flex-direction: column; align-items: center; transition: opacity .45s var(--ease-io) .12s, filter .45s var(--ease-io) .12s, translate .7s var(--ease) .12s; }
+.shelf-acts {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; margin-top: 12px; max-width: 100%;
+  opacity: 0; translate: 0 10px; filter: blur(6px); pointer-events: none;
+  transition: opacity .4s var(--ease-io), filter .4s var(--ease-io), translate .6s var(--ease-io);
+}
+.shelf.inspect .shelf-nav { opacity: 0; translate: 0 -8px; filter: blur(6px); pointer-events: none; transition-delay: 0s; }
+.shelf.inspect .shelf-acts { opacity: 1; translate: 0 0; filter: none; pointer-events: auto; transition: opacity .55s var(--ease) .2s, filter .55s var(--ease) .2s, translate .8s var(--ease) .2s; }
+.shelf-act { font: 500 14px/1 var(--sans); color: var(--ink); white-space: nowrap; }
+.shelf-act span { display: inline-block; }
+.shelf-x { font-size: 18px; }
 body:not(.no-3d) .flat-3d { display: none; }
 body.no-3d .shelf { display: none; }
 @media (hover: hover) {
@@ -266,23 +281,26 @@ body.no-3d .shelf { display: none; }
 
 .hub-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 30px; margin: 72px var(--pad) 0; }
 
-/* Bottom of the hub: two words and two glyphs over a fade. No bar. */
+/* Bottom of the hub: a capsule of glass floating over the page (glass.js makes it glass: `.dock-bar`), the reel's
+   name and two glyphs in it. The page runs on under it and shows through, bent at its rim. Scrolling, it gives a
+   little, like something liquid, and its light slides across it (hub.js dockTick sets --dk-*). */
 .dock {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 25; pointer-events: none;
-  /* Whatever the window, what is in it lines up with the column above. */
-  padding: 54px max(12px, calc((100% - var(--hub-w)) / 2 + 12px)) calc(var(--sab) + 12px) max(var(--pad), calc((100% - var(--hub-w)) / 2 + var(--pad)));
-  display: flex; align-items: center; justify-content: space-between; gap: 8px;
-  /* Solid by the time its own words begin (the 54px above them is the fade), so nothing that scrolls under them
-     can be read through them. */
-  background: linear-gradient(180deg, rgba(6, 5, 4, 0), rgba(6, 5, 4, .8) 30px, rgb(6, 5, 4) 54px);
+  display: flex; justify-content: center;
+  padding: 0 12px calc(var(--sab) + 14px);
 }
-.dock > * { pointer-events: auto; }
-.dock-main { flex: 1; min-width: 0; display: flex; align-items: baseline; text-align: left; }
+.dock-bar {
+  pointer-events: auto;
+  width: min(100%, 560px); height: 62px; padding: 0 8px 0 22px; gap: 6px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.dock-main { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; text-align: left; }
 .dock-text { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-.dock-text b { font: italic 400 26px/1 var(--display); color: var(--gold); white-space: nowrap; }
+.dock-text b { font: italic 400 23px/1 var(--display); color: var(--gold); white-space: nowrap; }
 .dock-text span { font: 500 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
 .dock-btn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; font-size: 21px; transition: opacity .2s; }
 .dock-btn:active, .dock-main:active { opacity: .5; }
+.dock-main:active { opacity: .7; }
 .dock-btn[data-act="play"] { font-size: 17px; color: var(--gold); }
 
 /* ------------------------------------------------------------- share sheet */

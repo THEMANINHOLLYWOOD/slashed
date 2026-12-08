@@ -44,6 +44,14 @@ export function caseItems(list) {
   }));
 }
 
+/**
+ * What a type's collector card says for this year (typecards.js): the same for the overview's shelf and the reel, so
+ * both are given the very same card and it is drawn once.
+ */
+export function typeCard(Y, id) {
+  return { id, own: id === Y.type, year: Y.year, score: Math.round(((Y.scores && Y.scores[id]) || 0) * 100) / 100, line: typeLine(Y, id) };
+}
+
 /** More to say about a type: one line for each tap on its card. */
 export function typeFacts(Y, id) {
   const nm = (m) => m.short || m.name;
