@@ -354,6 +354,56 @@ body[data-view="party"] .slash-btn .mn-badge, body[data-view="party"] .mn-box { 
 @media (max-height: 700px) { .pline { bottom: calc(var(--sab) + 4px); } }
 body.spatial .pline { display: none; }
 
+/* As a timeline (src/scrub.js): a segment a chapter, parted by a hairline; those behind full, the one playing filling
+   with its own time, a touch brighter. At rest that is all. A cursor over it, a finger on it or the keyboard's focus
+   thickens it a little and brings up a glass knob at the playhead, the chapter's name and time over it. As a chapter
+   runs out, a line over the bar says what is next and the last of its segment drains away. */
+.pline.seg { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: pointer; }
+.pline.seg::before, .pline.seg > i { display: none; }
+/* (A finger takes hold a little above and below the 26px it is drawn in, without the box itself growing.) */
+.pline.seg::after { content: ""; position: absolute; left: -6px; right: -6px; top: -4px; bottom: -4px; }
+.pline.seg:focus-visible { outline: none; }
+.pl-track {
+  position: absolute; left: 0; right: 0; top: 11px; height: 4px; display: flex; gap: 3px;
+  transition: transform .45s var(--ease), opacity .3s;
+}
+.pline.live .pl-track { transform: scaleY(1.5); }
+.pline.seg:focus-visible .pl-track { box-shadow: 0 0 0 3px rgba(var(--glow), .22); border-radius: 3px; }
+.pl-seg {
+  position: relative; flex: 1 1 0; min-width: 0; border-radius: 2px; overflow: hidden;
+  background: rgba(242, 246, 255, .12); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .14);
+}
+.pl-seg i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(0); background: var(--gold); opacity: .72; transition: opacity .5s var(--ease); }
+.pl-seg.now { background: rgba(242, 246, 255, .17); }
+.pl-seg.now i { background: var(--gold-hi); opacity: 1; }
+/* Running out: the fill steps back, and what is left of the chapter is a bright stretch draining to the next. */
+.pl-run { position: absolute; inset: 0; transform-origin: right; transform: scaleX(1); background: var(--gold-hi); box-shadow: 0 0 8px rgba(var(--glow), .6); opacity: 0; transition: opacity .5s var(--ease); }
+.pline.ending .pl-seg.now i { opacity: .38; }
+.pline.ending .pl-seg.now .pl-run { opacity: 1; }
+.pl-head { position: absolute; left: 0; top: 13px; width: 0; height: 0; pointer-events: none; }
+.pl-head b {
+  position: absolute; left: -6px; top: -6px; width: 12px; height: 12px; border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, rgba(255, 255, 255, .96), rgba(236, 242, 255, .72) 58%, rgba(214, 222, 234, .55));
+  box-shadow: 0 0 0 .5px rgba(255, 255, 255, .7), 0 2px 8px rgba(0, 0, 0, .5), 0 0 12px rgba(var(--glow), .4);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  opacity: 0; transform: scale(.4); transition: opacity .25s var(--ease), transform .35s var(--ease);
+}
+.pline.live .pl-head b { opacity: 1; transform: none; }
+/* Over the knob, on a line of its own above the bar (never on it): the chapter's name and its time. */
+.pl-tip { position: absolute; left: 0; bottom: calc(100% - 11px); pointer-events: none; opacity: 0; transition: opacity .25s var(--ease); }
+.pl-tip > span, .pl-next > span {
+  display: inline-block; font: 500 11px/1 var(--sans); letter-spacing: 0; font-variant-numeric: tabular-nums;
+  white-space: pre; text-shadow: 0 1px 10px rgba(0, 0, 0, .85);
+}
+.pl-tip > span { transform: translateX(-50%); padding-bottom: 4px; color: var(--ink); }
+.pline.live .pl-tip { opacity: 1; }
+/* "Next · Agents" as a chapter runs out, "Held" while a hand holds the reel; a tap on it goes on at once. */
+.pl-next { position: absolute; left: 0; bottom: calc(100% - 10px); padding: 9px 4px 3px 0; pointer-events: none; opacity: 0; transition: opacity .5s var(--ease); }
+.pl-next > span { color: var(--ink-2); }
+.pline.cueing .pl-next { opacity: 1; pointer-events: auto; }
+.pline.live .pl-next { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { .pl-track, .pl-seg i, .pl-run, .pl-head b, .pl-tip, .pl-next { transition: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   .mn, .slash-menu.open .mn { transition: opacity .2s, visibility 0s; transform: none; filter: none; }
   .slash-menu.open .mn-you, .slash-menu.open .mn-box, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot,

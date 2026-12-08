@@ -15,6 +15,7 @@ import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, clamp, F
 import { chapters, chapterCards, tiltCards, typeFacts, typeCard, caseItems } from './chapters.js';
 import { MONTHS_LONG } from './data.js';
 import { Dive } from './dive.js';   // the deep dive: remove this line and the `new Dive` one below to take it out
+import { reelBar } from './scrub.js';   // the line along the bottom as a timeline to scrub: remove this line and the `reelBar` one below for the plain line
 
 // Big type is set on a tight line (the figures at .86 of their size), so its box ends just under the baseline and
 // the tail of a "p", a "y", a comma or a "$" hangs out of it, onto the words below. So the reach of the letters
@@ -41,12 +42,50 @@ const LEAD = 2.5;
 const HAND = 0.46, OUT = 0.58, STEP = 0.045;
 // (The stage used to reach black 0.42 s after a chapter began, and every chapter is timed against that.)
 const CUT = 0.42;
+// How long before a chapter ends the line over the bar says what is next (scrub.js cue).
+const CUE = 3;
 
-// Beats. A chapter does not land its figure and then sit there: AFTER seconds later the figure counts on to
-// another number and the words around it change, and again every GAP seconds, while whatever on stage the
+// Beats. A chapter does not land its figure and then sit there: once its words have been read the figure counts on
+// to another number and the words around it change, and again once those have been, while whatever on stage the
 // number is about steps forward (the shot's `cue`). The last beat brings the year's figure back, and only then
-// its rank, so the chapter ends on its best line. TAIL is how long that last beat stays before the reel moves on.
+// its rank, so the chapter ends on its best line. (Where nothing counts, a chapter's own words are taken to be in
+// AFTER seconds before its `beatAt`. GAP is the least a chapter's beats are apart. A chapter's own `tail` is measured
+// against TAIL: what it has over TAIL is how long the picture has alone, after its last words have been read.)
 const GAP = 1.9, AFTER = 0.7, TAIL = 2.2;
+// Reading. However quickly things move, nobody is moved on mid-read. Once a chapter's own words are all in (RISE
+// after the last of them starts in) they stay READ seconds, plus WORD for every word on screen, before the first
+// beat; a beat turns its words over (LAND) and stays BEAT_READ plus WORD for each word it changed (the eye is
+// already there); and the chapter's last words stay READ plus WORD for every word on screen, never less than DWELL.
+// The words are counted, not guessed: see reads. Motion is not slowed by any of it, only the holds between.
+const READ = 3, WORD = 0.3, DWELL = 6, BEAT_READ = 1.8, LAND = 0.9, RISE = 0.9;
+/** How long `n` words that have just landed are left to be read, and the least the last words of a chapter are. */
+const readFor = (n) => READ + WORD * n;
+const dwellFor = (n) => Math.max(DWELL, readFor(n));
+/** The words a reader counts in a line of text (a figure is one; a dot or a dash is none). */
+const wordsOf = (s) => String(s ?? '').replace(/<[^>]*>/g, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
+/**
+ * The words on a slide as a reader meets them: each figure is one word, and a rank line still to come (`.wait`, until
+ * the slide is `ranked`) or the setup sentence (gone before the words) is none.
+ */
+function wordsIn(root) {
+  const out = [], ranked = root.classList.contains('ranked');
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const p = n.parentElement;
+    if (!p || p.closest('.mega, .setup, svg') || (!ranked && p.closest('.wait'))) continue;
+    for (const w of wordsOf(n.nodeValue)) out.push(w.toLowerCase());
+  }
+  for (let k = root.querySelectorAll('.mega').length; k > 0; k--) out.push('#');
+  return out;
+}
+/** How many of the words in `now` were not in `was` (each word counted as often as it is there). */
+function changedWords(was, now) {
+  const left = new Map();
+  for (const w of was) left.set(w, (left.get(w) || 0) + 1);
+  let n = 0;
+  for (const w of now) { const k = left.get(w); if (k) left.set(w, k - 1); else n++; }
+  return n;
+}
 /** How many times one amount is another, as people say it: 2×, 2.4×, 31×. */
 const times = (a, b) => { const r = a / Math.max(1e-9, b); return `${r >= 10 ? Math.round(r) : r.toFixed(1).replace(/\.0$/, '')}×`; };
 /** A day of the year by its index, as the calendar names it: "March 14". */
@@ -162,17 +201,29 @@ function returnedBeats(c, Y) {
     ] : [
       { kicker: 'On every dollar', big: pct(Y.cashback / Math.max(1, Y.spend), 1), line: `Back on ${usdShort(Y.spend)} of card spend.`, cue: 1 },
     ]),
-    // (The lens goes in on the wordmark a second after this is said, and not before: it is told from here, on the
-    // words' own clock, so a hand that holds the reel still never has the card come up behind the figure.)
+    // (The words stay until they have been read, `dwell`, and leave then; the lens goes in on the wordmark a little
+    // before, and not before: it is told from here, on the words' own clock, so a hand that holds the reel still
+    // never has the card come up behind the figure.)
     { ...yearBeat(c), cue: 1, run: (el, ui, S) => {
-      ui.after(1000, () => { if (S && S.shotName === 'finale' && S.state && !S.state.hold) S.state.holdAt = S.el; });
-      ui.after(2200, () => el.classList.add('held'));
+      const t = (ui.dwell ? ui.dwell() : 2.2) * 1000;
+      ui.after(t - 1200, () => { if (S && S.shotName === 'finale' && S.state && !S.state.hold) S.state.holdAt = S.el; });
+      ui.after(t, () => el.classList.add('held'));
     } },
   ];
 }
 
-// The twin's facts come up one after another: the first with the rest of the words, then one every 2 seconds.
-const twinAt = (i) => (i === 0 ? 1500 : 3700 + (i - 1) * 2000);
+// The twin's facts come up one after another: the first with the rest of the words, the next once all of those have
+// been read, and each after that once the one before it has been (READ, above). In milliseconds from the chapter's
+// start; `twinEnd`, in seconds, is when its last words have been read.
+const twinWords = (f) => wordsOf(f.text).length + (f.a ? 1 : 0) + (f.b ? 1 : 0);
+const twinOpen = (c) => wordsOf(c.kicker).length + 1 + wordsOf(c.line).length + wordsOf(c.chip).length + 1 + wordsOf(c.big).length;
+function twinAt(c, i) {
+  if (i === 0) return 1500;
+  let t = (c.chip ? 2.1 : 1.5) + RISE + readFor(twinOpen(c) + twinWords(c.facts[0]));
+  for (let k = 1; k < i; k++) t += LAND + BEAT_READ + WORD * twinWords(c.facts[k]);
+  return Math.round(t * 1000);
+}
+const twinEnd = (c) => { const n = c.facts.length - 1; return twinAt(c, n) / 1000 + LAND + dwellFor(twinOpen(c) + twinWords(c.facts[n])); };
 /** The two figures under the twin's stacks, for one fact (a fact without figures leaves only the names). */
 function twinTags(el, f, swap) {
   el.querySelectorAll('.twl').forEach((t, i) => {
@@ -191,8 +242,9 @@ function twinTags(el, f, swap) {
 // `beats(c, Y, el)`, where a chapter has them, is what it says after its figure lands, in order: any of the
 // words `say` takes (kicker, count, big, unit, line, note), `cue` (handed to the shot, which steps that thing
 // forward; null lets it go), `rank` (the rank line lands), `seg` (the agents' filter), `run` (anything else).
-// Beats start AFTER the chapter's own count has landed, or at `beatAt` seconds where nothing counts. The
-// chapter's length follows from them; `landAt` is only the guess the progress slash uses before the landing.
+// Beats start once the chapter's own words have been read (READ), counted from when its count lands, or from about
+// `beatAt` seconds where nothing counts. The chapter's length follows from them; `landAt` is only the guess the
+// progress slash uses before the landing.
 const VIEW = {
   // 01 — bottom-left, under the current of cards.
   volume: {
@@ -558,12 +610,12 @@ const VIEW = {
   // level), then where you part (they part); under each stack, its own figure. A tap on a card moves to the next.
   twin: {
     shot: (c) => ['twins', { h: c.facts.map((f) => f.h), auto: false }],
-    dur: (c) => twinAt(c.facts.length - 1) / 1000 + 2.6, mood: 0.14,
+    dur: (c) => twinEnd(c), mood: 0.14,
     html: (c) => `${[['You', 0], [c.big, 1]].map(([who, i]) => `<div class="twl" data-twl="${i}"><b></b><span>${esc(who)}</span></div>`).join('')}
       <div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="34"')}<p class="line r" style="--d:800">${esc(c.line)}</p>
       <p class="note r" style="--d:1500"><span>${esc(c.facts[0].text)}</span></p>${c.chip ? `<p class="chip rank r" style="--d:2100">${esc(c.chip)}</p>` : ''}</div>`,
     enter(el, ctx, c) {
-      c.facts.forEach((f, i) => ctx.after(twinAt(i), () => {
+      c.facts.forEach((f, i) => ctx.after(twinAt(c, i), () => {
         if (i) ctx.say(el, { note: `<span>${esc(f.text)}</span>` });
         twinTags(el, f, ctx.swap);
         ctx.shot('twins', (shot, S) => shot.fact(S, i));
@@ -602,7 +654,7 @@ const VIEW = {
         <p class="sign">${penLine(c.big, ' hand')}<svg class="stroke" viewBox="0 0 200 20" aria-hidden="true"><path pathLength="1" d="M5 13 C 52 5, 126 3, 195 9"/></svg></p>
       </div>`),
     enter(el, ctx, c) {
-      if (!c.video) { ctx.holdFor(writeLetter(el.querySelector('.letter')) / 1000 + 2.6); return; }
+      if (!c.video) { ctx.holdFor(writeLetter(el.querySelector('.letter')) / 1000 + DWELL); return; }   // (read as it is written: then a while to sit with)
       const v = el.querySelector('video');
       el.classList.remove('has-clip');
       v.onloadeddata = () => {
@@ -621,7 +673,8 @@ const VIEW = {
     // The camera goes in close on the wordmark a second after the last beat (so the words have the room first): the
     // last beat says when (returnedBeats), so `holdAt` is open here and `holdBy` is only when to expect it.
     // The finale (finale.js): the wreath closes round the card on the frame the count lands (0.5 s in, 2.4 s long).
-    shot: (c, Y) => ['finale', { lead: c.setup ? LEAD : 0, landAt: (c.setup ? LEAD : 0) + 2.9, holdAt: Infinity, holdBy: (c.setup ? LEAD : 0) + 2.9 + AFTER + (returnedBeats(c, Y).length - 1) * GAP + 1.0 }], landAt: 2.9, tail: 4.3, mood: 0.2,
+    shot: (c, Y, st) => ['finale', { lead: c.setup ? LEAD : 0, landAt: (c.setup ? LEAD : 0) + 2.9, holdAt: Infinity,
+      holdBy: st ? st.lensAt(st.list.indexOf(c)) : (c.setup ? LEAD : 0) + 2.9 + AFTER + (returnedBeats(c, Y).length - 1) * GAP + 1.0 }], landAt: 2.9, tail: 4.3, mood: 0.2,
     html: (c) => `<div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="30"')}<p class="line r" style="--d:800">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
     enter(el, ctx, c) {
       ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2400, delay: 500 });
@@ -680,6 +733,11 @@ export class Story {
     tiltCards(this.slidesEl);
     this.bind();
     this.dive = typeof Dive === 'function' ? new Dive(this) : null;   // the deep dive (dive.js)
+    this.fires = 0; this.moving = false;                    // (advance)
+    this.mouse = { on: false, x: 0, y: 0 }; this.reading = false; this.wordsAt = 0; this.wordBoxes = []; this.boxesOf = null;
+    this.lengths = []; this.plans = []; this.readsOf = [];  // how long each chapter turned out to run, or is planned to, past its lead (lengthOf)
+    this.bar = typeof reelBar === 'function' ? reelBar(this) : null;  // the line as a timeline (scrub.js)
+    if (document.fonts) document.fonts.addEventListener('loadingdone', () => { for (const n of this.slidesEl.children) { n._fitHtml = null; n._fits = null; } });
   }
 
   get count() { return this.list.length; }
@@ -696,6 +754,8 @@ export class Story {
     r.addEventListener('pointerdown', (e) => {
       if (this.diving) { if (!e.target.closest('button, a')) this.dive.hide(); return; }   // a tap beside the deep dive shuts it
       if (e.target.closest('button, a')) return;
+      // (One finger, or the main button: a second finger or a right click is not a hold, and its lifting may never come.)
+      if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
       down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
       // Holding still pauses the year, but on the last screen there is no clock to pause: a slow press on a case
       // there is a press on the case, and nothing dims under the finger.
@@ -703,6 +763,8 @@ export class Story {
     });
     r.addEventListener('pointermove', (e) => {
       if (this.probeEl.textContent) this.placeProbe(e.clientX, e.clientY);
+      // A cursor resting on the words holds the reel for as long as it is there (tick): reading is not hurried.
+      if (e.pointerType === 'mouse') { const m = this.mouse; m.on = true; m.x = e.clientX; m.y = e.clientY; this.reading = this.onWords(m.x, m.y); }
       if (!down || down.moved) return;
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) {
         // A drag is for the things on stage: keep the chapter where it is meanwhile.
@@ -739,6 +801,9 @@ export class Story {
       if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.next();
     });
     r.addEventListener('pointercancel', () => { down = null; release(); });
+    r.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { this.mouse.on = false; this.reading = false; } });
+    // A finger held down on a phone is a hold, not a press for the page's own menu.
+    r.addEventListener('contextmenu', (e) => { if (down && e.pointerType !== 'mouse') e.preventDefault(); });
 
     r.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
@@ -750,8 +815,9 @@ export class Story {
       else if (a === 'party') this.cb.onParty && this.cb.onParty();
       else if (a === 'journey') this.cb.onStory && this.cb.onStory();
       else if (a === 'tick') this.go(Number(b.dataset.i));
-      else if (a === 'line') {
-        // The rail along the bottom is the whole year: a tap on it goes to the chapter at that point.
+      else if (a === 'line' && !this.bar) {
+        // The rail along the bottom is the whole year: a tap on it goes to the chapter at that point. (As a timeline,
+        // scrub.js, it takes its own presses.)
         const rr = b.getBoundingClientRect();
         this.go(clamp(Math.floor(((e.clientX - rr.left) / Math.max(1, rr.width)) * this.list.length), 0, this.list.length - 1));
       }
@@ -833,6 +899,28 @@ export class Story {
     if (v.focus) v.focus(this.slidesEl.children[this.i], d, c, this.Y, this.ui());
   }
 
+  /**
+   * Whether a point is on the words of the chapter on screen: on its letters, give or take a little, not anywhere in
+   * the column they are set in. (Where they are is looked at again at most four times a second.)
+   */
+  onWords(x, y) {
+    const el = this.slidesEl.children[this.i];
+    if (!el || !this.chapter || !this.active) return false;
+    const now = performance.now();
+    if (now - this.wordsAt > 250 || this.boxesOf !== el) {
+      this.wordsAt = now; this.boxesOf = el; this.wordBoxes.length = 0;
+      const range = document.createRange(), M = 10;
+      for (const n of el.querySelectorAll('.eyebrow, .mega, .unit, .line, .note, .chip, .poster, .ranks, .far, .tag, .segs, .letter, .twl, .cue')) {
+        range.selectNodeContents(n);
+        const b = range.getBoundingClientRect();
+        if (b.width && b.height && Number(getComputedStyle(n).opacity) > 0.1) this.wordBoxes.push(b.left - M, b.top - M, b.right + M, b.bottom + M);
+      }
+    }
+    const B = this.wordBoxes;
+    for (let k = 0; k < B.length; k += 4) if (x > B[k] && y > B[k + 1] && x < B[k + 2] && y < B[k + 3]) return true;
+    return false;
+  }
+
   /** A hand was on the scene: the clock waits `s` seconds from now (each touch renews it). */
   touched(s) {
     if (!this.active || this.atIndex || this.frozen) return;
@@ -880,6 +968,8 @@ export class Story {
       base: (c) => this.baseWords(c),
       /** The beat the reel is on (null before the first). */
       beat: () => this.beatWords,
+      /** Seconds from the chapter's last beat until its words have been read (READ, above). */
+      dwell: () => this.dwell(this.i),
     };
   }
 
@@ -893,17 +983,165 @@ export class Story {
   }
 
   /** A chapter with beats runs this long, until its figure has landed and the real length is known. */
-  planned(v) {
-    return this.lead + (v.beatAt ?? (v.landAt ?? 2.5) + AFTER) + (this.beats.length - 1) * (v.gap || GAP) + (v.tail || TAIL);
+  planned() {
+    return this.plan(this.i, this.lead + this.landGuess(this.i)).end;
+  }
+
+  /**
+   * What chapter `i` gives the reader to read, in words (READ, above): everything on screen once its own words are
+   * in (`open`), what each beat changes (`beats`), everything on screen at the end (`fin`); and how long after its
+   * lead the last of its own words is in (`lastIn`). Its beats are played on a copy of its slide to count them, so a
+   * beat that rebuilds a block of words (a month's column) counts as well as one that says a line. Once a chapter.
+   */
+  reads(i) {
+    if (this.readsOf[i]) return this.readsOf[i];
+    const c = this.list[i], v = c && VIEW[c.id], el = this.slidesEl.children[i];
+    const r = { open: 0, beats: [], fin: 0, lastIn: 0 };
+    if (!v || !el) return r;
+    const copy = el.cloneNode(false);
+    copy.innerHTML = el._fresh ?? el.innerHTML;
+    copy.classList.remove('ranked', 'picked', 'held', 'landed', 'probing');
+    copy.querySelectorAll('[style*="--d"]').forEach((n) => { r.lastIn = Math.max(r.lastIn, (parseFloat(n.style.getPropertyValue('--d')) || 0) / 1000 + RISE); });
+    let was = wordsIn(copy), fig = 0, bw = null;
+    r.open = r.fin = was.length;
+    // (What a beat says, said to the copy: only that the words change matters here, never how they get there.)
+    const put = (n, w) => {
+      const set = (sel, html) => { const m = html == null ? null : n.querySelector(sel); if (m) m.innerHTML = html; };
+      set('.eyebrow', w.kicker == null ? null : esc(w.kicker));
+      set('.line', w.line == null ? null : esc(w.line));
+      set('.note', w.note);
+      set('.unit', w.unit == null ? null : esc(w.unit));
+      if (w.count || w.big != null) fig = 1;
+    };
+    const later = [];
+    const ui = {
+      say: (n, w) => put(n, w), after: (ms, fn) => { later.push(fn); }, fit() {}, swap: (n, html) => { n.innerHTML = html; },
+      base: (cc) => (bw ? { ...base(cc), ...bw } : base(cc)), beat: () => bw, dwell: () => 0,
+    };
+    for (const b of v.beats ? v.beats(c, this.Y, el) : []) {
+      fig = 0;
+      bw = {};
+      for (const key of Object.keys(b)) if (key !== 'cue' && key !== 'rank' && key !== 'seg' && key !== 'run') bw[key] = b[key];
+      put(copy, b);
+      copy.classList.toggle('ranked', !!b.rank);
+      try {
+        if (b.seg != null && v.seg) v.seg(copy, b.seg, c, this.Y, ui, null);
+        if (b.run) b.run(copy, ui, null);
+        for (let k = 0; k < later.length && k < 24; k++) later[k]();
+      } catch (e) { /* what it says is still counted */ }
+      later.length = 0;
+      const now = wordsIn(copy);
+      r.beats.push(changedWords(was, now) + fig);
+      r.fin = now.length;
+      was = now;
+    }
+    return (this.readsOf[i] = r);
+  }
+
+  /** When chapter `i`'s own words are all in, as far as can be told before its figure lands: seconds after its lead. */
+  landGuess(i) {
+    const v = VIEW[this.list[i].id];
+    return Math.max(v.beatAt != null ? v.beatAt - AFTER : v.landAt ?? 2.5, this.reads(i).lastIn);
+  }
+
+  /** From one beat of chapter `i` to its next: the words turn over (LAND), then are read. */
+  step(i, k) {
+    const v = VIEW[this.list[i].id];
+    return Math.max(v.gap || GAP, LAND + BEAT_READ + WORD * (this.reads(i).beats[k] || 0));
+  }
+
+  /** From the last beat of chapter `i` until its last words have been read. */
+  dwell(i) { return LAND + dwellFor(this.reads(i).fin); }
+
+  /**
+   * Chapter `i`, with beats, whose own words are all in at `land` (seconds, on whatever clock `land` is on): when its
+   * first beat comes, when its last does, and when it ends (its last words read, and then its `tail`, if it has one,
+   * for the picture alone).
+   */
+  plan(i, land) {
+    const v = VIEW[this.list[i].id], r = this.reads(i);
+    const first = land + readFor(r.open);
+    let last = first;
+    for (let k = 0; k < r.beats.length - 1; k++) last += this.step(i, k);
+    return { first, last, end: last + this.dwell(i) + (v.tail ? Math.max(0, v.tail - TAIL) : 0) };
+  }
+
+  /** When the finale's lens is to go in on the wordmark (a little before its last words leave: returnedBeats). */
+  lensAt(i) {
+    const c = this.list[i];
+    if (!c) return 0;
+    const lead = c.setup ? LEAD : 0;
+    return this.plan(i, lead + this.landGuess(i)).last + this.dwell(i) - 1.2;
+  }
+
+  /** How long the chapter on screen runs, as far as is known now (its figure landing, or a clip's length, says). */
+  length() {
+    const v = this.view, c = this.chapter, S = this.stage;
+    if (!v) return 1;
+    return this.durOverride || (this.beats ? this.planned() : this.lead + (typeof v.dur === 'function' ? v.dur(c, this.Y, S && !S.pending ? S : null) : v.dur));
+  }
+
+  /**
+   * How long chapter `i` runs from its start when nothing is waited for first (the scrub's way in, scrub.js): the
+   * chapter on screen as it stands, one that has played as it ran, and any other as it is planned.
+   */
+  lengthOf(i) {
+    if (i === this.i && this.chapter) return this.length();
+    const c = this.list[i], v = c && VIEW[c.id];
+    if (!v) return 1;
+    const lead = c.setup ? LEAD : 0;
+    if (this.lengths[i]) return lead + this.lengths[i];
+    if (this.plans[i] == null) {
+      this.plans[i] = this.reads(i).beats.length ? this.plan(i, this.landGuess(i)).end
+        : typeof v.dur === 'function' ? v.dur(c, this.Y, null) : v.dur;
+    }
+    return lead + this.plans[i];
+  }
+
+  /** The chapter's own clock run on by `dt` with nobody watching (the scrub, scrub.js): its waits, counts and beats. */
+  run(dt) {
+    this.advance(dt);
+    const v = this.view;
+    if (!v) return;
+    this.elapsed += dt;
+    if (this.beats) {
+      if (this.beatK < 0 && this.beatNext === Infinity && this.elapsed > this.lead + (v.landAt ?? 2.5) + 2.5) this.armBeats();
+      // (Each beat on its own time, however long the step: the next is counted from when this one was due.)
+      while (this.elapsed >= this.beatNext) {
+        const due = this.beatNext, k = this.beatK;
+        this.playBeat();
+        if (this.beatK === k) break;
+        if (this.beatNext !== Infinity) this.beatNext += due - this.elapsed;
+      }
+    }
+  }
+
+  /**
+   * How long the chapter's clock can run on from here before anything on it changes by itself: its next beat, its
+   * next wait, now if a figure is counting or its beats are still to be set. (The scrub, scrub.js, takes long steps
+   * over the stretches between.)
+   */
+  calm() {
+    if (this.beats && this.beatK < 0 && this.beatNext === Infinity) return 0;
+    let t = this.beatNext - this.elapsed;
+    for (let k = 0; k < this.tweens.length; k++) if (!this.tweens[k].done) return 0;
+    for (let k = 0; k < this.waits.length; k++) { const w = this.waits[k]; if (!w.fired && w.t < t) t = w.t; }
+    return t;
+  }
+
+  /** The chapter's clock put back `d` seconds over a stretch where nothing happened (the scrub: see `fires`). */
+  rewind(d) {
+    this.elapsed -= d;
+    for (let k = 0; k < this.waits.length; k++) if (!this.waits[k].fired) this.waits[k].t += d;
   }
 
   /** The chapter's figure is in: its beats begin shortly, and now its length is known. */
   armBeats() {
     if (!this.beats || this.beatK >= 0 || this.beatNext !== Infinity) return;
-    const v = this.view;
-    // (Never before the chapter's own words have had the screen a moment: a figure can land under the setup sentence.)
-    this.beatNext = Math.max(this.elapsed + AFTER, this.lead + 2.2);
-    this.durOverride = this.beatNext + (this.beats.length - 1) * (v.gap || GAP) + (v.tail || TAIL);
+    // (Read from when the last of its words is in, not before: a figure can land under the setup sentence.)
+    const p = this.plan(this.i, Math.max(this.elapsed, this.lead + this.reads(this.i).lastIn));
+    this.beatNext = p.first;
+    this.durOverride = p.end;
   }
 
   /** The next beat: new words (the figure counting on to its next number), and the stage pointing at what it is about. */
@@ -912,7 +1150,7 @@ export class Story {
     if (this.handOn && this.beatWait < 2.4) { this.beatWait += 0.3; this.beatNext += 0.3; if (this.durOverride) this.durOverride += 0.3; return; }
     const v = this.view, c = this.chapter, S = this.stage, el = this.slidesEl.children[this.i];
     const k = ++this.beatK, b = this.beats[k];
-    this.beatNext = k + 1 < this.beats.length ? this.elapsed + (v.gap || GAP) : Infinity;
+    this.beatNext = k + 1 < this.beats.length ? this.elapsed + this.step(this.i, k) : Infinity;   // (when these have been read)
     const words = {};
     for (const key of Object.keys(b)) if (key !== 'cue' && key !== 'rank' && key !== 'seg' && key !== 'run') words[key] = b[key];
     if (words.count) words.count = { to: words.count.to, fmt: words.count.fmt };   // put back from wherever the figure is then
@@ -920,13 +1158,15 @@ export class Story {
     el.dataset.beaten = '1';
     this.say(el, b);
     el.classList.toggle('ranked', !!b.rank);
-    if ('cue' in b && S && !S.pending && S.shot && S.shotName === this.want[0] && S.shot.cue) {
-      S.shot.cue(S, b.cue);
+    // (The scrub running the words on alone, scrub.js, leaves the set be: it is put back, cues and all, after.)
+    const set = this.seeking === 'words' ? null : S;
+    if ('cue' in b && set && !set.pending && set.shot && set.shotName === this.want[0] && set.shot.cue) {
+      set.shot.cue(set, b.cue);
       // What the reel has just done, a hand can do: a touch shows where.
-      if (b.cue != null && S.shot.spot && !this.reduced) this.ghost = { t: 0, wait: 0, at: null };
+      if (b.cue != null && set.shot.spot && !this.reduced) this.ghost = { t: 0, wait: 0, at: null };
     }
-    if (b.seg != null && v.seg) { this.seg = b.seg; v.seg(el, b.seg, c, this.Y, this.ui(), S); }
-    if (b.run) b.run(el, this.ui(), S);
+    if (b.seg != null && v.seg) { this.seg = b.seg; v.seg(el, b.seg, c, this.Y, this.ui(), set); }
+    if (b.run) b.run(el, this.ui(), set);
   }
 
   /**
@@ -968,7 +1208,7 @@ export class Story {
         m.dataset.value = w.value ?? '';                             // what a count from here starts at (the clock's hour)
       }
     }
-    if (!quiet && el === this.slidesEl.children[this.i]) this.band();   // the stage hears of the words to come now, not when they land
+    if (!quiet && !this.seeking && el === this.slidesEl.children[this.i]) this.band();   // the stage hears of the words to come now, not when they land
   }
 
   /**
@@ -977,7 +1217,8 @@ export class Story {
    * its way out, it comes back with the latest.
    */
   swap(n, html, delay = 0) {
-    if (this.reduced || !n.animate) { n.innerHTML = html; return; }
+    // (Run on by the scrub, scrub.js, the words are simply what they would be by then.)
+    if (this.reduced || this.seeking || !n.animate) { n.innerHTML = html; return; }
     n._next = html;
     if (n._out) return;
     n._out = n.animate(
@@ -1047,11 +1288,17 @@ export class Story {
    */
   fit(el = this.slidesEl.children[this.i]) {
     if (!el) return;
-    const column = this.slidesEl.clientWidth;
-    el.querySelectorAll('[data-fit]').forEach((t) => {
+    // (A figure is measured once for each thing it says at each size of window, and set from memory after: the scrub,
+    // scrub.js, has a chapter's beats say their figures over and over.)
+    const memo = el._fits || (el._fits = new Map()), win = `${innerWidth}x${innerHeight}`;
+    let column = 0;
+    el.querySelectorAll('[data-fit]').forEach((t, n) => {
+      const key = `f${n}|${t.dataset.final}|${t.dataset.from || ''}|${win}`;
+      if (memo.has(key)) { t.style.fontSize = memo.get(key); return; }
       const box = t.closest('.fitbox');
       const avail = box ? box.clientWidth : 0;
       if (!avail) return;
+      if (!column) column = this.slidesEl.clientWidth;
       t.style.fontSize = '';
       const keep = t.dataset.final != null ? t.innerHTML : null;
       if (keep != null) t.innerHTML = digitize(t.dataset.final);
@@ -1063,15 +1310,19 @@ export class Story {
       if (t.dataset.max) size = Math.min(size, (column * Number(t.dataset.max)) / 100);
       t.style.fontSize = `${Math.floor(size * 10) / 10}px`;
       if (keep != null) t.innerHTML = keep;
+      memo.set(key, t.style.fontSize);
     });
     // Room under (and over) each figure for the letters that hang out of its box: see reach(). A figure that counts
     // is measured at what it ends on, with every digit it passes through.
-    el.querySelectorAll('.mega').forEach((t) => {
+    el.querySelectorAll('.mega').forEach((t, n) => {
       if (t.closest('.pin')) return;                           // pinned to the stage, with nothing set under it
       const text = (t.dataset.final != null ? t.dataset.final : t.textContent) + (t.hasAttribute('data-count') ? '0123456789,' : '');
+      const key = `m${n}|${text}|${t.style.fontSize}|${win}`, had = memo.get(key);
+      if (had) { t.style.marginBottom = had[0]; t.style.marginTop = had[1]; return; }
       const k = reach(t, text), air = k.size * 0.035;
       t.style.marginBottom = k.under > -air ? `${Math.ceil(k.under + air)}px` : '';
       t.style.marginTop = k.over > 0 ? `${Math.ceil(k.over)}px` : '';
+      memo.set(key, [t.style.marginBottom, t.style.marginTop]);
     });
     // The index: tell the grid how many rows it has, so it can share out the height.
     const grid = el.classList.contains('s-index') ? el.querySelector('.cc-grid') : null;
@@ -1121,6 +1372,7 @@ export class Story {
     this.type = type;
     this.active = true;
     this.list = chapters(Y, { type }).filter((c) => VIEW[c.id]);
+    this.lengths = []; this.plans = []; this.readsOf = [];
     this.ticksEl.innerHTML = this.list.map((c, i) =>
       `<button class="tick" data-act="tick" data-i="${i}" data-n="${i + 1}" aria-label="${esc(c.kicker)}"><i><b></b></i></button>`).join('');
     const setup = (c) => (c.setup ? `<div class="setup"><p class="setup-line">${esc(c.setup[0])}</p>${c.setup[1] ? `<p class="setup-sub">${esc(c.setup[1])}</p>` : ''}</div>` : '');
@@ -1174,15 +1426,19 @@ export class Story {
    * page's own requestAnimationFrame is paused.
    */
   advance(dt) {
+    // (`fires` and `moving` say whether anything happened on the way: the scrub, scrub.js, goes back over a stretch
+    // where nothing did without starting the chapter again.)
+    this.moving = false;
     for (let k = 0; k < this.waits.length; k++) {
       const w = this.waits[k];
       if (w.fired) continue;
       w.t -= dt;
-      if (w.t <= 0) { w.fired = true; w.fn(); }
+      if (w.t <= 0) { w.fired = true; this.fires = (this.fires || 0) + 1; w.fn(); }
     }
     for (let k = 0; k < this.tweens.length; k++) {
       const tw = this.tweens[k];
       if (tw.done) continue;
+      this.moving = true;
       let p;
       if (tw.meter && this.stage && !this.stage.spatial && this.stage.shot) {
         p = this.stage.pending ? 0 : this.stage.meter;       // the stage is counting; follow it
@@ -1196,9 +1452,10 @@ export class Story {
       if (tw.live) this.stage.captionBig(text);
       // The count is heard as well as seen: a tick for each step it climbs, a note where it lands.
       // The note comes when the figure stops changing, which with a long ease is well before the tween ends.
+      // (Not while the scrub runs the clock on: scrub.js. A count it passes through is seen, not heard.)
       const step = Math.floor(p * tw.steps);
-      if (step > tw.k) { tw.k = step; if (!tw.landed) this.cb.onStep && this.cb.onStep(p); }
-      if (!tw.landed && p > 0.5 && text === (tw.end ?? (tw.end = tw.fmt(tw.to)))) { tw.landed = true; this.cb.onLand && this.cb.onLand(); if (tw.main) this.armBeats(); }
+      if (step > tw.k) { tw.k = step; if (!tw.landed && !this.seeking) this.cb.onStep && this.cb.onStep(p); }
+      if (!tw.landed && p > 0.5 && text === (tw.end ?? (tw.end = tw.fmt(tw.to)))) { tw.landed = true; if (!this.seeking) this.cb.onLand && this.cb.onLand(); if (tw.main) this.armBeats(); }
       if (p >= 1) { tw.done = true; tw.onDone && tw.onDone(); }
     }
   }
@@ -1225,7 +1482,7 @@ export class Story {
       say: (el, w, o) => this.say(el, w, o),
       swap: (n, html) => this.swap(n, html),
       /** Reach this chapter's shot, if it is the one on stage (it is not while the stage is still cutting to it). */
-      shot: (name, fn) => { const S = this.stage; if (S && !S.pending && S.shot && S.shotName === name) fn(S.shot, S); },
+      shot: (name, fn) => { const S = this.stage; if (S && !S.pending && S.shot && S.shotName === name && this.seeking !== 'words') fn(S.shot, S); },
       /** Keep the chapter up for this many seconds (a clip's length, say). */
       holdFor: (sec) => { this.durOverride = this.lead + sec; },
       /** Count up over time. */
@@ -1239,7 +1496,8 @@ export class Story {
   }
 
   buzz(ms) {
-    // Haptics need a real tap first; skip quietly otherwise.
+    // Haptics need a real tap first; skip quietly otherwise. (And none while the scrub runs the clock on.)
+    if (this.seeking) return;
     if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(ms);
   }
 
@@ -1363,19 +1621,32 @@ export class Story {
     });
   }
 
-  go(i) {
+  /**
+   * Go to chapter `i`. `quick` is the scrub's way in (scrub.js): a cut. The chapter on screen is simply gone, nothing
+   * travels, the stage cuts at once, the chapter starts from its own words again even if it is the one on screen, and
+   * nothing is heard (the scrub says where it has got to once the hand lets go). `keep` leaves the stage as it stands:
+   * the same chapter from its start, its set to be put back by the scrub.
+   */
+  go(i, { quick = false, keep = false } = {}) {
     if (i < 0 || i > this.list.length || this.frozen) return;
     this.clear();
     this.probe(null);
     const els = this.slidesEl.children;
+    if (quick) {
+      for (const l of this.leavings) this.gone(l.el, l.anims);
+      this.leavings = [];
+      if (this.i >= 0 && els[this.i] && this.i !== i) { els[this.i].setAttribute('aria-hidden', 'true'); this.gone(els[this.i]); }
+      clearTimeout(this.leapT);
+      this.root.classList.remove('leap');
+    }
     // (Wanted again while it is still on its way out, a chapter comes back from its start.)
     const back = this.leavings.findIndex((l) => l.el === els[i]);
     if (back >= 0) { const [l] = this.leavings.splice(back, 1); this.gone(l.el, l.anims); void l.el.offsetWidth; }
     // The chapter on screen lets go of its words, and this one waits for them (HAND, above).
-    const hand = this.i >= 0 && els[this.i] && this.i !== i && this.leave(els[this.i]) ? HAND : 0;
+    const hand = !quick && this.i >= 0 && els[this.i] && this.i !== i && this.leave(els[this.i]) ? HAND : 0;
     // Anything but going on by one (a case opened, a slash or the line tapped, going back) moves the slashes and the
     // line a long way at once: they travel there instead of snapping (styles.css #story.leap).
-    if (this.i >= 0 && i !== this.i + 1) {
+    if (!quick && this.i >= 0 && i !== this.i + 1) {
       this.root.classList.add('leap');
       clearTimeout(this.leapT);
       this.leapT = setTimeout(() => this.root.classList.remove('leap'), 1000);
@@ -1385,6 +1656,7 @@ export class Story {
     this.hold = 0; this.seg = 0; this.feat = 0; this.focused = false; this.handOn = false; this.durOverride = 0;
     this.touch = 0; this.ghost = null; this.ghostEl.style.opacity = '0'; this.root.classList.remove('touching');
     this.beats = null; this.beatK = -1; this.beatNext = Infinity; this.beatWords = null; this.beatWait = 0;
+    this.reading = false; this.wordsAt = 0;                  // (a cursor resting where these words will be is looked at again: tick)
     if (this.i >= 0 && els[this.i]) els[this.i].querySelectorAll('video').forEach((v) => v.pause());
     const next = this.list[i];
     this.lead = (next && next.setup ? LEAD : 0) + hand;
@@ -1393,9 +1665,13 @@ export class Story {
     const wait = hand && this.stage ? Math.max(0, hand + CUT - (this.stage.dip || CUT)) : 0;
     const el = els[i];
     el.classList.remove('landed', 'held', 'out', 'probing', 'ranked', 'picked');
-    // Its beats left it saying something else last time: start from its own words again.
+    // Its beats left it saying something else last time: start from its own words again. (The scrub always does: it
+    // may be taking the chapter back to its start from anywhere in it.)
+    // (The scrub starts a chapter again as often as every frame: its words are set to their size once for this window,
+    // kept, and put back as they were. See fit, below.)
+    const fitted = quick && el._fitHtml != null && el._fitW === innerWidth && el._fitH === innerHeight;
     if (el._fresh == null) el._fresh = el.innerHTML;
-    else if (el.dataset.beaten) { el.innerHTML = el._fresh; delete el.dataset.beaten; }
+    else if (el.dataset.beaten || quick) { el.innerHTML = fitted ? el._fitHtml : el._fresh; delete el.dataset.beaten; }
     el.classList.toggle('pre', this.lead > 0);
     el.style.setProperty('--lead', `${this.lead * 1000}ms`);
     el.style.setProperty('--in', `${hand * 1000}ms`);        // how much of that is waiting for the last chapter's words
@@ -1406,9 +1682,10 @@ export class Story {
     this.root.dataset.slide = c ? c.id : 'index';
     this.root.classList.toggle('can-share', !!c);            // every chapter can be posted (see shareOf)
     this.root.classList.toggle('at-index', !c);
-    if (this.dive) this.dive.chapter(c, this.Y);
+    if (this.dive && !(quick && keep)) this.dive.chapter(c, this.Y);
     this.paintTicks();
-    this.cb.onChapter && this.cb.onChapter({ i, id: c ? c.id : 'index', lead: this.lead });
+    if (!quick) this.cb.onChapter && this.cb.onChapter({ i, id: c ? c.id : 'index', lead: this.lead });
+    if (quick && !keep && this.stage) this.stage.cutNext = true;   // the stage cuts at once (scene.js go)
 
     if (!c) {
       // The index: every chapter as a card in a case, on an arc. It opens on the type, which is who they are.
@@ -1427,11 +1704,11 @@ export class Story {
     }
     const v = VIEW[c.id];
     this.caption = { kicker: c.kicker, big: c.big, bigLabel: '', quote: c.line, bigSerif: c.id === 'standing' };
-    this.fit(el);
-    this.setShot(v.shot(c, this.Y), el, wait);
+    if (!fitted) { this.fit(el); if (quick) { el._fitHtml = el.innerHTML; el._fitW = innerWidth; el._fitH = innerHeight; } }
+    if (!keep) this.setShot(v.shot(c, this.Y, this), el, wait);
     this.beats = v.beats ? v.beats(c, this.Y, el) : null;
     if (this.beats && !this.beats.length) this.beats = null;
-    if (this.beats && v.beatAt != null) { this.beatNext = this.lead + v.beatAt; this.durOverride = this.planned(v); }
+    if (this.beats && v.beatAt != null) { const p = this.plan(i, this.lead + this.landGuess(i)); this.beatNext = p.first; this.durOverride = p.end; }
     v.enter && v.enter(el, this.ctx(), c);
     this.cb.onMood && this.cb.onMood(v.mood ?? 0.14);
     this.stage && this.stage.setCaption(this.caption);
@@ -1520,9 +1797,15 @@ export class Story {
     this.go(Math.max(0, this.i - 1));
   }
 
+  /** The line along the bottom: the chapters behind, and this one as far as it has got (as a timeline: scrub.js). */
+  line(p) {
+    if (this.bar) this.bar.paint(this.i, p);
+    else this.lineEl.style.setProperty('--p', (Math.min(this.list.length, this.i + p) / Math.max(1, this.list.length)).toFixed(4));
+  }
+
   /** Each slash fills from the bottom as its chapter plays. */
   paintTicks(p = 0) {
-    this.lineEl.style.setProperty('--p', (Math.min(this.list.length, this.i + p) / Math.max(1, this.list.length)).toFixed(4));
+    this.line(p);
     const ticks = this.ticksEl.children;
     for (let k = 0; k < ticks.length; k++) {
       const v = k < this.i ? 1 : k === this.i ? p : 0;
@@ -1533,6 +1816,10 @@ export class Story {
 
   tick(dt) {
     if (!this.active || this.frozen) return;                 // frozen: the share sheet is open over it
+    // A hand on the line along the bottom (scrub.js): the chapter stands where it has been taken to, as the stage
+    // does, until it is let go.
+    const held = !!(this.bar && this.bar.held);
+    if (held) dt = 0;
     for (let k = this.leavings.length - 1; k >= 0; k--) {
       const l = this.leavings[k];
       if ((l.t -= dt) <= 0) { this.leavings.splice(k, 1); this.gone(l.el, l.anims); }
@@ -1542,7 +1829,7 @@ export class Story {
     // with a figure that grows, and with the window.
     if ((this.bandT = (this.bandT || 0) + dt) > 0.2) { this.bandT = 0; this.band(); }
     const c = this.chapter;
-    if (!c) return;
+    if (!c) { this.cue(null); return; }
     const v = VIEW[c.id];
     // Type that is pinned to the shot follows the camera every frame.
     const S = this.stage;
@@ -1551,12 +1838,18 @@ export class Story {
     }
     if (this.dive) this.dive.tick();
     this.ghostStep(dt);
-    if (this.paused || this.diving || this.overlay) return;  // diving: the deep dive is open over it; overlay: the menu or Ask
-    if (this.hold > 0) { this.hold -= dt; return; }          // a hand is on something: wait (but not for ever)
+    // (A cursor that rests where the words are changing, or have gone: whether it is still on them.)
+    if (this.mouse.on && performance.now() - this.wordsAt > 250) this.reading = this.onWords(this.mouse.x, this.mouse.y);
+    if (this.diving || this.overlay || held) { this.cue(null); return; }   // diving: the deep dive is open over it; overlay: the menu or Ask
+    // A hand holds the reel, and the line over the bar says so: a finger held down (or turning something), a cursor
+    // resting on the words (bind), something on stage being held (and a while after, not for ever).
+    if (this.paused || this.reading) { this.cue('held'); return; }
+    if (this.hold > 0) { this.hold -= dt; this.cue('held'); return; }
     // Someone has just touched the scene (a tap it answered, a drag, a cursor going from thing to thing): the year's
     // clock stops while they do, and for a breath after, so nobody is moved on mid-look.
-    if (this.touch > 0) { this.touch -= dt; if (this.touch <= 0) this.root.classList.remove('touching'); return; }
-    const dur = this.durOverride || (this.beats ? this.planned(v) : this.lead + (typeof v.dur === 'function' ? v.dur(c, this.Y, S && !S.pending ? S : null) : v.dur));
+    if (this.touch > 0) { this.touch -= dt; if (this.touch <= 0) this.root.classList.remove('touching'); this.cue('held'); return; }
+    const dur = this.length();
+    if (this.durOverride || !this.beats) this.lengths[this.i] = dur - this.lead;   // (what the scrub maps this chapter's stretch of the line to)
     this.elapsed += dt;
     if (this.beats) {
       // The count never said it landed (the stage was away, say): start the beats anyway.
@@ -1565,7 +1858,16 @@ export class Story {
     }
     const p = Math.min(1, this.elapsed / dur);
     this.ticksEl.children[this.i].firstChild.firstChild.style.transform = `scaleY(${p})`;
-    this.lineEl.style.setProperty('--p', ((this.i + p) / Math.max(1, this.list.length)).toFixed(4));
+    this.line(p);
+    // The last CUE seconds: the line over the bar says what is next, and the last of this chapter drains away.
+    this.cue(dur - this.elapsed < CUE ? 'next' : null, (dur - this.elapsed) / CUE);
     if (p >= 1) this.next();
+  }
+
+  /** The line over the bar (scrub.js): what comes next as a chapter runs out, or that a hand holds the reel. */
+  cue(state, q = 0) {
+    if (!this.bar || !this.bar.cue) return;
+    const c = this.list[this.i + 1];
+    this.bar.cue(state, q, c ? c.kicker : 'All chapters');
   }
 }

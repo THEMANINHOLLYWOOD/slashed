@@ -889,6 +889,8 @@ export class Together {
     if (!st || this.w !== 'reel' || !st.active) return;
     // (a chapter changed by a hand, not by the reel running on: for a while it is theirs, and nobody else's leads it)
     if (st.i !== this.rlI) { if (!this.rlGo && this.rlI !== -1 && this.now - this.rlHand < 1.5) this.rlNav = this.now; this.rlI = st.i; }
+    // (and so is the reel scrubbed along its line, story.js `scrubT`: within a chapter too, and however long the drag)
+    if (performance.now() - (st.scrubT || -1e9) < 500) this.rlNav = this.now;
     const others = this.here('reel').some((p) => !p.bot && p.id !== this.id);
     if (!others) return;
     if (this.drives('reel')) {
@@ -904,7 +906,7 @@ export class Together {
       if (R.i < st.count + 1) { this.rlGo = true; try { st.go(R.i); } finally { this.rlGo = false; } this.rlI = st.i; }
       return;
     }
-    if (st.paused || st.overlay || st.diving || st.hold > 0 || st.touch > 0) return;
+    if (st.paused || st.reading || st.overlay || st.diving || st.hold > 0 || st.touch > 0) return;
     const d = R.e + (this.now - R.t) - st.elapsed;
     if (Math.abs(d) > 6) st.elapsed += d;                           // far out (a slow phone): there at once
     else st.elapsed += Math.max(-1, Math.min(1, d)) * 0.3 * dt;     // close: a little faster or slower until level

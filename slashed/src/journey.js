@@ -21,6 +21,7 @@
 import { account, MONTHS, MONTHS_LONG } from './data.js';
 import { usd, usdCompact, usdShort, num, pct, hourShort, esc, digitize, ease } from './util.js';
 import { loadOwn, saveOwn, rideFor, suggest, draft, draftOf, newUid, MAX_OWN, WORDS } from './ownstops.js';
+import { rideBar } from './scrub.js';   // the line along the bottom as a timeline to drag the train along: remove this line and the `rideBar` one below for the plain line
 
 const DWELL = 8.6;            // seconds a stop holds before the train moves on: its words, then the lens goes in and its act plays out
 const HOLD = 4;               // …and how long it goes on waiting after a hand has been on the picture
@@ -467,7 +468,9 @@ export class Journey {
       own: q('.jy-own'), ownBody: q('.jo-body'), ownForm: q('.jo-form'), ownIn: q('.jo-in'), ownSend: q('.jo-send') };
     this.keys = { up: false, down: false, left: false, right: false, run: false };
     this.drive = null;              // driving: { v (stops a second), press, hold, stopAt, b, halt, idle, auto }
+    this.scrubbing = false;         // a hand on the line along the bottom: the train goes where it is taken (scrub.js)
     this.bind();
+    this.bar = typeof rideBar === 'function' ? rideBar(this) : null;
   }
 
   bind() {
@@ -546,8 +549,9 @@ export class Journey {
       else if (a === 'tick') this.go(Number(b.dataset.i));
       else if (a === 'again') this.go(0);
       else if (a.startsWith('own-')) this.ownAct(a.slice(4), Number(b.dataset.i));
-      else if (a === 'line') {
-        // The rail along the bottom is the whole ride: a tap on it goes to the stop at that point.
+      else if (a === 'line' && !this.bar) {
+        // The rail along the bottom is the whole ride: a tap on it goes to the stop at that point. (As a timeline,
+        // scrub.js, it takes its own presses.)
         const rr = b.getBoundingClientRect();
         this.go(Math.floor(((e.clientX - rr.left) / Math.max(1, rr.width)) * this.n));
       }
@@ -1235,8 +1239,10 @@ export class Journey {
     const live = !!S && S.shotName === 'rails' && !S.pending;
     if (S && !live) return;                       // the ride waits for the stage to cut to it
 
-    // A hand on the picture (pressed for more than a moment, or turning it), and a few seconds after it has gone.
-    const busy = !!this.down && (this.down.drag || performance.now() - this.down.t > 220);
+    // A hand on the picture (pressed for more than a moment, or turning it), and a few seconds after it has gone. (Or
+    // on the line along the bottom, scrub.js: the train goes where the knob takes it, and nothing else moves it.)
+    const busy = (!!this.down && (this.down.drag || performance.now() - this.down.t > 220)) || this.scrubbing;
+    if (this.scrubbing) this.move = null;
     // (Out of the train the lens stays where a hand has left it: that is where they are standing.)
     if (!this.down && this.hold > 0) { this.hold -= dt; if (this.hold <= 0 && !this.out) this.letGo(); }
     const held = busy || this.hold > 0;
@@ -1252,8 +1258,8 @@ export class Journey {
       this.goal = m.from + (m.to - m.from) * sine(p);
       if (p >= 1) this.move = null;
     }
-    // …and where it is: it never jumps to its goal, it rolls there.
-    this.pos += (this.goal - this.pos) * (1 - Math.exp(-7 * dt));
+    // …and where it is: it never jumps to its goal, it rolls there. (Closer behind a knob being dragged.)
+    this.pos += (this.goal - this.pos) * (1 - Math.exp(-(this.scrubbing ? 12 : 7) * dt));
     if (live) {
       S.state.pos = this.pos;
       // The set keeps clear of the words above it (see `st.cap` in rails.js).
@@ -1288,7 +1294,7 @@ export class Journey {
     // The caption belongs to a stop: it leaves as the train pulls out and the next one arrives with it.
     const c = this.cap;
     // (Stops the train only runs through on a longer trip keep quiet.)
-    const passing = (!!this.move && near !== this.at) || (!!this.drive && this.drive.v > 0);
+    const passing = (!!this.move && near !== this.at) || (!!this.drive && this.drive.v > 0) || this.scrubbing;
     // The words come and go on the cut: the stage says which stop its shot belongs to (`zone`, rails.js).
     const zone = live ? S.state.zone ?? -1 : off < 0.2 ? near : -1;
     const want = !passing ? zone : -1;
@@ -1370,8 +1376,9 @@ export class Journey {
         const p = i < this.at ? 1 : i === this.at ? part : 0;
         this.fills[i].style.transform = `scaleY(${p.toFixed(3)})`;
       }
-      // The rail: the stops behind, and this one as it is held.
-      this.$.rail.style.setProperty('--p', (this.done ? 1 : (Math.min(this.pos, this.n - 1) + part) / this.n).toFixed(4));
+      // The rail: the stops behind, and this one as it is held. (As a timeline, scrub.js: a segment a stop.)
+      if (this.bar) this.bar.paint(this.done ? this.n : this.at, part);
+      else this.$.rail.style.setProperty('--p', (this.done ? 1 : (Math.min(this.pos, this.n - 1) + part) / this.n).toFixed(4));
     }
 
     for (const tw of this.tweens) {

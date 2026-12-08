@@ -1035,6 +1035,9 @@ export class CardScene {
   // ------------------------------------------------------------ frame
 
   update(dt) {
+    // Held where the reel's scrub has taken it (story.js, scrub.js): no time passes on the set, and it is drawn as it
+    // stands. The scrub moves it on itself, with `run`.
+    if (this.still) dt = 0;
     this.time += dt;
     this.el += dt;
     const t = this.time;
@@ -1175,6 +1178,16 @@ export class CardScene {
     this.scene.environmentIntensity = L.env;
 
     if (!this.blind) this.draw();                            // `blind`: time passes, nothing is painted
+  }
+
+  /**
+   * The shot on stage run on by `dt` with nobody watching (the reel's scrub, scrub.js, in coarse steps): its lens, its
+   * set and its lights move as they would, nothing is painted, and the frame rate it keeps is not judged by it.
+   */
+  run(dt) {
+    const still = this.still, blind = this.blind, last = this.lastT;
+    this.still = false; this.blind = true; this.lastT = 0;
+    try { this.update(dt); } finally { this.still = still; this.blind = blind; this.lastT = last; }
   }
 
   /**

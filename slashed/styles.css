@@ -184,6 +184,10 @@ body.no-3d .slash-it { bottom: 46vh; }
 .reel-chrome { position: absolute; inset: 0; z-index: 5; pointer-events: none; transition: opacity .3s; }
 .reel-chrome > * { pointer-events: auto; }
 #story.held .reel-chrome { opacity: .2; }
+/* (…all but the line over the timeline, which says that it is held: menu.css .pl-next) */
+#story.held .reel-chrome:has(.pline.seg) { opacity: 1; }
+#story.held .reel-chrome:has(.pline.seg) > :not(.pline), #story.held .pline.seg .pl-track { opacity: .2; }
+.reel-chrome > .ticks { transition: opacity .3s; }
 .ticks { position: absolute; top: calc(var(--sat) + 14px); left: calc(var(--pad) - 4px); display: flex; }
 .reel-chrome .ticks { left: max(calc(var(--pad) - 4px), calc((100% - var(--col)) / 2 + var(--pad) - 4px)); }
 /* A slash every 17px (20px on a wide screen): at 12 the two-figure numbers under them (10 to 14) ran together. */
@@ -449,9 +453,9 @@ body.no-3d .slash-it { bottom: 46vh; }
 .ghost b { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .8); opacity: 0; }
 body.spatial .ghost { display: none; }
 /* Someone is touching the scene: the year's clock holds its breath. */
-#story.touching .pline i { animation: held-breath 1.5s ease-in-out infinite; }
+#story.touching .pline i, #story.touching .pl-seg.now i { animation: held-breath 1.5s ease-in-out infinite; }
 /* A jump through the year (story.js go): the line and the slashes travel to where it lands. */
-#story.leap .pline i, #story.leap .tick b { transition: transform .9s var(--ease-io); }
+#story.leap .pline i, #story.leap .pl-seg i, #story.leap .tick b { transition: transform .9s var(--ease-io); }
 @keyframes held-breath { 50% { opacity: .42; } }
 
 .probe {
