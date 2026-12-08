@@ -24,6 +24,9 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // Its sizes, in the set's own units: a coach is 0.95 long and 0.5 to its roof, a stop's page 6.6 across. It stands
 // 0.39 to the top of its hat: a little under the cab's roof.
 const FOOT = 0.016, SHIN = 0.046, THIGH = 0.044, PELVIS = 0.012, TORSO = 0.094, NECK = 0.012;
+// Where the shoulders stand out from the middle: beyond the coat's widest edge (0.041, at its top) by the upper arm's
+// own thickness and a little more, so an arm hanging straight down clears it (see `ROOM`, below `posed`).
+const SHOULDER = 0.053;
 const RAD = 0.055;                          // the room it takes on the ground
 const WALK = 0.42, RUN = 1.15;              // its two paces, units a second
 const STRIDE = [0.2, 0.36];                 // ground covered by one cycle of the legs at each
@@ -92,7 +95,7 @@ function buildFigure(C, cast, owned) {
   const mark = add(new THREE.BoxGeometry(0.004, 0.044, 0.008), M.foil, chest, 0.025, TORSO * 0.55, 0, false);
   mark.rotation.x = -0.5;                                  // the slash, as it reads from in front
   const arms = [1, -1].map((s) => {
-    const sh = joint(chest, 0, TORSO - 0.013, s * 0.047);
+    const sh = joint(chest, 0, TORSO - 0.013, s * SHOULDER);
     add(prism(0.0105, 0.0095, 0.048), M.coat, sh);
     const el = joint(sh, 0, -0.048, 0);
     add(prism(0.0095, 0.0085, 0.042), M.coat, el);
@@ -128,6 +131,7 @@ function buildFigure(C, cast, owned) {
   // What this one wears and carries (cast.js).
   k.add = add; k.joint = joint;
   F.gear = cast ? cast.build(k, F) : {};
+  F.worn = wornOf(F);
   return F;
 }
 
@@ -153,7 +157,7 @@ class Walker {
     this.gear = this.fig.gear;
     // How it moves between the poses: its speed a moment ago and how fast that is changing (it leans into a start
     // and rocks back from a stop), how fast it is turning, what it does when left standing, and its blinks.
-    this.acc = 0; this.vPrev = 0; this.yawRate = 0; this.yawPrev = 0; this.turnE = 0; this.sway = { x: 0, v: 0 };
+    this.acc = 0; this.vPrev = 0; this.yawRate = 0; this.yawPrev = 0; this.turnE = 0; this.turnS = 0; this.sway = { x: 0, v: 0 };
     this.still = 0; this.fid = null; this.fidLast = null; this.fidK = 0; this.fidN = 0;
     this.blinkT = 2; this.blink = 9; this.S = null;
     this.P = new Float32Array(NP); this.Q = new Float32Array(NP);
@@ -797,7 +801,7 @@ class Walker {
       P[WIND] = clamp(Math.abs(st.vel) / 4.5);
       if (this.whistle > 0) {
         const k = Math.sin(Math.PI * (1 - this.whistle));
-        P[SW] = lerp(P[SW], 2.75, k); P[ELB] = lerp(P[ELB], 0.3, k); P[OUT] = lerp(P[OUT], -0.12, k); P[HZ] += 0.2 * k;
+        P[SW] = lerp(P[SW], 2.75, k); P[ELB] = lerp(P[ELB], 0.3, k); P[OUT] = lerp(P[OUT], 0.15, k); P[HZ] += 0.2 * k;
       }
       if (this.lever) this.lever.rotation.z = 0.3 - 0.75 * this.thr;
       this.blinks(dt);
@@ -823,7 +827,9 @@ class Walker {
     // It leans into setting off and rocks back as it pulls up (a spring, so it settles past and back), and its head
     // goes round to where it is turning before its body does.
     P[LEAN] += spring(this.sway, clamp(-this.acc * 0.045, -0.16, 0.16), dt, 140, 9);
-    P[HY] += clamp(this.turnE, -0.9, 0.9) * 0.5; P[TWIST] += clamp(this.turnE, -0.9, 0.9) * 0.15;
+    // (Eased: a new heading comes all at once, and the head would snap round to it.)
+    this.turnS += (clamp(this.turnE, -0.9, 0.9) - this.turnS) * damp(10, dt);
+    P[HY] += this.turnS * 0.5; P[TWIST] += this.turnS * 0.15;
     if (this.cast && this.cast.carry) this.cast.carry(P, this.gear, this);
     // Where it looks: at what it has just hit, or something near it that can be touched, or about.
     const B = st.books[this.i], X = this.X;
@@ -856,7 +862,7 @@ class Walker {
       Q[HIP] = lerp(0.8, 0.3, u); Q[HIP + 1] = lerp(0.2, -0.05, u);
       Q[KNEE] = lerp(1.35, 0.45, u); Q[KNEE + 1] = lerp(0.75, 0.3, u);
       Q[SW] = lerp(2.5, 1.1, u); Q[SW + 1] = lerp(2.1, 1.2, u);
-      Q[OUT] = lerp(-0.3, -0.95, u); Q[OUT + 1] = lerp(0.3, 0.95, u);
+      Q[OUT] = lerp(0.15, -0.95, u); Q[OUT + 1] = lerp(-0.15, 0.95, u);       // (up beside its head, then out wide)
       Q[ELB] = Q[ELB + 1] = lerp(0.3, 0.2, u);
       Q[LEAN] = lerp(-0.14, 0.02, u) - 0.2 * this.runK;
       Q[SQ] = lerp(1.07, 0.99, u);
@@ -943,8 +949,11 @@ class Walker {
  *  the business is (cast.js), folded from the same card. `owned` collects what it made, to be let go of later. */
 export function figure(C, type, owned) { return buildFigure(C, CAST[type] || null, owned); }
 
-/** Set a figure's joints to a pose (one number per joint, cast.js) at time `t`. */
+/** Set a figure's joints to a pose (one number per joint, cast.js) at time `t`: held first to the room its limbs need
+ *  (`roomy`, below), so `P` comes back as it is shown. */
 export function posed(F, P, t) {
+  if (F.worn) wear(F);
+  roomy(P, F.worn, F);
   let depth = 0;
   for (let j = 0; j < 2; j++) {
     const h = P[HIP + j], k = P[KNEE + j], s = P[SPREAD + j];
@@ -970,6 +979,266 @@ export function posed(F, P, t) {
     g.rotation.z = (k ? -lerp(0.05, 0.22, wnd) : -lerp(0.12, 1.4, wnd)) + Math.sin(t * fr - k * 1.3) * amp;
     g.rotation.x = Math.sin(t * fr * 0.7 + k) * amp * 0.6;
   });
+}
+
+// ---------------------------------------------------------------- room for the limbs
+//
+// Its limbs never pass through it or through each other: by how it is built, and by one rule applied to every pose.
+//   • Each leg swings in a plane of its own: the hip turns it about z (forward and back), then tips that plane out
+//     about x by SPREAD. The hips stand 0.036 apart and both planes tip outward from them, so the legs can stride,
+//     kick, fold and land as they like and never meet: SPREAD is only ever let tip a plane outward (`SPLAY`).
+//   • A knee or an elbow folds one way only, and never so far that a shin meets its thigh or a forearm its upper arm
+//     (`BEND`).
+//   • The shoulders stand out at SHOULDER, past the coat's widest edge by the upper arm's thickness, so an arm hanging
+//     straight down clears the coat, and a swing (about z) keeps it in its own plane beside the body.
+//   • But an arm can also be brought in (OUT) to hold something in front of the chest, raised over the head, bent
+//     to the face; the poses ask for all of that. So after every pose each arm is measured, as capsules round its two
+//     bones and a ball for the hand, against the coat, the pelvis, the head as it is turned, both legs, what the
+//     figure wears on its back and front (`wornOf`), and the other arm. Wherever any of it comes nearer than ROOM,
+//     the arm is moved by the least that clears it: its tip out about the shoulder first, then its elbow, then its
+//     swing, each by as much as it helps (a hand at the shoulder's own height is cleared by its elbow, which a tip
+//     would hardly move). The pose keeps its line, and an arm that would have gone into the figure stops at its
+//     surface.
+//   • A pose can carry an arm right through the figure and out the other side (a hand brought down past the face).
+//     Held to the surface on the way in, it would then jump across once the pose came clear. So what an arm was
+//     moved by is let go of only so fast (RELEASE a frame), and only as far as it stays clear: it comes back round,
+//     never through. And it is never moved more than STEP in one frame, so it never jumps.
+//   • The head can nod and turn far enough to bring a lower corner of it down onto a shoulder, where no move of the
+//     arm would help: the nod goes only as far as clears them.
+// dev/limbs-check.js steps every gait, the climb in and out, standing, every act and every fidget of the visitor and
+// all six of the cast, and reports the closest any two parts come and how far, and how fast, this ever moves an arm.
+const ROOM = 0.002;
+const RELEASE = 0.05, STEP = 0.2;
+// What an arm is moved by, in the order it is moved by them, and how readily (a weight on each's share).
+const MOVE = [OUT, ELB, SW], WEIGH = [1, 0.45, 0.2];
+const SPLAY = 0.02;
+const BEND = { knee: [0, 2.3], elbow: [-0.05, 2.45] };
+const ARM = { upper: 0.048, fore: 0.05, ru: 0.0105, rf: 0.0095, rh: 0.0135 };
+const LEG = { rt: 0.0125, rs: 0.011 };
+const AR = new Float64Array(3), AQ = new Float64Array(3), AL = new Float64Array(30), LG = new Float64Array(18);
+const HC = [0, 0, 0], HH = [0.04, 0.042, 0.045], PT = [0, 0, 0];
+
+/** v ← Rx(a) Ry(b) Rz(c) v, on a 3-array (so Rz is applied first). */
+function rot(v, a, b, c) {
+  let x = v[0], y = v[1], z = v[2], s, k;
+  if (c) { s = Math.sin(c); k = Math.cos(c); const nx = x * k - y * s; y = x * s + y * k; x = nx; }
+  if (b) { s = Math.sin(b); k = Math.cos(b); const nx = x * k + z * s; z = -x * s + z * k; x = nx; }
+  if (a) { s = Math.sin(a); k = Math.cos(a); const ny = y * k - z * s; z = y * s + z * k; y = ny; }
+  v[0] = x; v[1] = y; v[2] = z;
+}
+/**
+ * Signed distance from (x, y, z) to an upright six-sided prism, radius r0 at y0 to r1 at y1, pressed to 0.72 in x (as
+ * three.js makes a cylinder of six sides: corners at ±z, flat sides at ±x). Exact outside it (to the nearer of a flat
+ * side and a slope, not just past their planes, which comes up short at a corner), and its depth inside.
+ */
+function hexAt(x, y, z, y0, y1, r0, r1) {
+  const r = r0 + (r1 - r0) * clamp((y - y0) / (y1 - y0)), ax = Math.abs(x), az = Math.abs(z);
+  const cx = 0.6235 * r, cz = 0.5 * r, sz = r - cz;               // the corner between flat side and slope; the slope's rise
+  let d = Math.max(ax - cx, 0.6256 * ax + 0.7801 * az - 0.7801 * r);
+  if (d > 0) {
+    const t = clamp(((cx - ax) * cx + (az - cz) * sz) / (cx * cx + sz * sz));
+    d = Math.min(Math.hypot(ax - cx, Math.max(0, az - cz)), Math.hypot(ax - cx + t * cx, az - cz - t * sz));
+  }
+  const dy = Math.max(y0 - y, y - y1);
+  return d > 0 && dy > 0 ? Math.hypot(d, dy) : Math.max(d, dy);
+}
+/** Signed distance from p to a box of half-sizes h about c, turned by Ry(ry) Rz(rz). */
+function boxAt(p, c, h, ry, rz) {
+  AQ[0] = p[0] - c[0]; AQ[1] = p[1] - c[1]; AQ[2] = p[2] - c[2];
+  rot(AQ, 0, -ry, 0); rot(AQ, 0, 0, -rz);
+  const qx = Math.abs(AQ[0]) - h[0], qy = Math.abs(AQ[1]) - h[1], qz = Math.abs(AQ[2]) - h[2];
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qy, qz), 0);
+}
+/** Distance from p to the segment from B[a] to B[b] (points of 3 in one buffer). */
+function segAt(p, B, a, b) {
+  const ux = B[b] - B[a], uy = B[b + 1] - B[a + 1], uz = B[b + 2] - B[a + 2];
+  const t = clamp(((p[0] - B[a]) * ux + (p[1] - B[a + 1]) * uy + (p[2] - B[a + 2]) * uz) / (ux * ux + uy * uy + uz * uz || 1));
+  return Math.hypot(p[0] - B[a] - ux * t, p[1] - B[a + 1] - uy * t, p[2] - B[a + 2] - uz * t);
+}
+
+/** Arm j's shoulder, elbow and hand in the chest's terms, into AL at j × 15. */
+function armOf(P, j) {
+  const o = j * 15, sz = j ? -SHOULDER : SHOULDER, out = P[OUT + j], sw = P[SW + j], el = P[ELB + j];
+  AL[o] = 0; AL[o + 1] = TORSO - 0.013; AL[o + 2] = sz;
+  AR[0] = 0; AR[1] = -ARM.upper; AR[2] = 0; rot(AR, out, 0, sw);
+  AL[o + 3] = AR[0]; AL[o + 4] = AL[o + 1] + AR[1]; AL[o + 5] = sz + AR[2];
+  AR[0] = 0; AR[1] = -ARM.fore; AR[2] = 0; rot(AR, 0, 0, el); rot(AR, out, 0, sw);
+  AL[o + 6] = AL[o + 3] + AR[0]; AL[o + 7] = AL[o + 4] + AR[1]; AL[o + 8] = AL[o + 5] + AR[2];
+}
+/** Both legs' hip, knee and ankle in the chest's terms, into LG at j × 9. */
+function legsOf(P) {
+  const lean = P[LEAN], tw = P[TWIST] * 1.5;
+  for (let j = 0; j < 2; j++) {
+    const h = P[HIP + j], k = P[KNEE + j], s = P[SPREAD + j], o = j * 9, hz = j ? -0.018 : 0.018;
+    // In the pelvis's terms…
+    LG[o] = 0; LG[o + 1] = -PELVIS; LG[o + 2] = hz;
+    AR[0] = 0; AR[1] = -THIGH; AR[2] = 0; rot(AR, s, 0, h);
+    LG[o + 3] = AR[0]; LG[o + 4] = -PELVIS + AR[1]; LG[o + 5] = hz + AR[2];
+    AR[0] = 0; AR[1] = -SHIN; AR[2] = 0; rot(AR, 0, 0, -k); rot(AR, s, 0, h);
+    LG[o + 6] = LG[o + 3] + AR[0]; LG[o + 7] = LG[o + 4] + AR[1]; LG[o + 8] = LG[o + 5] + AR[2];
+    // …and then the chest's, which stands 0.008 up on the pelvis, leaning and twisted on it.
+    for (let q = o; q < o + 9; q += 3) {
+      AR[0] = LG[q]; AR[1] = LG[q + 1] - 0.008; AR[2] = LG[q + 2];
+      rot(AR, 0, -tw, 0); rot(AR, 0, 0, -lean);
+      LG[q] = AR[0]; LG[q + 1] = AR[1]; LG[q + 2] = AR[2];
+    }
+  }
+}
+
+/**
+ * The room arm j has: the least, over its upper arm (below the shoulder itself), its forearm and its hand, of how
+ * far they stand clear of the coat, the pelvis, the head as it is turned, the legs, what is worn (`worn`, boxes in
+ * the chest's terms) and, with `other`, the other arm. `py`: how far below the shoulder the closest point is before
+ * the arm's plane is tipped (which says which way a tip moves it out, and how fast).
+ */
+const ROOMY = { v: 0, py: 0 };
+function roomOf(P, j, other, worn) {
+  const o = j * 15, q = (1 - j) * 15, sw = P[SW + j], el = P[ELB + j], hy = P[HY], hz = P[HZ];
+  AR[0] = 0; AR[1] = 0.042; AR[2] = 0; rot(AR, 0, hy, hz);
+  HC[0] = AR[0]; HC[1] = TORSO + NECK + AR[1]; HC[2] = AR[2];
+  let best = Infinity, py = 0;
+  for (let n = 0; n < 10; n++) {
+    let u, a, b, r, y;
+    if (n < 5) { u = 0.12 + n * 0.22; a = o; b = o + 3; r = ARM.ru; y = -ARM.upper * u * Math.cos(sw); }
+    else if (n < 9) { u = ((n - 5) / 3) * 0.84; a = o + 3; b = o + 6; r = ARM.rf; y = -ARM.upper * Math.cos(sw) - ARM.fore * u * Math.cos(sw + el); }
+    else { u = 1; a = o + 3; b = o + 6; r = ARM.rh; y = -ARM.upper * Math.cos(sw) - ARM.fore * Math.cos(sw + el); }
+    PT[0] = AL[a] + (AL[b] - AL[a]) * u; PT[1] = AL[a + 1] + (AL[b + 1] - AL[a + 1]) * u; PT[2] = AL[a + 2] + (AL[b + 2] - AL[a + 2]) * u;
+    let d = hexAt(PT[0], PT[1], PT[2], 0, TORSO, 0.033, 0.041);
+    d = Math.min(d, boxAt(PT, HC, HH, hy, hz));
+    // The pelvis stands under the chest; the point is carried into its terms.
+    AQ[0] = PT[0]; AQ[1] = PT[1]; AQ[2] = PT[2]; rot(AQ, 0, P[TWIST] * 1.5, P[LEAN]);
+    d = Math.min(d, hexAt(AQ[0], AQ[1] + 0.008, AQ[2], -0.019, 0.011, 0.029, 0.033));
+    for (let l = 0; l < 2; l++) d = Math.min(d, segAt(PT, LG, l * 9, l * 9 + 3) - LEG.rt, segAt(PT, LG, l * 9 + 3, l * 9 + 6) - LEG.rs);
+    if (worn) for (const w of worn) d = Math.min(d, boxAt(PT, w.c, w.h, 0, 0));
+    if (other) {
+      d = Math.min(d, segAt(PT, AL, q, q + 3) - ARM.ru, segAt(PT, AL, q + 3, q + 6) - ARM.rf);
+      d = Math.min(d, Math.hypot(PT[0] - AL[q + 6], PT[1] - AL[q + 7], PT[2] - AL[q + 8]) - ARM.rh);
+    }
+    d -= r;
+    if (d < best) { best = d; py = y; }
+  }
+  ROOMY.v = best; ROOMY.py = py;
+  return ROOMY;
+}
+
+/**
+ * Hold a pose to the rules above (in place): legs splayed out, knees and elbows in their range, arms clear. `worn`:
+ * boxes in the chest's terms (`wornOf`). `F`: a figure, to remember the turn each arm was given from one frame to
+ * the next (without it, each pose is held on its own).
+ */
+export function roomy(P, worn = null, F = null) {
+  P[SPREAD] = Math.min(P[SPREAD], -SPLAY); P[SPREAD + 1] = Math.max(P[SPREAD + 1], SPLAY);
+  for (let j = 0; j < 2; j++) P[KNEE + j] = clamp(P[KNEE + j], BEND.knee[0], BEND.knee[1]);
+  legsOf(P);
+  // A nod far enough forward or back, with the head turned, brings a lower corner of it down onto a shoulder: the
+  // nod goes only as far as clears them.
+  if (headRoom(P[HY], P[HZ]) < ROOM) {
+    let lo = 0, hi = 1;
+    for (let b = 0; b < 8; b++) { const m = (lo + hi) / 2; if (headRoom(P[HY], P[HZ] * m) >= ROOM) lo = m; else hi = m; }
+    P[HZ] *= lo;
+  }
+  // Each arm as it was last held: the pose, and what it was moved by then.
+  const D = F ? (F.roomD = F.roomD || new Float64Array(6)) : null;
+  for (let j = 0; j < 2; j++) {
+    for (let k = 0; k < 3; k++) { const q = MOVE[k] + j; RAW[j * 3 + k] = P[q]; if (D) P[q] += D[j * 3 + k]; }
+    P[ELB + j] = clamp(P[ELB + j], BEND.elbow[0], BEND.elbow[1]);
+    for (let k = 0; k < 3; k++) HELD[j * 3 + k] = P[MOVE[k] + j];
+  }
+  for (let pass = 0; pass < 2; pass++) {
+    for (let j = 0; j < 2; j++) {
+      let v = roomAt(P, j, worn);
+      if (v >= ROOM) {
+        // Clear: let go of a little of what it was moved by, as much of that as leaves it clear.
+        if (pass || !D) continue;
+        let any = false;
+        for (let k = 0; k < 3; k++) { const d = D[j * 3 + k]; LET[k] = Math.sign(d) * Math.min(Math.abs(d), RELEASE); any = any || LET[k] !== 0; }
+        if (!any) continue;
+        const go = (s) => {
+          for (let k = 0; k < 3; k++) P[MOVE[k] + j] = RAW[j * 3 + k] + D[j * 3 + k] - LET[k] * s;
+          P[ELB + j] = clamp(P[ELB + j], BEND.elbow[0], BEND.elbow[1]);
+        };
+        go(1);
+        if (roomAt(P, j, worn) < ROOM) {
+          let lo = 0, hi = 1;
+          for (let b = 0; b < 6; b++) { const m = (lo + hi) / 2; go(m); if (roomAt(P, j, worn) >= ROOM) lo = m; else hi = m; }
+          go(lo);
+        }
+        continue;
+      }
+      // In: how much room each way of moving the arm makes (a step's worth), and the least move that makes enough.
+      for (let it = 0; it < 8 && v < ROOM; it++) {
+        let den = 0;
+        for (let k = 0; k < 3; k++) {
+          const q = MOVE[k] + j, keep = P[q];
+          P[q] = keep + 0.01;
+          GR[k] = (roomAt(P, j, worn) - v) / 0.01;
+          P[q] = keep;
+          den += WEIGH[k] * GR[k] * GR[k];
+        }
+        if (den < 1e-6) P[OUT + j] += (j ? 0.1 : -0.1) * (P[SW + j] > HALF ? -1 : 1);    // (deep in: out, as it hangs)
+        else {
+          const need = ROOM - v + 0.0005;
+          for (let k = 0; k < 3; k++) P[MOVE[k] + j] += clamp((WEIGH[k] * GR[k] * need) / den, -0.3, 0.3);
+        }
+        // Never more in one frame than an arm can be seen to move (what it cannot clear by then, it clears next).
+        if (D) for (let k = 0; k < 3; k++) { const q = MOVE[k] + j, h = HELD[j * 3 + k]; P[q] = clamp(P[q], h - STEP, h + STEP); }
+        P[ELB + j] = clamp(P[ELB + j], BEND.elbow[0], BEND.elbow[1]);
+        v = roomAt(P, j, worn);
+      }
+    }
+  }
+  if (D) for (let j = 0; j < 2; j++) for (let k = 0; k < 3; k++) D[j * 3 + k] = P[MOVE[k] + j] - RAW[j * 3 + k];
+}
+const LET = new Float64Array(3), HELD = new Float64Array(6);
+/** How far the head as it is turned (Ry hy, then Rz hz) stands clear of both shoulders, less an upper arm's thickness. */
+function headRoom(hy, hz) {
+  AR[0] = 0; AR[1] = 0.042; AR[2] = 0; rot(AR, 0, hy, hz);
+  HC[0] = AR[0]; HC[1] = TORSO + NECK + AR[1]; HC[2] = AR[2];
+  PT[0] = 0; PT[1] = TORSO - 0.013;
+  PT[2] = SHOULDER; const a = boxAt(PT, HC, HH, hy, hz);
+  PT[2] = -SHOULDER; const b = boxAt(PT, HC, HH, hy, hz);
+  return Math.min(a, b) - ARM.ru;
+}
+const RAW = new Float64Array(6), GR = new Float64Array(3);
+/** The room arm j has in pose P. */
+function roomAt(P, j, worn) {
+  armOf(P, j);
+  armOf(P, 1 - j);
+  return roomOf(P, j, true, worn).v;
+}
+
+/**
+ * What it wears on its chest and back that an arm could meet (cast.js: a pack, a sandwich board, a hood, a cog; the
+ * slash on its coat): a box for each thing hung on the chest, in the chest's terms, kept up with as it swings
+ * (`posed`). A band round the coat lies on it, and is left to the coat's own room.
+ */
+function wornOf(F) {
+  const out = [], skip = new Set(), coat = F.chest.children.find((o) => o.isMesh);
+  for (const A of F.arms) A.sh.traverse((o) => skip.add(o));
+  F.head.traverse((o) => skip.add(o));
+  for (const g of F.tail) g.traverse((o) => skip.add(o));
+  for (const o of F.chest.children) {
+    if (skip.has(o) || o === coat) continue;
+    const box = new THREE.Box3();
+    o.traverse((m) => {
+      const g = m.geometry;
+      if (!m.isMesh || m.material.isMeshBasicMaterial || /Plane|Circle|Ring/.test(g.type) || (g.type === 'CylinderGeometry' && g.parameters.openEnded)) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      M1.identity();
+      for (let p = m; p !== o; p = p.parent) { p.updateMatrix(); M1.premultiply(p.matrix); }
+      box.union(B1.copy(g.boundingBox).applyMatrix4(M1));
+    });
+    if (!box.isEmpty()) out.push({ o, box, c: [0, 0, 0], h: [0, 0, 0] });
+  }
+  return out;
+}
+function wear(F) {
+  for (const w of F.worn) {
+    w.o.updateMatrix();
+    B1.copy(w.box).applyMatrix4(w.o.matrix);
+    w.c[0] = (B1.min.x + B1.max.x) / 2; w.c[1] = (B1.min.y + B1.max.y) / 2; w.c[2] = (B1.min.z + B1.max.z) / 2;
+    w.h[0] = (B1.max.x - B1.min.x) / 2; w.h[1] = (B1.max.y - B1.min.y) / 2; w.h[2] = (B1.max.z - B1.min.z) / 2;
+  }
 }
 
 /**

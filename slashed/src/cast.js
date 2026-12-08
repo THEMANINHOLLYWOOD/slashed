@@ -24,7 +24,9 @@ import { TAU, clamp, lerp, smooth, ease, canvas2d } from './kit.js';
 const HALF = Math.PI / 2;
 
 // The pose: one number per joint (walker.js `apply`), as turns from standing. [j] is the right side (+z), [j + 1]
-// the left.
+// the left. An arm's tip (OUT) turns its plane about the shoulder: on the right a turn below 0 takes a hanging arm out
+// and a raised one in over the head, so a raised arm goes out with a turn above 0 (the other way round on the left).
+// Whatever a pose asks, walker.js keeps every limb clear of the body and of each other (`roomy`).
 export const BY = 0, LEAN = 1, ROLL = 2, TWIST = 3, SQ = 4, HY = 5, HZ = 6, HIP = 7, SPREAD = 9, KNEE = 11, ANK = 13, SW = 15, OUT = 17, ELB = 19, WIND = 21, FWD = 22, NP = 23;
 
 /** 0 → 1 over [a, b], held, then 1 → 0 over [c, d]. */
@@ -445,8 +447,8 @@ export const CAST = {
         dur: 4.2,
         pose(Q, s) {
           const yawn = bell(s, 0.1, 0.8, 1.7, 2.3), sip = bell(s, 2.4, 2.8, 3.5, 3.95);
-          to(Q, SW, 2.6, yawn); to(Q, OUT, -0.7, yawn); to(Q, ELB, 0.35, yawn);
-          to(Q, SW + 1, 2.2, yawn * 0.8); to(Q, OUT + 1, 0.55, yawn);
+          to(Q, SW, 2.6, yawn); to(Q, OUT, 0.3, yawn); to(Q, ELB, 0.35, yawn);
+          to(Q, SW + 1, 2.2, yawn * 0.8); to(Q, OUT + 1, -0.3, yawn);
           Q[HZ] += 0.38 * yawn - 0.12 * sip; Q[LEAN] += 0.14 * yawn; Q[SQ] *= 1 + 0.05 * yawn; Q[BY] += 0.004 * yawn;
           to(Q, SW + 1, 0.78, sip); to(Q, ELB + 1, 2.15, sip); to(Q, OUT + 1, -0.18, sip);
         },
