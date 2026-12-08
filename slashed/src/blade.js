@@ -39,6 +39,20 @@ function through(pts) {
   return out;
 }
 
+// A colour for a blade, [r, g, b] (at a party: each player's own), as the three strengths its light is drawn in:
+// the halo nearly the colour itself, the body paler, the core almost white. Worked out once per colour.
+const TONES = new WeakMap();
+const tone = (ink) => {
+  if (!Array.isArray(ink) || ink.length !== 3) return null;
+  let t = TONES.get(ink);
+  if (!t) {
+    const mix = (u) => ink.map((v) => Math.round(v + (255 - v) * u)).join(', ');
+    t = { halo: mix(0.05), body: mix(0.42), core: mix(0.86) };
+    TONES.set(ink, t);
+  }
+  return t;
+};
+
 export class Blade {
   constructor(canvas, { reduced = false } = {}) {
     this.c = canvas;
@@ -83,15 +97,19 @@ export class Blade {
     this.dirty = true;
   }
 
-  /** The pointer is a blade while this is on (the pack is on screen and still sealed). */
-  arm(on) {
+  /**
+   * The pointer is a blade while this is on (the pack is on screen and still sealed). `ink`, an [r, g, b]: the colour
+   * its light takes while it is (a party: yours); without one it is silver.
+   */
+  arm(on, ink = null) {
     this.armed = !!on;
+    this.ink = on ? ink : null;
     if (!on) { this.pts.length = 0; this.ghost = null; }
     document.body.classList.toggle('blade', this.armed && this.fine);
   }
 
   /** The cut: a line of light along the stroke a→b, across the pack and well past it. */
-  cut(ax, ay, bx, by, mx, my, reach, hold = 0.11) {
+  cut(ax, ay, bx, by, mx, my, reach, hold = 0.11, ink = null) {
     let dx = bx - ax, dy = by - ay;
     const len = Math.hypot(dx, dy) || 1;
     dx /= len; dy /= len;
@@ -99,17 +117,17 @@ export class Blade {
     const t = (mx - ax) * dx + (my - ay) * dy;
     const cx = ax + dx * t, cy = ay + dy * t;
     const half = Math.max(len * 0.7, reach);
-    this.cuts.push({ x0: cx - dx * half, y0: cy - dy * half, x1: cx + dx * half, y1: cy + dy * half, t0: performance.now(), hold: hold * 1000, k: 1, w: 1 });
+    this.cuts.push({ x0: cx - dx * half, y0: cy - dy * half, x1: cx + dx * half, y1: cy + dy * half, t0: performance.now(), hold: hold * 1000, k: 1, w: 1, ink });
     this.ghost = null;
   }
 
   /**
    * Another cut, straight from a to b, `delay` s from now, at `k` of the light and `w` of the width: several can be
-   * in the air at once (the party: everyone at the table slashes the row).
+   * in the air at once (the party: everyone at the table slashes the row, each in a colour of their own, `ink`).
    */
-  strike(ax, ay, bx, by, { delay = 0, k = 1, w = 1, hold = 0.08 } = {}) {
+  strike(ax, ay, bx, by, { delay = 0, k = 1, w = 1, hold = 0.08, ink = null } = {}) {
     if (this.reduced) return;
-    this.cuts.push({ x0: ax, y0: ay, x1: bx, y1: by, t0: performance.now() + delay * 1000, hold: hold * 1000, k, w });
+    this.cuts.push({ x0: ax, y0: ay, x1: bx, y1: by, t0: performance.now() + delay * 1000, hold: hold * 1000, k, w, ink });
   }
 
   /** The hint: a ghost of the blade crosses from a to b. */
@@ -144,9 +162,19 @@ export class Blade {
     g.fill();
   }
 
-  /** Light in three weights: a wide soft halo, a silver body, a white core. */
-  light(pts, half, k) {
+  /**
+   * Light in three weights: a wide soft halo, a silver body, a white core. With an `ink` the halo and the body take
+   * that colour and the core stays nearly white, so a coloured blade is still a blade of light.
+   */
+  light(pts, half, k, ink = null) {
     if (k <= 0.004) return;
+    const t = tone(ink);
+    if (t) {
+      this.ribbon(pts, half, 2.3, `rgba(${t.halo}, ${(0.2 * k).toFixed(3)})`, 16, `rgba(${t.halo}, ${(0.9 * k).toFixed(3)})`);
+      this.ribbon(pts, half, 1, `rgba(${t.body}, ${(0.86 * k).toFixed(3)})`, 5, `rgba(${t.halo}, ${(0.75 * k).toFixed(3)})`);
+      this.ribbon(pts, half, 0.42, `rgba(${t.core}, ${(0.96 * k).toFixed(3)})`);
+      return;
+    }
     this.ribbon(pts, half, 2.3, `rgba(176, 196, 232, ${(0.16 * k).toFixed(3)})`, 16, `rgba(160, 184, 228, ${(0.85 * k).toFixed(3)})`);
     this.ribbon(pts, half, 1, `rgba(218, 228, 244, ${(0.8 * k).toFixed(3)})`, 5, `rgba(196, 210, 238, ${(0.7 * k).toFixed(3)})`);
     this.ribbon(pts, half, 0.42, `rgba(255, 255, 255, ${(0.96 * k).toFixed(3)})`);
@@ -199,7 +227,7 @@ export class Blade {
       else {
         const head = inOut(clamp(k / 0.82)), tail = inOut(clamp((k - 0.2) / 0.8));
         const [gp, gw] = this.lens(G.x0 + (G.x1 - G.x0) * tail, G.y0 + (G.y1 - G.y0) * tail, G.x0 + (G.x1 - G.x0) * head, G.y0 + (G.y1 - G.y0) * head, 2.6 * unit, 0.8);
-        this.light(gp, gw, 0.72 * Math.sin(Math.PI * clamp(k)));
+        this.light(gp, gw, 0.72 * Math.sin(Math.PI * clamp(k)), this.ink);
       }
     }
 
@@ -209,7 +237,7 @@ export class Blade {
         for (const q of pts) q.a = (now - q.t) / LIFE;
         const path = through(pts);
         const W = (1.3 + 2.5 * this.sp) * unit;
-        this.light(path, (i) => W * Math.pow(1 - clamp(path[i].a), 1.35), 0.12 + 0.88 * this.sp);
+        this.light(path, (i) => W * Math.pow(1 - clamp(path[i].a), 1.35), 0.12 + 0.88 * this.sp, this.ink);
       }
       // The mark itself.
       if (this.show > 0.01) {
@@ -225,7 +253,7 @@ export class Blade {
         const fwd = Math.cos(Math.atan2(vy, vx) - this.ang) >= 0 ? 1 : -1;
         const ox = p.x - cx * fwd * 12 * this.sp * unit, oy = p.y - cy * fwd * 12 * this.sp * unit;
         const [mp, mw] = this.lens(ox - cx * half, oy - cy * half, ox + cx * half, oy + cy * half, (1.7 + 0.9 * this.sp) * unit * (p.down ? 1.25 : 1));
-        this.light(mp, mw, this.show);
+        this.light(mp, mw, this.show, this.ink);
       }
     }
 
@@ -247,9 +275,10 @@ export class Blade {
         const k = (1 - smooth(H + 60, END, ms)) * F.k;
         // A breath of light off the blade over the whole frame, gone in a few frames.
         const wash = 0.06 * F.k * (1 - clamp(ms / 130));
-        if (wash > 0.002) { g.shadowBlur = 0; g.fillStyle = `rgba(214, 222, 234, ${wash.toFixed(3)})`; g.fillRect(0, 0, this.w, this.h); }
-        this.ribbon(fp, fw, 7, `rgba(170, 192, 232, ${(0.07 * k).toFixed(3)})`, 30, `rgba(170, 192, 232, ${(0.7 * k).toFixed(3)})`);
-        this.light(fp, fw, k);
+        const t = tone(F.ink), air = t ? t.halo : '170, 192, 232';
+        if (wash > 0.002) { g.shadowBlur = 0; g.fillStyle = `rgba(${t ? t.core : '214, 222, 234'}, ${wash.toFixed(3)})`; g.fillRect(0, 0, this.w, this.h); }
+        this.ribbon(fp, fw, 7, `rgba(${air}, ${(0.07 * k).toFixed(3)})`, 30, `rgba(${air}, ${(0.7 * k).toFixed(3)})`);
+        this.light(fp, fw, k, F.ink);
       }
     }
     g.shadowBlur = 0;

@@ -219,6 +219,20 @@ const LIMIT = 10;                       // seconds everyone has to lock in
 const REST = 5.4;                       // seconds an answer stays up before the next question asks itself
 const REACTIONS = ['🔥', '👏', '😂', '😮', '💸'];
 const SAY_MAX = 80;
+// Everyone's slash lands in a colour of their own, so a table of slashes can be told apart. The colours go round the
+// ids in order, so they come out the same on every device whoever sits where on its screen: Mia is pink everywhere.
+const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96]];
+const LATE = 1.15;                      // seconds after the row is cut that the others at a live table can still add theirs
+/** A colour for each player at the table: the one its id leans to, or the next one still free. */
+const inkMap = (P) => {
+  const taken = new Set(), out = new Map();
+  P.map((p) => String(p.id)).sort().forEach((id) => {
+    let k = hash(id) % INKS.length;
+    for (let n = 0; taken.has(k) && n < INKS.length; n++) k = (k + 1) % INKS.length;
+    taken.add(k); out.set(id, k);
+  });
+  return out;
+};
 
 const pickOf = (list) => list[Math.floor(Math.random() * list.length)];
 /** Who has the most of `key`. A tie goes to the same player on every device at a live table (by id, not by seat). */
@@ -255,6 +269,7 @@ function transcript(game, players) {
 export class Party {
   constructor(root, cb) {
     this.root = root;
+    this.lateQ = [];                                           // slashes heard before this device's row was up
     this.cb = cb;
     this.stage = null;
     this.active = false;
@@ -355,15 +370,15 @@ export class Party {
     let down = null;
     r.addEventListener('pointerdown', (e) => {
       // While the row waits to be slashed, a stroke may start anywhere but the bar you talk from.
-      if (this.waitingCut() && !e.target.closest('.pt-bar, .pt-log')) { this.stroke = [{ x: e.clientX, y: e.clientY }]; return; }
+      if (this.canSlash() && !e.target.closest('.pt-bar, .pt-log')) { this.stroke = [{ x: e.clientX, y: e.clientY }]; return; }
       if (!e.target.closest('button, input, .pt-log')) down = { x: e.clientX, y: e.clientY, t: performance.now() };
     });
     r.addEventListener('pointermove', (e) => {
-      if (!this.stroke || !this.waitingCut()) return;
+      if (!this.stroke || !this.canSlash()) return;
       this.stroke.push({ x: e.clientX, y: e.clientY });
       this.tryCut();
     }, { passive: true });
-    const lift = () => { if (this.stroke && this.waitingCut()) this.tryCut(true); this.stroke = null; };
+    const lift = () => { if (this.stroke && this.canSlash()) this.tryCut(true); this.stroke = null; };
     r.addEventListener('pointercancel', lift);
     r.addEventListener('pointerup', (e) => {
       if (this.stroke) return lift();
@@ -910,11 +925,18 @@ export class Party {
         }
         case 'close': if (this.guest()) this.closeFrom(msg); break;
         case 'cut': {
-          const ang = msg.ang == null ? null : Number(msg.ang);
-          if (this.waitingCut()) this.cutRow(ang);
-          else if (this.phase === 'round' && this.clock && ['ask', 'vote', 'drum'].includes(this.clock.stage)) this.pendingCut = ang;
+          if (msg.i != null && Number(msg.i) !== this.i) break;  // a slash from a round already gone
+          const ang = msg.ang == null || !Number.isFinite(Number(msg.ang)) ? null : Number(msg.ang);
+          if (this.waitingCut()) this.cutRow(ang, j);
+          else if (this.phase === 'round' && this.clock && ['ask', 'vote', 'drum'].includes(this.clock.stage)) {
+            if (this.pendingCut === undefined) this.pendingCut = { ang, j };
+            else if (ang != null && j > 0) this.lateQ.push({ j, ang });
+          } else if (ang != null && j > 0) this.heardStroke(j, ang);   // two at once: the row was cut here by the other
           break;
         }
+        case 'stroke':
+          if (j > 0 && Number(msg.i) === this.i && Number.isFinite(Number(msg.ang))) this.heardStroke(j, Number(msg.ang));
+          break;
         case 'say': if (j > 0 && typeof msg.text === 'string') this.say(j, msg.text.replace(/\s+/g, ' ').trim().slice(0, SAY_MAX), msg.keep !== false); break;
         case 'emo': if (j > 0 && typeof msg.e === 'string' && msg.e.length <= 8) this.emote(j, msg.e, false, msg.keep !== false); break;
         case 'final':
@@ -966,7 +988,7 @@ export class Party {
     const dense = true;
     this.el.roster.classList.toggle('dense', dense);
     this.el.roster.innerHTML = this.players.map((p, i) => `
-      <li class="${p.id === fresh ? 'new' : ''}" style="--i:${p.id === fresh ? 0 : i}">
+      <li class="${p.id === fresh ? 'new' : ''}" style="--i:${p.id === fresh ? 0 : i};${this.inkCss(i)}">
         ${p.you ? `<button class="pr-n" data-act="rename" aria-label="${esc(p.name)}. Change your name">${esc(p.name)}</button>` : `<b class="pr-n">${esc(p.name)}</b>`}
         <span class="pr-r">${p.you ? 'You' : p.bot ? `Bot<button class="pr-x" data-act="unbot" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>` : p.gone ? 'Left' : 'Live'}</span>
         ${badges(p, dense)}
@@ -1228,7 +1250,7 @@ export class Party {
     this.stripFor = sig;
     this.el.strip.style.setProperty('--n', this.players.length);
     this.el.strip.innerHTML = this.players.map((p, j) => `
-      <li class="pc${p.you ? ' you' : ''}" data-j="${j}" style="order:${j}">
+      <li class="pc${p.you ? ' you' : ''}" data-j="${j}" style="order:${j};${this.inkCss(j)}">
         ${disc(p)}<span class="pc-n">${esc(p.you ? 'You' : p.name)}</span><b class="pc-p">${num(this.scores ? this.scores[j] : 0)}</b><em class="pc-g"></em>
       </li>`).join('');
     this.rank(false);
@@ -1301,6 +1323,7 @@ export class Party {
     if (fresh && this.hosting()) this.settle();
     if (this.hosting()) this.send({ t: 'round', i, fresh, host: this.players[0].id, players: fresh ? this.roster() : null });
     this.pendingCut = undefined;
+    this.lateQ = [];
     this.token++;
     this.cues = [];
     if (fresh) this.begin();
@@ -1347,6 +1370,16 @@ export class Party {
   bots() { return this.guest() ? [] : this.players.map((p, j) => (p.bot ? j : -1)).filter((j) => j >= 0); }
   /** Everyone at the table but you. */
   others() { return this.players.map((p, j) => (p.you ? -1 : j)).filter((j) => j >= 0); }
+
+  /** Player `j`'s colour, [r, g, b]: what their slash lands in, and the bead on their disc. */
+  ink(j) {
+    const P = this.players, p = P && P[j];
+    if (!p) return null;
+    const sig = P.map((q) => q.id).join('|');
+    if (sig !== this.inksFor) { this.inksFor = sig; this.inkBy = inkMap(P); }
+    return INKS[this.inkBy.get(String(p.id))] || null;
+  }
+  inkCss(j) { const c = this.ink(j); return c ? `--slash:${c.join(',')}` : ''; }
 
   /** Your pick. It can be changed until the clock runs out; the points go by when it was last made. */
   guess(k) {
@@ -1432,6 +1465,11 @@ export class Party {
 
   /** True while the row is closed and waiting for its slash. */
   waitingCut() { return this.phase === 'round' && !!this.clock && this.clock.stage === 'slash' && !this.clock.cut; }
+  /** True in the moment after someone else cut the row at a live table, while yours can still be added. */
+  lateOK() { const c = this.clock; return this.phase === 'round' && !!c && c.stage === 'slash' && !!c.cut && !!c.late && !c.mine && !this.replay; }
+  canSlash() { return this.waitingCut() || this.lateOK(); }
+  /** Whether the others at this table get a moment to add their slash after the first: only real people do. */
+  lateOpen() { return this.live() && !this.replay && !this.reduced && this.players.some((p) => !p.you && !p.bot && !p.gone); }
 
   /**
    * The votes are in and the cards are still closed: the host asks for the slash. Anyone at the table can make it
@@ -1442,14 +1480,14 @@ export class Party {
     this.stroke = null;
     this.root.classList.add('slashing');
     // Someone at the table slashed before this device got here: theirs lands as soon as the row is up.
-    if (this.pendingCut !== undefined) { const a = this.pendingCut; this.pendingCut = undefined; this.later(0.08, () => { if (this.waitingCut()) this.heard(() => this.cutRow(a)); }); }
+    if (this.pendingCut !== undefined) { const a = this.pendingCut; this.pendingCut = undefined; this.later(0.08, () => { if (this.waitingCut()) this.heard(() => this.cutRow(a.ang, a.j)); }); }
     if (this.replay || this.reduced) return;
     // The word stands under the row, in the room between the names and the bar: never over a card.
     const B = this.rowBox(), names = [...this.el.labels.children].reduce((m, el) => Math.max(m, el.getBoundingClientRect().bottom), 0);
     this.fx.call.style.setProperty('--cue', B ? `${Math.round(Math.max(B.y1, names) + 34)}px` : '58vh');
     // One word; the ghost of the blade crossing the row shows the stroke.
     this.fx.say('Slash it.', 'cue');
-    if (this.cb.blade) this.cb.blade.arm(true);
+    if (this.cb.blade) this.cb.blade.arm(true, this.ink(0));
   }
 
   /** The row on screen, as one box (client pixels), or null when the stage is not showing it. */
@@ -1489,39 +1527,84 @@ export class Party {
     let over = P.some((q) => inside(q.x, q.y));
     for (let k = 0; !over && k <= 16; k++) over = inside(a.x + (b.x - a.x) * k / 16, a.y + (b.y - a.y) * k / 16);
     if (!over) return;
-    this.cutRow(Math.atan2(b.y - a.y, b.x - a.x));
+    const ang = Math.atan2(b.y - a.y, b.x - a.x);
+    if (this.waitingCut()) this.cutRow(ang); else if (this.lateOK()) this.strokeIn(ang);
   }
 
   /**
-   * The slash lands: a line of light across the row (yours along your stroke; the host's, the way the mark leans), then
-   * one from each of the others, a beat apart and a little fainter, every card knocked once round as each crosses it.
-   * `ang` null: the host's.
+   * The slash lands: a line of light across the row in the colour of whoever made it (yours along your stroke;
+   * someone's at the table along theirs; when no hand did, a silver one the way the mark leans), then the bots', a
+   * beat apart and fainter, every card knocked once round as each crosses it. At a live table the others still have a
+   * moment to add theirs (strokeIn, heardStroke), and every one of them is seen on every screen.
+   * `ang` null: nobody's. `by`: whose, when it was heard from the room.
    */
-  cutRow(ang) {
+  cutRow(ang, by = -1) {
     const c = this.clock;
     if (!c || c.stage !== 'slash' || c.cut) return;
     c.cut = Math.max(0.001, c.t);
     this.stroke = null;
-    if (!this.inbound && this.live()) this.send({ t: 'cut', ang, relay: 1 });
-    this.root.classList.remove('slashing');
-    const blade = this.cb.blade;
-    if (blade) blade.arm(false);
-    this.fx.say('');
-    const mine = ang != null, B = this.rowBox(), S = this.onStage();
-    if (this.reduced || !B) return;
-    const a0 = mine ? ang : -0.62;
+    if (!this.inbound && this.live()) this.send({ t: 'cut', i: this.i, ang, relay: 1 });
+    const who = ang == null ? -1 : this.inbound ? by : 0;
+    c.mine = who === 0;
+    c.late = this.lateOpen() ? LATE : 0;
+    const blade = this.cb.blade, late = this.lateOK(), p = this.players[who];
+    if (!late) { this.root.classList.remove('slashing'); if (blade) blade.arm(false); }
+    if (late && who > 0 && p) this.fx.say(`${p.name} slashed it.`, 'cue'); else this.fx.say('');
+    const B = this.rowBox(), S = this.onStage();
+    if (this.reduced || !B) { this.lateQ = []; return; }
+    const a0 = ang != null ? ang : -0.62;
     const [x0, y0, x1, y1] = this.lineAt(a0, B);
     const dir = Math.cos(a0) >= 0 ? 1 : -1;
-    if (blade) blade.cut(x0, y0, x1, y1, B.cx, B.cy, B.w * 0.5 + 80, 0.1);
+    if (blade) blade.cut(x0, y0, x1, y1, B.cx, B.cy, B.w * 0.5 + 80, 0.1, who >= 0 ? this.ink(who) : null);
     if (S && S.shot.knock) S.shot.knock(S, dir, 0.05);
     this.cb.onCut && this.cb.onCut({ x0, y0, x1, y1 });
-    if (mine && !this.replay && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(16);
-    // Everyone else's: each at its own lean, crossing the row a little off the middle, fainter than the first.
-    this.others().forEach((j, n) => {
-      const lean = a0 + (n % 2 ? 0.42 : -0.36) * (1 + n * 0.15), off = (n % 2 ? 1 : -1) * B.h * 0.16;
-      const L = this.lineAt(lean, B, off);
-      if (blade) blade.strike(...L, { delay: 0.16 + n * 0.13, k: 0.5, w: 0.6 });
-      this.later(0.16 + n * 0.13, () => { const T = this.onStage(); if (T && T.state.flash) T.state.flash.forEach((_, i) => { T.state.flash[i] = Math.max(T.state.flash[i], 0.55); }); this.nudge(j); });
+    if (who === 0 && !this.replay && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(16);
+    if (who > 0) this.nudge(who);
+    // The bots' (in a replay, everyone's): each at a lean of its own off the first, the same on every device.
+    const auto = this.players.map((q, j) => (j !== who && !q.you && (q.bot || this.replay || !this.live()) ? j : -1)).filter((j) => j >= 0);
+    const order = auto.map((j) => String(this.players[j].id)).sort();
+    auto.forEach((j) => {
+      const id = String(this.players[j].id), h = hash(`${id}:${this.i}`), side = h & 1 ? 1 : -1;
+      this.slashOf(j, a0 + side * (0.3 + ((h >>> 1) % 100) / 400), 0.16 + order.indexOf(id) * 0.13, { k: 0.6, w: 0.65, off: -side * B.h * 0.16 });
+    });
+    // Anyone's that reached this device before its row was up.
+    this.lateQ.splice(0).forEach(({ j, ang: a }, n) => this.slashOf(j, a, 0.12 + n * 0.1, { loud: true }));
+  }
+
+  /** Your slash, after someone else cut the row: it lands here and on every screen at the table. */
+  strokeIn(ang) {
+    const c = this.clock;
+    c.mine = true;
+    this.stroke = null;
+    this.root.classList.remove('slashing');
+    if (this.cb.blade) this.cb.blade.arm(false);
+    this.fx.say('');
+    if (this.live()) this.send({ t: 'stroke', i: this.i, ang, relay: 1 });
+    this.slashOf(0, ang, 0, { k: 1, w: 0.9, loud: true });
+    if (navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(16);
+  }
+
+  /** Someone at the table slashed after the first: theirs lands too (or waits for the row here to be up). */
+  heardStroke(j, ang) {
+    const c = this.clock, p = this.players[j];
+    if (!p || p.you || !c || this.phase !== 'round') return;
+    if ((c.stage === 'slash' && c.cut) || (c.stage === 'count' && c.t < 0.5)) this.slashOf(j, ang, 0, { loud: true });
+    else if (['ask', 'vote', 'drum', 'slash'].includes(c.stage)) this.lateQ.push({ j, ang });
+  }
+
+  /** Player `j`'s slash across the row at `ang`, `delay` s from now, in their colour; `loud`: a person's (heard and felt). */
+  slashOf(j, ang, delay = 0, { k = 0.88, w = 0.82, off = null, loud = false } = {}) {
+    const B = this.rowBox(), p = this.players[j], blade = this.cb.blade;
+    if (!B || !p || this.reduced) return;
+    const h = hash(`${p.id}:${this.i}:${ang.toFixed(2)}`);
+    const L = this.lineAt(ang, B, off ?? ((h % 3) - 1) * B.h * 0.12);
+    if (blade) blade.strike(...L, { delay, k, w, ink: this.ink(j) });
+    this.later(delay, () => {
+      const T = this.onStage();
+      if (T && T.state.flash) T.state.flash.forEach((_, i) => { T.state.flash[i] = Math.max(T.state.flash[i], loud ? 0.75 : 0.55); });
+      if (loud && T && T.shot.knock) T.shot.knock(T, Math.cos(ang) >= 0 ? 1 : -1, 0.03);
+      this.nudge(j);
+      if (loud && this.cb.onCut) this.cb.onCut({ x0: L[0], y0: L[1], x1: L[2], y1: L[3] });
     });
   }
 
@@ -1533,7 +1616,8 @@ export class Party {
     const win = most(this.players, R.key);
     this.revealed = true;
     this.clock = { stage: 'count', t: 0 };
-    this.root.classList.remove('drum');
+    this.root.classList.remove('drum', 'slashing');
+    if (this.cb.blade) this.cb.blade.arm(false);
     this.root.classList.add('shown');
     this.fx.say('');
     const S = this.onStage();
@@ -1677,7 +1761,7 @@ export class Party {
       // Nobody waits on a hand: shown the stroke, and if nobody makes it the host does.
       if (!c.cut && !this.replay && c.t >= c.hintAt) { c.hintAt += 1.6; this.hintCut(); }
       if (!c.cut && c.t >= (this.replay ? 0.35 : this.guest() ? 4.5 : 2.9)) this.cutRow(null);
-      if (c.cut && c.t >= c.cut + 0.42) this.reveal();
+      if (c.cut && c.t >= c.cut + (c.late || 0.42)) this.reveal();
     } else if (c.stage === 'count') {
       c.t += dt;
       if (this.tweens.length && this.tweens.every((t) => t.done)) this.verdict();

@@ -322,3 +322,17 @@
 #party.guest .pt-on, #party.guest .pt-people { display: none; }
 /* A line from nobody in particular: someone left, someone is waiting for the next game. */
 .pt-feed p.sys { color: var(--ink-2); font-style: italic; }
+
+/* ---- everyone's colour (party.js INKS): the colour their slash lands in, as a bead on their disc and before their
+   name, so the lines across the row can be told apart and put to a face. --slash is "r,g,b". */
+.pt-strip .pc-a::before {
+  content: ""; position: absolute; right: -2px; bottom: -2px; width: 9px; height: 9px; border-radius: 50%; pointer-events: none;
+  background: rgb(var(--slash, 221, 226, 234));
+  box-shadow: 0 0 0 2px #0b0c0f, 0 0 10px rgba(var(--slash, 221, 226, 234), .55);
+  transition: transform .4s var(--spring), box-shadow .4s var(--ease);
+}
+.pt-strip .pc.nudge .pc-a::before { transform: scale(1.35); box-shadow: 0 0 0 2px #0b0c0f, 0 0 16px rgba(var(--slash, 221, 226, 234), .9); }
+.party-roster li .pr-n::before {
+  content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 10px; border-radius: 50%; vertical-align: .1em;
+  background: rgb(var(--slash, 221, 226, 234)); box-shadow: 0 0 8px rgba(var(--slash, 221, 226, 234), .55);
+}
