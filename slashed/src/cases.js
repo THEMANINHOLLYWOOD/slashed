@@ -118,6 +118,7 @@ function build(S) {
     g.userData.label = label;
     g.userData.card = card;
     g.userData.shell = shellMesh;
+    g.userData.frame = frame;
     g.visible = false;
     rig.add(g);
     list.push(g);
@@ -281,6 +282,12 @@ export const cases = {
 
   update(S, dt, el0) {
     const st = S.state, K = S.casesKit, t = S.time, el = el0 + (st.skip || 0);
+    // In Spatial a drag looks round the room instead of turning the arc, so the arc turns by itself, one case every
+    // few seconds (and the words in the room follow the case in the middle: scene.js caseCaption).
+    if (S.spatial && st.loop && st.open == null && !st.hold && !st.drag) {
+      st.auto = (st.auto || 0) + dt;
+      if (el > 5.2 && st.auto > 5.2) { st.auto = 0; st.target = Math.round(st.target) + 1; }
+    }
     if (!st.drag) st.pos = lerp(st.pos, st.target, damp(el < 2.4 ? 3.0 : 8, dt));
     // A case that has been opened comes forward out of the arc, toward the lens, and the others give it room, each
     // sliding further along the circle it stands on (in its own order, so none crosses another; the opened one leaves
@@ -317,6 +324,9 @@ export const cases = {
       const sink = opened ? 0 : 0.3 * o;
       g.position.set(Math.sin(th) * r, Y0 - (1 - rise) * 0.45 - sink + Math.sin(t * 0.7 + k * 1.3) * 0.018 * (1 - o), Math.cos(th) * r - R);
       g.userData.shell.material = opened && st.hold && o > 0.02 ? K.held : K.shell;
+      // (In Spatial, with no cinematic pass to light the plastic from within, the tinted shell and its frosted frame
+      // were dark slabs standing behind each card: there the card stands bare under its label.)
+      g.userData.shell.visible = g.userData.frame.visible = !S.spatial;
       if (opened && st.hold) {
         g.rotation.set(-0.03 * (1 - o) + st.hx * near * (1 - o) + st.ix * o, th + (Math.sin(t * 0.4 + k) * 0.03 + st.hy) * near * (1 - o) + st.iy * o + st.flip * Math.PI, 0);
       } else {

@@ -182,45 +182,63 @@ function wrapCentered(g, text, cx, y, maxW, lh, maxLines) {
     if (g.measureText(test).width > maxW && line) { lines.push(line); line = w; } else line = test;
   }
   if (line) lines.push(line);
-  lines.slice(0, maxLines).forEach((l, i) => g.fillText(l, cx, y + i * lh));
+  const out = lines.slice(0, maxLines);
+  out.forEach((l, i) => g.fillText(l, cx, y + i * lh));
+  return out.length;
 }
 
+/**
+ * The words, laid out from the top of the sheet down and as tight as they read: the kicker, the figure, its line.
+ * Nothing is drawn under or behind them (no pool of dark, no drop shadow): they stand clear of the set by where they
+ * are put (the stage's `placeCaption`), so they need nothing to stand out from. Returns how far down the sheet the
+ * words reach (0…1), so whoever places the sheet knows where they really end.
+ */
 function drawCaption(g, s, bigOverride) {
   g.clearRect(0, 0, CW, CH);
-  const pool = g.createRadialGradient(CW / 2, CH / 2, 0, CW / 2, CH / 2, CW * 0.56);
-  pool.addColorStop(0, 'rgba(6,5,4,.6)');
-  pool.addColorStop(0.6, 'rgba(6,5,4,.3)');
-  pool.addColorStop(1, 'rgba(6,5,4,0)');
-  g.fillStyle = pool;
-  g.fillRect(0, 0, CW, CH);
-
   g.textAlign = 'center';
   g.textBaseline = 'top';
-  font(g, 500, 28, MONO);
-  g.fillStyle = '#d3d8e0';
-  trackedCentered(g, `/ ${s.kicker.toUpperCase()}`, CW / 2, 112, 5);
-
-  const big = bigOverride || s.big;
+  let y = 30;
+  if (s.kicker) {
+    font(g, 500, 36, MONO);
+    g.fillStyle = '#d3d8e0';
+    trackedCentered(g, `/ ${s.kicker.toUpperCase()}`, CW / 2, y, 6);
+    y += 36 + 24;
+  }
+  const big = bigOverride || s.big || '';
   const style = s.bigSerif ? 'italic' : '';
-  // Size against the final value so the number doesn't change size as it counts.
-  const size = fit(g, s.big, CW * 0.86, s.bigSerif ? 210 : 300, 400, SERIF, style);
-  g.save();
-  g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 34; g.shadowOffsetY = 10;
-  g.fillStyle = '#d3d8e0';
-  g.fillText(big, CW / 2, 168);
-  g.restore();
-
-  let y = 168 + size * 0.98;
-  font(g, 400, 70, SERIF, 'italic');
-  g.fillStyle = '#f5efe2';
-  g.fillText(s.bigLabel, CW / 2, y);
-  y += 70 + 40;
-  font(g, 400, 34, SANS);
-  g.fillStyle = 'rgba(245,239,226,.66)';
-  wrapCentered(g, s.quote || '', CW / 2, y, CW * 0.78, 48, 2);
+  // Sized against the final value, so the number doesn't change size as it counts.
+  const size = fit(g, s.big || '', CW * 0.9, s.bigSerif ? 230 : 300, 400, SERIF, style);
+  g.fillStyle = '#eef1f6';
+  g.fillText(big, CW / 2, y);
+  y += size * 0.98;
+  if (s.bigLabel) {
+    font(g, 400, 70, SERIF, 'italic');
+    g.fillStyle = '#f5efe2';
+    g.fillText(s.bigLabel, CW / 2, y);
+    y += 70 + 16;
+  }
+  if (s.quote) {
+    font(g, 400, 52, SANS);
+    g.fillStyle = 'rgba(245,239,226,.82)';
+    y += 20 + wrapCentered(g, s.quote, CW / 2, y + 20, CW * 0.86, 66, 3) * 66;
+  }
+  return Math.min(1, (y + 18) / CH);
 }
 
-/** A floating text panel that cross-fades whenever the chapter changes. */
+const smooth01 = (x) => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
+
+/**
+ * The words of a chapter, floating in the room (Spatial). The stage decides where they stand (`place`, eased by
+ * the stage itself); this only writes them and lets them come and go.
+ *
+ * They are drawn last of everything and without a depth test (renderOrder, depthTest: false): whatever else is in the
+ * room, nothing can ever be drawn over a word. That is the second guarantee; the first is where they are put (see
+ * the stage's `placeCaption`): nearer to the eye than any part of the set, and in the stretch of view under it.
+ *
+ * Coming and going: new words wait until the words up now have gone (and until the stage says the set behind them
+ * is in, `update(dt, ready)`), then rise a little into place as they come up; words leave a little slower than they
+ * did, on the same soft curve both ways, so a line is never snatched away.
+ */
 export class Caption {
   constructor(aniso = 8) {
     this.canvas = document.createElement('canvas');
@@ -231,46 +249,52 @@ export class Caption {
     this.tex.colorSpace = THREE.SRGBColorSpace;
     this.tex.anisotropy = aniso;
     this.mat = new THREE.MeshBasicMaterial({
-      map: this.tex, transparent: true, opacity: 0, depthWrite: false, fog: false, toneMapped: false,
+      map: this.tex, transparent: true, opacity: 0, depthWrite: false, depthTest: false, fog: false, toneMapped: false,
     });
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(5, 3.125), this.mat);
-    this.mesh.renderOrder = 10;
+    // One unit tall, 1.6 wide (the sheet's own shape): the stage sizes it in metres, by the angle it should fill.
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(CW / CH, 1), this.mat);
+    this.mesh.renderOrder = 1000;
+    this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
+    this.level = 0;            // 0 … 1, linear; what shows is its smoothstep
     this.alpha = 0;
     this.spec = null;
-    this.pending = null;
+    this.next = null;          // words waiting for the ones up now to go
+    this.fill = 1;             // how far down the sheet the words reach
   }
 
-  /** Queue new text at a new place: [x, y, z, scale] in design units. */
-  set(spec, place) {
-    this.pending = { spec, place };
-  }
+  /** New words. They come up once the ones showing have gone. */
+  set(spec) { this.next = spec || { kicker: '', big: '' }; this.empty = !spec; }
+
+  /** Let the words showing go (the set is about to change under them): whatever comes next waits for the new set. */
+  leave() { this.going = true; }
 
   /** Update just the headline value (used while a number is counting up). */
   setBig(text) {
-    if (!this.spec || this.pending) return;
+    if (!this.spec || this.next) return;
     drawCaption(this.g, this.spec, text);
     this.tex.needsUpdate = true;
   }
 
-  update(dt) {
-    if (this.pending) {
-      this.alpha -= dt * 4.5;
-      if (this.alpha <= 0) {
-        const { spec, place } = this.pending;
-        this.pending = null;
-        this.spec = spec;
-        this.alpha = 0;
-        drawCaption(this.g, spec);
-        this.tex.needsUpdate = true;
-        this.mesh.position.set(place[0], place[1], place[2]);
-        this.base = place[3] || 1;
+  /** `ready`: the set the words belong to is in, and they may come up. */
+  update(dt, ready = true) {
+    if (this.next === this.spec && !this.going && this.level > 0) this.next = null;   // the same words again: nothing to do
+    if (this.next || this.going) {
+      this.level = Math.max(0, this.level - dt / 0.55);               // out: a little over half a second
+      if (this.level <= 0) {
+        if (this.next) {
+          this.spec = this.next;
+          this.next = null;
+          this.fill = drawCaption(this.g, this.spec);
+          this.tex.needsUpdate = true;
+        }
+        if (ready) this.going = false;
       }
-    } else if (this.alpha < 1) {
-      this.alpha = Math.min(1, this.alpha + dt * 1.5);
+    } else if (ready && !this.empty && this.level < 1) {
+      this.level = Math.min(1, this.level + dt / 1.1);                // in: a little longer, and it rises as it comes
     }
-    // `k`: the stage may ask for the words larger or smaller (a small set seen from close still needs words that read).
-    this.mesh.scale.setScalar((this.base ?? this.mesh.scale.x) * (this.k ?? 1));
-    this.mat.opacity = Math.max(0, this.alpha);
-    this.mesh.visible = this.alpha > 0.01;
+    this.alpha = smooth01(this.level);
+    this.mat.opacity = this.alpha;
+    this.mesh.visible = this.alpha > 0.004;
   }
 }

@@ -161,11 +161,12 @@ const stream = {
    * The line runs down the frame toward the lens, and the figure it adds up to is set at the foot of the frame: so
    * the line ends at the figure. Along each run, where a card is last whole (`d0`) and where it has gone (`d1`):
    * gone as its middle reaches the words, and whole a card's reach above that, so no part of one is ever behind
-   * them. Asked of the picture every frame, since the lens is moving and the words change.
+   * them. Asked of the picture every frame, since the lens is moving and the words change. (In Spatial, of the picture
+   * at rest: a look round does not move where the line ends. scene.js atRest.)
    */
   ends(S, st) {
     const room = S.lent ? null : S.lee;
-    st.ends = RIBBONS.map((R) => {
+    st.ends = S.atRest(() => RIBBONS.map((R) => {
       if (!room) return null;
       const limit = (room.bottom - 0.025) * S.h_;
       let d0 = null, d1 = null, was = null;
@@ -183,7 +184,7 @@ const stream = {
         was = now;
       }
       return d0 == null ? null : [d0, Math.max(d1 == null ? d0 + 2 : d1, d0 + 0.5)];
-    });
+    }));
   },
   update(S, dt, el) {
     const st = S.state;
@@ -1238,7 +1239,8 @@ const agents = {
     u.uIn.value = span(el, 0, 0.8);
     // Where the words are (story.js says: `words.ink`, their letters' box in fractions of the frame), with a little
     // air; the wall is written round them. It follows them as they change.
-    const ink = !S.lent && S.words && S.words.ink;
+    // (In Spatial the words are the ones standing in the room, wherever they fall on the frame: scene.js capInk.)
+    const ink = !S.lent && (S.spatial ? S.capInk() : S.words && S.words.ink);
     if (ink) {
       const air = 0.03, to = [ink.l + ink.r - 1, 1 - ink.t - ink.b, ink.r - ink.l + (2 * air) / S.aspect, ink.b - ink.t + 2 * air];
       const k = st.room ? damp(to[2] > st.room[2] + 1e-3 || to[3] > st.room[3] + 1e-3 ? 12 : 4, dt) : 1;   // sooner when the words grow

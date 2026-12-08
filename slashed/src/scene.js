@@ -32,6 +32,9 @@ const c1 = new THREE.Color();
 const sv = new THREE.Vector3();
 const pv = new THREE.Vector3();
 const pa = {};
+const m2 = new THREE.Matrix4(), mInv = new THREE.Matrix4();
+const capAt = [0, 0, 0, 1];
+const CW_RATIO = 1.6;                       // the Spatial words' sheet, wide to tall (spatial.js, 1280 × 800)
 // The phone's own orientation → a camera looking out of the back of it (as three's old DeviceOrientationControls).
 const ZEE = new THREE.Vector3(0, 0, 1), UPY = new THREE.Vector3(0, 1, 0), mEuler = new THREE.Euler(), mq0 = new THREE.Quaternion(), mqYaw = new THREE.Quaternion();
 const BACK = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));   // -90° about x: out of the back, not the top
@@ -75,15 +78,65 @@ const turn = (d) => ((((d + 180) % 360) + 360) % 360) - 180;                    
 // set stands 3 m in front of the viewer.
 const SPATIAL = { scale: 0.3, origin: [0, 1.35, -3.0], eye: 1.5 };
 // Where you sit in Spatial (the menu's "Seat"): how big the set is and where it stands, seen from the eye. The set
-// glides from one to the next, and the flat preview turns its look to meet it (`pitch`, radians; a headset looks
-// where the head does). `words`: how much larger the floating words are drawn, so they still read on a small set.
+// glides from one to the next (seatGlide), and the flat preview turns its look to meet it and its words, measured
+// (aimAt; a headset looks where the head does). The words keep one size at the eye from every seat (placeCaption).
 export const SEATS = {
-  front: { scale: 0.3, origin: [0, 1.35, -3.0], pitch: 0, words: 1 },             // front row: the set at arm's length
-  table: { scale: 0.13, origin: [0, 0.82, -1.25], pitch: -0.3, words: 1.7 },      // tabletop: the year as a model, looked down on
-  inside: { scale: 0.72, origin: [0, 0.15, -5.4], pitch: 0.16, words: 0.8 },      // inside: it towers over you
-  balcony: { scale: 0.3, origin: [0, -1.0, -4.4], pitch: -0.4, words: 1.15 },     // the balcony: from above and further back
+  front: { scale: 0.3, origin: [0, 1.35, -3.0] },             // front row: the set at arm's length
+  table: { scale: 0.13, origin: [0, 0.82, -1.25] },           // tabletop: the year as a model, looked down on
+  inside: { scale: 0.72, origin: [0, 0.15, -5.4] },           // inside: it towers over you
+  balcony: { scale: 0.3, origin: [0, -1.0, -4.4] },           // the balcony: from above and further back
 };
 export const SEAT_NAMES = [['front', 'Front row'], ['table', 'Tabletop'], ['inside', 'Inside'], ['balcony', 'Balcony']];
+const SEAT_IDS = Object.keys(SEATS);
+const EYE = new THREE.Vector3(0, SPATIAL.eye, 0);
+// The flat preview's lens: never narrower across than this (a phone held upright would otherwise see a sliver).
+const SPATIAL_HFOV = 44;
+// The words in Spatial: how tall they stand, as an angle at the eye (a headset, a laptop), and how far under the set.
+const CAP_DEG = 15, CAP_GAP = 2.4;
+// What the page lays over the flat preview, in CSS pixels: the chapter ticks and the menu along the top, the Fly
+// button at the foot. The view is aimed so the set and its words fall between them. (Others may add to `chrome`.)
+const CHROME = { top: 56, bottom: 86 };
+
+/**
+ * A glide, for Spatial's moves (the set going to another seat, the view turning to meet it, the words going to their
+ * new place): a lead that eases from where the glide began to where it is going (a smoothstep over `lead` seconds),
+ * and a spring that follows the lead. So it sets off softly, travels evenly, lands a hair past the mark (about 3%,
+ * at z = 0.72) and settles back on a long tail. Re-aimed on the way, it carries its speed into the new glide: nothing
+ * jumps.
+ */
+class Glide {
+  constructor(n, { w = 2.6, z = 0.72, lead = 1.1 } = {}) {
+    this.n = n; this.w = w; this.z = z; this.lead = lead; this.on = false; this.t = lead;
+    this.x = new Float64Array(n); this.v = new Float64Array(n); this.a = new Float64Array(n); this.b = new Float64Array(n);
+  }
+  snap(vals) {
+    for (let i = 0; i < this.n; i++) { this.x[i] = this.a[i] = this.b[i] = vals[i]; this.v[i] = 0; }
+    this.t = this.lead; this.on = true;
+    return this;
+  }
+  /** Go somewhere else (ignored when it is less than `eps` from where it is already going). */
+  aim(vals, eps = 1e-4) {
+    if (!this.on) return this.snap(vals);
+    let far = false;
+    for (let i = 0; i < this.n; i++) if (Math.abs(vals[i] - this.b[i]) > eps) { far = true; break; }
+    if (!far) return this;
+    const k = this.k();
+    for (let i = 0; i < this.n; i++) { this.a[i] += (this.b[i] - this.a[i]) * k; this.b[i] = vals[i]; }
+    this.t = 0;
+    return this;
+  }
+  k() { const u = Math.min(1, this.t / this.lead); return u * u * (3 - 2 * u); }
+  step(dt) {
+    this.t += dt;
+    const k = this.k(), w = this.w, z = this.z;
+    for (let i = 0; i < this.n; i++) {
+      const g = this.a[i] + (this.b[i] - this.a[i]) * k;
+      this.v[i] += (w * w * (g - this.x[i]) - 2 * z * w * this.v[i]) * dt;
+      this.x[i] += this.v[i] * dt;
+    }
+    return this.x;
+  }
+}
 
 // ---------------------------------------------------------------- atmosphere
 
@@ -325,6 +378,11 @@ export class CardScene {
     this.spatial = false;
     this.sky = null; this.caption = null; this.capSpec = null;
     this.yaw = 0; this.yawT = 0; this.pitch = 0; this.pitchT = 0;
+    this.chrome = { ...CHROME };
+    this.seatGlide = new Glide(4, { w: 2.3, lead: 1.5 });       // the set: scale, then where it stands
+    this.aimGlide = new Glide(1, { w: 2.1, lead: 1.4 });        // the flat preview's look, up or down, to meet it
+    this.capGlide = new Glide(4, { w: 2.6, lead: 1.0 });        // the words: where they stand, and how tall
+    this.extents = null;                                         // how far the set reaches, from each seat (measureSet)
 
     this.bind();
     this.resize();
@@ -333,7 +391,12 @@ export class CardScene {
   // ------------------------------------------------------------ events
 
   on(name, fn) { (this.listeners[name] || (this.listeners[name] = [])).push(fn); }
-  emit(name, data) { (this.listeners[name] || []).forEach((fn) => fn(data)); }
+  emit(name, data) {
+    // In Spatial the reel's last screen has no words of its own on the page (they are hidden there): the words in the
+    // room say which chapter's case stands in the middle, and change as the arc turns.
+    if (name === 'focus' && data && data.centre != null && this.spatial && this.caseItems) this.caseCaption(data.centre);
+    (this.listeners[name] || []).forEach((fn) => fn(data));
+  }
 
   bind() {
     const toNdc = (e) => {
@@ -656,7 +719,11 @@ export class CardScene {
     if (!SHOTS[name]) return;
     const fresh = !this.pending;
     this.pending = { name, params };
-    if (!this.shot || this.spatial) { this.cut(); return; }
+    // (In Spatial too the set dips to dark and the next one comes up out of it: the room and its words stay lit, see
+    // draw. The words in the room go first, and the next ones wait for their set: `placeCaption`.)
+    // (Straight there, though, behind the page's own dark: the first shot in the room, and taking off and landing.)
+    if (!this.shot || this.cutNext || (this.spatial && (this.flying || name === 'flight'))) { this.cutNext = false; this.cut(); return; }
+    if (this.spatial && this.caption) this.caption.leave();
     if (fresh) {
       // (Asked again while it waits or dips, the cut keeps the countdown it has: pressing on cannot hold it up.)
       this.wait = Math.max(0, wait);
@@ -770,7 +837,9 @@ export class CardScene {
     // A cut is a cut: the lens does not drift in from the last shot.
     for (const k of Object.keys(LENS)) this.look[k] = this.lens[k];
     this.par.x = this.par.y = 0;
-    if (this.caption && this.spatial && this.capSpec) this.caption.set(this.capSpec, this.shot.caption || [0, 0, 0, 1]);
+    // The reel's last screen (the cases) has no caption from the reel: in Spatial it says the case in the middle.
+    this.caseItems = name === 'cases' && params && Array.isArray(params.items) && !params.frame ? params.items : null;
+    if (this.spatial && !this.flying) this.spatialCut(params);
   }
 
   /**
@@ -921,7 +990,8 @@ export class CardScene {
   setSeat(name) {
     if (!SEATS[name]) return;
     this.seatName = name;
-    this.pitchT = SEATS[name].pitch;
+    // The view turns to meet the set where it is going (`aimGlide`), so a look taken from the last seat is let go.
+    this.yawT = 0; this.pitchT = 0;
   }
 
   /** Look at the stage another way (a name from ANGLES); the lens glides there. */
@@ -988,8 +1058,9 @@ export class CardScene {
       }
     }
 
-    // Cuts: down to black, swap the set, back up — and the lens moves forward the whole way through.
-    const travel = !this.reduced && !this.spatial;
+    // Cuts: down to black, swap the set, back up — and the lens moves forward the whole way through. (In Spatial the
+    // lens is the viewer's own eye: there it is the set that comes toward them through the dark instead, see below.)
+    const travel = !this.reduced;
     if (this.pending) {
       if (this.wait > 0) this.wait -= dt; else this.fade -= dt / DIP;
       this.push = travel && this.shot ? 0.075 * ease.inOut(1 - Math.max(0, this.fade)) : 0;
@@ -1011,11 +1082,13 @@ export class CardScene {
     this.par.y += (py - this.par.y) * kp;
 
     if (this.spatial && !this.flying) {
-      // The set glides to wherever the seat puts it.
-      const seat = SEATS[this.seatName] || SEATS.front, ks = damp(2.6, dt);
-      this.world.scale.setScalar(lerp(this.world.scale.x, seat.scale, ks));
-      this.world.position.set(lerp(this.world.position.x, seat.origin[0], ks), lerp(this.world.position.y, seat.origin[1], ks), lerp(this.world.position.z, seat.origin[2], ks));
-      this.caption.k = lerp(this.caption.k ?? 1, seat.words, ks);
+      // The set glides to wherever the seat puts it (a Glide: off softly, a hair past the mark, a long settle), and
+      // through a cut it comes toward the eye in the dark and the next one arrives from a little further off.
+      const seat = SEATS[this.seatName] || SEATS.front;
+      if (this.seatSync) { this.seatSync = false; this.seatGlide.snap([this.world.scale.x, ...this.world.position.toArray()]); }
+      const g = this.seatGlide.aim([seat.scale, ...seat.origin]).step(dt);
+      this.world.scale.setScalar(g[0]);
+      this.world.position.set(g[1], g[2], g[3] + (this.push || 0) * Math.abs(seat.origin[2]));
       if (!this.renderer.xr.isPresenting) {
         // Once, on the way in, the view looks a little to one side and the other and comes back: that it can be
         // looked round is shown, not said. A hand on it (or a phone being moved) takes over at once.
@@ -1037,12 +1110,12 @@ export class CardScene {
           mqYaw.setFromAxisAngle(UPY, -m.base - this.yaw).multiply(m.q);
           this.camera.quaternion.slerp(mqYaw, 1 - Math.exp(-14 * dt));
         } else {
-          this.camera.rotation.set(this.pitch, -this.yaw, 0, 'YXZ');
+          // Where the view rests is aimed at the set and its words together (`aim`, glided); a drag looks from there.
+          this.camera.rotation.set((this.aimGlide.on ? this.aimGlide.x[0] : 0) + this.pitch, -this.yaw, 0, 'YXZ');
         }
         this.camera.updateMatrixWorld();
       }
       if (this.sky.visible) this.sky.userData.bake(this.renderer, t);
-      this.caption.update(dt);
     } else {
       // (Flying in Spatial, flight.js: the shot flies the lens itself, under a sky of its own.)
       this.camStep(dt);
@@ -1053,6 +1126,7 @@ export class CardScene {
 
     if (this.shot) this.shot.update(this, dt, this.el);
     this.flush();
+    if (this.spatial && !this.flying && this.caption) this.spatialFrame(dt);
 
     // Lens and air ease toward what the shot asks for.
     const kl = damp(2.2, dt);
@@ -1071,7 +1145,12 @@ export class CardScene {
     this.beam.material.uniforms.uPower.value = 0.055 * L.haze * (this.hazeK ?? 1);
     this.dust.material.uniforms.uTime.value = t;
     this.dust.material.uniforms.uPower.value = 1.7 * L.dust * (this.spatial ? 0.3 : 1);
-    this.dust.material.uniforms.uSize.value = (this.h_ || 800) * this.dpr * 0.085;
+    // (In Spatial the motes are the set's own, at the set's scale: drawn at full size from a metre or two they were
+    // great soft discs drifting over everything, the words included.)
+    this.dust.material.uniforms.uSize.value = (this.h_ || 800) * this.dpr * 0.085 * (this.spatial && !this.flying ? Math.min(1, this.world.scale.x * 1.4) : 1);
+    // (…and the pool of light on the floor is kept low there: seen from above, from the tabletop or the balcony, the
+    // whole of it faces the eye, and at the reel's strength it was a white blot under the set and its words.)
+    this.floor.material.opacity = this.spatial ? 0.38 : 1;
     this.scene.environmentRotation.y = Math.sin(t * 0.06) * 0.35;
     this.scene.environmentIntensity = L.env;
 
@@ -1111,7 +1190,8 @@ export class CardScene {
         fade: L.fade, tilt: L.tilt, tiltY: L.tiltY, tiltBand: L.tiltBand, time: L.time,
       });
     } else {
-      this.renderer.toneMappingExposure = 1.15 * (this.spatial ? 1 : this.look.fade);
+      // (In Spatial only the set dips through a cut: the room's sky and the words are not tone-mapped, and stay.)
+      this.renderer.toneMappingExposure = 1.15 * (this.spatial && this.flying ? 1 : this.look.fade);
       this.renderer.setRenderTarget(null);
       // In Spatial the set is drawn smaller or larger than the front row's (SEATS), which brings its lamps nearer
       // to it or takes them further off: their strength is corrected for the frame, by how they fall off, so a
@@ -1163,7 +1243,27 @@ export class CardScene {
     if (this.post) this.post.setSize(w * this.dpr, h * this.dpr);
     this.aspect = w / h;
     this.camera.aspect = this.aspect;
+    if (this.spatial && !this.flying) this.camera.fov = this.spatialFov();
     this.camera.updateProjectionMatrix();
+  }
+
+  /**
+   * Runs `fn` with the lens at Spatial's resting look (the preview's aim, without the look a hand or a phone adds), for
+   * a set that shapes itself to the frame (the stream ends where the frame does): so looking round it does not reshape
+   * it, and the words, placed for the set at rest, stay clear of it from every look. Anywhere else it just runs `fn`.
+   */
+  atRest(fn) {
+    const c = this.camera;
+    if (!this.spatial || this.flying || this.renderer.xr.isPresenting) return fn();
+    const q = (this.restQ || (this.restQ = new THREE.Quaternion())).copy(c.quaternion);
+    c.rotation.set(this.aimGlide.on ? this.aimGlide.x[0] : 0, 0, 0, 'YXZ');
+    c.updateMatrixWorld();
+    try { return fn(); } finally { c.quaternion.copy(q); c.updateMatrixWorld(); }
+  }
+
+  /** The flat preview's lens, top to bottom: 56°, or wider on a screen narrow enough that 56° would leave a sliver. */
+  spatialFov() {
+    return Math.max(56, 2 * deg(Math.atan(Math.tan(rad(SPATIAL_HFOV / 2)) / (this.aspect || 1))));
   }
 
   /** A point on the set → CSS pixels, through the live camera. */
@@ -1180,11 +1280,218 @@ export class CardScene {
   /** Text for the floating caption panel (only shown in spatial mode). */
   setCaption(spec) {
     this.capSpec = spec;
-    if (this.caption && this.spatial && this.shot) this.caption.set(spec, this.shot.caption || [0, 0, 0, 1]);
+    // (Asked for while the set is changing, the words wait for the next one: Caption holds them until it is ready.)
+    if (this.caption && this.spatial && !this.caseItems) this.caption.set(spec);
   }
 
   captionBig(text) {
     if (this.caption && this.spatial) this.caption.setBig(text);
+  }
+
+  /**
+   * In Spatial, where the words in the room fall on the frame, as `words.ink` does for the reel's own words (story.js):
+   * { l, r, t, b }, fractions of the frame, t and b from the top. Null while they are not showing. (A backdrop that
+   * keeps clear of the words, the agents' wall, asks this in Spatial.)
+   */
+  capInk() {
+    const C = this.caption;
+    if (!this.spatial || !C || C.alpha < 0.01) return null;
+    C.mesh.updateMatrixWorld();
+    let l = 1, r = 0, t = 1, b = 0;
+    for (const [x, y] of [[-0.72, 0.5], [0.72, 0.5], [-0.72, 0.5 - C.fill], [0.72, 0.5 - C.fill]]) {   // the ink: 90% of the sheet's width
+      v1.set(x * CW_RATIO / 1.6, y, 0).applyMatrix4(C.mesh.matrixWorld).project(this.camera);
+      const fx = v1.x * 0.5 + 0.5, fy = 0.5 - v1.y * 0.5;
+      l = Math.min(l, fx); r = Math.max(r, fx); t = Math.min(t, fy); b = Math.max(b, fy);
+    }
+    return { l, r, t, b };
+  }
+
+  /** The reel's last screen in Spatial: the words say the chapter in the case in the middle of the arc. */
+  caseCaption(k) {
+    const L = this.caseItems, n = L ? L.length : 0;
+    const it = n ? L[((k % n) + n) % n] : null;
+    if (it && this.caption) this.caption.set({ kicker: it.kicker, big: it.big, quote: it.rank || '' });
+  }
+
+  /** A shot has just been set up in Spatial: its reach is measured afresh, the words are told, the view looks back to it. */
+  spatialCut(params) {
+    // (A shot's exit may have put the lens back the way the flat stage has it: Story's does.)
+    if (!this.renderer.xr.isPresenting && Math.abs(this.camera.fov - this.spatialFov()) > 0.01) { this.camera.fov = this.spatialFov(); this.camera.updateProjectionMatrix(); }
+    this.extents = null;
+    this.measureT = 0.15;
+    this.cutAt = this.time;
+    if (this.prevOk) this.prevOk.fill(0);
+    // Until the set has grown into its own shape, its reach is taken from the room its shot frames for itself (the
+    // first move's end), a little inside it: the words are placed for the set it is becoming, not the seed it starts as.
+    const f = this.cam && this.cam.b;
+    if (f && f.box && f.at) {
+      const w = f.box[0] * 0.38, h = f.box[1] * 0.38;
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) this.reach(f.at[0] + sx * w, f.at[1] + sy * h, f.at[2] || 0, 0);
+    }
+    this.measureSet();
+    if (this.caseItems) this.caseCaption(params && params.at != null ? params.at : 0);
+    else this.caption.set(this.capSpec);
+    if (!this.ptr.down) { this.yawT = 0; this.pitchT = 0; }    // a look taken at the last set is let go of, softly
+  }
+
+  /** One point of the set (its own units; `r`, a radius round it) as seen from the eye at every seat. See measureSet. */
+  reach(x, y, z, r) {
+    const X = this.extents || (this.extents = {});
+    for (const id of SEAT_IDS) {
+      const st = SEATS[id], s = st.scale;
+      const e = X[id] || (X[id] = { lo: Infinity, hi: -Infinity, left: Infinity, right: -Infinity, near: Infinity, n: 0 });
+      const dx = st.origin[0] + x * s - EYE.x, dy = st.origin[1] + y * s - EYE.y, dz = st.origin[2] + z * s - EYE.z;
+      if (dz > -0.05) continue;                                  // beside or behind the eye: not part of the view ahead
+      const h = Math.hypot(dx, dz), d = Math.hypot(h, dy), rr = r * s;
+      const a = rr ? Math.asin(Math.min(1, rr / Math.max(d, 1e-3))) : 0;
+      const p = Math.atan2(dy, h), w = Math.atan2(dx, -dz);
+      if (p - a < e.lo) e.lo = p - a;
+      if (p + a > e.hi) e.hi = p + a;
+      if (w - a < e.left) e.left = w - a;
+      if (w + a > e.right) e.right = w + a;
+      if (d - rr < e.near) e.near = d - rr;
+      e.n++;
+    }
+  }
+
+  /**
+   * How far the set reaches, as seen from the eye at each seat: the lowest and highest it comes (pitch), how far to
+   * either side (yaw), and the nearest it comes (metres). Taken from what is showing: every card in use (as the
+   * sphere its corners can sweep), the hero and the shot's own solid pieces (as their boxes); not the floor, the shaft
+   * of light, the dust, a glow that only adds light, or a backdrop. In the set's own units, carried to each seat as
+   * that seat will stand (not as it stands mid-glide), so the words do not wander while the set moves. Only ever
+   * widened while one shot is on (spatialCut starts it again), so a set that rises or opens later never comes back
+   * down into its words: it pushes them further off instead.
+   */
+  measureSet() {
+    const e0 = this.extents && this.extents[this.seatName];
+    const lo0 = e0 ? e0.lo : Infinity, hi0 = e0 ? e0.hi : -Infinity, near0 = e0 ? e0.near : Infinity;
+    this.world.updateMatrixWorld();
+    mInv.copy(this.world.matrixWorld).invert();
+    const R = Math.hypot(CARD.w, CARD.h) / 2;
+    // A card on its way somewhere (dealt in from beside the lens, thrown, streaming past) is not where the set is: a
+    // card is measured once it has stayed under SETTLED (set units a second) for three looks running. The set's room
+    // is what it settles into; the shot's own framing (the seed, spatialCut) stands for the set until it has.
+    const SETTLED = 2.5, prev = this.prevP || (this.prevP = new Float32Array(this.N * 3)), calm = this.prevOk || (this.prevOk = new Uint8Array(this.N));
+    const dts = Math.max(1e-3, this.time - (this.measuredAt ?? this.time - 1));
+    this.measuredAt = this.time;
+    for (let i = 0; i < this.used; i++) {
+      const p = this.P[i], j = i * 3, shown = this.S[i] > 0.02;
+      const slow = calm[i] > 0 && Math.hypot(p.x - prev[j], p.y - prev[j + 1], p.z - prev[j + 2]) / dts < SETTLED;
+      prev[j] = p.x; prev[j + 1] = p.y; prev[j + 2] = p.z;
+      calm[i] = !shown ? 0 : !calm[i] ? 1 : slow ? Math.min(9, calm[i] + 1) : 1;
+      if (calm[i] >= 4) this.reach(p.x, p.y, p.z, R * this.S[i]);
+    }
+    this.world.traverseVisible((o) => {
+      if (!o.isMesh || o === this.cards || o === this.floor || o === this.beam || o.userData.backdrop) return;
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (!m || m.visible === false || m.blending !== THREE.NormalBlending || (m.transparent && m.opacity < 0.08)) return;
+      let bb = null;
+      if (o.isInstancedMesh) { if (!o.count) return; o.computeBoundingBox(); bb = o.boundingBox; }
+      else if (o.geometry) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); bb = o.geometry.boundingBox; }
+      if (!bb || bb.isEmpty()) return;
+      m2.multiplyMatrices(mInv, o.matrixWorld);
+      for (let c = 0; c < 8; c++) {
+        v1.set(c & 1 ? bb.max.x : bb.min.x, c & 2 ? bb.max.y : bb.min.y, c & 4 ? bb.max.z : bb.min.z).applyMatrix4(m2);
+        this.reach(v1.x, v1.y, v1.z, 0);
+      }
+    });
+    // (When the set last reached further, from the seat being sat in: new words wait for it to stop. spatialFrame.)
+    const e1 = this.extents && this.extents[this.seatName];
+    if (e1 && (e1.lo < lo0 - rad(0.4) || e1.hi > hi0 + rad(0.4) || e1.near < near0 * 0.97)) this.grewAt = this.time;
+  }
+
+  /**
+   * How tall the words' sheet stands, in degrees at the eye. In a headset, CAP_DEG. In the flat preview, by the screen:
+   * a third of its height, or 84% of its width, whichever is less (a phone held upright is limited by its width; the
+   * ink is at most 90% of the sheet's width, spatial.js, and a sheet low in the frame spreads a little wider).
+   */
+  capDeg() {
+    if (this.renderer.xr.isPresenting) return CAP_DEG;
+    const h = this.h_ || 800, w = this.w_ || 1280, f = h / 2 / Math.tan(rad(this.camera.fov / 2));
+    const px = Math.min(h * 0.34, (w * 0.84) / CW_RATIO);
+    return 2 * deg(Math.atan(px / 2 / f));
+  }
+
+  /**
+   * Where the words stand in the room (`out`: x, y, z and their height, metres), for the seat being sat in.
+   *
+   * Why nothing of the set can come between the eye and a word, by arrangement:
+   *   · the sheet stands nearer the eye than the nearest the set has come (82% of that, at most), facing the eye, so
+   *     every line from the eye to a word reaches the word before it could reach any part of the set;
+   *   · and it stands in the stretch of view under the set: its top is CAP_GAP under the lowest the set has come, so
+   *     the set and its words are side by side in the view (set above, words below), never one over the other. Where
+   *     under would put the words at the viewer's feet, they stand over the set instead, by the same rule;
+   *   · the reach only grows while a shot is on (measureSet), so a set that rises or opens later pushes the words
+   *     further off, never into them; a seat change carries both to their new places together (Glides);
+   *   · and anything from outside the set (a mote, a spark) is drawn under the words regardless: they are drawn last of
+   *     all, without a depth test (spatial.js Caption).
+   * Returns the pitches the set-with-its-words spans, for aiming the flat preview's view.
+   */
+  placeCaption(out) {
+    const e = this.extents && this.extents[this.seatName];
+    const has = e && e.n > 0;
+    const lo = has ? e.lo : rad(-4), hi = has ? e.hi : rad(12), near = has ? e.near : 2.6;
+    const gap = rad(CAP_GAP), fill = this.caption.fill || 1;
+    let H = rad(this.capDeg()), turn = 0.2;
+    const at = (h) => { const u = h * fill, t = lo - gap; return t - u < rad(-64) && hi + gap + u < rad(40) ? hi + gap + u : t; };
+    let top = at(H);
+    if (!this.renderer.xr.isPresenting) {
+      // In the flat preview, words that stand well off the middle of the frame spread wider on it (by 1/cos of how far
+      // off the view's resting aim they are): the sheet is made small enough that its ink (90% of its width) still fits
+      // across the frame there, and it turns toward the set only as far as the frame has room left over.
+      const tW = Math.tan(rad(this.camera.fov / 2)) * (this.aspect || 1), aim = this.aimGlide.on ? this.aimGlide.x[0] : 0;
+      const off = Math.min(1.2, Math.max(Math.abs(top - aim), Math.abs(top - H * fill - aim)));
+      const room = 0.94 * tW * Math.cos(off), ink = 0.9 * CW_RATIO;
+      if (ink * Math.tan(H / 2) > room) { H = 2 * Math.atan(room / ink); top = at(H); }
+      turn = Math.min(turn, Math.max(0, Math.atan(room - ink * Math.tan(H / 2))));
+    }
+    const used = H * fill;                                       // the words fill the sheet's top
+    // They turn toward the middle of the set, as far as the frame allows. Which way they face never decides an
+    // overlap: that is the rule above.
+    const yaw = has ? clamp((e.left + e.right) / 2, -turn, turn) : 0;
+    const d = clamp(near * 0.82, 0.45, 2.4), mid = top - H / 2;
+    out[0] = EYE.x + Math.sin(yaw) * Math.cos(mid) * d;
+    out[1] = EYE.y + Math.sin(mid) * d;
+    out[2] = EYE.z - Math.cos(yaw) * Math.cos(mid) * d;
+    out[3] = 2 * d * Math.tan(H / 2);
+    return { hi: Math.max(hi, top), lo: Math.min(lo, top - used) };
+  }
+
+  /**
+   * The flat preview's resting look, up or down: the set and its words centred in the part of the frame the page's
+   * chrome leaves (`chrome`, CSS pixels top and bottom); where both cannot fit, the words in full and the set's top
+   * let go. (A headset looks wherever the head does: this is only the preview's.)
+   */
+  aimAt(r) {
+    const tH = Math.tan(rad(this.camera.fov / 2)), h = this.h_ || 800;
+    const up = Math.atan((1 - (2 * this.chrome.top) / h) * tH), dn = Math.atan((-1 + (2 * this.chrome.bottom) / h) * tH);
+    return r.hi - r.lo <= up - dn ? (r.hi + r.lo) / 2 - (up + dn) / 2 : r.lo - dn + rad(0.8);
+  }
+
+  /** Each frame in Spatial, after the set has moved: measure it now and then, place the words, aim the view. */
+  spatialFrame(dt) {
+    const C = this.caption;
+    this.measureT = (this.measureT ?? 0) - dt;
+    if (this.measureT <= 0 && !this.pending) { this.measureT = 0.15; this.measureSet(); }
+    const span = this.placeCaption(capAt);
+    // Out of sight they go straight to their next place; in sight they glide there.
+    if (C.alpha <= 0.004) this.capGlide.snap(capAt); else this.capGlide.aim(capAt, 0.004);
+    const g = this.capGlide.step(dt), h = g[3];
+    // They rise a little into place as they come up, and breathe while they stay (no frame is quite still).
+    C.mesh.position.set(g[0], g[1] - (1 - C.alpha) * 0.06 * h + Math.sin(this.time * 0.55) * 0.006 * h, g[2]);
+    C.mesh.scale.setScalar(h * (0.985 + 0.015 * C.alpha));
+    C.mesh.lookAt(EYE);
+    const xr = this.renderer.xr.isPresenting, a = xr ? 0 : this.aimAt(span);
+    // New words come up once the set has stopped growing (nothing further for half a second: cards still being dealt
+    // in, a globe still rising) and, in the preview, the view has come round to where they will stand; a set that
+    // never stops still gets its words 3.5 s in.
+    const still = this.time - (this.grewAt ?? -1e9) > 0.5 && (xr || !this.aimGlide.on || Math.abs(this.aimGlide.x[0] - a) < rad(2));
+    C.update(dt, !this.pending && this.fade > 0.3 && (still || this.time - (this.cutAt ?? -1e9) > 3.5));
+    if (!xr) {
+      if (this.aimGlide.on) this.aimGlide.aim([a], 0.002); else this.aimGlide.snap([a]);
+      this.aimGlide.step(dt);
+    }
   }
 
   /**
@@ -1198,26 +1505,38 @@ export class CardScene {
       this.sky = createSky();
       this.scene.add(this.sky);
       this.caption = new Caption(Math.min(8, this.renderer.capabilities.getMaxAnisotropy()));
-      this.world.add(this.caption.mesh);
+      // The words stand in the room, not on the set: they keep their size in metres whatever seat the set is at.
+      this.scene.add(this.caption.mesh);
     }
     this.flatFov = this.camera.fov;
     this.spatial = true;
     this.fade = 1;
+    this.cutNext = true;                                       // the first shot in the room is there at once (the page is dark)
     this.seatName = 'front';
     this.world.scale.setScalar(SPATIAL.scale);
     this.world.position.fromArray(SPATIAL.origin);
-    this.caption.k = 1;
+    this.seatGlide.snap([SPATIAL.scale, ...SPATIAL.origin]);
+    this.aimGlide.on = false; this.capGlide.on = false;
+    this.extents = null;
     this.lookT = session ? null : 0;                           // the flat preview looks round once by itself, to show it can
     this.sky.visible = !passthrough;
     this.sky.position.set(0, SPATIAL.eye, 0);
     this.yaw = this.yawT = this.pitch = this.pitchT = 0;
+    // No shadows in Spatial: a set seen from a seat in the room has nothing for one to fall on but itself, and the
+    // dark slivers it left across the cards read as dirt. (The reel keeps them: exitSpatial turns them back on.)
+    // Every program the room can draw with is made again for it now, behind the page's dark, not mid-chapter.
+    this.renderer.shadowMap.enabled = false;
+    this.key.castShadow = false;
+    if (!session) {
+      this.camera.fov = this.spatialFov();
+      this.camera.updateProjectionMatrix();
+    }
+    this.renderer.setRenderTarget(null);
+    try { await Promise.race([this.renderer.compileAsync(this.scene, this.camera), new Promise((ok) => setTimeout(ok, 3000))]); } catch (_) { /* it compiles as it draws instead */ }
     if (session) {
       this.renderer.xr.enabled = true;
       this.renderer.xr.setReferenceSpaceType('local-floor');
       await this.renderer.xr.setSession(session);
-    } else {
-      this.camera.fov = 56;
-      this.camera.updateProjectionMatrix();
     }
   }
 
@@ -1245,13 +1564,25 @@ export class CardScene {
     this.followMotion(false);
     this.renderer.xr.enabled = false;
     this.sky.visible = false;
-    this.caption.alpha = 0;
+    this.caption.level = this.caption.alpha = 0;
+    this.caption.next = null; this.caption.going = false;
     this.caption.mesh.visible = false;
+    this.caseItems = null;
     this.world.position.set(0, 0, 0);
     this.world.scale.setScalar(1);
     this.camera.fov = this.flatFov;
     this.camera.rotation.set(0, 0, 0);
     this.resize();
+    // The reel's shadows come back, and its programs are made again for the cinematic pass (started now, behind the
+    // page's dark, rather than met one at a time as each shot comes up).
+    this.renderer.shadowMap.enabled = true;
+    this.key.castShadow = true;
+    try {
+      const r = this.renderer;
+      r.setRenderTarget(this.post && this.post.enabled ? this.post.rtScene : null);
+      r.compileAsync(this.scene, this.camera).catch(() => {});
+      r.setRenderTarget(null);
+    } catch (_) { /* it compiles as it draws instead */ }
   }
 
   // ------------------------------------------------------------ stills
