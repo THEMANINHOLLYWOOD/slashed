@@ -278,7 +278,7 @@ export function chapters(Y, { type = null } = {}) {
     big: loyal ? `${loyal.months} months` : usdShort(top.amount),
     line: loyal ? `You kept ${nm(loyal)} on payroll. ${loyal.months} months.` : `${nm(top)} took the most. ${usdShort(top.amount)}.`,
     small: [`${num(Y.uniqueMerchants)} different merchants in total.`],
-    rows: Y.top5.map((m) => ({ name: nm(m), amount: m.amount, k: m.amount / top.amount, lit: m.id === lead.id })),
+    rows: Y.top5.map((m) => ({ name: nm(m), logo: m.logo, amount: m.amount, k: m.amount / top.amount, lit: m.id === lead.id })),
     private: true,
   });
 

@@ -93,10 +93,13 @@ function tick(unit, v) {
 }
 const sum = (a) => a.reduce((s, v) => s + v, 0);
 const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** A step of the year as the readout over a bar says it, with its year: "Mar 14, 2026", "March 2026", "Q1 2026 · Jan – Mar". */
+const dated = (when, scale, year) => (scale === 'quarter' ? when.replace(' · ', ` ${year} · `) : scale === 'month' ? `${when} ${year}` : `${when}, ${year}`);
 
 /** The chart's own part of the page, under the section's line (hub.js yearBody). Pure: returns HTML. */
-export function yearChartHtml() {
+export function yearChartHtml(Y) {
   return `<div class="yc" data-rv>
+      ${Y ? `<p class="yc-yr">${Y.year} · Jan 1 – Dec 31</p>` : ''}
       <div class="yc-plot" tabindex="0" role="slider" aria-label="Spend, month by month"></div>
       <div class="yc-when" role="group" aria-label="Timescale">${SCALES.map((s) => `<button type="button" data-scale="${s}" aria-pressed="false">${cap1(s)}</button>`).join('')}<i class="yc-line" aria-hidden="true"></i><button type="button" class="yc-vs" aria-pressed="false" hidden></button></div>
     </div>`;
@@ -268,16 +271,16 @@ export class YearChart {
       labels: this.axisOf(Y, S.scale), head: 30, name: `${S.title}, ${BY[S.scale]}`,
       unit: S.unit, ticks: ticks.map((v) => ({ v, f: v / top, text: tick(S.unit, v) })),
       avg: mean > 0 ? { f: mean / top, text: fig(S.unit, mean) } : null, was: prev ? String(Y.year - 1) : '',
-      read: (i) => ({ when: S.periods[i].short, value: say(vals[i]), was: prev ? `${Y.year - 1}: ${fig(S.unit, prev[i])}` : '' }),
+      read: (i) => ({ when: dated(S.periods[i].short, S.scale, Y.year), value: say(vals[i]), was: prev ? `${Y.year - 1}: ${fig(S.unit, prev[i])}` : '' }),
     };
   }
 
-  /** The labels along the year: each month's initial, or the quarters. */
+  /** The labels along the year: each month (its initial, or its name where the chart has room: timechart), or the quarters. */
   axisOf(Y, scale) {
     const D = Y.daily.length, ms = Y.monthStart, end = (m) => (m < 11 ? ms[m + 1] : D);
-    const at = (a, b, text) => ({ a: a / D, b: b / D, c: (a + b) / 2 / D, text });
+    const at = (a, b, text, full) => ({ a: a / D, b: b / D, c: (a + b) / 2 / D, text, full });
     if (scale === 'quarter') return [0, 1, 2, 3].map((q) => at(ms[q * 3], end(q * 3 + 2), `Q${q + 1}`));
-    return MONTHS.map((M, m) => at(ms[m], end(m), M[0]));
+    return MONTHS.map((M, m) => at(ms[m], end(m), M[0], M));
   }
 
   // ------------------------------------------------------------------ its controls

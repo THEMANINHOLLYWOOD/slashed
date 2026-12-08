@@ -19,6 +19,7 @@
 // gold accent. The page is dark; the only light is the dunes behind the hero.
 
 import { usd, usdShort, esc, icon, fontsReady } from './util.js';
+import { logo } from './logos.js';   // each vendor's mark beside its name: remove this line and the `logo(` call below
 import { YEARS, MONTHS, MONTHS_LONG, TYPES, TYPE_IDS, account } from './data.js';
 import { chapters, chapterCards, tiltCards, typeLine, typeCard, caseItems } from './chapters.js';
 import { savedGames, partyCard, partySpec } from './party.js';
@@ -226,7 +227,7 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
 
     <div class="part" data-part="months">
     ${sec('Month by month')}
-    ${yearChartHtml()}
+    ${yearChartHtml(Y)}
     <div class="shift" data-home="chart" data-rv>
       <p class="caption lay" data-p>${MONTHS_LONG[Y.peakMonth]} ran hottest: ${usdShort(Y.spendM[Y.peakMonth])}.</p>
     </div>
@@ -714,7 +715,7 @@ export class Hub {
     _.rows.forEach((row, i) => {
       const m = M.merchants[i];
       row.hidden = !m;
-      row.firstElementChild.textContent = m ? m.short || m.name : '';
+      row.firstElementChild.innerHTML = m ? `${logo(m)}${esc(m.short || m.name)}` : '';
       row.lastElementChild.textContent = m ? usdShort(m.amount) : '';
     });
   }
