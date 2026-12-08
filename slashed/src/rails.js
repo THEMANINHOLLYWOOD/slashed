@@ -1489,6 +1489,8 @@ function mountain(K, S, path, sites) {
   // own, because this shot keeps the room dim for the paper's sake and the metal has to take more of it.
   const face = S.cardMats[0].clone(), edge = stackEdge(), count = list.length / 3;
   face.envMapIntensity = METAL;
+  face.onBeforeCompile = S.cardMats[0].onBeforeCompile;          // (a clone is not given these: the printing stays silver)
+  face.customProgramCacheKey = S.cardMats[0].customProgramCacheKey;
   const mesh = new THREE.InstancedMesh(geo, [face, edge], count);
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
   for (let k = 0; k < count; k++) {

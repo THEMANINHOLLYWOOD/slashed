@@ -88,6 +88,34 @@
 @keyframes lz-way { from { opacity: 0; translate: 0 10px; filter: blur(8px); } }
 @media (hover: hover) { .dock-way.lg.lg-pill:hover { color: var(--ink); } }
 
+/* The overview's menu, over the suggestions while the dock is open (lens.js PLACES): the other ways through the year
+   as words, the dock's own italic, a thin slash between. No boxes. The reel, the one the dock is named for, in silver. */
+.dock-places {
+  position: absolute; left: 0; right: 0; bottom: calc(100% + 54px);
+  display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline; gap: 0 11px;
+  padding: 0 16px; pointer-events: none;
+}
+.dock.asking .dock-places { pointer-events: auto; }
+.dock-place, .dock-places > i {
+  opacity: 0; translate: 0 10px; filter: blur(8px);
+  transition: opacity .26s var(--ease-io), translate .3s var(--ease-io), filter .26s var(--ease-io), color .3s var(--ease);
+}
+.dock-place { padding: 9px 2px; font: italic 400 19px/1.1 var(--display); color: var(--ink-2); white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.dock-place[data-go="reel"] { color: var(--gold); }
+.dock-places > i { font: 300 16px/1 var(--display); font-style: normal; color: var(--ink-3); }
+.dock.asking .dock-place, .dock.asking .dock-places > i {
+  opacity: 1; translate: 0 0; filter: blur(0);
+  transition: opacity .7s var(--ease), translate .8s var(--ease), filter .7s var(--ease), color .3s var(--ease);
+  transition-delay: calc(160ms + var(--k, 0) * 60ms);
+}
+.dock.asking .dock-places > i { opacity: .7; }
+@media (hover: hover) { .dock-place:hover { color: var(--ink); } .dock-place[data-go="reel"]:hover { color: var(--gold-hi); } }
+.dock-place:active { opacity: .55 !important; transition-duration: .08s; }
+.dock-place.picked { color: var(--gold-hi); }
+.dock-place:focus-visible { outline: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+/* The page fades out under the menu as well as under the suggestions and the box. */
+#hub .dock.asking::before { height: calc(100% + 132px); }
+
 /* ------------------------------------------------------------------ the hero, as the answer */
 
 /* What was asked stands where "Highlight Reel" did: quiet, and two lines at most. */
@@ -208,6 +236,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .dock-place, .dock-places > i, .dock.asking .dock-place, .dock.asking .dock-places > i { transition: opacity .2s !important; translate: none !important; filter: none !important; }
   .dock-text i, .dock-bar > .dock-ask, .dock-bar.asking > .dock-ask, .dock-btn svg, .dock-btn .dk-x, .hero-line, .chart.year.lz-morph, .chart.year.lz-morph button > i, .chart.year .lz-was { transition: none !important; }
   .dock-way.lg.lg-pill, .lens-pic.lz-in *, .lz-dot, .lz-caret { animation: none !important; }
 }

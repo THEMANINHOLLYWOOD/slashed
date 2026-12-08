@@ -26,6 +26,9 @@
 //
 // Close (the × or Escape) and the words condense back, and the page goes back to its own arrangement.
 //
+// Over it all while it is open, the overview's menu: the other ways through the year as words in a row (Highlight
+// Reel / Story / Party / Spatial). One tap and the dock closes behind you on the way there.
+//
 // Removable: delete the `new Lens(...)` line in main.js. The dock's name then plays the reel as it did, and the
 // page is the page (the `data-part` wrappers in hub.js are plain blocks). This file loads its own stylesheet, lens.css.
 
@@ -47,6 +50,13 @@ const GONE = { opacity: 0, translate: '0 -8px', filter: 'blur(8px)' };
 const COMING = { opacity: 0, translate: '0 12px', filter: 'blur(10px)' };
 const HERE = { opacity: 1, translate: '0 0', filter: 'blur(0px)' };
 const OUT = 300, IN = 760, GLIDE = 780;
+// The overview's menu, over the dock while it is open: where else to go (hub.js callbacks).
+const PLACES = [
+  { go: 'reel', label: 'Highlight Reel', fn: 'onPlay' },
+  { go: 'story', label: 'Story', fn: 'onStory' },
+  { go: 'party', label: 'Party', fn: 'onParty' },
+  { go: 'space', label: 'Spatial', fn: 'onSpace' },
+];
 
 // The page's parts, in its own order (hub.js yearBody), and what each is called when someone names it.
 const PARTS = ['hero', 'chapters', 'parties', 'months', 'types', 'actions'];
@@ -153,6 +163,11 @@ export class Lens {
     ways.setAttribute('role', 'group');
     ways.setAttribute('aria-label', 'Things to ask');
     dock.insertBefore(ways, bar);
+    const places = this.places = document.createElement('nav');
+    places.className = 'dock-places';
+    places.setAttribute('aria-label', 'Go to');
+    places.innerHTML = PLACES.map((p, k) => `${k ? `<i aria-hidden="true" style="--k:${k}">/</i>` : ''}<button type="button" class="dock-place" data-go="${p.go}" style="--k:${k}" tabindex="-1">${esc(p.label)}</button>`).join('');
+    dock.insertBefore(places, ways);
 
     form.addEventListener('submit', (e) => { e.preventDefault(); this.ask(this.input.value); });
     this.input.addEventListener('input', () => { this.idle(); this.suggest(); });
@@ -166,6 +181,15 @@ export class Lens {
       e.stopPropagation();
       if (b === this.send) { if (this.input.value.trim()) this.ask(this.input.value); else this.input.focus({ preventScroll: true }); } else this.close();
     }, true);
+    // A place: it lights for a breath, the dock closes, and the view changes.
+    places.addEventListener('click', (e) => {
+      const b = e.target.closest && e.target.closest('.dock-place'), P = b && PLACES.find((x) => x.go === b.dataset.go);
+      const fn = P && hub.cb[P.fn];
+      if (!fn || !this.on || this.going) return;
+      this.going = true;
+      b.classList.add('picked');
+      setTimeout(() => { this.going = false; b.classList.remove('picked'); this.close(); fn(); }, this.reduced ? 0 : 140);
+    });
     ways.addEventListener('click', (e) => {
       const b = e.target.closest && e.target.closest('.dock-way');
       if (!b || b.classList.contains('gone')) return;
@@ -206,6 +230,7 @@ export class Lens {
     this.x.setAttribute('aria-label', 'Close');
     this.bar.classList.add('asking');
     this.dock.classList.add('asking');
+    this.places.querySelectorAll('button').forEach((b) => { b.tabIndex = 0; });
     this.idle();
     this.suggest();
   }
@@ -226,6 +251,7 @@ export class Lens {
     this.letters();
     this.bar.classList.remove('asking', 'lz-idle');
     this.dock.classList.remove('asking');
+    this.places.querySelectorAll('button').forEach((b) => { b.tabIndex = -1; });
     this.send.setAttribute('aria-label', 'Play');
     this.x.setAttribute('aria-label', 'Share your type');
     this.drawWays([], 'none');

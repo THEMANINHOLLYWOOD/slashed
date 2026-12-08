@@ -266,6 +266,14 @@ export class CardScene {
       aoMap: orm, roughnessMap: orm, metalnessMap: orm,
       metalness: 1, roughness: 1, envMapIntensity: 0.85,
     });
+    // The printing (the Slash mark, the chip, VISA) is baked a touch more polished than the face around it, and a
+    // polished patch in a dark room mirrors the dark: it came out black ink on a silver card. Nothing on the face is
+    // let be glassier than the face itself, so the printing reads as what it is, silver cut into silver, shown by its
+    // relief (the normal map) and its shading (the cavity map) rather than by going black.
+    face.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n\troughnessFactor = max(roughnessFactor, 0.33);');
+    };
+    face.customProgramCacheKey = () => 'slashed-card-face-1';
     // The edge is satin, not polished. A polished one (it was 0.26) mirrors the key lamp along a hair-thin
     // line of the rounded top edge, thousands of times brighter than the face beside it, and the glow
     // from that line then sits in the air above the card instead of on it.
