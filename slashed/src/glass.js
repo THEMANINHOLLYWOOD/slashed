@@ -10,7 +10,7 @@
 // frosted and lit, without the bend.
 
 // Which controls, and what shape of glass each gets.
-const ROUND = '.hub-nav .orb, .dock-btn, .slash-btn, .dive-x, .ask-x, .jy-jump, .jy-go, .shelf-x';
+const ROUND = '.hub-nav .orb, .dock-btn, .slash-btn, .dive-x, .ask-x, .shelf-x';
 const PILL = [
   '.jy-again', '.year-pill', '.sheet-head .link', '.skip',
   '.s-index .actions .link', '#party .link[data-act="share"]', '#party .link[data-act="close"]', '.shelf-act:not(.shelf-x)', '.dock-way',

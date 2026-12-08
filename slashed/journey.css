@@ -41,30 +41,15 @@
   opacity: 0; pointer-events: none; transition: opacity .7s var(--ease);
 }
 #journey.done .jy-again { opacity: 1; pointer-events: auto; }
-/* Getting out of the train at a stop, and back in: one control, on the row of the slashes beside the menu. That is
-   the one strip of the room no picture is ever composed into (the set and the train fill the foot of a tall
-   screen, and a lit block of the mountain can stand in any lower corner of a wide one), and the words start below
-   it. A round glass button, with no words on it. */
+/* Nothing stands on the ride's screen but the slashes and the menu's own slash: getting out, back in and everything
+   else is the menu's (journey.js `menuModel`), and on a phone a tap on the figure jumps. `.jy-ctl` is left as an
+   empty row beside the menu for whatever another part still puts there (duo.js, until the party moves into the
+   menu too). */
 .jy-ctl {
   position: absolute; top: calc(var(--sat) + 13px); right: 64px; z-index: 3;
   display: flex; align-items: center; gap: 8px; pointer-events: none;
 }
-.jy-go { position: relative; width: 44px; height: 44px; color: var(--ink); opacity: 0; pointer-events: none; transition: opacity .45s var(--ease-io); }
-#journey.canout .jy-go, #journey.isout .jy-go { opacity: 1; pointer-events: auto; transition: opacity .7s var(--ease) .4s; }
-/* Its glyph: a figure stepping off at a stop, the engine once out (back in, and at the controls). One slides out
-   before the other slides in. */
-.jy-go svg { position: absolute; inset: 0; margin: auto; width: 22px; height: 22px; transition: opacity .3s var(--ease-io), transform .45s var(--ease-io); }
-.jy-go .g-in, #journey.isout .jy-go .g-out { opacity: 0; transform: translateX(5px); }
-#journey.isout .jy-go .g-in { opacity: 1; transform: none; transition: opacity .45s var(--ease) .25s, transform .6s var(--ease) .25s; }
-.jy-go:active svg { opacity: .55; }
-/* Out of the train, on a touch screen: a jump, in the lower corner a thumb rests on. */
-.jy-jump {
-  position: absolute; right: 18px; bottom: calc(var(--sab) + 84px); z-index: 3; width: 54px; height: 54px; color: var(--ink);
-  opacity: 0; pointer-events: none; transition: opacity .45s var(--ease-io);
-}
-.jy-jump svg { width: 24px; height: 24px; }
-@media (pointer: coarse) { #journey.isout .jy-jump { opacity: 1; pointer-events: auto; transition: opacity .7s var(--ease) .4s; } }
-/* (A very small wide window centres its slashes: there the control stands under the menu instead of beside it.) */
+/* (A very small wide window centres its slashes: there the row stands under the menu instead of beside it.) */
 @media (min-aspect-ratio: 1/1) and (max-width: 460px) { .jy-ctl { top: calc(var(--sat) + 62px); right: 12px; } }
 
 /* Someone has taken hold of the picture to look round: the words step back until they let go. */
@@ -129,13 +114,6 @@
 .jy-own::before {
   content: ""; position: absolute; left: -100vw; right: -100vw; top: -64px; bottom: calc(-50px - var(--sab) - var(--okb, 0px)); z-index: -1; pointer-events: none;
   background: linear-gradient(180deg, rgba(var(--scrim), 0) 0, rgba(var(--scrim), .55) 42%, rgba(var(--scrim), .74) 100%);
-}
-/* (A touch screen's jump stands in the lower right corner: the glass and what is offered keep to the left of it.
-   Once something has been asked, the surface is what the hand is on, and the jump stands aside for it.) */
-@media (pointer: coarse) {
-  .jo-form { margin-right: 60px; }
-  #journey.own:not(.ownask) .jo-body { padding-right: 60px; }
-  #journey.isout.ownask .jy-jump { opacity: 0; pointer-events: none; transition: opacity .3s var(--ease-io); }
 }
 .jo-body { min-width: 0; }
 .jo-body > * { animation: jo-in .5s var(--ease) both; }

@@ -35,7 +35,9 @@ const NOLOOK = { az: 0, el: [0, 0], zoom: [0, 0] };
 const FINE = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
 const HINT = 'Tap what glints · Drag to look around';
 // Out of the train it is the paper figure that walks (walker.js); driving, the throttle is a hand held down.
-const HINT_OUT = FINE ? 'Click to walk · W A S D · Shift runs · Space jumps' : 'Tap to walk · Twice to run';
+// (Nothing on the screen jumps or gets back in: on a phone a tap on the figure jumps (walker.js, `tap`), and the way
+// back in is the slash's, with the way out.)
+const HINT_OUT = FINE ? 'Click to walk · W A S D · Shift runs · Space jumps' : 'Tap to walk · Twice to run · Tap them to jump';
 const HINT_DRIVE = FINE ? 'Hold ↑ to drive · Let go to stop' : 'Hold to drive · Let go to stop';
 // Driving, in stops a second: how hard it pulls away and how fast it will go, the pace it keeps rolling at with the
 // regulator shut (it never stalls between two stops), and how long it stands at one, untouched, before the ride
@@ -452,13 +454,7 @@ export class Journey {
         <div class="jy-spots" aria-hidden="true"></div>
         <p class="jy-hint" aria-hidden="true">${HINT}</p>
         <button class="link quiet jy-again" data-act="again">Ride again</button>
-        <div class="jy-ctl">
-          <button class="jy-go" data-act="go" aria-label="Get out">
-            <svg class="g-out" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.8" cy="4.6" r="2" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.1 8.4 11.8 14M12.9 9.6l2.8 2.8M12.7 9.8l-2.8 2.7M11.8 14l2.4 2.9.5 3.6M11.8 14l-2.6 6.4"/></g></svg>
-            <svg class="g-in" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3.6" width="12" height="12.8" rx="3.4"/><path d="M6 9.9h12M9 16.4l-1.8 3.6M15 16.4l1.8 3.6"/></g><circle cx="9.4" cy="13.2" r="1" fill="currentColor"/><circle cx="14.6" cy="13.2" r="1" fill="currentColor"/></svg>
-          </button>
-        </div>
-        <button class="jy-jump" data-act="jump" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5 12 8.5l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="jy-ctl"></div>
         <div class="jy-own" role="group" aria-label="A stop of your own">
           <div class="jo-body" aria-live="polite"></div>
           <form class="jo-form lg" autocomplete="off">
@@ -468,7 +464,7 @@ export class Journey {
         </div>
       </div>`;
     const q = (s) => root.querySelector(s);
-    this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline'), spots: q('.jy-spots'), hint: q('.jy-hint'), go: q('.jy-go'),
+    this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline'), spots: q('.jy-spots'), hint: q('.jy-hint'),
       own: q('.jy-own'), ownBody: q('.jo-body'), ownForm: q('.jo-form'), ownIn: q('.jo-in'), ownSend: q('.jo-send') };
     this.keys = { up: false, down: false, left: false, right: false, run: false };
     this.drive = null;              // driving: { v (stops a second), press, hold, stopAt, b, halt, idle, auto }
@@ -550,8 +546,6 @@ export class Journey {
       if (a === 'close') this.cb.onClose && this.cb.onClose();
       else if (a === 'tick') this.go(Number(b.dataset.i));
       else if (a === 'again') this.go(0);
-      else if (a === 'go') this.swap();
-      else if (a === 'jump') this.hop();
       else if (a.startsWith('own-')) this.ownAct(a.slice(4), Number(b.dataset.i));
       else if (a === 'line') {
         // The rail along the bottom is the whole ride: a tap on it goes to the stop at that point.
@@ -1161,15 +1155,19 @@ export class Journey {
     if (back && this.active && this.stage) this.stage.go('rails', { stops: this.line, at: this.pos, page: this.pg, type: this.type });
   }
 
-  /** What the slash in the corner offers on the ride (menu.js): every stop, the other ways through the year, out. */
+  /** What the slash in the corner offers on the ride (menu.js): getting out and back in, every stop, the other ways
+   *  through the year, out. It is the ride's only control: nothing else stands on the screen. */
   menuModel() {
     const cb = this.cb, piece = cb.onShare ? this.shareOf() : null;
+    const canOut = !this.out && this.active && !this.move && !this.done && this.cap.stop === this.at;
     return {
       actions: [
+        // Out at a stop (and, riding alone, room to add one of your own), or back on the train and at its controls.
+        ...(canOut ? [{ label: 'Get out and walk', hint: this.solo() ? 'Or add a stop of your own' : '', gold: true, fn: () => this.getOut() }] : []),
+        ...(this.out ? [{ label: 'Back on the train', gold: true, fn: () => this.swap() }] : []),
         ...(this.done ? [{ label: 'Ride again', gold: true, fn: () => this.go(0) }] : []),
-        ...(piece ? [{ label: 'Share this stop', gold: true, fn: () => cb.onShare(this.shareOf()) }] : []),
-        ...(this.solo() && !this.out && !this.move && !this.done && this.cap.stop === this.at ? [{ label: 'Add a stop of your own', fn: () => this.getOut() }] : []),
-        ...(cb.onShare ? [{ label: 'Share your year', gold: !this.done && !piece, fn: () => cb.onShare() }] : []),
+        ...(piece ? [{ label: 'Share this stop', gold: !canOut && !this.out, fn: () => cb.onShare(this.shareOf()) }] : []),
+        ...(cb.onShare ? [{ label: 'Share your year', gold: !this.done && !piece && !canOut && !this.out, fn: () => cb.onShare() }] : []),
         ...(cb.onAsk ? [{ label: 'Ask about your year', fn: () => cb.onAsk() }] : []),
       ],
       list: { kicker: 'Stops', items: this.line.map((s, i) => ({ n: String(i + 1).padStart(2, '0'), label: s.kicker, value: s.fmt ? s.fmt(s.value) : '', on: i === this.at, fn: () => this.go(i) })) },
@@ -1345,8 +1343,6 @@ export class Journey {
     // Out at a stop, riding alone: the surface for a stop of one's own (and it goes as they get back in).
     const ownOn = this.out && this.cap.stop === this.at && this.solo();
     if (ownOn !== this.own.on) { if (ownOn) this.ownOpen(); else this.ownClose(); }
-    const gl = this.out ? 'Back in and drive' : 'Get out';
-    if (this.$.go.getAttribute('aria-label') !== gl) { this.$.go.setAttribute('aria-label', gl); this.$.go.title = gl; }
     // (While the figure is still on its way back to the cab the train waits for it.)
     const away = live && S.state.fig && S.state.fig.away;
     // Nobody out of the train is left there: untouched for long enough, they are brought back aboard and the ride goes on.
