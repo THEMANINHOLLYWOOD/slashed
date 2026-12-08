@@ -1,12 +1,15 @@
-// Slashed — the second line of a shared ride (duo.js). Removable: without this file a shared ride still works, with
-// the other rider shown by their name and figure only.
+// Slashed — the second line of a ride in a party (duo.js). Removable: without this file a shared ride still works,
+// with everyone else shown by their name and figure only.
 //
-// When someone rides with you, a second track is laid beside yours on its outer side, Z2 out: the viaduct becomes a
+// When anyone rides with you, a second track is laid beside yours on its outer side, Z2 out: the viaduct becomes a
 // double one. It is laid from where your train stands, both ways at once and faster the further it goes: what is in
 // the picture arrives in under two seconds, the far end of the mountain a few seconds later. Each piece drops into
 // place as the front passes it (the rails' ends curl down onto the sleepers, each sleeper falls flat into the
-// ballast), so nothing appears whole out of nowhere. Then their train rolls in from up the line, and from then on it
-// runs at where they are (in stops, as the Journey counts), a car's length behind yours so both are seen.
+// ballast), so nothing appears whole out of nowhere. Then one train rolls in from up the line: an engine and a coach
+// for each of the others on the ride (up to five), each coach a breath of its rider's colour with its windows lit in
+// it. From then on it runs at where they are (in stops, as the Journey counts; their middle), its coaches beside
+// yours so all of them are seen. One train with a coach each, rather than a train each: an engine is twice the draws
+// of a coach, and five more trains would be five more engines on a phone.
 //
 // Clearances, as rails.js keeps them (see the top of that file):
 //   • the second deck is the first one widened: from the first deck's outer edge (DECK) to Z2 + DECK, its girder as
@@ -26,7 +29,9 @@ import { RAILKIT as R } from './rails.js';
 import { clamp, smooth, damp, lerp, ease, rnd, TAU } from './kit.js';
 
 const Z2 = 1.0;                  // the second track's middle, out from the first's
-const LAG = 1.3;                 // their train stands this far up the line from yours, so both are in the picture
+const LAG = 1.3;                 // with two coaches the train stands this far up the line from yours, so both are seen
+const CAR = 1.05;                // a car's length
+const COACHES = 5;               // the most: you and five others
 const LEG = 0.34;                // a pier's legs, either side of the second track
 const DS = 0.2;
 
@@ -90,11 +95,13 @@ export class DuoRail {
     this.reach = 0;               // how far either side of where it began the line is laid
     this.gone = false;            // taken up again (no one rides with you)
     this.train = null;
-    this.x2 = null;               // where their train is, in units along the line
-    this.come = 0;                // their train arriving: 0 … 1
+    this.x2 = null;               // where the train is, in units along the line
+    this.come = 0;                // the train arriving: 0 … 1
     this.away = 0;                // …and leaving
-    this.rider = null;            // { pos, ink }: set by duo.js each frame
-    this.ink = null;
+    this.riders = null;           // [{ pos, ink }] in coach order: set by duo.js each frame
+    // Screen points over your train and over each coach (where()): made once, filled each frame.
+    this.pts = { me: { x: 0, y: 0, ok: false }, them: Array.from({ length: COACHES }, () => ({ x: 0, y: 0, ok: false })) };
+    this.V = new THREE.Vector3(); this.P = {}; this.O = {}; this.V2 = new THREE.Vector3();
     this.build();
   }
 
@@ -234,30 +241,53 @@ export class DuoRail {
     this.meshes.push(mesh);
   }
 
-  /** Their train: the same engine and two coaches, its paper a breath of their colour and its windows lit in it. */
+  /**
+   * The train: the same engine, and a coach for each rider. buildTrain gives an engine, a middle coach and a tail;
+   * the middle one is copied for more (each copy wears paper of its own, to take its rider's colour), and the tail
+   * always comes last. Coach j stands j cars behind the engine's first coach.
+   */
   makeTrain() {
     const T = R.buildTrain(this.K);
     this.train = T;
-    T.mats = [];
-    for (const g of T.cars) {
-      g.visible = false;
+    const own = (g) => {
+      const mats = [], seen = new Map();
       g.traverse((m) => {
         if (!m.isMesh) return;
-        const one = (mt) => { const c = mt.clone(); T.mats.push({ c, base: mt.color.clone(), em: mt.emissive ? mt.emissive.clone() : null, lit: !!mt.emissiveMap }); return c; };
+        const one = (mt) => {
+          if (!seen.has(mt)) { const c = mt.clone(); seen.set(mt, c); mats.push({ c, base: mt.color.clone(), lit: !!mt.emissiveMap }); }
+          return seen.get(mt);
+        };
         m.material = Array.isArray(m.material) ? m.material.map(one) : one(m.material);
       });
+      return mats;
+    };
+    const wheelSet = new Set(T.wheels);
+    const mid = T.cars[1], tail = T.cars[2];
+    // (a copy's wheels are its own: found at the same places among its children as the original's)
+    const coach = (g, src = g) => ({ g, mats: own(g), wheels: src.children.map((m, i) => (wheelSet.has(m) ? g.children[i] : null)).filter(Boolean), ink: '', s: 0, slack: { x: 0, v: 0 } });
+    T.engine = { g: T.cars[0], s: 0, slack: { x: 0, v: 0 } };
+    T.mids = [coach(mid)];
+    for (let k = 1; k < COACHES - 1; k++) {
+      const g = mid.clone();
+      this.K.root.add(g);
+      const c = coach(g, mid);
+      T.mids.push(c);
+      for (const w of c.wheels) T.wheels.push(w);
     }
-    T.slack = T.cars.map(() => ({ x: 0, v: 0 }));
+    T.tail = coach(tail);
+    T.slots = [];                 // the coaches in use, in order (the tail last)
+    for (const g of [T.cars[0], ...T.mids.map((c) => c.g), tail]) g.visible = false;
     T.puffT = 0; T.puffI = 0; T.chuff = 0; T.vel = 0; T.vel0 = 0;
   }
 
-  /** Their colour on their train. */
-  dress(ink) {
-    if (!this.train || (this.ink && this.ink.join() === ink.join())) return;
-    this.ink = ink;
-    for (const q of this.train.mats) {
+  /** A rider's colour on their coach. */
+  dress(c, ink) {
+    const key = ink.join();
+    if (c.ink === key) return;
+    c.ink = key;
+    for (const q of c.mats) {
       q.c.color.copy(q.base);
-      tint(q.c.color, ink, 0.22);
+      tint(q.c.color, ink, 0.24);
       if (q.lit) { q.c.emissive.setRGB(1, 1, 1); tint(q.c.emissive, ink, 0.75); }
     }
   }
@@ -272,27 +302,35 @@ export class DuoRail {
     this.gone = true;
   }
 
-  /** Screen points over the roofs of the two trains (CSS pixels), for the names and figures that ride on them. */
+  /**
+   * Screen points over the roof of your train and of each coach (CSS pixels), for the names and figures that ride on
+   * them: { me, them: [coach 0, 1, …] }, each { x, y, ok }. The same objects every frame.
+   */
   where(S) {
-    const st = this.st, out = { me: null, them: null };
+    const st = this.st, out = this.pts, V = this.V, P = this.P;
+    out.me.ok = false;
+    for (const q of out.them) q.ok = false;
     if (!st.cars || !S.h_) return out;
-    // Over whichever car of each train is most in the picture (close in, the engine can be off the edge), the one
-    // nearest the middle; with none in it, over the engine.
-    const V = new THREE.Vector3(), P = {}, w = S.w_ || innerWidth, h = S.h_;
-    const over = (cars) => {
-      let best = null, far = Infinity;
-      for (const c of cars) {
-        c.localToWorld(V.set(-0.3, 0.95, 0));
-        S.project(V.x, V.y, V.z, P);
-        const fit = !P.behind && P.x > 40 && P.x < w - 40 && P.y > 90 && P.y < h - 120;
-        const d = Math.abs(P.x - w * 0.55) + (fit ? 0 : 1e5);
-        if (d < far) { far = d; best = { x: P.x, y: P.y, behind: P.behind }; }
-      }
-      return best;
-    };
-    out.me = over(st.cars);
+    const w = S.w_ || innerWidth, h = S.h_;
+    // Yours: over whichever car is most in the picture (close in, the engine can be off the edge), the one nearest the
+    // middle; with none in it, over the engine.
+    let far = Infinity;
+    for (const c of st.cars) {
+      c.localToWorld(V.set(-0.3, 0.95, 0));
+      S.project(V.x, V.y, V.z, P);
+      const fit = !P.behind && P.x > 40 && P.x < w - 40 && P.y > 90 && P.y < h - 120;
+      const d = Math.abs(P.x - w * 0.55) + (fit ? 0 : 1e5);
+      if (d < far) { far = d; out.me.x = P.x; out.me.y = P.y; out.me.ok = !P.behind; }
+    }
     const T = this.train;
-    if (T && T.cars[0].visible && this.come > 0.5 && this.away < 0.3) out.them = over(T.cars);
+    if (!T || !T.engine.g.visible || this.come < 0.5 || this.away > 0.3) return out;
+    T.slots.forEach((c, j) => {
+      if (j >= out.them.length || c.s < 0.6) return;
+      c.g.localToWorld(V.set(0, 0.95, 0));
+      S.project(V.x, V.y, V.z, P);
+      const q = out.them[j];
+      q.x = P.x; q.y = P.y; q.ok = !P.behind;
+    });
     return out;
   }
 
@@ -312,14 +350,24 @@ export class DuoRail {
     // The tufts: flat first, then put away.
     for (const q of this.tufts) if (q.o < 0.02 && q.g.visible) q.g.visible = false;
 
-    // Their train.
-    const T = this.train, rd = this.rider;
+    // The train.
+    const T = this.train, rd = this.riders;
     if (!T) return;
-    if (rd && rd.ink) this.dress(rd.ink);
-    // (Someone else getting on: whoever is on it now pulls away first.)
-    const mine = rd && (this.x2 == null || this.riderId === rd.id);
-    const want = mine && !this.gone && U.uR.value > 9 ? clamp(rd.pos, -1, st.n - 1) * R.GAP - LAG : null;
-    if (want != null && this.x2 == null) { this.x2 = Math.min(want, x) - 15; this.come = 0; this.away = 0; this.riderId = rd.id; }
+    const n = rd ? Math.min(rd.length, COACHES) : 0;
+    // The coaches in use: the middle ones, then the tail; each in its rider's colour. (Nobody left: the train leaves
+    // as it was.)
+    if (n && T.slots.length !== n) {
+      T.slots.length = 0;
+      for (let j = 0; j < n - 1; j++) T.slots.push(T.mids[j]);
+      if (n) T.slots.push(T.tail);
+    }
+    let mean = 0;
+    for (let j = 0; j < n; j++) { this.dress(T.slots[j], rd[j].ink); mean += rd[j].pos; }
+    mean = n ? mean / n : 0;
+    // Where it stands: at their middle, a little up the line from yours; longer, it reaches forward by as much as it
+    // grows, so its coaches stay beside your train.
+    const want = n && !this.gone && U.uR.value > 9 ? clamp(mean, -1, st.n - 1) * R.GAP - LAG + 0.525 * Math.max(0, n - 2) : null;
+    if (want != null && this.x2 == null) { this.x2 = Math.min(want, x) - 15; this.come = 0; this.away = 0; }
     if (want != null) {
       this.away = Math.max(0, this.away - dt / 1.2);
       this.come = Math.min(1, this.come + dt / 3.4);
@@ -330,7 +378,7 @@ export class DuoRail {
       // Out: it pulls away down the line, and is grown small before it is put away.
       this.away = Math.min(1, this.away + dt / 2.6);
       this.x2 += dt * (1.5 + 9 * this.away * this.away);
-      if (this.away >= 1) { this.x2 = null; this.come = 0; this.riderId = null; T.last = null; }
+      if (this.away >= 1) { this.x2 = null; this.come = 0; T.last = null; }
     }
     const on = this.x2 != null;
     const x2 = on ? this.x2 : 0, scale = on ? smooth(0, 0.22, this.come) * (1 - smooth(0.7, 1, this.away)) : 0;
@@ -339,24 +387,33 @@ export class DuoRail {
     T.vel += (v - T.vel) * damp(5, dt);
     const acc = dt > 0 ? (T.vel - T.vel0) / dt : 0, pace = clamp(Math.abs(T.vel) / 3);
     T.vel0 = T.vel;
-    const O = {};
-    T.cars.forEach((g, i) => {
-      g.visible = on && scale > 0.001;
-      if (!g.visible) return;
-      const sp = T.slack[i];
+    const O = this.O;
+    // Each car: the engine, then the coaches in use (one more joining grows in at its place; one fewer, the last goes).
+    const car = (c, at, i, grow) => {
+      c.s += (grow - c.s) * damp(5, dt);
+      if (c.s < 0.002 && grow === 0) c.s = 0;
+      const sc = scale * (grow ? smooth(0, 1, c.s) : c.s);
+      c.g.visible = on && sc > 0.001;
+      if (!c.g.visible) return;
+      const sp = c.slack;
       if (dt > 0) {
         const wantS = i * clamp(-acc * 0.004, -0.03, 0.03);
         sp.v += ((wantS - sp.x) * 70 - sp.v * 7) * Math.min(dt, 1 / 30);
         sp.x += sp.v * Math.min(dt, 1 / 30);
       }
-      const s = x2 + g.userData.at + sp.x;
+      const s = x2 + at + sp.x;
       path.at(s, O);
       const knock = (d) => { const j = (((s + d) % R.JOINT) + R.JOINT) % R.JOINT, q = Math.min(j, R.JOINT - j) / 0.045; return Math.exp(-q * q) * pace; };
       const kf = knock(0.3), kr = knock(-0.3);
-      g.position.set(O.x + Math.sin(O.psi) * Z2, O.y - 0.004 * (kf + kr), O.z + Math.cos(O.psi) * Z2);
-      g.rotation.set(-O.bank + Math.sin(t * 2.4 + i * 2.3) * 0.009 * pace, O.psi, O.pitch + 0.009 * (kr - kf));
-      g.scale.setScalar(scale);
-    });
+      c.g.position.set(O.x + Math.sin(O.psi) * Z2, O.y - 0.004 * (kf + kr), O.z + Math.cos(O.psi) * Z2);
+      c.g.rotation.set(-O.bank + Math.sin(t * 2.4 + i * 2.3) * 0.009 * pace, O.psi, O.pitch + 0.009 * (kr - kf));
+      c.g.scale.setScalar(sc);
+    };
+    car(T.engine, T.cars[0].userData.at, 0, 1);
+    for (let j = 0; j < T.slots.length; j++) car(T.slots[j], T.cars[1].userData.at - CAR * j, j + 1, 1);
+    // (coaches not in use: shrunk away where they stood)
+    for (const c of T.mids) if (!T.slots.includes(c) && c.g.visible) car(c, T.cars[1].userData.at - CAR * T.slots.length, T.slots.length + 1, 0);
+    if (!T.slots.includes(T.tail) && T.tail.g.visible) car(T.tail, T.cars[1].userData.at - CAR * T.slots.length, T.slots.length + 1, 0);
     for (const w of T.wheels) w.rotation.y = -x2 / R.WHEEL;
     const ax = R.WHEEL + 0.047, crank = 0.045;
     for (const r of T.rods) {
@@ -372,7 +429,7 @@ export class DuoRail {
     T.chuff += Math.abs(T.vel) * dt; T.puffT += dt;
     if (on && scale > 0.9 && (moving ? T.chuff >= Math.max((TAU * R.WHEEL) / 4, Math.abs(T.vel) / 6) : T.puffT > 1.6)) {
       T.chuff = 0; T.puffT = 0;
-      const i = T.puffI++, q = T.puffs[i % T.puffs.length], k = moving ? clamp(Math.abs(T.vel) / 6) : 0, V = new THREE.Vector3();
+      const i = T.puffI++, q = T.puffs[i % T.puffs.length], k = moving ? clamp(Math.abs(T.vel) / 6) : 0, V = this.V2;
       T.cars[0].updateMatrixWorld();
       T.cars[0].localToWorld(V.set(T.stackX, T.top + 0.06, 0));
       path.at(x2 + 1.4, O);
@@ -407,6 +464,8 @@ export class DuoRail {
     for (const m of this.meshes) { K.root.remove(m); m.geometry.dispose(); }
     if (this.train) {
       for (const g of this.train.cars) { K.root.remove(g); g.traverse((m) => { if (m.isMesh) m.geometry.dispose(); }); }
+      for (const c of this.train.mids) { K.root.remove(c.g); for (const q of c.mats) q.c.dispose(); }
+      for (const q of this.train.tail.mats) q.c.dispose();
       for (const q of this.train.puffs) K.root.remove(q.m);
     }
     for (const q of this.tufts || []) { if (q.x0 != null) q.x = q.x0; q.g.visible = true; }
