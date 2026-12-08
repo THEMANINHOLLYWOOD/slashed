@@ -40,6 +40,7 @@ const DACC = 0.075, DMAX = 0.3, CRUISE = 0.12, DRAG = 0.012, DRIVE_IDLE = 10;
 const LINKS = { depart: 'issued', volume: 'volume', spike: 'spike', vendors: 'mix', map: 'map', agents: 'agents', clock: 'clock', terminus: 'returned' };
 const OUT_IDLE = 20;             // seconds a visitor off the train can stand untouched before they are brought back aboard
 const START = -0.4;           // the train rolls in along the summit, while the whole mountain is in view (rails.js has the same number)
+let skyAsked = false;         // whether the page's own link has been asked if it comes in from the sky (`open`)
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sine = (p) => 0.5 - 0.5 * Math.cos(Math.PI * p);
 const nm = (m) => m.short || m.name;
@@ -550,10 +551,23 @@ export class Journey {
 
   attach(stage) {
     this.stage = stage;
-    if (this.active) stage.go('rails', { stops: this.stops, at: this.pos, arrive: this.arrive, type: this.type });
+    if (this.active) stage.go('rails', { stops: this.stops, at: this.pos, arrive: this.arrive, from: this.from, type: this.type });
   }
 
-  open(Y, { arrive = false, type = null } = {}) {
+  /**
+   * `arrive`: in from the overview, the lens coming down onto the line. `from: 'sky'`: in from the sky (the flight's
+   * portal, flight.js; or a link to Story that says so, `?view=story&from=sky`, read the first time only): the figure
+   * comes down onto the train under a paper canopy as it rolls in, and climbs into the cab (rails.js `sky`).
+   */
+  open(Y, { arrive = false, type = null, from = null } = {}) {
+    if (!skyAsked) {
+      skyAsked = true;
+      const q = new URLSearchParams(location.search);
+      if (!from && q.get('view') === 'story' && q.get('from') === 'sky' && !q.has('room')) from = 'sky';
+    }
+    const sky = from === 'sky';
+    this.from = sky ? 'sky' : null;
+    if (sky) arrive = true;
     this.stops = stopsFor(Y);
     this.type = type || Y.type || null;           // who climbs out at the stops (cast.js)
     this.n = this.stops.length;
@@ -577,12 +591,14 @@ export class Journey {
     this.fills = [...this.$.ticks.querySelectorAll('b')];
     this.done = false;
     // Coming in from the overview the lens takes its time to come down, and the train takes as long to roll in.
-    this.go(0, arrive ? 7.6 : 6.4);
+    // (From the sky the train is in sooner: the figure comes down onto it once it has drawn up.)
+    this.go(0, sky ? 4.4 : arrive ? 7.6 : 6.4);
     this.arrive = arrive;
     this.root.classList.toggle('arriving', arrive);
+    this.root.classList.toggle('sky', sky);
     clearTimeout(this.arriveT);
-    if (arrive) this.arriveT = setTimeout(() => this.root.classList.remove('arriving'), 4200);
-    if (this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos, arrive, type: this.type });
+    if (arrive) this.arriveT = setTimeout(() => this.root.classList.remove('arriving', 'sky'), sky ? 9000 : 4200);
+    if (this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos, arrive, from: this.from, type: this.type });
     if (this.cb.onOpen) this.cb.onOpen(this);     // (a shared ride, duo.js)
   }
 

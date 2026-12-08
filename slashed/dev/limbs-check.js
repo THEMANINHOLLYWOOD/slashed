@@ -15,6 +15,8 @@
 //   touch    up to a card, and every way it has of having a go at one (a push, a kick, a leap, its own)
 //   climb    out of the cab and down beside the train, a few steps, back up and forward to the controls
 //   cab      at the controls as the train pulls away (the whistle), driven, and slowing to a stop
+//   sky      in from the sky (`fromSky`): down under its canopy onto the coach roof as the train rolls in, the
+//            canopy folded away, off the roof beside the line and up into the cab
 // Every frame, from where its parts really are (the joints' world matrices and the meshes' own geometry), it measures
 // the room between surfaces, in the set's units (the figure stands 0.39 tall; a hand is 0.027 across):
 //   armBody   each arm (a capsule round each of its two bones and a ball for its hand) against the coat, the
@@ -23,6 +25,10 @@
 //   armArm    the two arms against each other
 //   armLeg    the arms against both legs and feet
 //   legLeg    the two legs and feet against each other
+//   chute     the canopy (every edge of its gores) and its lines against the coat, pelvis, head and all it wears, in
+//             every other frame it is out
+//   train     off the train or on its way in and out (`climb`, `sky`): every part of it against the first coach (its
+//             body and roof), the cab's roof and sides and the coupling between them, as boxes, where the train stands
 // Below 0 two parts pass into each other (`through`: how many frames had any such). `fix` is how far the rule in
 // walker.js moved an arm (its tip, elbow or swing) to keep it clear: the most, and the most from one frame to the
 // next (whether it ever jumps).
@@ -224,7 +230,7 @@ function segSeg(p1, q1, p2, q2) {
 // ---------------------------------------------------------------- a figure, off the ride
 
 function rig(M, type) {
-  const K = { owned: [], pops: [], touches: [], reduced: false };
+  const K = { owned: [], pops: [], touches: [], reduced: false, paper: () => new THREE.MeshStandardMaterial() };
   const site = { inner: new THREE.Group(), x: 0, y: 0, z: 0, psi: 0 };
   const st = { cars: [new THREE.Group()], site: [site], books: [{ page: 0, zs: -3.4 }], x: 0, vel: 0, drive: null, keys: null };
   const w = M.makeWalker(K, st, PAPER, 7.6, type === 'visitor' ? null : type);
@@ -310,6 +316,22 @@ const SCENES = {
     yield* until(() => w.mode === 'cab', 10);
     yield* frames(30);
   },
+  *sky(w) {
+    const st = w.st;
+    st.x = -10.4; st.vel = 0; st.key = 'open';
+    w.fromSky(st);
+    // (The train rolls in as journey.js brings it in from the sky: 4.4 s, eased, and the ride's own lag behind that.)
+    let pos = -0.4, T = 0;
+    while (w.mode !== 'cab' && T < 16) {
+      const p = Math.min(1, T / 4.4), goal = -0.4 + 0.4 * (0.5 - 0.5 * Math.cos(Math.PI * p));
+      pos += (goal - pos) * (1 - Math.exp(-7 * DT));
+      st.vel = (pos * 26 - st.x) / DT; st.x = pos * 26;
+      T += DT;
+      yield;
+    }
+    st.vel = 0;
+    yield* frames(30);
+  },
   *cab(w) {
     w.seat(); const st = w.st; st.vel = 0; st.drive = null;
     yield* frames(40);
@@ -351,6 +373,41 @@ function measure(R, note) {
   for (const a of lsegs(legs[0])) for (const b of lsegs(legs[1])) note('legLeg', segSeg(a[0], a[1], b[0], b[1]) - a[2] - b[2], a[3] + ' / ' + b[3]);
   for (let j = 0; j < 2; j++) for (const b of lsegs(legs[1 - j])) note('legLeg', segPiece(R.feet[j], b[0], b[1], b[2], f), 'foot / ' + b[3]);
   note('legLeg', piecePiece(R.feet[0], R.feet[1], f), 'foot / foot');
+  // The train, while it is not at the controls (in the stop's terms, where the train stands: `st.x`).
+  if (R.w.mode !== 'cab' && R.w.i === 0) {
+    const tx = R.st.x;
+    const B = [[tx - 0.55, tx + 0.4, 0.12, 0.48, -0.19, 0.19, 'coach'], [tx - 0.575, tx + 0.425, 0.48, 0.508, -0.24, 0.24, 'coach roof'],
+      [tx + 0.46, tx + 0.98, 0.64, 0.668, -0.24, 0.24, 'cab roof'], [tx + 0.51, tx + 0.93, 0.12, 0.64, 0.186, 0.19, 'cab side'], [tx + 0.51, tx + 0.93, 0.12, 0.64, -0.19, -0.186, 'cab side'],
+      [tx + 0.4, tx + 0.5, 0.135, 0.165, -0.03, 0.03, 'coupling']];
+    const box = (p, b) => {
+      const dx = Math.max(b[0] - p[0], p[0] - b[1]), dy = Math.max(b[2] - p[1], p[1] - b[3]), dz = Math.max(b[4] - p[2], p[2] - b[5]);
+      return dx > 0 || dy > 0 || dz > 0 ? Math.hypot(Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0)) : Math.max(dx, dy, dz);
+    };
+    const pts = (P, what) => { tris(P, f); const W = P.TW; for (let k = 0; k < W.length; k += 3) for (const b of B) note('train', box([W[k], W[k + 1], W[k + 2]], b), what + ' / ' + b[6]); };
+    for (const P of R.body) pts(P, P.name);
+    // (A foot on the coach roof stands on it: a few thousandths into it as it rolls off its heel or toe is standing.)
+    for (const P of R.feet) { tris(P, f); const W = P.TW; for (let k = 0; k < W.length; k += 3) for (const b of B) { const v = box([W[k], W[k + 1], W[k + 2]], b); note('train', b[6] === 'coach roof' && v > -0.006 ? Math.max(v, 0) : v, 'foot / ' + b[6]); } }
+    const cap = (a, b, r, what) => { for (let u = 0; u <= 1.0001; u += 0.2) { const p = mix(a, b, u); for (const bx of B) note('train', box(p, bx) - r, what + ' / ' + bx[6]); } };
+    for (let j = 0; j < 2; j++) { const A = arms[j]; cap(A.s, A.e, RAD.upper, 'upper arm'); cap(A.e, A.h, RAD.fore, 'forearm'); cap(A.h, A.h, RAD.hand, 'hand'); }
+    for (const L of legs) { cap(L.h, L.k, RAD.thigh, 'thigh'); cap(L.k, L.a, RAD.shin, 'shin'); }
+  }
+  // The canopy and its lines, while it is out (every other frame: it is a few hundred edges).
+  const C = R.w.chute;
+  if (C && C.g.visible && f % 2 === 0) {
+    const mesh = C.dome.children[0], A = mesh.geometry.attributes.position, M = mesh.matrixWorld, v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+    const at = (x) => [x.x, x.y, x.z];
+    for (let i = 0; i < A.count; i += 3) {
+      for (let k = 0; k < 3; k++) v[k].fromBufferAttribute(A, i + k).applyMatrix4(M);
+      for (const P of R.body) for (let k = 0; k < 3; k++) note('chute', segPiece(P, at(v[k]), at(v[(k + 1) % 3]), 0, f), P.name + ' / canopy');
+    }
+    if (C.lines.visible) {
+      const L = C.lp, W = R.F.root.matrixWorld, a = new THREE.Vector3(), b = new THREE.Vector3();
+      for (let i = 0; i < L.length; i += 6) {
+        a.set(L[i], L[i + 1], L[i + 2]).applyMatrix4(W); b.set(L[i + 3], L[i + 4], L[i + 5]).applyMatrix4(W);
+        for (const P of R.body) note('chute', segPiece(P, at(a), at(b), 0, f), P.name + ' / line');
+      }
+    }
+  }
 }
 
 // ---------------------------------------------------------------- the run
@@ -365,7 +422,8 @@ export async function stage(type, scene, when, walker = '/src/walker.js') {
   let t = 0;
   for (const _ of SCENES[scene](w)) {
     void _;
-    if (w.mode !== 'cab') w.move(null, R.st, DT);
+    if (w.sky) w.skyStep(R.st, DT);
+    if (w.mode !== 'cab' && w.mode !== 'sky') w.move(null, R.st, DT);
     w.pose(R.st, DT, t);
     t += DT;
     if (typeof when === 'function' ? when(w, t) : t >= when) break;
@@ -378,7 +436,7 @@ const yieldNow = () => new Promise((r) => { const c = new MessageChannel(); c.po
 export async function check({ walker = '/src/walker.js', types = TYPES, scenes = Object.keys(SCENES), trace = null } = {}) {
   const t0 = performance.now();
   const M = await import(walker + (walker.includes('?') ? '&' : '?') + 'v=' + Date.now());
-  const CLS = ['armBody', 'armArm', 'armLeg', 'legLeg', 'shoulder'];
+  const CLS = ['armBody', 'armArm', 'armLeg', 'legLeg', 'shoulder', 'chute', 'train'];
   const min = {}, byType = {}, byScene = {}, worst = [];
   for (const c of CLS) min[c] = { v: Infinity };
   const fix = { most: 0, step: 0, at: null };
@@ -402,7 +460,8 @@ export async function check({ walker = '/src/walker.js', types = TYPES, scenes =
       };
       for (const _ of SCENES[scene](w)) {
         void _;
-        if (w.mode !== 'cab') w.move(null, st, DT);
+        if (w.sky) w.skyStep(st, DT);
+        if (w.mode !== 'cab' && w.mode !== 'sky') w.move(null, st, DT);
         w.pose(st, DT, t);
         t += DT; frames++;
         for (let j = 0; j < 2; j++) for (const [n, q] of [[0, OUT], [1, ELB], [2, SW]]) {

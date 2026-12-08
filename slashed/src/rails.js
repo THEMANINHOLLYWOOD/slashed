@@ -2403,6 +2403,44 @@ function follow(S, st, i, tall) {
   f.light = lamp3(o, clamp(w.x, -LEVEL, LEVEL));
   return f;
 }
+// In from the sky (journey.js `from: 'sky'`): the figure comes down onto the train under a paper canopy (walker.js
+// `fromSky`) and the lens comes down with it. Three framings, each eased into the next to the second derivative so
+// the lens never lurches: with the figure as it falls, from a little above it and to one side, the line far below;
+// then the front of the train, as it lands there, folds the canopy away and gets down beside the line; then, once it
+// is on its way up into the cab, the first stop's own composed shot, which the ride goes on from as the descent's
+// does. Where the first looks is the figure's own place followed on a spring, so the lens trails it a little on the
+// way down and comes level with it as it slows. (Taken on elsewhere before it is in, the lens glides off from
+// wherever it is, as from the descent.)
+const SKY_IN = 2.4, SKY_OUT = 2.6;
+const smoother = (x) => x * x * x * (x * (x * 6 - 15) + 10);
+function sky(S, st, dt, tall) {
+  const o = st.site[0], F = st.fig, k = st.sky, fs = F.sky, tx = st.x;
+  k.t += dt;
+  // (Low over the line it looks a little below the figure, at the train coming in under it.)
+  const low = fs && fs.ph === 'fall' ? smooth(2.8, 1.2, fs.h) : 1, tg = [F.x, F.y + lerp(0.45, -0.25, low), F.z];
+  if (!k.A) { k.A = tg.slice(); k.V = [0, 0, 0]; }
+  const w = 3.2, A = k.A, V = k.V;
+  for (let j = 0; j < 3; j++) { V[j] += (w * w * (tg[j] - A[j]) - 2 * w * V[j]) * dt; A[j] += V[j] * dt; }
+  // (From high over it, looking down past it at the mountain, round and down to nearly level with it as it comes in
+  // over the line, the train passing under it from the left.)
+  const u = fs && fs.ph === 'fall' ? smooth(4.2, 0.5, fs.h) : 1;
+  const a = { at: rel(o, A[0], A[1], A[2]), az: o.deg - 55 + 27 * u, el: lerp(34, 13, u), box: tall ? [1.4 + 0.5 * low, 2.5 + 0.9 * low] : [2.9 + 0.9 * low, 1.6 + 0.5 * low], shift: [0, 0], focus: 0, fov: 30, tilt: 0.5, band: 0.3, env: 0.3 };
+  a.aim = a.aim2 = rel(o, F.x, F.y + 0.3, F.z);
+  const g = rel(o, A[0], A[1] - 0.5, A[2]);
+  a.light = lamp3({ x: g[0], y: g[1], z: g[2], psi: o.psi }, 0);
+  const b = { at: rel(o, tx + 0.35, 0.5, -0.2), az: o.deg - 30 + 2 * Math.sin(k.t * 0.2), el: 17, box: tall ? [2.1, 3.7] : [4.2, 2.35], shift: [0, -0.04], focus: 0, fov: 30, tilt: 0.55, band: 0.24 };
+  b.aim = b.aim2 = rel(o, tx + 0.4, 0.4, -0.2);
+  b.light = lamp3(o, tx + 0.4);
+  // (Each move starts when the figure gets that far: low over the train, and on its way into the cab.)
+  if (k.a == null && (!fs || fs.ph !== 'fall' || fs.h < 1.3)) k.a = 0;
+  if (k.c == null && (!fs || fs.inGap)) k.c = 0;
+  if (k.a != null) k.a += dt;
+  if (k.c != null) k.c += dt;
+  const pa = smoother(clamp((k.a ?? 0) / SKY_IN)), pc = smoother(clamp((k.c ?? 0) / SKY_OUT));
+  const f = blend(blend(a, b, pa), master(S, st, 0, tall), pc);
+  k.done = pc >= 1 && F.mode === 'cab';
+  return f;
+}
 /** Driving: from behind the cab and out to the side, the driver at its window and the line running on ahead. */
 function cabin(S, st, tall) {
   const k = clamp(Math.abs(st.vel) / 5), g = st.cutT;
@@ -2537,7 +2575,7 @@ function direct(S, st, dt) {
   // stop; asked to go on elsewhere before it is down, it lets go, and the lens glides from wherever it is.
   if (st.arrive != null) {
     if (key === 'open' || key === 'stop0') key = 'open';
-    else { st.arrive = null; st.glide = true; }
+    else { st.arrive = null; st.glide = true; st.sky = null; }
   }
   st.zone = inStop && key !== 'run' && key !== 'open' && key !== 'drive' ? near : -1;   // the Journey shows a stop's words while this says so
 
@@ -2592,9 +2630,15 @@ function direct(S, st, dt) {
   // lens's distance falls at an even rate in the eye's terms, a long way at first and inches at the end.)
   else if (key === 'open' && st.arrive != null) {
     st.arrive += dt;
-    const p = clamp(st.arrive / DESCENT), e = p * p * p * (p * (p * 6 - 15) + 10);
-    f = blend(wide(st, tall, -122, 1.32, 0, 2.15), master(S, st, 0, tall), e);
-    if (p >= 1) { st.arrive = null; st.landed = true; }
+    if (st.sky) {
+      // (In from the sky instead: down once the figure is in the cab and the lens on the stop's shot.)
+      f = sky(S, st, dt, tall);
+      if (st.sky.done) { st.arrive = null; st.landed = true; st.sky = null; }
+    } else {
+      const p = clamp(st.arrive / DESCENT), e = smoother(p);
+      f = blend(wide(st, tall, -122, 1.32, 0, 2.15), master(S, st, 0, tall), e);
+      if (p >= 1) { st.arrive = null; st.landed = true; }
+    }
   }
   // The opening otherwise: from the mountain's knees, looking up at where the train stands; the lens rises and comes
   // round as it rolls in.
@@ -2765,6 +2809,10 @@ export const rails = {
     st.arrive = p.arrive && !S.reduced ? 0 : null;
     st.landed = false; st.glide = false;
     if (p.arrive) S.fadeIn = S.reduced ? 1.2 : 2.4;
+    // …or from the sky (journey.js `from: 'sky'`): the figure comes down onto the train under a canopy, and the lens
+    // with it (`sky`). With reduced motion it is any arrival: the ride fades up, the figure at the controls.
+    st.sky = p.from === 'sky' && st.arrive != null && st.fig ? { t: 0, a: null, c: null, A: null, V: null, done: false } : null;
+    if (st.fig) { if (st.sky) st.fig.fromSky(st); else if (st.fig.sky) st.fig.seat(); }
     // Start folded as this spot on the line would have it, so the first frame is already true.
     // (A card that waits for its stop's act starts down: the act has yet to play.)
     settle(st, K);

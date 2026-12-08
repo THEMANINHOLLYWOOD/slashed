@@ -4,6 +4,7 @@
 //
 //   const o = await import('/dev/open-check.js?v=' + Date.now());
 //   await o.check()          // { frames, worst: {...}, cuts: [...], hitches: [...] }
+//   await o.check(13, window, { from: 'sky' })     // the way in from the sky (journey.js `open`)
 //
 // To time the way in as a visitor takes it (the world made ahead by the loader, then opened from the overview), open
 // /?debug=1&mute=1 instead, wait for the overview, and run the same: the ride opens over the overview's shot.
@@ -14,13 +15,13 @@
 // speed between two frames as a share of the speed then (a cut is reported apart, under `cuts`). Each frame's update
 // and draw are timed too (to the end of the GPU's work): `hitches` lists any frame over 3× the median.
 
-export async function check(secs = 11, w = window) {
+export async function check(secs = 11, w = window, o = {}) {
   const S = w.slashed, st = S.stage, J = S.journey, SP = Object.getPrototypeOf(st), JP = Object.getPrototypeOf(J);
   const gl = st.renderer.getContext(), px = new Uint8Array(4);
   const dt = 1 / 60, rows = [];
   st.update = () => {}; J.tick = () => {};
   try {
-    J.open(S.year(), { arrive: true, type: S.state.type });
+    J.open(S.year(), { arrive: true, type: S.state.type, ...o });
     for (let i = 0; i < secs * 60; i++) {
       const t0 = performance.now();
       JP.tick.call(J, dt, dt);
@@ -61,4 +62,30 @@ export function analyse(rows) {
   for (const r of rows) if (!out.keys.length || out.keys[out.keys.length - 1][1] !== (r.key || r.shot)) out.keys.push([r.i, r.key || r.shot]);
   out.rows = rows;
   return out;
+}
+
+// To step through an opening by hand and look at it (`from: 'sky'`, say): the stage and the Journey are held, and
+// each `step(secs)` runs them on at 60 a second and draws the last frame, so a screenshot is of that moment.
+//
+//   const o = await import('/dev/open-check.js?v=' + Date.now()), s = o.stepper();
+//   s.start({ from: 'sky' }); s.step(2)          // …then look; s.thaw() gives the clock back
+export function stepper(w = window) {
+  const S = w.slashed, st = S.stage, J = S.journey, SP = Object.getPrototypeOf(st), JP = Object.getPrototypeOf(J);
+  const gl = st.renderer.getContext(), px = new Uint8Array(4);
+  const s = {
+    T: 0,
+    start(o = {}) { st.update = () => {}; J.tick = () => {}; s.T = 0; J.open(S.year(), { arrive: true, type: S.state.type, ...o }); return s.info(); },
+    step(secs) {
+      const dt = 1 / 60;
+      for (let i = 0, n = Math.round(secs * 60); i < n; i++) { JP.tick.call(J, dt, dt); SP.update.call(st, dt); s.T += dt; }
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return s.info();
+    },
+    info() {
+      const q = st.state || {}, F = q.fig, r = (v) => +(+v).toFixed(3);
+      return { T: r(s.T), shot: st.shotName, key: q.key, x: r(q.x || 0), fig: F && { mode: F.mode, ph: F.sky && F.sky.ph, h: F.sky && r(F.sky.h), at: [r(F.x), r(F.y), r(F.z)], yaw: r(F.yaw), fold: F.chute && r(F.chute.fold) } };
+    },
+    thaw() { delete st.update; delete J.tick; },
+  };
+  return s;
 }

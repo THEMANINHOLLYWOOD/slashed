@@ -35,10 +35,28 @@ const FLOOR = 0.011;                        // the face of the page (rails.js FO
 const CELL = 0.05;                          // the plan it finds its way by
 // In the engine's own terms (it is drawn 1.05 ahead of the train's middle, rails.js buildTrain): where the driver
 // stands, at the outer window and high enough that its head fills it; the gap behind the cab, between it and the
-// first coach, that it climbs in and out by; and the spot on the ground beside that gap.
-const ENGINE = 1.05, CAB = { x: -0.29, y: 0.2, z: 0.05 }, GAP_X = -0.595, DOOR_Z = -0.44;
+// first coach, that it climbs in and out by; and the spot on the ground beside that gap. The gap is 0.11 across, and
+// under the coach roof's overhang only 0.085, too little for a head and its hat: so it goes through low, side-on and
+// in the gap's middle (`GAP_X`), its head under the overhang, and stands up only at the cab's open back, clear of it
+// (`GAP_IN`).
+const ENGINE = 1.05, CAB = { x: -0.29, y: 0.2, z: 0.05 }, GAP_X = -0.595, GAP_IN = -0.56, DOOR_Z = -0.44;
+// The hops in and out of the gap (`play`), each way over its own part of the move. In: across the line of the gap's
+// sides low, its head under the overhang, back to the cab's open back while it is still under it, and up over the
+// coupling only then. Out: up off the coupling and down, into the gap's middle, and out under the overhang.
+const IN_GAP = { h: 0.05, dur: 0.66, zAt: [0, 1], xAt: [0.6, 0.75], yAt: [0.4, 1] };
+const OUT_GAP = { h: 0.03, dur: 0.66, zAt: [0, 1], xAt: [0.25, 0.4], yAt: [0.1, 0.7] };
 // What there is to walk on at a stop: the open page, to the edge of the ballast and to just short of the spine.
 const FRONT = -0.38, SIDE = 3.15;
+// Coming down from the sky (`fromSky`). In the train's terms (the first coach is drawn 0.075 behind the train's
+// middle, its roof 0.5 either way of that and 0.24 to each side): where on that roof it comes down, and the spot at
+// the roof's edge it jumps down from, on the lens's side of the line (the outer side: the shots all keep to it), to `z`
+// beside the gap behind the cab. It starts `H` over the roof and is `T` seconds coming down, still coming at `m` of its
+// mean pace at the end (a soft landing, not a stop in the air).
+const SKY = { at: [0.26, 0.1], edge: [0.375, 0.17], H: 4.2, T: 5.6, m: 0.4, z: 0.4 };
+// Its canopy (`buildChute`): the skirt `SK` over its feet; a sphere of radius `R` from a vent at the top round to
+// `th[1]`, in `n` gores; the lines meet over each shoulder at `meet` and come down to the harness at `harness`; and
+// where the canopy is folded away to, at its back.
+const CH = { SK: 0.9, R: 0.36, th: [0.1, 1.15], n: 8, meet: [0, 0.47, 0.15], harness: [-0.03, 0.222, 0.06], pack: [-0.12, 0.32, 0] };
 
 // A pose is every joint's angle in one row of numbers, so two can be mixed.
 const mixP = (P, Q, w) => { if (w <= 0) return; if (w >= 1) { P.set(Q); return; } for (let k = 0; k < NP; k++) P[k] += (Q[k] - P[k]) * w; };
@@ -135,6 +153,57 @@ function buildFigure(C, cast, owned) {
   return F;
 }
 
+/**
+ * A canopy folded from paper: eight gores, cream and rust card by turns, each four flat facets bent down from a vent
+ * at the top, with a crease along every fold as the figure has; and its lines, from the skirt to where they meet over
+ * each shoulder and down the riser to the harness. Its skirt is at y = 0 in its own terms; the lines are drawn again
+ * each frame (`canopy`), in the figure's.
+ */
+function buildChute(K, C, crease) {
+  const g = new THREE.Group(), dome = new THREE.Group();
+  g.name = 'canopy';
+  g.add(dome);
+  const { R, th, n } = CH, rows = 4, cy = -R * Math.cos(th[1]);
+  const at = (k, j) => {
+    const p = (k / n) * TAU + Math.PI / n, q = th[0] + ((th[1] - th[0]) * j) / rows;
+    return [R * Math.sin(q) * Math.cos(p), R * Math.cos(q) + cy, R * Math.sin(q) * Math.sin(p)];
+  };
+  const pos = [], uv = [];
+  let half = 0;
+  for (const par of [0, 1]) {
+    for (let k = par; k < n; k += 2) {
+      for (let j = 0; j < rows; j++) {
+        const a = at(k, j), b = at(k + 1, j), c = at(k + 1, j + 1), d = at(k, j + 1);
+        pos.push(...a, ...d, ...c, ...a, ...c, ...b);
+        uv.push(0, j / rows, 0, (j + 1) / rows, 1, (j + 1) / rows, 0, j / rows, 1, (j + 1) / rows, 1, j / rows);
+      }
+    }
+    if (!par) half = pos.length / 3;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeVertexNormals();
+  geo.addGroup(0, half, 0);
+  geo.addGroup(half, pos.length / 3 - half, 1);
+  const two = (m) => { const c = m.clone(); c.side = THREE.DoubleSide; return c; };
+  const mesh = new THREE.Mesh(geo, [two(K.paper('cream')), two(K.paper('rust'))]);
+  mesh.castShadow = mesh.receiveShadow = true;
+  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 15), crease));
+  dome.add(mesh);
+  // The lines: one from each seam of the skirt to the meeting point on its own side, and the two risers.
+  const lp = new Float32Array((n + 2) * 6), lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.BufferAttribute(lp, 3));
+  const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: C.rust, transparent: true, opacity: 0.85 }));
+  lines.frustumCulled = false;
+  g.add(lines);
+  // Where each seam meets the skirt, in the dome's own terms.
+  const skirt = [];
+  for (let k = 0; k < n; k++) skirt.push(at(k, rows));
+  g.visible = false;
+  return { g, dome, lines, lp, skirt, u: 0, fold: 0 };
+}
+
 /** Where a ray (from p, along d) first meets an axis-aligned box, or Infinity. */
 function rayBox(p, d, b) {
   let t0 = 0, t1 = Infinity;
@@ -172,6 +241,7 @@ class Walker {
     this.grid = null; this.gridT = 0;
     this.bumped = new Set();
     this.ghosts = new Set();
+    this.C = C; this.sky = null; this.chute = null; this.hangT = this.hangK = 0; this.roofY = 0.508;
     this.fitCab(C);
     this.fitMark(C);
     this.seat();
@@ -251,6 +321,8 @@ class Walker {
     this.fid = null; this.still = 0;
     this.mark.m.visible = false;
     this.blob.visible = false;
+    this.sky = null; this.hangT = this.hangK = 0; this.snug = false; this.snugK = 0;
+    if (this.chute) this.chute.g.visible = false;
     this.unbump();
   }
   /** Onto stop i's page (its group is in the stop's own terms, `x` along the line from the stop's middle). */
@@ -301,36 +373,113 @@ class Walker {
     return y;
   }
 
-  /** Out of the cab, back through the gap and down onto the ground beside the line, and a few steps into the set. */
+  /**
+   * Out of the cab, back through the gap and down onto the ground beside the line, and a few steps into the set.
+   * (Through the gap side-on: between the coach's end and the cab's back there is room for it that way and not for
+   * its shoulders, so it turns to the page only once it is out of there, as it drops.)
+   */
   alight(i) {
-    const tx = this.st.x - i * this.GAP, gx = tx + ENGINE + GAP_X;
+    const tx = this.st.x - i * this.GAP, gx = tx + ENGINE + GAP_X, gi = tx + ENGINE + GAP_IN;
     this.x = tx + ENGINE + CAB.x; this.y = CAB.y; this.z = CAB.z; this.yaw = 0;
     this.standOn(i);
     this.mode = 'script';
     this.script = [
       { face: Math.PI, dur: 0.3 },
-      { walk: [gx, 0], pace: WALK * 0.85 },
-      { face: HALF, dur: 0.22 },
-      { hop: [gx, FLOOR, DOOR_Z], h: 0.06, dur: 0.5 },
+      { walk: [gi, 0], pace: WALK * 0.85, snug: true },
+      // (Down first, and only then back into the gap's middle: its head is under the overhang before it is under the
+      // coach's roof. Then out along the ground, turning to the page once it is clear.)
+      { hop: [gx, FLOOR, DOOR_Z], ...OUT_GAP, turn: HALF, turnAt: [0.75, 1], snug: true },
       { fn: () => { this.mode = 'out'; this.goTo(clamp(gx + 0.15, -SIDE, SIDE), -1.25, false); } },
     ];
   }
   /** Back to the gap behind the cab (running if it is far), up into it and forward to the controls. */
   board() {
-    const tx = this.st.x - this.X, gx = tx + ENGINE + GAP_X, cx = tx + ENGINE + CAB.x;
+    const tx = this.st.x - this.X, gx = tx + ENGINE + GAP_X, gi = tx + ENGINE + GAP_IN, cx = tx + ENGINE + CAB.x;
     this.cancel(true);
     this.boarding = true;
     const up = () => {
       this.mode = 'script';
       this.script = [
-        { face: -HALF, dur: 0.22 },
-        { hop: [gx, CAB.y, 0], h: 0.08, dur: 0.5 },
-        { face: 0, dur: 0.22 },
-        { walk: [cx, CAB.z], pace: WALK * 0.85 },
+        // (Into the gap side-on, turning to the cab before it is between the two, and up out of it: see `alight`.)
+        { hop: [gi, CAB.y, 0], ...IN_GAP, turn: 0, turnAt: [0, 0.3], snug: true },
+        { walk: [cx, CAB.z], pace: WALK * 0.85, snug: true },
         { fn: () => this.seat() },
       ];
     };
     this.goTo(gx, DOOR_Z, Math.hypot(gx - this.x, DOOR_Z - this.z) > 1.1, up);
+  }
+
+  // ------------------------------------------------------------------ from the sky
+
+  /**
+   * In from the sky (journey.js `from: 'sky'`, rails.js `sky`): high over the first stop under a paper canopy, which
+   * opens out over it as the picture comes up. It comes down facing the lens onto the first coach's roof as the train
+   * draws in under it, folds the canopy away behind it, steps to the roof's edge, jumps down beside the gap behind the
+   * cab turning to face up the line as it drops, and hops up into the gap and walks forward to the controls. It is in
+   * the first stop's terms all the way (the train rolls in under it), carried along with the roof for the last little
+   * way down.
+   */
+  fromSky(st) {
+    this.seat();
+    const body = st.cars[1] && st.cars[1].children.find((m) => m.name === 'fused');
+    if (body) { if (!body.geometry.boundingBox) body.geometry.computeBoundingBox(); this.roofY = body.geometry.boundingBox.max.y; }
+    const c = this.chute || (this.chute = buildChute(this.K, this.C, this.fig.crease));
+    if (c.g.parent !== this.fig.root) this.fig.root.add(c.g);
+    c.g.visible = true; c.u = -0.45; c.fold = 0;
+    this.standOn(0);
+    this.mode = 'sky';
+    this.sky = { ph: 'fall', t: 0, h: SKY.H, w: 0, vy: 0, inGap: false };
+    this.x = SKY.at[0]; this.z = SKY.at[1]; this.y = this.floor = this.roofY + SKY.H;
+    this.yaw = -HALF + 0.5; this.hangT = this.hangK = 1; this.landT = 9; this.landK = 0;
+    this.v = 0; this.amt = 0; this.runK = 0;
+  }
+  /** Each frame of it: its clock and the canopy's (folded away over the first moments down, whatever else it does). */
+  skyStep(st, dt) {
+    const k = this.sky, c = this.chute;
+    k.t += dt; c.u += dt;
+    if (k.ph !== 'fall') c.fold = Math.min(1, c.fold + dt / 0.9);
+    if (this.mode === 'sky') this.fly(st, dt);
+  }
+  /** The fall and the landing; from the roof's edge on it is a script like any other (`play`). */
+  fly(st, dt) {
+    const k = this.sky, tx = st.x;
+    if (k.ph === 'fall') {
+      // How high it would be by the clock, and how high the train under it lets it be: over the cab's roof while the
+      // engine is passing beneath, and well up while no train has come at all (one held back by a hand). The higher
+      // of the two, without a corner where one takes over from the other.
+      const u = clamp(k.t / SKY.T), m = SKY.m, a = SKY.H * (1 - ((m - 2) * u + 3 - m) * u * u);
+      const d = Math.abs(tx), need = 0.24 * smooth(0, 0.08, d) + 0.55 * Math.min(Math.max(0, d - 0.08), 1.8);
+      const e = 0.08, h = Math.max(0, (a + need + Math.sqrt((a - need) * (a - need) + e * e) - e) / 2);
+      k.vy = (h - k.h) / dt; k.h = h;
+      k.w = smooth(0.3, 0.02, h);
+      this.x = SKY.at[0] + tx * k.w;
+      this.y = this.roofY + h;
+      this.z = SKY.at[1] + 0.04 * Math.sin(k.t * 0.8) * smooth(0.05, 1.2, h);
+      this.yaw = -HALF + 0.5 * Math.cos(k.t * 0.42) * smooth(0.15, 2, h);      // (it comes down facing the lens)
+      this.floor = this.roofY;
+      if (h <= 0.0015) {
+        k.ph = 'land'; k.t = 0;
+        this.y = this.roofY; this.landT = 0; this.landK = clamp(-k.vy / 0.6, 0.45, 0.85);
+      }
+      return;
+    }
+    // Down: carried with the roof; the canopy comes down behind it and is folded away (`skyStep`), and it stands up.
+    this.x = SKY.at[0] + tx;
+    this.landT += dt;
+    if (k.t < 0.75) return;
+    const gx = tx + ENGINE + GAP_X, gi = tx + ENGINE + GAP_IN, cx = tx + ENGINE + CAB.x, R = this.roofY;
+    k.ph = 'roof';
+    this.mode = 'script';
+    this.script = [
+      { walk: [tx + SKY.edge[0], SKY.edge[1]], pace: WALK * 0.7 },
+      { drop: [gx, FLOOR, SKY.z], over: R, h: 0.06, dur: 0.72, turn: 0, turnAt: [0.3, 0.95] },
+      { wait: 0.2 },
+      { fn: () => { k.inGap = true; } },
+      // (Up into the gap side-on, already facing the cab: see `alight`.)
+      { hop: [gi, CAB.y, 0], ...IN_GAP, snug: true },
+      { walk: [cx, CAB.z], pace: WALK * 0.85, snug: true },
+      { fn: () => this.seat() },
+    ];
   }
 
   // ------------------------------------------------------------------ the plan of the page
@@ -583,13 +732,18 @@ class Walker {
   update(S, st, dt, t) {
     this.S = S;
     const still = Math.abs(st.vel) < 0.05;
-    if (this.mode === 'cab') {
+    if (this.sky) {
+      // In from the sky, under the opening shot (or the first stop's, the moment the lens is down): aboard at once if
+      // the ride is taken on elsewhere before it is in, or if the train moves off once it is down.
+      if ((st.key != null && st.key !== 'open' && st.key !== 'stop0') || (this.sky.ph !== 'fall' && !still)) this.seat();
+      else if (dt > 0) this.skyStep(st, dt);
+    } else if (this.mode === 'cab') {
       if (st.out && st.zone >= 0 && still && dt > 0) this.alight(st.zone);
     } else if (!still || (st.zone >= 0 && st.zone !== this.i) || st.key == null || !String(st.key).startsWith('stop')) {
       this.seat();                                      // the train is going (or the shot has gone): aboard at once
     } else if (!st.out && this.mode === 'out' && !this.boarding) this.board();
     else if (st.out && this.boarding && this.mode === 'out') this.cancel(true);
-    if (this.mode !== 'cab' && dt > 0) this.move(S, st, dt);
+    if (this.mode !== 'cab' && this.mode !== 'sky' && dt > 0) this.move(S, st, dt);
     this.bump(dt);
     if (dt > 0) this.ghost(S, st, dt);
     // The mark where it was sent.
@@ -747,12 +901,20 @@ class Walker {
     st.walkTo = { x: this.x + this.vx * 0.3, z: this.z + this.vz * 0.3, k: 1 };
   }
 
+  /** Turning as it goes (`turn`, the heading it ends on; over `turnAt` of the move), the shorter way round. */
+  turning(s, k) {
+    if (s.turn == null) return;
+    const [a, b] = s.turnAt || [0.15, 0.95];
+    this.yaw = s.yaw0 + wrap(s.turn - s.yaw0) * ease.inOut(smooth(a, b, k));
+  }
   /** Climbing in or out: a few set moves, one after another. */
   play(dt) {
     const s = this.script && this.script[0];
-    if (!s) { this.script = null; if (this.mode === 'script') this.mode = 'out'; return; }
+    if (!s) { this.script = null; this.snug = false; if (this.mode === 'script') this.mode = 'out'; return; }
     if (s.t == null) { s.t = 0; s.x0 = this.x; s.y0 = this.y; s.z0 = this.z; s.yaw0 = this.yaw; }
     s.t += dt;
+    this.snug = !!s.snug;
+    this.landT += dt;                                     // (it comes up out of a landing here too, not only on foot)
     let done = false;
     this.v = 0;
     if (s.face != null) {
@@ -765,17 +927,35 @@ class Walker {
       if (d <= sp * dt) { this.x = wx; this.z = wz; done = true; }
       else { this.x += (dx / d) * sp * dt; this.z += (dz / d) * sp * dt; this.v = sp; }
     } else if (s.hop) {
-      // A crouch, then up and over in an arc, and down into a landing.
+      // A crouch, then up and over in an arc, and down into a landing. (Each way over its own part of the move if
+      // it is asked to be, `xAt`, `yAt`, `zAt`, eased: one before another, round a corner.)
       const pre = 0.09, k = clamp((s.t - pre) / (s.dur - pre)), [hx, hy, hz] = s.hop;
+      const at = (w) => (w ? smooth(w[0], w[1], k) : k);
       this.crouch = s.t < pre ? 0.01 : 0;
-      this.x = lerp(s.x0, hx, k); this.z = lerp(s.z0, hz, k);
-      const y = lerp(s.y0, hy, k) + 4 * s.h * k * (1 - k);
+      this.x = lerp(s.x0, hx, at(s.xAt)); this.z = lerp(s.z0, hz, at(s.zAt));
+      this.turning(s, k);
+      const y = lerp(s.y0, hy, at(s.yAt)) + 4 * s.h * k * (1 - k);
       this.vy = dt > 0 && k > 0 ? (y - this.y) / dt : 0;
       this.y = y;
       this.air = k > 0 && k < 1;
       done = k >= 1;
       if (done) { this.air = false; this.vy = 0; this.landT = 0; this.landK = 0.6; this.crouch = 0; }
-    } else done = true;
+    } else if (s.drop) {
+      // Off a roof (`over`, its height) and down beside it, turning on the way (`turn`): out over the edge first and
+      // only then down, so it is clear of the roof before it is below it, and down hard into a deep landing.
+      const pre = 0.08, k = clamp((s.t - pre) / (s.dur - pre)), [hx, hy, hz] = s.drop, o = 1 - (1 - k) * (1 - k) * (1 - k);
+      this.crouch = s.t < pre ? 0.01 : 0;
+      this.x = lerp(s.x0, hx, o); this.z = lerp(s.z0, hz, o);
+      const y = lerp(s.y0, hy, Math.pow(k, 2.2)) + 4 * s.h * k * (1 - k);
+      this.vy = dt > 0 && k > 0 ? (y - this.y) / dt : 0;
+      this.y = y;
+      this.turning(s, k);
+      this.floor = Math.abs(this.z) < 0.27 ? s.over : hy;
+      this.air = k > 0 && k < 1;
+      done = k >= 1;
+      if (done) { this.air = false; this.vy = 0; this.landT = 0; this.landK = 1; this.crouch = 0; this.floor = hy; }
+    } else if (s.wait != null) done = s.t >= s.wait;
+    else done = true;
     if (done) { this.script.shift(); if (s.fn) s.fn(); }
   }
 
@@ -871,6 +1051,21 @@ class Walker {
       Q[HY] = P[HY];
       mixP(P, Q, this.airK);
     }
+    // Under the canopy (`fromSky`): up on the risers with both hands, its legs loose under it and swinging a little,
+    // looking down at where it is coming down. It lets go as it lands.
+    // (Over a little over half a second each way, eased at both ends: the arms leave the risers at rest.)
+    this.hangT = clamp((this.hangT || 0) + (this.sky && this.sky.ph === 'fall' ? dt : -dt) / 0.6);
+    this.hangK = this.hangT * this.hangT * this.hangT * (this.hangT * (this.hangT * 6 - 15) + 10);
+    if (this.hangK > 0.002) {
+      rest(Q, t);
+      const sw = Math.sin(t * 1.25);
+      // (Raised out through the side, not up past the face, so letting go they come down to its sides the same way.)
+      Q[OUT] = -2.75; Q[OUT + 1] = 2.75; Q[SW] = Q[SW + 1] = 0.25; Q[ELB] = Q[ELB + 1] = 0.35;
+      Q[HIP] = 0.3 + 0.1 * sw; Q[HIP + 1] = 0.1 - 0.1 * sw; Q[KNEE] = 0.5 - 0.12 * sw; Q[KNEE + 1] = 0.32 + 0.12 * sw;
+      Q[SPREAD] = -0.06; Q[SPREAD + 1] = 0.06;
+      Q[LEAN] = 0.05; Q[HZ] = -0.3; Q[HY] = P[HY]; Q[WIND] = 0.6;
+      mixP(P, Q, this.hangK);
+    }
     // Crouched: before a jump, and as it lands (as deep as it came down hard).
     const crouch = Math.max(this.crouch > 0 ? 1 : 0, (1 - ease.out(clamp(this.landT / 0.24))) * this.landK);
     this.ck = (this.ck || 0) + (crouch - (this.ck || 0)) * damp(this.crouch > 0 ? 40 : 30, dt);
@@ -919,12 +1114,66 @@ class Walker {
       }
       mixP(P, Q, this.actK);
     }
+    // Through the gap behind the cab (a `snug` step of the climb): its arms in at its sides, where there is room
+    // for them, and not swinging or reaching out ahead into the coach's end or the cab's sides; its knees not drawn
+    // up ahead of it as they are in a jump, and its head up.
+    this.snugK = clamp((this.snugK || 0) + ((this.snug && this.mode === 'script') ? dt : -dt) / 0.14);
+    if (this.snugK > 0) {
+      const k = ease.inOut(this.snugK);
+      P[SW] = lerp(P[SW], 0.06, k); P[SW + 1] = lerp(P[SW + 1], 0.06, k); P[ELB] = lerp(P[ELB], 0.2, k); P[ELB + 1] = lerp(P[ELB + 1], 0.2, k);
+      P[OUT] = lerp(P[OUT], -0.3, k); P[OUT + 1] = lerp(P[OUT + 1], 0.3, k);
+      for (const j of [0, 1]) { P[HIP + j] = lerp(P[HIP + j], Math.min(P[HIP + j], 0.32), k); P[KNEE + j] = lerp(P[KNEE + j], Math.min(P[KNEE + j], 0.9), k); }
+      P[LEAN] = lerp(P[LEAN], clamp(P[LEAN], -0.08, 0.08), k); P[HZ] = lerp(P[HZ], clamp(P[HZ], -0.15, 0.15), k); P[HY] *= 1 - k;
+    }
     P[WIND] = Math.max(P[WIND], clamp(this.v / RUN) * 0.9, this.air ? 0.45 : 0);
     this.blinks(dt);
     this.apply(P, t);
     this.fig.root.position.set(this.X + this.x, this.y, this.z);
     this.fig.root.rotation.set(0, this.yaw, 0);
+    if (this.chute && this.chute.g.visible) this.canopy(t);
     if (this.cast) this.cast.tick(this.gear, this, P, dt, t);
+  }
+  /**
+   * The canopy as it is now: `u`, seconds since it began to open (a folded strip until then, and it opens out a
+   * little past round and back, as card would), breathing as it falls; `fold`, 0 … 1 as it is put away: it closes,
+   * goes back off the shoulders and round behind, and down to the figure's back, smaller and smaller until it is
+   * gone, never through the figure. Its lines follow the skirt, and the figure swings a little under it as it falls
+   * (about the skirt, so the canopy itself keeps to its line).
+   */
+  canopy(t) {
+    const c = this.chute, r = this.fig.root, k = this.sky, D = c.dome, f = c.fold;
+    const swing = k && k.ph === 'fall' ? smooth(0.1, 0.9, k.h) * smooth(0.2, 1.4, c.u) : 0;
+    if (swing > 0) {
+      r.rotation.set(0.075 * swing * Math.sin(t * 1.25), this.yaw, 0.05 * swing * Math.sin(t * 0.9 + 1));
+      V1.set(0, CH.SK, 0).applyEuler(r.rotation);
+      r.position.x -= V1.x; r.position.y += CH.SK - V1.y; r.position.z -= V1.z;
+    }
+    const u = Math.max(0, c.u), e = 1 - Math.exp(-5 * u) * (Math.cos(6 * u) + (5 / 6) * Math.sin(6 * u));
+    const br = 0.022 * Math.sin(t * 2.3) * smooth(0.6, 1.5, u) * (1 - smooth(0, 0.3, f));
+    const shut = ease.inOut(smooth(0, 0.5, f)), gone = 1 - ease.in(smooth(0.45, 1, f));
+    const sx = lerp(0.1, 1, e) * (1 + br) * lerp(1, 0.22, shut) * gone, sy = lerp(2.2, 1, e) * (1 - br) * lerp(1, 1.45, shut) * gone;
+    D.scale.set(Math.max(sx, 1e-4), Math.max(sy, 1e-4), Math.max(sx, 1e-4));
+    D.rotation.z = 1.35 * ease.inOut(smooth(0.05, 0.8, f));
+    // (Along a bend: out behind first, then down to its back.)
+    const s = ease.inOut(f), a = (1 - s) * (1 - s), b = 2 * s * (1 - s), q = s * s, P1 = [-0.42, 0.62];
+    D.position.set(b * P1[0] + q * CH.pack[0], a * CH.SK + b * P1[1] + q * CH.pack[1], 0);
+    D.updateMatrix();
+    // The lines: from each seam of the skirt to the meeting point on its side, and the risers down to the harness.
+    // (Folding, the meeting points come down to the harness and the lines go slack and out of sight.)
+    const lp = c.lp, H = CH.harness, M = CH.meet, w = ease.inOut(smooth(0, 0.7, f));
+    const mx = lerp(M[0], H[0], w), my = lerp(M[1], H[1], w), mz = lerp(M[2], H[2], w);
+    let o = 0;
+    for (let i = 0; i < CH.n; i++) {
+      const p = c.skirt[i], side = p[2] > 0 ? 1 : -1;
+      V2.set(p[0], p[1], p[2]).applyMatrix4(D.matrix);
+      lp[o++] = V2.x; lp[o++] = V2.y; lp[o++] = V2.z;
+      lp[o++] = mx; lp[o++] = my; lp[o++] = side * mz;
+    }
+    for (const side of [1, -1]) { lp[o++] = mx; lp[o++] = my; lp[o++] = side * mz; lp[o++] = H[0]; lp[o++] = H[1]; lp[o++] = side * H[2]; }
+    c.lines.geometry.attributes.position.needsUpdate = true;
+    c.lines.material.opacity = 0.85 * (1 - smooth(0.45, 0.8, f)) * smooth(-0.2, 0.3, c.u);
+    c.lines.visible = c.lines.material.opacity > 0.01;
+    if (f >= 1) c.g.visible = false;
   }
   /** Its eyes: a blink every few seconds, now and then two together. */
   blinks(dt) {
