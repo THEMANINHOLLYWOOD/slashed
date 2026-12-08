@@ -1624,10 +1624,15 @@ export class Party {
   /** Everyone at the table but you. */
   others() { return this.players.map((p, j) => (p.you ? -1 : j)).filter((j) => j >= 0); }
 
-  /** Player `j`'s colour, [r, g, b]: what their slash lands in, and the bead on their disc. */
+  /**
+   * Player `j`'s colour, [r, g, b]: what their slash lands in, and the bead on their disc. In a party it is the ink
+   * they wear everywhere else (together.js `people[].ink`, the same on every device); outside one, and in a game
+   * watched again, the ids' own order.
+   */
   ink(j) {
     const P = this.players, p = P && P[j];
     if (!p) return null;
+    if (this.tgOn()) { const q = this.T.person(String(p.id)); if (q) return INKS[q.ink] || null; }
     const sig = P.map((q) => q.id).join('|');
     if (sig !== this.inksFor) { this.inksFor = sig; this.inkBy = inkMap(P); }
     return INKS[this.inkBy.get(String(p.id))] || null;
