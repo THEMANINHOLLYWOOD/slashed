@@ -1,6 +1,11 @@
 // The hub: the overview you land on after the reel. A title, a year picker, a
-// row of months, a way back into the Highlight Reel, the chapter index, the
-// year month by month, and the six business types.
+// row of months, a way back into the Highlight Reel, the chapters, the year
+// month by month, and the six business types.
+//
+// The chapters and the types are shelves: each a Slash card sealed in a clear
+// case, on an arc, the reel's last screen in a box on the page (cases.js, set
+// in the page by hubring.js), with the words for the case in the middle under
+// it. Without a 3D stage they are the flat cards and the list they were.
 //
 // It is one page, and it stays one page. Picking a month opens that month where
 // it was picked: under the row of months the hero turns into it, and under the
@@ -12,7 +17,7 @@
 
 import { usd, usdShort, esc, icon, fontsReady } from './util.js';
 import { YEARS, MONTHS, MONTHS_LONG, TYPES, TYPE_IDS, account } from './data.js';
-import { chapters, chapterCards, tiltCards, typeLine } from './chapters.js';
+import { chapters, chapterCards, tiltCards, typeLine, caseItems } from './chapters.js';
 import { savedGames, partyCard, partySpec } from './party.js';
 import { CHAPTER_MARK, TYPE_MARK } from './marks.js';
 import { Dunes } from './dunes.js';
@@ -38,8 +43,78 @@ const DAYS = 31, ROWS = 5;
 const sec = (title, aside = '', attr = ' data-rv') =>
   `<h3 class="sec"${attr}><span>${title}</span>${aside ? `<i>${aside}</i>` : ''}</h3>`;
 
+// The six types on their shelf, by what each one is (a case's label is short; the words under it say the rest).
+const TYPE_TAG = { globetrotter: 'Cross-border', admachine: 'Ad spend', saas: 'Software', nightshift: 'After 10pm', rocket: 'Growth', operator: 'Automation' };
+// …and who each of the others is for, in a line.
+const TYPE_FOR = {
+  globetrotter: 'For a business that pays its way round the world.',
+  admachine: 'For a business that buys its growth by the click.',
+  saas: 'For a business that runs on a shelf of software.',
+  nightshift: 'For a business that does its best work after dark.',
+  rocket: 'For a business on the steepest curve of the year.',
+  operator: 'For a business that built the machine and lets it run.',
+};
+
+/**
+ * What the two shelves hold: for each case, what its label says (cases.js) and the words under it while it is in
+ * the middle. The chapters in their order; the types with this business's own in the middle, the others either side.
+ */
+export function shelfData(Y) {
+  const list = chapters(Y);
+  const own = Y.type, others = TYPE_IDS.filter((id) => id !== own);
+  const order = [...others.slice(0, 2), own, ...others.slice(2)];
+  const standing = list.find((c) => c.id === 'standing');
+  return {
+    chapters: {
+      at: 0,
+      items: caseItems(list),
+      ids: list.map((c) => c.id),
+      caps: list.map((c, i) => ({
+        k: `${String(i + 1).padStart(2, '0')} · ${c.kicker}`,
+        big: c.big,
+        line: c.line || '',
+        label: `Watch ${c.kicker}`,
+      })),
+      cue: 'Swipe. Tap the card to watch it.',
+    },
+    types: {
+      at: order.indexOf(own),
+      items: order.map((id) => ({
+        id, tag: id === own ? 'Your type' : TYPE_TAG[id], kicker: TYPES[id].name, big: TYPES[id].name,
+        rank: id === own && standing ? (standing.rank ? standing.rank.text : standing.chip || null) : null,
+        mark: TYPE_MARK[id],
+      })),
+      ids: order,
+      caps: order.map((id) => ({
+        k: id === own ? 'Your type' : TYPES[id].rule,
+        big: TYPES[id].name,
+        line: id === own ? typeLine(Y, own) : TYPE_FOR[id],
+        label: id === own ? `Watch your type, ${TYPES[id].name}` : `Try ${TYPES[id].name}`,
+      })),
+      cue: 'Swipe. Tap the card to try it on.',
+    },
+  };
+}
+
+/** A shelf: the box the stage stands in, the words for the case in the middle, and a slash for each case. */
+function shelfHtml(key, label, d) {
+  const c = d.caps[d.at];
+  return `
+    <div class="shelf" data-shelf="${key}" data-rv>
+      <div class="shelf-art" tabindex="0" role="group" aria-roledescription="carousel" aria-label="${esc(label)}. Arrow keys turn it, Enter opens the card in the middle."></div>
+      <div class="shelf-cap">
+        <p class="shelf-k">${esc(c.k)}</p>
+        <button class="shelf-big" data-act="shelf-open" data-shelf="${key}" aria-label="${esc(c.label)}"><span>${esc(c.big)}</span></button>
+        <p class="shelf-line">${esc(c.line)}</p>
+        <nav class="shelf-ticks" aria-label="${esc(label)}">${d.caps.map((x, i) =>
+          `<button data-act="shelf-to" data-shelf="${key}" data-k="${i}" class="${i === d.at ? 'on' : ''}" aria-label="${esc(x.k)}: ${esc(x.big)}"${i === d.at ? ' aria-current="true"' : ''}></button>`).join('')}</nav>
+        <p class="shelf-cue">${esc(d.cue)}</p>
+      </div>
+    </div>`;
+}
+
 /** The year view. Pure: returns HTML, touches no DOM. */
-export function yearBody(Y, space, parties = []) {
+export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
   const list = chapters(Y);
   const peak = Math.max(1, Y.spendM[Y.peakMonth]);
   const own = Y.type;
@@ -60,7 +135,8 @@ export function yearBody(Y, space, parties = []) {
     </section>
 
     ${sec('Chapters', String(list.length).padStart(2, '0'))}
-    <div class="hub-cards">${chapterCards(list, { holder: account.owner, year: Y.year })}</div>
+    ${shelfHtml('chapters', 'Chapters', shelves.chapters)}
+    <div class="hub-cards flat-3d">${chapterCards(list, { holder: account.owner, year: Y.year })}</div>
     ${parties.length ? `
     ${sec('Parties', String(parties.length).padStart(2, '0'))}
     <div class="hub-cards hub-parties">
@@ -80,7 +156,8 @@ export function yearBody(Y, space, parties = []) {
     </div>
 
     ${sec('Your type', '1 of 6')}
-    <div class="types">
+    ${shelfHtml('types', 'The six types', shelves.types)}
+    <div class="types flat-3d">
       <button class="type own" data-act="type" data-id="${own}" data-rv>
         <b>${esc(TYPES[own].name)}</b>
         <span>${esc(typeLine(Y, own))}</span>
@@ -240,6 +317,96 @@ export class Hub {
     else if (a === 'month') this.pick(b.closest('.months') ? 'top' : 'chart', Number(b.dataset.m));
     else if (a === 'year') this.pick('top', null);
     else if (a === 'fold') { const at = b.closest('[data-home]'); if (at) this.pick(at.dataset.home, null); }
+    else if (a === 'shelf-open') this.openShelf(b.dataset.shelf);
+    else if (a === 'shelf-to') this.turnShelf(b.dataset.shelf, Number(b.dataset.k));
+  }
+
+  // ------------------------------------------------------------ the shelves (hubring.js draws them)
+
+  /** The shelves on the page now, for the stage to stand in. */
+  shelves() {
+    if (!this.Y || !this.shelf) return [];
+    return ['chapters', 'types'].map((key) => {
+      const el = this.body.querySelector(`.shelf[data-shelf="${key}"] .shelf-art`), d = this.shelf[key];
+      if (!el || !d) return null;
+      return {
+        el, year: this.Y.year, items: d.items, at: d.at,
+        onCentre: (k) => this.capShelf(key, k),
+        onOpen: (k) => this.goShelf(key, k),
+      };
+    }).filter(Boolean);
+  }
+
+  /** The case in the middle of a shelf has changed: its words come up under it, and its slash lights. */
+  capShelf(key, k) {
+    const d = this.shelf && this.shelf[key], box = this.body.querySelector(`.shelf[data-shelf="${key}"]`);
+    if (!d || !box || !d.caps[k]) return;
+    d.now = k;
+    const c = d.caps[k];
+    let beat = 0;
+    const put = (n, text) => {
+      if (!n || n.dataset.now === text) return;
+      const first = n.dataset.now == null;
+      n.dataset.now = text;
+      if (first) n.textContent = text; else this.swapText(n, text, 45 * beat++);
+    };
+    put(box.querySelector('.shelf-k'), c.k);
+    put(box.querySelector('.shelf-big span'), c.big);
+    put(box.querySelector('.shelf-line'), c.line);
+    box.querySelector('.shelf-big').setAttribute('aria-label', c.label);
+    box.querySelectorAll('.shelf-ticks button').forEach((t, i) => {
+      t.classList.toggle('on', i === k);
+      if (i === k) t.setAttribute('aria-current', 'true'); else t.removeAttribute('aria-current');
+    });
+  }
+
+  /** Words giving way to others: the old ones lift and blur away, the new ones come up after them (story.js swap). */
+  swapText(n, text, delay = 0) {
+    if (this.reduced || !n.animate) { n.textContent = text; return; }
+    n._next = text;
+    if (n._out) return;
+    n._out = n.animate(
+      [{ opacity: 1, transform: 'none', filter: 'none' }, { opacity: 0, transform: 'translate3d(0,-6px,0)', filter: 'blur(5px)' }],
+      { duration: 280, delay, easing: IO, fill: 'both' });
+    n._out.onfinish = () => {
+      const out = n._out;
+      if (!out) return;
+      n.textContent = n._next;
+      n._out = null;
+      n.animate(
+        [{ opacity: 0, transform: 'translate3d(0,9px,0)', filter: 'blur(6px)' }, { opacity: 1, transform: 'none', filter: 'none' }],
+        { duration: 620, easing: EASE, fill: 'forwards' });
+      out.cancel();
+    };
+  }
+
+  /** The words under a shelf are its middle case too: they open it (the case comes forward first, where it can). */
+  openShelf(key) {
+    const d = this.shelf && this.shelf[key];
+    if (!d) return;
+    const art = this.body.querySelector(`.shelf[data-shelf="${key}"] .shelf-art`);
+    if (this.ring && art && this.ring.open(art)) return;             // it will say so when it has (goShelf)
+    this.goShelf(key, d.now ?? d.at, true);
+  }
+
+  /** A slash under a shelf: that case to the middle. */
+  turnShelf(key, k) {
+    const art = this.body.querySelector(`.shelf[data-shelf="${key}"] .shelf-art`);
+    if (this.ring && art && !document.body.classList.contains('no-3d')) this.ring.turn(art, k);
+    else this.capShelf(key, k);
+  }
+
+  /** A case has been opened: once it has come forward, into what it is (the chapter, or the reel told as that type). */
+  goShelf(key, k, now = false) {
+    const d = this.shelf && this.shelf[key], id = d && d.ids[k];
+    if (!id || this.opening) return;
+    this.opening = id;
+    const go = () => {
+      if (this.opening !== id) return;
+      this.opening = null;
+      if (key === 'chapters') this.cb.onChapter(id, null); else this.cb.onType(id);
+    };
+    if (now || this.reduced) go(); else setTimeout(go, 820);
   }
 
   /** The year picker comes down, and goes back up: it is never simply there or not. */
@@ -664,7 +831,9 @@ export class Hub {
 
     this.body.classList.toggle('still', still);
     this.body.classList.toggle('fresh', !still);
-    this.body.innerHTML = yearBody(Y, this.cb.space(), savedGames());   // games played on this device sit with the chapters
+    this.shelf = shelfData(Y);
+    this.opening = null;
+    this.body.innerHTML = yearBody(Y, this.cb.space(), savedGames(), this.shelf);   // games played on this device sit with the chapters
     const art = this.body.querySelector('.hero-art');
     if (art) {
       art.appendChild(this.heroCanvas);

@@ -11,7 +11,7 @@ import { YEARS, getYear, account, TYPES } from './data.js';
 import { Dunes } from './dunes.js';
 import { Blade } from './blade.js';
 import { Story } from './story.js';
-import { Hub } from './hub.js';
+import { Hub, shelfData } from './hub.js';
 import { Party, decodePlayer, addJoined, myName, setMyName, NAME_MAX } from './party.js';
 import { Journey, stopsFor } from './journey.js';
 import { openShare } from './share.js';
@@ -476,6 +476,8 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
       ...story.shots(Y, state.type),
       ['podium', { count: 6 }],
       ['wreath', {}],
+      // The overview's two shelves: their labels are printed now, not when one first comes into sight.
+      ...['chapters', 'types'].map((k) => ['cases', { year: Y.year, items: shelfData(Y)[k].items, at: 0, frame: {} }]),
       ['rails', { stops: stopsFor(Y), at: 0, type: state.type || Y.type }],
     ], (k) => loader.to(0.44 + 0.5 * k));
     stage = S;
@@ -500,7 +502,8 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     party.attach(stage);
     journey.attach(stage);
     stageEl.classList.toggle('on', state.view !== 'hub');
-    hubRing = new HubRing(stage, { reduced });
+    hubRing = new HubRing(stage, { reduced, shelves: () => hub.shelves() });
+    hub.ring = hubRing;                               // the overview's shelves are turned and opened through it
     if (state.view === 'hub') hubRing.show($('#hub .ring-art'));
     if (state.view === 'intro') { stage.go('pack', { year: state.year }); blade.arm(true); }
     if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, dunes, blade, state, xr, share, sfx, year: () => getYear(state.year) };
@@ -534,8 +537,10 @@ function frame(now) {
       if (!state.spatial) dunes.render(t, dt); // spatial mode draws its own sky
       blade.render(dt);
       if (stage) {
-        // The stage only listens to the pointer while it is the thing on screen.
-        stage.inputOn = state.view !== 'hub' && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on');
+        // The stage only listens to the pointer while it is the thing on screen (on the overview: while it is over the
+        // shelf the stage is standing in, hubring.js).
+        stage.inputOn = (state.view === 'hub' ? !!hubRing && hubRing.input() : true)
+          && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on');
         if (state.view !== 'hub' && !stage.lent) stage.update(dt);   // lent: the share sheet is stepping it
       }
       if (state.view === 'story') story.tick(dt);

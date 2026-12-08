@@ -5,7 +5,8 @@ with your name on it, and a reel of up to fourteen chapters plays on a dark 3D
 stage built around Slash's real card. Each figure says where it puts you among
 everyone else on Slash. It ends on a shelf of cards in clear cases, one per
 chapter, to pick from. There is also an overview page with the last chapter's
-wreath of cards playing at its head, a share picture and ten-second looping video of
+wreath of cards playing at its head and its chapters and the six types on
+shelves of those same cases, a share picture and ten-second looping video of
 your card in that wreath, a score that plays under the whole thing, and Slashed
 Party: your year against other people's, played as a short game.
 
@@ -100,12 +101,24 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
 - **The slashes at the top** are the chapters: tap one to jump to it. (Centred
   on a wide screen, at the left on a phone.) On a desk, pointing at them shows
   each one's number.
-- **The overview's chapter cards** are black metal Slash cards with the chapter
-  etched into them (number, label, figure, the holder's name, the year). Under a
-  cursor a card leans toward it, lifts, and the light runs across the metal and
-  the etching; every number is a critically damped spring (`tiltCards` in
-  `chapters.js`). Tap one and it lifts off the page to the middle of the screen
-  while the page falls away, and the chapter opens behind it (`hub.launch`).
+- **The overview's chapters and types are shelves**, the reel's last screen
+  in a box on the page: each a Slash card sealed in a clear case on an arc,
+  its label giving the chapter, the figure and its grade (its rank, or with no
+  rank its pictogram). The types' shelf has this business's own type in the
+  middle, graded with its rank, and the other five either side with their
+  marks. Under each shelf are the words for the case in the middle, a slash for
+  each case (tap one to bring it round) and how to use it. Drag or swipe runs
+  along it, a flick goes four cases at most, a tap on a side case brings it to
+  the middle, and a tap on the middle one (or on its big words) brings it
+  forward out of the arc and opens it: the chapter, or the reel told as that
+  type. Arrow keys and Enter do the same. Left alone a shelf moves on a case
+  every 4.2 s (waiting 8 s after a hand was on it, and while a cursor rests on
+  it); the chapters go round, the types go there and back. A finger moving
+  sideways turns a shelf, one moving up or down scrolls the page. Without a 3D
+  stage they are the engraved metal cards and the list of types they were
+  (`.flat-3d`). Code: `shelfData` and the shelf methods in `hub.js`, the
+  stage's side in `hubring.js`, the cases in `cases.js` (`frame`, `back`,
+  `loop`).
 - **A month opens in place.** Picking a month in the overview does not go to
   another page that has to be come back from. Under the row of months the hero
   turns into that month (its figure, the change on the month before, day by
@@ -160,6 +173,17 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   Without a 3D stage the hero is words over the dunes, as before. Remove
   `hubring.js`, its lines in `main.js` (`HubRing`, `hubRing`, `ring:` on the
   Hub) and the `.ring-art` box in `hub.js` and `hub.css` to go back to that.
+- **One stage, three boxes.** The wreath and the two shelves are all the same
+  live stage: its canvas is set into whichever box is most in sight and drawn
+  at that box's size. The box it leaves keeps a picture of the frame it left
+  on (copied in the same moment it was drawn), and coming back the stage picks
+  up exactly there, the wreath at the same moment of its round and a shelf on
+  the same case, so a box never goes blank or jumps. A shelf seen for the
+  first time arrives instead, its arc turning into place out of the dark, and
+  keeps the stage for 2.8 s while it does. A cursor over a shelf, a finger on
+  it or keyboard focus wakes it at once. Moving the stage between the two
+  shelves costs about 2 ms (they are the same size); between the hero and a
+  shelf about 10 ms on a laptop, once, as the box changes size.
 - **Sound** is on. It starts with the first tap, swipe or key (a browser will
   not play a note before that) and there is no switch on screen. The M key
   mutes it and brings it back, and that choice is remembered. See "Sound"
@@ -694,7 +718,8 @@ show the name. The same clear plastic
 
 ### The mint: any words, engraved
 
-The overview's cards (chapters and parties) and the share pictures are struck
+The overview's party cards (and its chapter cards where there is no 3D stage
+for the shelves) and the share pictures are struck
 by `src/mint.js`, so their words are cut into the metal the way "Slash" and
 "VISA" are on the real card instead of lying on top of it. It writes a card's
 words as a stencil, turns that into the same three maps the real card has
@@ -1035,7 +1060,7 @@ slashed/
     blade.js        the blade cursor, its trail, the hint and the cut's line of light
     plastic.js      clear film and hard plastic, crinkle map, slab, sparks
     sealed.js       the vacuum-sealed pouch and its symbols
-    cases.js        the last screen: cards in clear cases
+    cases.js        cards in clear cases on an arc: the reel's last screen, the overview's shelves
     journey.js      Story: where the train is, and what each stop says
     rails.js        Story: the viaduct, the train and the pop-up stops
     menu.js         the one control: the slash in the corner and its panel
@@ -1054,7 +1079,7 @@ slashed/
     finale.js       the last chapter: the card, its wreath of the year's cards, the coins
     wreath.js       the finale as a ten-second round that loops (the year's share, the overview)
     ringloop.js     the year as a share: the card in its wreath, still and loop, from the live stage
-    hubring.js      the overview's wreath: the live stage set into the hero
+    hubring.js      the overview's stage: the wreath in the hero and the two shelves, one live canvas moved between them
     score.js        the loop's score, and the instruments the app's sound plays
     film.js         the loop as an MP4, encoded in the browser
     sound.js        the app's own sound: the music, and when each made sound plays
@@ -1165,7 +1190,11 @@ where the browser can) for the buffer they will really be drawn into, its
 pictures uploaded, and one frame of it drawn with everything in it shown, so
 nothing has anything left to make when it first comes on. Story's world, the
 biggest of them, is kept as made for its first opening (`rails.js`, `kept`).
-The sounds (fetched all at once) and the overview's mint get up to 2.5 s more,
+The overview's two shelves are set up then too, so their labels are printed
+before anyone scrolls to them (`cases.js` keeps three label sheets: the reel's
+last screen and the two shelves; one needed again is reprinted into the
+oldest, never thrown away). The sounds (fetched all at once) and the
+overview's mint get up to 2.5 s more,
 not for ever. On a laptop it takes about two to three seconds.
 
 Two rules keep it that way. A material that will be made again (the globe's

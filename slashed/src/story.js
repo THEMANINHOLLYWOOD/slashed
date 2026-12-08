@@ -12,7 +12,7 @@
 // chapter. Flick down (or Esc) to leave.
 
 import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, clamp, FONT } from './util.js';
-import { chapters, chapterCards, tiltCards, typeFacts } from './chapters.js';
+import { chapters, chapterCards, tiltCards, typeFacts, caseItems } from './chapters.js';
 import { MONTHS_LONG } from './data.js';
 import { Dive } from './dive.js';   // the deep dive: remove this line and the `new Dive` one below to take it out
 
@@ -1107,7 +1107,7 @@ export class Story {
   shots(Y, type = null) {
     const list = chapters(Y, { type }).filter((c) => VIEW[c.id]);
     return [...list.map((c) => VIEW[c.id].shot(c, Y)),
-      ['cases', { year: Y.year, at: 0, items: list.map((x) => ({ id: x.id, kicker: x.kicker, big: x.big, rank: x.rank ? x.rank.text : x.chip || null })) }]];
+      ['cases', { year: Y.year, at: 0, items: caseItems(list) }]];
   }
 
   open(Y, { at = null, type = null } = {}) {
@@ -1421,7 +1421,7 @@ export class Story {
       this.fit(el);                                          // tells the grid how many rows it has
       this.setShot(['cases', {
         year: this.Y.year, at,
-        items: this.list.map((x) => ({ id: x.id, kicker: x.kicker, big: x.big, rank: x.rank ? x.rank.text : x.chip || null })),
+        items: caseItems(this.list),
       }], el, wait);
       this.cb.onMood && this.cb.onMood(0.05);
       this.caption = null;

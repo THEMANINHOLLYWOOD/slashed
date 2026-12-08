@@ -1,8 +1,14 @@
 // The reel's last screen: every chapter is a Slash card sealed in a clear hard
 // case, like a graded collectable — the card on end, and above it a label with
-// the chapter, its figure and (where there is one) its rank. The cases stand on
-// an arc. Swipe to run along it; the one in the middle steps forward and the
-// words under it change; tap it and the reel goes back to that chapter.
+// the chapter, its figure and its grade (its rank where there is one, else its
+// mark). The cases stand on an arc. Swipe to run along it; the one in the
+// middle steps forward and the words under it change; tap it and the reel goes
+// back to that chapter.
+//
+// The overview shows its chapters and the six types the same way, on shelves of
+// their own (hubring.js): the same cases in a box on the page, framed by that
+// box (`frame`), and when a shelf comes back to life it is as it was left
+// (`back`), not arriving again.
 //
 // Clearance: the cases are tangent to a circle, and the distance between
 // neighbours along it is 14% more than a case is wide, so they cannot touch.
@@ -22,6 +28,27 @@ const R = 4.2;                                   // the arc
 const DTH = 2 * Math.atan((CW * 1.14) / (2 * R)); // the angle between neighbours
 const Y0 = 1.25;
 const MAX = 16, COLS = 4, CELL_W = 512, CELL_H = 160;
+// Label sheets kept printed at once: the reel's index and the overview's two shelves. One that is needed again is
+// reprinted into the sheet used least lately; none is ever thrown away (a material let go can take its program with
+// it, and the next one would be compiled in front of someone).
+const SHEETS = 3;
+
+// A long shelf (`loop`) goes round: the case after the last is the first again. There are never more cases on it
+// than half the circle holds (14 at most, the circle holds 19), so the one going round from one end to the other
+// does it out of sight, behind, where nothing is drawn (update: |angle| ≥ 1.5 is hidden).
+const LOOP_MIN = 9;
+/** How far case `k` is from the middle, `pos` being where the arc stands: round the shortest way on a loop. */
+const off = (st, k, pos) => {
+  const d = k - pos;
+  return st.loop ? d - st.n * Math.round(d / st.n) : d;
+};
+/** The case standing in the middle. */
+const middle = (st) => {
+  const c = Math.round(st.pos);
+  return st.loop ? ((c % st.n) + st.n) % st.n : clamp(c, 0, st.n - 1);
+};
+/** Where the arc has to stand for case `k` to be in the middle: on a loop, the nearest way round to where it is. */
+const standFor = (st, k) => (st.loop ? Math.round(st.pos) + off(st, k, Math.round(st.pos)) : clamp(k, 0, st.n - 1));
 
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
@@ -50,11 +77,14 @@ function build(S) {
   const frameGeo = new THREE.ExtrudeGeometry(frameShape, { depth: 0.03, bevelEnabled: false, curveSegments: 8 });
   frameGeo.translate(0, CARD_Y, -0.015);
   const frost = plasticMat({ base: 0.1, edge: 0.3, gloss: 0.55, rough: 0.5, env: 1.4 });
-  const [lc, lg] = canvas2d(COLS * CELL_W, (MAX / COLS) * CELL_H);
-  const map = new THREE.CanvasTexture(lc);
-  map.colorSpace = THREE.SRGBColorSpace;
-  map.anisotropy = 8;
-  const labelMat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.32, roughness: 0.85, metalness: 0 });
+  const sheets = Array.from({ length: SHEETS }, () => {
+    const [lc, lg] = canvas2d(COLS * CELL_W, (MAX / COLS) * CELL_H);
+    const map = new THREE.CanvasTexture(lc);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 8;
+    const mat = new THREE.MeshStandardMaterial({ map, emissiveMap: map, emissive: 0xffffff, emissiveIntensity: 0.32, roughness: 0.85, metalness: 0 });
+    return { lg, map, mat, sig: '', used: 0 };
+  });
   const list = [];
   for (let k = 0; k < MAX; k++) {
     const g = new THREE.Group();
@@ -66,26 +96,50 @@ function build(S) {
     const col = k % COLS, row = (k / COLS) | 0, rows = MAX / COLS;
     const u0 = col / COLS, u1 = (col + 1) / COLS, t1 = 1 - row / rows, t0 = 1 - (row + 1) / rows;
     lgeo.attributes.uv.array.set([u0, t1, u1, t1, u0, t0, u1, t0]);
-    const label = new THREE.Mesh(lgeo, labelMat);
+    const label = new THREE.Mesh(lgeo, sheets[0].mat);
     label.position.set(0, LABEL_Y, 0.004);
     const shellMesh = new THREE.Mesh(slab, shell);
     shellMesh.renderOrder = 2;
     const frame = new THREE.Mesh(frameGeo, frost);
     frame.renderOrder = 1;
     g.add(card, label, frame, shellMesh);
+    g.userData.label = label;
     g.visible = false;
     rig.add(g);
     list.push(g);
   }
-  S.casesKit = { rig, list, lg, map, sig: '' };
+  S.casesKit = { rig, list, sheets, uses: 0 };
   return S.casesKit;
 }
 
-/** Print the labels: chapter and figure on the left, the grade on the right. */
-function printLabels(K, items, year) {
+/** The sheet these labels are printed on: one that already says them, or the one used least lately, reprinted. */
+function sheetFor(K, items, year) {
   const sig = JSON.stringify([items, year]);
-  if (sig === K.sig) return;
-  K.sig = sig;
+  let sh = K.sheets.find((x) => x.sig === sig);
+  if (!sh) {
+    sh = K.sheets.reduce((a, b) => (b.used < a.used ? b : a));
+    sh.sig = sig;
+    printLabels(sh, items, year);
+  }
+  sh.used = ++K.uses;
+  return sh;
+}
+
+/** A mark (marks.js: strokes on a 12-unit square) drawn `size` pixels square with its top left at x, y. */
+function drawMark(g, mark, x, y, size) {
+  g.save();
+  g.translate(x, y);
+  g.scale(size / 12, size / 12);
+  g.lineWidth = 1.05; g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const [d, solid] of mark) { const path = new Path2D(d); if (solid) g.fill(path); else g.stroke(path); }
+  g.restore();
+}
+
+/**
+ * Print the labels: what it is over the figure on the left, the grade on the right (a rank: "Top 4%" → TOP 4%,
+ * under whose name; with no rank, the item's mark). `tag` is the line at the top, if not "NN / KICKER".
+ */
+function printLabels(K, items, year) {
   const g = K.lg;
   g.clearRect(0, 0, g.canvas.width, g.canvas.height);
   const spaced = (text, x, y, gap) => { for (const ch of text) { g.fillText(ch, x, y); x += g.measureText(ch).width + gap; } };
@@ -96,7 +150,7 @@ function printLabels(K, items, year) {
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     g.font = `500 20px ${FONT.mono}`;
     g.fillStyle = '#d3d8e0';
-    spaced(`${String(k + 1).padStart(2, '0')} / ${it.kicker.toUpperCase()}`, x + 26, y + 46, 3);
+    spaced((it.tag ?? `${String(k + 1).padStart(2, '0')} / ${it.kicker}`).toUpperCase(), x + 26, y + 46, 3);
     // The grade: "Top 4% in e-commerce" → 4%, and under whose name.
     const m = it.rank ? /^Top (\S+)\s+(.*)$/.exec(it.rank) : null;
     let room = CELL_W - 52;
@@ -115,6 +169,12 @@ function printLabels(K, items, year) {
       g.font = `500 14px ${FONT.mono}`;
       g.fillStyle = 'rgba(245,239,226,.4)';
       g.fillText(`SLASHED ${year}`, x + CELL_W - 26, y + 46);
+      if (it.mark) {
+        // Its pictogram where a grade would stand, in the label's silver, sitting on the figure's line.
+        g.fillStyle = g.strokeStyle = '#d3d8e0';
+        drawMark(g, it.mark, x + CELL_W - 26 - 54, y + 128 - 52, 54);
+        room -= 54 + 24;
+      }
     }
     g.textAlign = 'left';
     let size = 66;
@@ -154,13 +214,23 @@ const frame = { at: [0, Y0, 0], az: 0, el: 2, box: [2.0, 4.0], shift: [0, 0.25] 
 
 export const cases = {
   lens: { range: 2.0, near: 2.4, bloom: 0.55, streak: 0.45, fog: 0.02, haze: 0.9, par: 2.2 },
+  /**
+   * @param p.items  [{ kicker, big, rank?, mark?, tag? }]
+   * @param p.at     the case in the middle to begin with
+   * @param p.frame  a framing of its own (the overview's shelves): the words are not over the stage there
+   * @param p.back   as it was left: no turning into place, no rising
+   * @param p.loop   a long shelf goes round (the overview's chapters)
+   */
   setup(S, p) {
     const st = S.state, K = build(S);
     const items = (p.items || []).slice(0, MAX);
-    printLabels(K, items, p.year || '');
+    const sh = sheetFor(K, items, p.year || '');
+    for (const g of K.list) g.userData.label.material = sh.mat;
     st.n = items.length;
+    st.loop = !!p.loop && st.n >= LOOP_MIN;
     st.target = clamp(p.at ?? 0, 0, Math.max(0, st.n - 1));
-    st.pos = st.target - 3.2;                       // the arc turns into place
+    st.skip = p.back ? 10 : 0;                     // added to the shot's clock: arrived long ago
+    st.pos = p.back ? st.target : st.target - 3.2;  // the arc turns into place
     st.centre = -1; st.drag = false; st.moved = 0; st.open = null; st.openT = 0;
     K.list.forEach((g, k) => { g.visible = k < st.n; });
     K.rig.visible = true;
@@ -169,19 +239,25 @@ export const cases = {
     // them), on every screen: a small phone has as little of it as a laptop. And they keep to it as the words under
     // them change from case to case (scene.js banded). The case in the middle comes forward and stands a little
     // taller than the rest (update): the stretch is its height, not theirs.
+    if (p.frame) {
+      const f = { ...frame, ...p.frame };
+      if (p.back) S.shoot(f, f, 0.01);
+      else S.shoot({ ...f, box: [f.box[0] * 1.18, f.box[1] * 1.18] }, f, 2.8, ease.out);
+      return;
+    }
     const lo = Y0 - CH / 2 - 0.13, hi = Y0 + CH / 2 + 0.16;
     S.shoot({ ...frame, box: [2.3, 4.6], band: [lo, hi, 0.03, 1.15] }, { ...frame, band: [lo, hi, 0.03] }, 3.4, ease.out);
   },
 
-  update(S, dt, el) {
-    const st = S.state, K = S.casesKit, t = S.time;
+  update(S, dt, el0) {
+    const st = S.state, K = S.casesKit, t = S.time, el = el0 + (st.skip || 0);
     if (!st.drag) st.pos = lerp(st.pos, st.target, damp(el < 2.4 ? 3.0 : 8, dt));
     // A case that has been opened comes forward out of the arc, toward the lens, and the others give it room, each
     // sliding further along the circle it stands on (in its own order, so none crosses another; the opened one leaves
     // the circle forwards, away from all of them). The light goes down on that move and the chapter comes up.
     if (st.open != null) st.openT += dt;
     const o = st.open != null ? ease.out(clamp(st.openT / 1.1)) : 0;
-    const c = clamp(Math.round(st.pos), 0, st.n - 1);
+    const c = middle(st);
     // While the arc is still turning into place the words stay on the case it is heading for.
     if (c !== st.centre && (el > 2.2 || st.drag)) { st.centre = c; S.emit('focus', { centre: c }); }
     const hover = S.ptr.on && !S.ptr.touch && st.open == null;
@@ -189,11 +265,11 @@ export const cases = {
     st.hy = lerp(st.hy || 0, hover ? S.ptr.x * 0.18 : 0, damp(6, dt));
     for (let k = 0; k < st.n; k++) {
       const g = K.list[k];
-      const opened = k === st.open, d = k - st.pos, th = d * DTH * (opened ? 1 : 1 + 0.7 * o);
+      const opened = k === st.open, d = off(st, k, st.pos), th = d * DTH * (opened ? 1 : 1 + 0.7 * o);
       g.visible = Math.abs(th) < 1.5;
       if (!g.visible) continue;
       const near = ease.inOut(clamp(1 - Math.abs(d)));            // 1 for the case in the middle
-      const rise = ease.out(span(el, 0.1 + Math.min(6, Math.abs(k - st.target)) * 0.08, 1.2));
+      const rise = ease.out(span(el, 0.1 + Math.min(6, Math.abs(off(st, k, st.target))) * 0.08, 1.2));
       const r = R + 0.26 * near + (opened ? 1.15 * o : 0);
       const sink = opened ? 0 : 0.3 * o;
       g.position.set(Math.sin(th) * r, Y0 - (1 - rise) * 0.45 - sink + Math.sin(t * 0.7 + k * 1.3) * 0.018 * (1 - o), Math.cos(th) * r - R);
@@ -208,7 +284,7 @@ export const cases = {
     if (!st.drag || st.open != null) return;
     st.moved += Math.abs(dx);
     // Past either end the arc resists.
-    const over = st.pos < 0 ? -st.pos : st.pos > st.n - 1 ? st.pos - (st.n - 1) : 0;
+    const over = st.loop ? 0 : st.pos < 0 ? -st.pos : st.pos > st.n - 1 ? st.pos - (st.n - 1) : 0;
     st.pos -= (dx * perNdc(S)) / (1 + over * 4);
   },
   up(S) {
@@ -217,21 +293,48 @@ export const cases = {
     st.drag = false;
     if (st.open != null) return;                    // the finger that opened a case lifts: it is not a throw
     // A flick carries on to the next case or two; otherwise it settles on the nearest.
-    const throwTo = st.moved > 0.02 ? st.pos - S.ptr.vx * perNdc(S) * 0.16 : st.pos;
-    st.target = clamp(Math.round(throwTo), 0, st.n - 1);
+    // (Four at most: a flick is a hurry, not a spin; on a loop nothing else would stop it.)
+    const throwTo = st.moved > 0.02 ? st.pos + clamp(-S.ptr.vx * perNdc(S) * 0.16, -4, 4) : st.pos;
+    st.target = st.loop ? Math.round(throwTo) : clamp(Math.round(throwTo), 0, st.n - 1);
   },
   tap(S) {
     const st = S.state, k = pick(S);
     if (k < 0) return false;
     if (st.open != null) return true;
-    if (k === clamp(Math.round(st.pos), 0, st.n - 1) && Math.abs(st.pos - k) < 0.3) {
-      st.open = k; st.openT = 0; st.target = k; st.drag = false;
-      S.emit('focus', { open: k });
-    } else st.target = k;
+    if (k === middle(st) && Math.abs(off(st, k, st.pos)) < 0.3) openCase(S, k);
+    else st.target = standFor(st, k);
     return true;
   },
   exit(S) { if (S.casesKit) S.casesKit.rig.visible = false; },
 };
+
+/** Open case `k`: it comes out of the arc toward the lens, and whoever is listening hears which. */
+export function openCase(S, k) {
+  const st = S.state;
+  if (S.shotName !== 'cases' || st.open != null || k < 0 || k >= st.n) return;
+  st.open = k; st.openT = 0; st.target = standFor(st, k); st.drag = false;
+  S.emit('focus', { open: k });
+}
+
+/** Bring case `k` to the middle (the nearest way round, on a loop). */
+export function caseTo(S, k) {
+  const st = S.state;
+  if (S.shotName !== 'cases' || st.open != null || !(st.n > 0)) return;
+  st.target = standFor(st, k);
+}
+
+/** Move the arc `d` cases along: on a loop for ever, otherwise to either end. */
+export function caseStep(S, d) {
+  const st = S.state;
+  if (S.shotName !== 'cases' || st.open != null || !(st.n > 0)) return;
+  st.target = st.loop ? Math.round(st.target) + d : clamp(Math.round(st.target) + d, 0, st.n - 1);
+}
+
+/** The case in the middle now, and whether the shelf goes round. */
+export function caseAt(S) {
+  const st = S.state;
+  return S.shotName === 'cases' && st.n > 0 ? { k: middle(st), loop: !!st.loop, n: st.n } : null;
+}
 
 // The card's own size, for anyone laying type out against a case.
 export const CASE = { w: CW, h: CH, card: CARD.h * CARD_S };

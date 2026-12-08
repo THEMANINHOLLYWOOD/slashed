@@ -13,6 +13,7 @@
 
 import { usd, usdShort, num, pct, hourShort, clamp } from './util.js';
 import { TYPES, MONTHS_LONG } from './data.js';
+import { CHAPTER_MARK, TYPE_MARK } from './marks.js';
 
 const TIER_LINE = ['It did everything.', 'Lean.', 'That’s a team.', 'That’s a department.', 'That’s a company.', 'That’s a fleet.'];
 
@@ -33,6 +34,14 @@ export function typeLine(Y, id) {
     case 'rocket': return Y.yoy === null ? 'Zero to here in one year. Straight up.' : `Up ${pct(Y.yoy)} on last year. Straight up.`;
     default: return `${num(Y.agents.total)} calls run by agents. You built the machine and let it work.`;
   }
+}
+
+/** The chapters as the cases show them (cases.js): what each case's label says, and the mark it grades with. */
+export function caseItems(list) {
+  return list.map((x) => ({
+    id: x.id, kicker: x.kicker, big: x.big, rank: x.rank ? x.rank.text : x.chip || null,
+    mark: (x.type && TYPE_MARK[x.type]) || CHAPTER_MARK[x.id] || null,
+  }));
 }
 
 /** More to say about a type: one line for each tap on its card. */
