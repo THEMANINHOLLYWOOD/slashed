@@ -2,10 +2,10 @@
 // row of months, a way back into the Highlight Reel, the chapters, the year
 // month by month, and the six business types.
 //
-// The chapters and the types are shelves: each a Slash card sealed in a clear
-// case, on an arc, the reel's last screen in a box on the page (cases.js, set
-// in the page by hubring.js), with the words for the case in the middle under
-// it. Without a 3D stage they are the flat cards and the list they were.
+// The chapters, the parties played and the types are shelves: each a Slash card
+// sealed in a clear case, on an arc, the reel's last screen in a box on the page
+// (cases.js, set in the page by hubring.js), with the words for the case in the
+// middle under it. Without a 3D stage they are the flat cards and the list they were.
 //
 // It is one page, and it stays one page. Picking a month opens that month where
 // it was picked: under the row of months the hero turns into it, and under the
@@ -21,11 +21,10 @@ import { chapters, chapterCards, tiltCards, typeLine, typeCard, caseItems } from
 import { savedGames, partyCard, partySpec } from './party.js';
 import { CHAPTER_MARK, TYPE_MARK } from './marks.js';
 import { Dunes } from './dunes.js';
-import { Deck } from './deck.js';
 
-// Games played on this device: the latest few stand on the page as cards, the rest come up when asked for.
+// Games played on this device: on a 3D stage they are a shelf of cased cards like the chapters (every game kept, 12
+// at most: party.js); without one, the latest few stand on the page as cards and the rest come up when asked for.
 const PARTY_ROW = 4;
-const DECK_MAX = 12;   // games dealt in the deck (deck.js); any more come up as a grid under it
 // Where the lamp is over a card nobody is touching (the mint's own: mint.js).
 const REST = { x: -0.3, y: 0.45 };
 const CARD_W = 85.6 / 53.98;
@@ -57,11 +56,39 @@ const TYPE_FOR = {
   operator: 'For a business that built the machine and lets it run.',
 };
 
+/** Who else was at a game, in a line, and where you came. */
+function partyLine(g) {
+  const s = partySpec(g), who = g.players.filter((p) => !p.you).map((p) => p.name);
+  return `With ${who.length > 2 ? `${who.slice(0, 2).join(', ')} and ${who.length - 2} more` : who.join(' and ')}${s.right ? `. You came ${s.right}.` : '.'}`;
+}
+
 /**
- * What the two shelves hold: for each case, what its label says (cases.js) and the words under it while it is in
- * the middle. The chapters in their order; the types with this business's own in the middle, the others either side.
+ * The parties played on this device, newest first, as a shelf: each game a case, its label the day, how many you
+ * called and where you placed among how many (the case's grade, where a chapter has its rank). Opening one lands on
+ * that game's final (party.js), as its card always did.
  */
-export function shelfData(Y) {
+function partyShelf(games) {
+  return {
+    at: 0,
+    items: games.map((g) => {
+      const s = partySpec(g);
+      return { id: g.id, kicker: `${s.n} · Party`, big: s.big, grade: s.right ? { v: s.right, pre: 'Placed', over: `${g.players.length} players` } : null };
+    }),
+    ids: games.map((g) => g.id),
+    caps: games.map((g, i) => {
+      const s = partySpec(g);
+      return { k: `${String(i + 1).padStart(2, '0')} · ${s.n} · Party`, big: `${s.big} called`, line: partyLine(g), label: `Open the party on ${s.n}` };
+    }),
+    cue: games.length > 1 ? 'It never stops turning. Tap a card to open that game.' : 'Tap the card to open that game.',
+  };
+}
+
+/**
+ * What the shelves hold: for each case, what its label says (cases.js) and the words under it while it is in the
+ * middle. The chapters in their order; the games played, newest first (only if there are any); the types with this
+ * business's own in the middle, the others either side.
+ */
+export function shelfData(Y, games = []) {
   const list = chapters(Y);
   const own = Y.type, others = TYPE_IDS.filter((id) => id !== own);
   const order = [...others.slice(0, 2), own, ...others.slice(2)];
@@ -107,6 +134,7 @@ export function shelfData(Y) {
       }),
       cue: 'It never stops turning. Tap a card to hold it.',
     },
+    ...(games.length ? { parties: partyShelf(games) } : {}),
   };
 }
 
@@ -122,8 +150,8 @@ function shelfHtml(key, label, d) {
         <p class="shelf-line">${esc(c.line)}</p>
         <div class="shelf-foot">
           <div class="shelf-nav">
-            <nav class="shelf-ticks" aria-label="${esc(label)}">${d.caps.map((x, i) =>
-              `<button data-act="shelf-to" data-shelf="${key}" data-k="${i}" class="${i === d.at ? 'on' : ''}" aria-label="${esc(x.k)}: ${esc(x.big)}"${i === d.at ? ' aria-current="true"' : ''}></button>`).join('')}</nav>
+            ${d.caps.length > 1 ? `<nav class="shelf-ticks" aria-label="${esc(label)}">${d.caps.map((x, i) =>
+              `<button data-act="shelf-to" data-shelf="${key}" data-k="${i}" class="${i === d.at ? 'on' : ''}" aria-label="${esc(x.k)}: ${esc(x.big)}"${i === d.at ? ' aria-current="true"' : ''}></button>`).join('')}</nav>` : ''}
             <p class="shelf-cue">${esc(d.cue)}</p>
           </div>
           ${d.held ? `
@@ -163,16 +191,11 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
     <div class="hub-cards flat-3d">${chapterCards(list, { holder: account.owner, year: Y.year })}</div>
     ${parties.length ? `
     ${sec('Parties', String(parties.length).padStart(2, '0'))}
-    <div class="deck${parties.length > 1 ? ' many' : ''}" data-rv tabindex="0" role="group" aria-roledescription="carousel" aria-label="Parties played. Left and right arrows deal the next one.">
-      <div class="deck-stage">${parties.slice(0, DECK_MAX).map((g, i) => `<div class="deck-card" data-i="${i}">${partyCard(g, i)}</div>`).join('')}</div>
-      <div class="deck-cap" aria-live="polite">
-        <p class="deck-k"></p>
-        <p class="deck-big"></p>
-        <p class="deck-line"></p>
-        ${parties.length > 1 ? `<nav class="shelf-ticks deck-ticks" aria-hidden="true">${parties.slice(0, DECK_MAX).map((_, i) => `<i data-i="${i}"></i>`).join('')}</nav>` : ''}
-      </div>
-    </div>
-    ${parties.length > DECK_MAX ? `<div class="hub-cards hub-parties"><div class="cc-grid"></div><button class="more" data-act="parties-all"><span>All ${parties.length}</span></button></div>` : ''}` : ''}
+    ${shelves.parties ? shelfHtml('parties', 'Parties played', shelves.parties) : ''}
+    <div class="hub-cards hub-parties flat-3d">
+      <div class="cc-grid">${parties.slice(0, PARTY_ROW).map(partyCard).join('')}</div>
+      ${parties.length > PARTY_ROW ? `<button class="more" data-act="parties-all"><span>All ${parties.length}</span></button>` : ''}
+    </div>` : ''}
 
     ${sec('Month by month')}
     <div class="chart year" role="group" aria-label="Monthly spend" data-rv>
@@ -351,7 +374,7 @@ export class Hub {
     else if (a === 'intro') this.cb.onIntro();
     else if (a === 'space') this.cb.onSpace();
     else if (a === 'party') this.cb.onParty && this.cb.onParty();
-    else if (a === 'replay') this.cb.onReplay && this.cb.onReplay(b.dataset.id, b);
+    else if (a === 'replay') { this.keepPlace(); this.cb.onReplay && this.cb.onReplay(b.dataset.id, b); }
     else if (a === 'parties-all') this.allParties(b);
     else if (a === 'story') this.cb.onStory && this.cb.onStory();
     else if (a === 'year-menu') this.toggleMenu(!this.menuOpen);
@@ -376,7 +399,7 @@ export class Hub {
   /** The shelves on the page now, for the stage to stand in. */
   shelves() {
     if (!this.Y || !this.shelf) return [];
-    return ['chapters', 'types'].map((key) => {
+    return ['chapters', 'parties', 'types'].map((key) => {
       const el = this.body.querySelector(`.shelf[data-shelf="${key}"] .shelf-art`), d = this.shelf[key];
       if (!el || !d) return null;
       return {
@@ -502,7 +525,7 @@ export class Hub {
     else this.capShelf(key, k);
   }
 
-  /** A case has been opened: once it has come forward, into what it is (the chapter, or the reel told as that type). */
+  /** A case has been opened: once it has come forward, into what it is (the chapter, that game's final, or the reel told as that type). */
   goShelf(key, k, now = false) {
     const d = this.shelf && this.shelf[key], id = d && d.ids[k];
     if (!id || this.opening) return;
@@ -510,9 +533,19 @@ export class Hub {
     const go = () => {
       if (this.opening !== id) return;
       this.opening = null;
-      if (key === 'chapters') this.cb.onChapter(id, null); else this.cb.onType(id);
+      if (key === 'chapters') this.cb.onChapter(id, null);
+      else if (key === 'parties') { this.keepPlace(); this.cb.onReplay && this.cb.onReplay(id, null); }
+      else this.cb.onType(id);
     };
     if (now || this.reduced) go(); else setTimeout(go, 820);
+  }
+
+  /**
+   * A game opened from the page is a visit: Done on its final comes back to the page where it was (the parties in
+   * sight), not to the top. Kept once, for the next time this year's page is drawn.
+   */
+  keepPlace() {
+    this.back = this.Y ? { year: this.Y.year, top: this.scroll.scrollTop } : null;
   }
 
   /** The year picker comes down, and goes back up: it is never simply there or not. */
@@ -886,8 +919,10 @@ export class Hub {
       this.homes.chart.month = null;
       this.chrome();
       this.fill(false);
-      this.scroll.scrollTop = 0;
-      this.root.classList.remove('scrolled');
+      const back = this.back && this.back.year === Y.year && month === null ? this.back.top : 0;
+      this.back = null;
+      this.scroll.scrollTop = back;
+      this.root.classList.toggle('scrolled', back > 60);
       return;
     }
     // The year's name changes where it stands, in the three places it is written.
@@ -937,9 +972,10 @@ export class Hub {
 
     this.body.classList.toggle('still', still);
     this.body.classList.toggle('fresh', !still);
-    this.shelf = shelfData(Y);
+    const games = savedGames();
+    this.shelf = shelfData(Y, games);
     this.opening = null;
-    this.body.innerHTML = yearBody(Y, this.cb.space(), savedGames(), this.shelf);   // games played on this device sit with the chapters
+    this.body.innerHTML = yearBody(Y, this.cb.space(), games, this.shelf);   // games played on this device sit with the chapters
     const art = this.body.querySelector('.hero-art');
     if (art) {
       art.appendChild(this.heroCanvas);
@@ -959,27 +995,6 @@ export class Hub {
     this.mark();
     this.watch();
     this.dress();
-    // The parties, dealt (deck.js): the words under the deck follow the game on top.
-    if (this.deck) this.deck.drop();
-    const deckEl = this.body.querySelector('.deck');
-    this.deck = deckEl ? new Deck(deckEl, { reduced: this.reduced, onTop: (i, first) => this.deckTop(i, first) }) : null;
-  }
-
-  /** The game on top of the deck: its day, what you called, who you played and where you came. */
-  deckTop(i, first) {
-    const box = this.body.querySelector('.deck'), g = savedGames()[i];
-    if (!box || !g) return;
-    const s = partySpec(g), who = g.players.filter((p) => !p.you).map((p) => p.name);
-    const line = `With ${who.length > 2 ? `${who.slice(0, 2).join(', ')} and ${who.length - 2} more` : who.join(' and ')}${s.right ? `. You came ${s.right}.` : '.'}`;
-    let beat = 0;
-    for (const [sel, text] of [['.deck-k', `${s.n} · Party`], ['.deck-big', `${s.big} called`], ['.deck-line', line]]) {
-      const n = box.querySelector(sel);
-      if (!n || n.dataset.now === text) continue;
-      const fresh = n.dataset.now == null || first && !n.textContent;
-      n.dataset.now = text;
-      if (fresh) n.textContent = text; else this.swapText(n, text, 45 * beat++);
-    }
-    box.querySelectorAll('.deck-ticks i').forEach((t) => t.classList.toggle('on', Number(t.dataset.i) === i));
   }
 
   /**
@@ -1123,7 +1138,7 @@ export class Hub {
   allParties(btn) {
     const grid = btn.parentNode.querySelector('.cc-grid');
     if (!grid) return;
-    const rest = savedGames().slice(DECK_MAX);
+    const rest = savedGames().slice(PARTY_ROW);
     grid.insertAdjacentHTML('beforeend', rest.map((g, i) => partyCard(g, i)).join(''));
     btn.remove();
     this.dress();
@@ -1173,7 +1188,6 @@ export class Hub {
   tick(t, dt) {
     if (this.heroVisible) this.heroDunes.render(t * 1.5 + 40, dt);
     this.dockTick(dt);
-    if (this.deck) this.deck.tick(dt);
     this.strikeTick();
     if (this.counts.size) this.countTick(dt);
   }

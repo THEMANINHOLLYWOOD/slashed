@@ -101,7 +101,7 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
 - **The slashes at the top** are the chapters: tap one to jump to it. (Centred
   on a wide screen, at the left on a phone.) On a desk, pointing at them shows
   each one's number.
-- **The overview's chapters and types are shelves**, the reel's last screen
+- **The overview's chapters, parties and types are shelves**, the reel's last screen
   in a box on the page: each a Slash card sealed in a clear case on an arc,
   its label giving the chapter, the figure and its grade (its rank, or with no
   rank its pictogram). The types' shelf has this business's own type in the
@@ -363,13 +363,14 @@ finger already on its way to something else does not land on "Join". Remove the 
 
 **Games are kept.** A finished game is saved on the device (`slashed.parties`,
 the newest twelve): who played, their figures, what you picked each round. The
-overview shows them under "Parties" as a deck of their engraved cards (the
-date, how many you called, who was there, where you placed), squared up with a
-strip of each card behind showing. Every 3.6 s the deck deals itself: the top
-card lifts toward the lens and leaves focus, and the ones behind step up in
-turn. A swipe deals at once, a tap on a card behind brings it forward, arrow
-keys deal, and the words under the deck follow the game on top (`deck.js`;
-remove it and its lines in `hub.js` and the parties are a grid again). A card opens that game on its Final (`open(Y, { watch, final })`
+overview shows them under "Parties" as a third shelf, like the chapters: each
+game a Slash card in a clear case, its label printed with the day, how many
+you called, and where you placed among how many players (PLACED 4th, where a
+chapter has TOP 4%). It turns by itself like the others; a tap on the middle
+case brings it forward and opens that game, and Done there comes back to the
+shelf where it was (`partyShelf` and `keepPlace` in `hub.js`, the label in
+`cases.js`). Without a 3D stage they are the engraved cards, four at first and
+"All 11" for the rest. A card opens that game on its Final (`open(Y, { watch, final })`
 in `party.js`): the ranking, the points, the chat that was kept. "Watch" there
 plays the whole game back on the same stage; Next skips ahead.
 
@@ -1079,7 +1080,6 @@ slashed/
     sealed.js       the vacuum-sealed pouch and its symbols
     cases.js        cards in clear cases on an arc: the reel's last screen, the overview's shelves
     typecards.js    the six type cards: foil mosaics on dark metal, front and back
-    deck.js         the overview's parties as a deck that deals itself
     journey.js      Story: where the train is, and what each stop says
     rails.js        Story: the viaduct, the train and the pop-up stops
     menu.js         the one control: the slash in the corner and its panel

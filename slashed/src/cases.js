@@ -34,10 +34,10 @@ const R = 4.2;                                   // the arc
 const DTH = 2 * Math.atan((CW * 1.14) / (2 * R)); // the angle between neighbours
 const Y0 = 1.25;
 const MAX = 16, COLS = 4, CELL_W = 512, CELL_H = 160;
-// Label sheets kept printed at once: the reel's index and the overview's two shelves. One that is needed again is
-// reprinted into the sheet used least lately; none is ever thrown away (a material let go can take its program with
-// it, and the next one would be compiled in front of someone).
-const SHEETS = 3;
+// Label sheets kept printed at once: the reel's index and the overview's three shelves (chapters, parties, types).
+// One that is needed again is reprinted into the sheet used least lately; none is ever thrown away (a material let go
+// can take its program with it, and the next one would be compiled in front of someone).
+const SHEETS = 4;
 
 // A long shelf (`loop`) goes round: the case after the last is the first again. There are never more cases on it
 // than half the circle holds (16 at most, the circle holds 19), so the one going round from one end to the other
@@ -151,7 +151,8 @@ function drawMark(g, mark, x, y, size) {
 
 /**
  * Print the labels: what it is over the figure on the left, the grade on the right (a rank: "Top 4%" → TOP 4%,
- * under whose name; with no rank, the item's mark). `tag` is the line at the top, if not "NN / KICKER".
+ * under whose name; a party's place: PLACED 4th, out of how many; with neither, the item's mark). `tag` is the line
+ * at the top, if not "NN / KICKER".
  */
 function printLabels(K, items, year) {
   const g = K.lg;
@@ -165,20 +166,22 @@ function printLabels(K, items, year) {
     g.font = `500 20px ${FONT.mono}`;
     g.fillStyle = '#d3d8e0';
     spaced((it.tag ?? `${String(k + 1).padStart(2, '0')} / ${it.kicker}`).toUpperCase(), x + 26, y + 46, 3);
-    // The grade: "Top 4% in e-commerce" → 4%, and under whose name.
+    // The grade: "Top 4% in e-commerce" → 4%, and under whose name (or an item's own: a party's place).
     const m = it.rank ? /^Top (\S+)\s+(.*)$/.exec(it.rank) : null;
+    const gr = it.grade || (m ? { v: m[1], pre: 'Top', over: m[2] } : null);
     let room = CELL_W - 52;
     g.textAlign = 'right';
-    if (m) {
+    if (gr) {
       g.font = `italic 400 76px ${FONT.display}`;
       g.fillStyle = '#d3d8e0';
-      g.fillText(m[1], x + CELL_W - 26, y + 128);
-      const w = g.measureText(m[1]).width;
+      g.fillText(gr.v, x + CELL_W - 26, y + 128);
+      const w = g.measureText(gr.v).width;
       g.font = `500 14px ${FONT.mono}`;
-      g.fillText('TOP', x + CELL_W - 26 - w - 10, y + 128);
+      const pre = gr.pre.toUpperCase();
+      g.fillText(pre, x + CELL_W - 26 - w - 10, y + 128);
       g.fillStyle = 'rgba(245,239,226,.55)';
-      g.fillText(m[2].toUpperCase(), x + CELL_W - 26, y + 46);
-      room -= w + 70;
+      g.fillText(gr.over.toUpperCase(), x + CELL_W - 26, y + 46);
+      room -= w + 34 + g.measureText(pre).width;
     } else {
       g.font = `500 14px ${FONT.mono}`;
       g.fillStyle = 'rgba(245,239,226,.4)';
@@ -229,7 +232,7 @@ const frame = { at: [0, Y0, 0], az: 0, el: 2, box: [2.0, 4.0], shift: [0, 0.25] 
 export const cases = {
   lens: { range: 2.0, near: 2.4, bloom: 0.55, streak: 0.45, fog: 0.02, haze: 0.9, par: 2.2 },
   /**
-   * @param p.items  [{ kicker, big, rank?, mark?, tag? }]
+   * @param p.items  [{ kicker, big, rank?, grade? { v, pre, over }, mark?, tag?, holo? }]
    * @param p.at     the case in the middle to begin with
    * @param p.frame  a framing of its own (the overview's shelves): the words are not over the stage there
    * @param p.back   as it was left: no turning into place, no rising

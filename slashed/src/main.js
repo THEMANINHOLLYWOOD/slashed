@@ -12,7 +12,7 @@ import { Dunes } from './dunes.js';
 import { Blade } from './blade.js';
 import { Story } from './story.js';
 import { Hub, shelfData } from './hub.js';
-import { Party, decodePlayer, addJoined, myName, setMyName, NAME_MAX } from './party.js';
+import { Party, decodePlayer, addJoined, myName, setMyName, NAME_MAX, savedGames } from './party.js';
 import { Journey, stopsFor } from './journey.js';
 import { openShare } from './share.js';
 import { fontsReady } from './util.js';
@@ -476,8 +476,10 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
       ...story.shots(Y, state.type),
       ['podium', { count: 6 }],
       ['wreath', {}],
-      // The overview's two shelves: their labels are printed now, not when one first comes into sight.
-      ...['chapters', 'types'].map((k) => ['cases', { year: Y.year, items: shelfData(Y)[k].items, at: 0, frame: {} }]),
+      // The overview's shelves (and the games played, if there are any): their labels are printed now, not when one
+      // first comes into sight.
+      // (Dealt round as hubring.js deals them, `loop`, so the sheet printed now is the very one they ask for.)
+      ...Object.values(shelfData(Y, savedGames())).map((d) => ['cases', { year: Y.year, items: d.items, at: 0, frame: {}, loop: true }]),
       ['rails', { stops: stopsFor(Y), at: 0, type: state.type || Y.type }],
     ], (k) => loader.to(0.44 + 0.5 * k));
     stage = S;

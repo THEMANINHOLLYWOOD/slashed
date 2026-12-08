@@ -273,36 +273,6 @@ body.no-3d .shelf { display: none; }
   .shelf-line { max-width: 52ch; }
 }
 
-/* The parties, dealt (deck.js): a pile of the games' minted cards, squared up in the middle of the column, each one
-   behind showing a strip above the one in front. deck.js moves every card (transform, opacity, a veil for how far
-   back it is); this only sizes and stacks them. Room is kept below the pile for the card coming off toward the lens. */
-.deck { --dw: min(76vw, 300px); display: flex; flex-direction: column; align-items: center; padding: 0 var(--pad); outline: none; }
-.deck-stage { position: relative; width: 100%; height: calc(var(--dw) / 1.586 + 3 * 13px + 46px); touch-action: pan-y; }
-.deck-card {
-  position: absolute; left: 50%; top: calc(3 * 13px + 10px); width: var(--dw); margin-left: calc(var(--dw) / -2);
-  transform-origin: 50% 85%; will-change: transform, opacity; --veil: 0;
-}
-.deck-card > .cc { width: 100%; }
-.deck-card::after {
-  content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: 3.7% / 5.9%;
-  background: #050506; opacity: var(--veil);
-}
-.deck:not(.many) .deck-card::after { display: none; }
-.deck-cap { display: flex; flex-direction: column; align-items: center; text-align: center; margin-top: 2px; }
-.deck-k { font: 500 11px/1.2 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
-.deck-big { margin-top: 10px; font: 400 clamp(36px, 10vw, 50px)/1 var(--display); letter-spacing: -.015em; color: var(--ink); white-space: nowrap; }
-.deck-line { height: 3em; max-width: 34ch; margin-top: 10px; font: 400 15px/1.5 var(--sans); color: var(--ink-2); }
-.deck-k, .deck-big, .deck-line { display: block; }
-.deck-ticks { margin-top: 2px; }
-.deck-ticks i { position: relative; width: 16px; height: 26px; }
-.deck-ticks i::before {
-  content: ""; position: absolute; left: 7px; top: 6px; width: 2px; height: 14px; border-radius: 1px;
-  background: rgba(228, 231, 238, .2); transform: skewX(-26deg);
-  transition: background .5s var(--ease), box-shadow .5s var(--ease), transform .6s var(--ease);
-}
-.deck-ticks i.on::before { background: var(--gold-hi); box-shadow: 0 0 10px rgba(var(--glow), .55); transform: skewX(-26deg) scaleY(1.3); }
-@media (min-width: 700px) { .deck { --dw: 340px; } }
-@media (min-width: 1000px) and (min-aspect-ratio: 1/1) { .deck { --dw: 380px; } .deck-big { font-size: 56px; } }
 
 /* Month view: merchants as plain lines of type. */
 .rows { padding: 0 var(--pad); }
