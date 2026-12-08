@@ -6,7 +6,7 @@
 // year, and the way out. The slash turns into a ✕ to close it.
 //
 // The view on screen says what is in it: `use(() => model)`, where a model is
-//   { actions: [{ label, hint, gold, fn }], chips: { kicker, items: [{ label, on, to, sep, fn }] },
+//   { actions: [{ label, hint, gold, fn }], chips: { kicker, open, items: [{ label, on, to, sep, fn }] },
 //     list: { kicker, items: [{ n, label, value, on, fn }] }, links: [{ label, fn }], pause(on) }
 // It is read again each time the menu opens, so it always says where you are.
 //
@@ -305,8 +305,8 @@ export class Menu {
     const C = m.chips;
     const cur = C ? C.items.find((c) => c.on) : null;
     const chips = C && C.items.length ? `
-      <div class="mn-chipset">
-        <button class="mn-view" data-k="t0" aria-expanded="false"><span class="eyebrow">${esc(C.kicker)}</span><span class="mn-view-v">${esc(cur ? cur.label : '')}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>
+      <div class="mn-chipset${C.open ? ' open' : ''}">
+        <button class="mn-view" data-k="t0" aria-expanded="${C.open ? 'true' : 'false'}"><span class="eyebrow">${esc(C.kicker)}</span><span class="mn-view-v">${esc(cur ? cur.label : '')}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>
         <div class="mn-chips"><div class="mn-chips-in">${C.items.map((c, i) => `${c.sep ? '<span class="mn-sep" aria-hidden="true">/</span>' : ''}<button class="mn-chip${c.on ? ' on' : ''}${c.sep ? ' far' : ''}" data-k="c${i}" style="--i:${i}"${c.on ? ' aria-pressed="true"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>
       </div>` : '';
     return `${m.party ? this.drawParty(m.party) : ''}${acts ? `<div class="mn-acts">${acts}</div>` : ''}${chips}${list}`;
