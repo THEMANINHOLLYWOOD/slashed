@@ -33,8 +33,42 @@ import { Smoke } from './smoke.js';                                   // smoke: 
 import { Blaze, Scorch, FLAME, FIRE, VAPOUR, PLAIN } from './blaze.js'; // blaze: fire, sparks, splashes, scorch
 import { waterMap, Water } from './water.js';                         // water: the rivers, the falls, the tarns
 import { makePortals, setPortals, pullOf, stepPortals, hidePortals, passage } from './portals.js';   // portals: the ways out
+import { WING, WING_SHEETS, buildWing, wingLines } from './wing.js';             // wing: the paraglider out of the plane (Story's too)
 
 const RINGS = 10, FLOCKS = 6, PER = 4, CARDS = FLOCKS * PER;
+// The plane flies itself (the autopilot) from the moment it is up, and again whenever nobody has had a hand on it for
+// IDLE seconds (LONG, with a mouse still held off the middle: that is a turn being held): round the loop the rings
+// stand on, through the middle of each, for ever. A hand on the stick has it at once (HAND_IN); let go, and it comes
+// back onto the loop from wherever it was left (HAND_OUT). `AP_LOOK`: how far ahead along the loop it steers for.
+const IDLE = 3.2, LONG = 9, HAND_IN = 0.35, HAND_OUT = 1.6, AP_LOOK = 7;
+// Nobody flies along now: the agents' wire planes and their names are stood down (ghosts.js is still what would fly
+// them: turn this on and they are back, the menu's list with them).
+const CREW = false;
+// The ways to look at it (the menu's "View"; `auto` is the lens's own cut, VIEW_CUT, while the plane flies itself, and
+// `chase` in the hand). Each: where the lens stands round the plane (`az` degrees from its nose, 180 behind it, `r`
+// out and `h` up), how far ahead of the plane it looks (`ahead`, and `up` over that), its field, how much of the
+// plane's bank it rolls with, how closely it keeps its place (`stiff`), how much of the plane's own tilt its place is
+// in (`rig`: 0 level with the ground, 1 fixed to the airframe), and how much further off it stands on an upright
+// phone, which sees little to either side (`tall`).
+const VIEWS = {
+  chase:   { az: 180, r: 2.9,  h: 1.0,  ahead: 5,   up: 0,    fov: 62, roll: 0.35, stiff: 6,   rig: 0,   tall: 1 },
+  // (the pilot's own eyes: just ahead of their face, under the top wing, looking out between its struts over the nose)
+  cockpit: { az: 180, r: 0.03, h: 0.21, ahead: 12,  up: 0,    fov: 78, roll: 0.9,  stiff: 60,  rig: 1,   tall: 1 },
+  wing:    { az: 102, r: 2.5,  h: 0.34, ahead: 0.5, up: 0.05, fov: 46, roll: 0.4,  stiff: 14,  rig: 0.5, tall: 2.1 },
+  front:   { az: 24,  r: 3.3,  h: 0.6,  ahead: 0.1, up: 0.1,  fov: 44, roll: 0.1,  stiff: 12,  rig: 0,   tall: 1.7 },
+  above:   { az: 180, r: 1.6,  h: 6.8,  ahead: 3.6, up: 0,    fov: 56, roll: 0,    stiff: 5,   rig: 0,   tall: 1 },
+  port:    { az: 262, r: 2.7,  h: 0.1,  ahead: 0.5, up: 0.1,  fov: 46, roll: 0.4,  stiff: 14,  rig: 0.5, tall: 2.1 },
+  wide:    { az: 216, r: 8.4,  h: 3.1,  ahead: 2.5, up: 0.2,  fov: 46, roll: 0.15, stiff: 3.5, rig: 0,   tall: 1.25 },
+  // (Leaving it, `arm`: side on, to see the pilot go up out of the seat. Its side is set as it is taken.)
+  eject:   { az: 108, r: 2.7,  h: 0.45, ahead: 0.3, up: 0.5,  fov: 50, roll: 0.1,  stiff: 9,   rig: 0,   tall: 1.7 },
+};
+export const VIEW_NAMES = [['auto', 'Auto'], ['chase', 'Chase'], ['cockpit', 'Cockpit'], ['wing', 'Wing'], ['above', 'Top']];
+// The lens's own cut while the plane flies itself: each view and how long it is held; one glides into the next. In
+// this order it goes once round the plane, a part of the way at a time (out on the starboard wing, across the nose,
+// back down the port side), and only then up over it: never from dead ahead to dead astern in one.
+const VIEW_CUT = [['wide', 6.5], ['chase', 7], ['wing', 7], ['front', 7.5], ['port', 7], ['chase', 5.5], ['above', 6.5]];
+const VK = ['az', 'r', 'h', 'ahead', 'up', 'fov', 'roll', 'stiff', 'rig'];
+const smoother = (x) => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
 const CRUISE = 8.5, BOOST = 14;            // units a second
 const FLOOR = 2.2, CEIL = 52, BOUND = 88;  // how low it may fly over the ground, how high, how far out before it turns back
 const RING_R = 2.5, RING_Y = 1.32, SLANT = -0.42;   // a ring is an upright oval leaning like the slash
@@ -74,6 +108,24 @@ function course(a, out = new THREE.Vector3()) {
   const r = 44 + 12 * Math.sin(2 * a + 0.7);
   return out.set(Math.sin(a) * r, 17 + 6 * Math.sin(3 * a + 1.1), -Math.cos(a) * r);
 }
+
+/**
+ * The loop at `a`, for the autopilot to fly along (into `o`): the point (x, y, z), the heading along it (`ps`) and how
+ * fast that turns with `a` (`dps`), its slope (`sl`) and how fast that changes (`dsl`), and how much ground one of `a`
+ * covers (`dh`). All from the course's own formula, exactly: nothing is measured off the rings.
+ */
+function courseAt(a, o) {
+  const s = Math.sin(a), c = Math.cos(a), u = 2 * a + 0.7, w = 3 * a + 1.1;
+  const r = 44 + 12 * Math.sin(u), r1 = 24 * Math.cos(u), r2 = -48 * Math.sin(u);
+  const x1 = c * r + s * r1, z1 = s * r - c * r1, x2 = -s * r + 2 * c * r1 + s * r2, z2 = c * r + 2 * s * r1 - c * r2;
+  const y1 = 18 * Math.cos(w), y2 = -54 * Math.sin(w), dh = Math.hypot(x1, z1), dh1 = (x1 * x2 + z1 * z2) / dh;
+  o.x = s * r; o.y = 17 + 6 * Math.sin(w); o.z = -c * r;
+  o.ps = Math.atan2(-x1, -z1); o.dps = (x2 * z1 - x1 * z2) / (dh * dh);
+  o.sl = Math.atan2(y1, dh); o.dsl = (y2 * dh - y1 * dh1) / (dh * dh + y1 * y1);
+  o.dh = dh;
+  return o;
+}
+const CA = {}, CB = {};
 
 /** A "/" for printing on a sheet: `len` long, `w` thick, leaning like the slash; `along` lays it along the x axis. */
 function slash(g, cx, cy, len, w, col, along = false) {
@@ -125,7 +177,7 @@ function makeKit(S) {
   K.water = new Water(K.root, WATER, { touch: matchMedia('(pointer: coarse)').matches, reduced: S.reduced, moon: MOON });   // water
   K.portals = makePortals(K, hAt);                                                                     // portals
   K.bolts = bolts(K);
-  K.ghosts = makeGhosts(K, S);                                         // ghosts
+  K.ghosts = makeGhosts(K, S);                                         // ghosts (stood down while CREW is off: nobody in the list)
   bakePlane(K);                                                        // (after the crew have traced its parts)
   K.smoke = new Smoke(K.root, 1 + CREW_SIZE, { reduced: S.reduced });  // smoke: the plane's, then one for each of the crew
   return K;
@@ -464,56 +516,72 @@ function ringLook(list) {
   em.needsUpdate = op.needsUpdate = true;
 }
 
-// ---------------------------------------------------------------- bailing out                              (chute)
+// ---------------------------------------------------------------- out of the plane, down to Story           (chute)
+//
+// "Travel to Story" (the menu, or B): the plane pulls up, the pilot is thrown up out of the seat, tips over at the top
+// into a dive, head first down the line of flight, and then the wing opens over them: the same paper paraglider that
+// Story flies them down onto the train under (wing.js). They swing in under it, fly on a moment, and Story takes over
+// in one breath of dark (the flight layer, fly.js). The plane flies on round its loop without them.
 
-const CH_R = 0.8, CH_H = 0.44, CH_L = 1.1, CH_N = 10;   // the canopy (radius, rise), its lines, its gores
-const CH_OPEN = 0.55;                                    // seconds of falling before it opens
-const CH_HAND = 3.9;                                     // seconds after the jump that Story takes over
-const CH_LOW = 7;                                        // under this much air the jump is refused
+const EJ_UP = 7.5;                    // how fast the seat throws them up (the top of it 0.77 s on, 2.9 up)
+const EJ_TOP = 0.8;                   // seconds from the seat to tipping over
+const DIVE = 1.0, DIVE_V = 7;         // the dive: how steep (radians under level), how fast
+const DIVE_MIN = 0.9, DIVE_MAX = 2.1; // seconds of it: as long as the air under them allows
+const OPEN = 0.95;                    // seconds for the wing to come out and fill
+const GLIDE = 1.5;                    // seconds under it before Story takes over
+const ARM_AIR = 15, ARM_MIN = 0.9, ARM_MAX = 2.8;   // the pull-up first: until there is this much air (or that long)
+const HANG = (WING.SK - 0.15) * FIG;  // from the pilot's middle up to the wing, once its lines are out
+const PACK = 0.16;                    // how far up its lines the wing is as it comes out of its pack
+
+// The pilot's poses out of the seat, each every joint in one row (cast.js). Thrown up: knees to the chest, hands in at
+// the harness, chin down. The dive: laid out head first, arms swept back along the body, legs trailing, the head up to
+// see where it is going. Under the wing: Story's own pose for it (walker.js `pose`), sat back in the harness, legs
+// hanging from the knee, a hand up on each brake.
+const pair = (P, k, v) => { if (Array.isArray(v)) { P[k] = v[0]; P[k + 1] = v[1]; } else if (k === OUT || k === SPREAD) { P[k] = -v; P[k + 1] = v; } else P[k] = P[k + 1] = v; };
+const row = (o) => {
+  const P = new Float32Array(NP);
+  P[SQ] = 1;
+  for (const [k, v] of o) { if (k === HIP || k === SPREAD || k === KNEE || k === ANK || k === SW || k === OUT || k === ELB) pair(P, k, v); else P[k] = v; }
+  return P;
+};
+const TUCK = row([[HIP, [1.85, 1.75]], [KNEE, [2.1, 2.0]], [ANK, 0.2], [SW, 0.5], [ELB, 1.9], [OUT, 0.08], [LEAN, -0.26], [HZ, -0.3], [WIND, 0.5]]);
+const HEAD = row([[HIP, [-0.2, -0.1]], [KNEE, [0.26, 0.4]], [ANK, 0], [SPREAD, 0.1], [SW, -0.16], [OUT, 0.34], [ELB, 0.12], [LEAN, 0.1], [HZ, 0.6], [WIND, 1]]);
+const HUNG = row([[HIP, [1.32, 1.26]], [KNEE, [1.42, 1.36]], [SPREAD, 0.07], [OUT, 2.05], [SW, 0.3], [ELB, 0.75], [LEAN, 0.14], [HZ, -0.16], [WIND, 0.75]]);
+const mixP = (P, Q, w) => { if (w <= 0) return; for (let k = 0; k < NP; k++) P[k] += (Q[k] - P[k]) * w; };
 
 /**
- * The pilot's parachute: a dome of paper gores, white and charcoal in turn, creased down each seam, and its lines
- * gathered to the harness. The rig hangs from the canopy, so it swings about it; the pilot rides in `hang`.
+ * What the pilot leaves the plane in: a rig that stands at the pilot (and, once the wing is out, at the wing: the
+ * pilot hangs from it down its lines, and swings about it), the wing, and the pilot, who turns over about their own
+ * middle (`flip`) inside it. The figure is built facing +x: `hang` turns that to the rig's heading, at the pilot's size.
  */
 function chute(K) {
   const rig = new THREE.Group();
   rig.name = 'chute';
   rig.visible = false;
-  const canopy = new THREE.Group();
-  const prof = [];
-  for (let i = 0; i <= 6; i++) { const u = (i / 6) * (Math.PI / 2); prof.push(new THREE.Vector2(Math.max(0.002, CH_R * Math.sin(u)), CH_H * Math.cos(u))); }
-  const dome = new THREE.LatheGeometry(prof, CH_N);
-  const per = 6 * (prof.length - 1);                     // (the lathe's indices, a gore at a time)
-  for (let i = 0; i < CH_N; i++) dome.addGroup(i * per, per, i % 2);
-  const cream = K.std({ map: paperTex(C.cream), side: THREE.DoubleSide }), coal = K.std({ map: paperTex(C.coal), side: THREE.DoubleSide });
-  const mesh = new THREE.Mesh(dome, [cream, coal]);
-  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(dome, 15), K.crease));
-  canopy.add(mesh);
-  // The lines: from each seam at the hem down to the harness, a hand's width apart at the shoulders.
-  const pts = [];
-  for (let i = 0; i < CH_N; i++) {
-    const a = (i / CH_N) * TAU, x = Math.cos(a) * CH_R, z = Math.sin(a) * CH_R;
-    pts.push(x, 0, z, Math.sign(z || 1) * 0.05, -1, 0);
-  }
-  const lg = new THREE.BufferGeometry();
-  lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  const fan = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xaab2c0, transparent: true, opacity: 0.75 }));
   const hang = new THREE.Group();
-  hang.rotation.y = Math.PI / 2;                         // (the figure is built facing +x: this turns it to the heading)
+  hang.rotation.y = Math.PI / 2;
   hang.scale.setScalar(FIG);
-  rig.add(canopy, fan, hang);
+  const flip = new THREE.Group();
+  // The wing: cream and gold cells by turns, as Story's is, creased as everything here is.
+  const two = (hex) => K.std({ map: paperTex(hex), side: THREE.DoubleSide });
+  const mats = WING_SHEETS.map(two);
+  const wing = buildWing({ a: mats[0], b: mats[1], crease: K.crease, line: 0xaab2c0, owned: K.owned });
+  wing.g.position.set(0, -0.15, 0);                      // (its terms are the figure's: from the feet up)
+  hang.add(flip, wing.g);
+  rig.add(hang);
   K.root.add(rig);
-  // (What it fills, open, in the rig's own terms: the canopy, its lines and the pilot under them, for the words over
-  // the screen to keep off, ghosts.js and portals.js.)
-  const box = new THREE.Box3(new THREE.Vector3(-0.9, -1.55, -0.9), new THREE.Vector3(0.9, 0.5, 0.9));
-  return { rig, canopy, fan, hang, mats: [cream, coal], box };
+  // (What it fills, open, in the rig's own terms: the wing, its lines and the pilot under them, for words over the
+  // screen to keep off: ghosts.js.)
+  const half = WING.R * Math.sin(WING.A) * FIG;
+  const box = new THREE.Box3(new THREE.Vector3(-half, -HANG - 0.3, -0.3), new THREE.Vector3(half, 0.12, 0.3));
+  return { rig, hang, flip, wing, mats, box };
 }
 
-/** The pilot back in the seat (a fresh flight), and the parachute packed away. */
+/** The pilot back in the seat (a fresh flight), and the wing packed away. */
 function homeFigure(K) {
   const CH = K.chute, home = K.figHome;
   if (!CH) return;
-  CH.rig.visible = false;
+  CH.rig.visible = false; CH.wing.g.visible = false;
   if (!K.fig || !home || K.fig.root.parent === K.plane.mount) return;
   K.plane.mount.add(K.fig.root);
   K.fig.root.position.copy(home.p); K.fig.root.quaternion.copy(home.q); K.fig.root.scale.copy(home.s);
@@ -527,92 +595,175 @@ function seated(K, on) {
   if (K.fig) for (const L of K.fig.legs) L.hip.visible = !on;
 }
 
-/** Out of the cockpit: the pilot leaps up and to the side, clear of the tail, with the plane's way on. */
-function startBail(F, K) {
-  const B = F.bail = F.bailS || (F.bailS = { X: new THREE.Vector3(), V: new THREE.Vector3(), cam: new THREE.Vector3(), side: 1 });
-  const fig = K.fig.root;
+/** Thrown up out of the seat, with the plane's way on. How long the dive will be is settled now, from the air there is. */
+function startBail(S, F, K) {
+  const B = F.bail = F.bailS || (F.bailS = { X: new THREE.Vector3(), V: new THREE.Vector3(), cam: new THREE.Vector3(), body: new THREE.Vector3(), cv: new THREE.Vector3(), side: 1 });
+  const fig = K.fig.root, CH = K.chute;
   if (!K.figHome) K.figHome = { p: fig.position.clone(), q: fig.quaternion.clone(), s: fig.scale.clone() };
   fig.getWorldPosition(B.X);
-  B.side = F.ph > 0 ? -1 : 1;                            // (out of the high side of a bank)
-  B.V.copy(F.fw).multiplyScalar(F.speed * 0.9);
-  B.V.y += 3.6;
-  B.V.x += Math.cos(F.psi) * B.side * 1.1; B.V.z += -Math.sin(F.psi) * B.side * 1.1;
-  B.t = 0; B.open = 0; B.handed = false; B.psi = F.psi; B.orbit = 0; B.tip = 0;
-  const CH = K.chute;
-  CH.hang.add(fig);
-  fig.position.set(0, -0.3, 0); fig.quaternion.identity(); fig.scale.setScalar(1);
+  B.X.y += 0.15 * FIG;                                   // (their middle: what they turn over about)
+  // The lens stays on the side of the plane it is already on (or, dead astern, the high side of the bank).
+  v1.subVectors(S.camPos, F.p);
+  const sd = v1.x * Math.cos(F.psi) - v1.z * Math.sin(F.psi);
+  B.side = Math.abs(sd) > 0.5 ? Math.sign(sd) : F.ph > 0 ? -1 : 1;
+  B.V.copy(F.fw).multiplyScalar(F.speed * 0.8);
+  B.V.y = Math.max(0, B.V.y) + EJ_UP;
+  B.t = 0; B.psi = F.psi; B.th0 = F.th; B.ph0 = F.ph; B.handed = false; B.orbit = 0; B.snapped = false;
+  // The air under the top of the leap, over the highest ground on the way down: the dive takes what is left of it
+  // once the wing's opening and the glide have theirs.
+  const fx = -Math.sin(F.psi), fz = -Math.cos(F.psi);
+  let g = 0;
+  for (const d of [0, 7, 14, 21]) g = Math.max(g, floorAt(K, B.X.x + fx * d, B.X.z + fz * d));
+  const air = B.X.y + (EJ_UP * EJ_UP) / 19.6 - g;
+  B.dive = clamp((air - 9.5) / (DIVE_V * Math.sin(DIVE)) + 0.3, DIVE_MIN, DIVE_MAX);
+  B.open = EJ_TOP + B.dive;
+  CH.flip.add(fig);
+  fig.position.set(0, -0.15, 0); fig.quaternion.identity(); fig.scale.setScalar(1);
+  CH.flip.rotation.z = F.th;
   seated(K, false);
-  CH.rig.visible = true;
-  B.cam.copy(F.p);
+  CH.rig.visible = true; CH.wing.g.visible = false;
+  CH.hang.position.y = 0;
+  B.cam.copy(S.camPos); B.body.copy(B.X); B.cv.copy(F.cv);
+  // (where the lens stands about them now: round from astern toward its side, up, and how far off)
+  v1.subVectors(S.camPos, B.X);
+  B.ro0 = Math.max(0.6, v1.length());
+  B.al0 = Math.atan2((v1.x * Math.cos(F.psi) - v1.z * Math.sin(F.psi)) * B.side, v1.x * Math.sin(F.psi) + v1.z * Math.cos(F.psi));
+  B.el0 = Math.asin(clamp(v1.y / B.ro0, -1, 1));
+  // The seat going: a thump of sparks where they sat, and a ring of light off it.
+  K.fire.burst(B.X.x, B.X.y - 0.2, B.X.z, 26, 4.5, 0.7, 0.14);
+  K.fire.shock(B.X.x, B.X.y - 0.2, B.X.z, FLAME.tip, 1.5, 0.45, v4.set(0, 1, 0));
+  F.hud.sound('tap');
 }
 
 /**
- * Each frame of the jump: falling with the plane's way on until the canopy opens, then drifting down under it, swinging;
- * the lens comes off the plane and round onto the pilot. At CH_HAND, Story takes over (the flight layer, fly.js).
+ * Each frame of it: up out of the seat and over, down the dive, the wing out and the swing in under it, and on. The
+ * lens comes off the plane: side on as they leave the seat, behind them and looking down the dive, then round onto
+ * them under the wing. Once they have flown on a moment, Story takes over.
  */
 function stepBail(S, F, K, dt, t) {
-  const B = F.bail, CH = K.chute, H = F.hud;
+  const B = F.bail, CH = K.chute, H = F.hud, W = CH.wing;
   B.t += dt;
-  const open = B.t > CH_OPEN;
-  if (!open) {
+  const tt = B.t, T2 = B.open, tau = tt - T2, u = tau / OPEN;
+  const fx = -Math.sin(B.psi), fz = -Math.cos(B.psi);
+  // ---- where they are: thrown up and falling back; then drawn onto the line of the dive; then, the wing out, slowed
+  //      to its glide. (X is the pilot throughout, and nothing ever happens to their way at a stroke: the wing, which
+  //      weighs nothing, is what goes up off their back and stops in the air, and it takes hold of them only as it
+  //      fills.)
+  if (tt < EJ_TOP) {
     B.V.y -= 9.8 * dt;
-    B.V.multiplyScalar(Math.exp(-0.7 * dt));
+    B.V.x *= Math.exp(-0.5 * dt); B.V.z *= Math.exp(-0.5 * dt);
+  } else if (tau < 0) {
+    // (the fall hands over to the dive, not at a stroke: the one lets go as the other takes hold)
+    const on = smooth(0, 0.35, tt - EJ_TOP), k = damp(3.2 * on, dt), h = DIVE_V * Math.cos(DIVE);
+    B.V.y -= 9.8 * (1 - on) * dt;
+    B.V.x = lerp(B.V.x, fx * h, k); B.V.z = lerp(B.V.z, fz * h, k); B.V.y = lerp(B.V.y, -DIVE_V * Math.sin(DIVE), k);
+    // (should the ground come up sooner than was reckoned, the wing comes out now)
+    if (B.X.y - floorAt(K, B.X.x + fx * 4, B.X.z + fz * 4) < 7.5) B.open = tt;
   } else {
-    B.V.y = lerp(B.V.y, -2.1, damp(3.2, dt));
-    B.V.x = lerp(B.V.x, -Math.sin(B.psi) * 1.2, damp(1.4, dt));
-    B.V.z = lerp(B.V.z, -Math.cos(B.psi) * 1.2, damp(1.4, dt));
+    const k = damp(3.6 * smooth(0.05, 0.5, u), dt);
+    B.V.x = lerp(B.V.x, fx * 2.8, k); B.V.z = lerp(B.V.z, fz * 2.8, k); B.V.y = lerp(B.V.y, -1.15, k);
+    const low = B.X.y - floorAt(K, B.X.x, B.X.z);
+    if (low < 3) B.V.y = Math.max(B.V.y, (3 - low) * 1.5 - 1.15);
   }
   B.X.addScaledVector(B.V, dt);
-  B.X.y = Math.max(B.X.y, floorAt(K, B.X.x, B.X.z) + CH_L + 0.8);
-  // The canopy: a streamer first, then it blooms open with a little overshoot, and breathes.
-  const u = (B.t - CH_OPEN) / 0.7;
-  const k = u <= 0 ? 0.02 : 1 + Math.exp(-4.5 * u) * (Math.sin(u * 9 - Math.PI / 2) * 0.35) - Math.exp(-6 * u) * 0.65;
-  const s = clamp(k, 0.02, 1.4) * (1 + 0.025 * Math.sin(t * 3.1));
-  const sy = lerp(2.2, 1, smooth(0, 0.6, u)) * (u <= 0 ? 0.3 : 1);
-  const lineY = lerp(0.35, 1, smooth(0, 0.35, u));
-  CH.canopy.scale.set(s, s * sy, s);
-  CH.canopy.position.y = 0;
-  CH.fan.scale.set(s, CH_L * lineY, s);
-  CH.hang.position.y = -CH_L * lineY;
-  // The rig hangs from the canopy: the pilot below it swings, and settles.
-  B.tip = lerp(B.tip, open ? 0 : -0.5, damp(open ? 2 : 6, dt));
-  const sw = open ? Math.exp(-0.45 * (B.t - CH_OPEN)) : 0;
-  CH.rig.position.set(B.X.x, B.X.y + CH_L * lineY + 0.3, B.X.z);
-  CH.rig.rotation.set(B.tip + 0.16 * sw * Math.sin((B.t - CH_OPEN) * 2.3), B.psi, 0.22 * sw * Math.sin((B.t - CH_OPEN) * 1.9 + 0.6) + 0.03 * Math.sin(t * 0.8), 'YXZ');
-  // The pilot: spread out as it falls, then hanging on to the risers, legs swinging a little.
+
+  // ---- the wing: out of its pack as a furled streamer up its lines, then it fills from the middle out to its tips,
+  //      a little past full and back, and breathes
+  const rise = tau < 0 ? PACK : lerp(PACK, 1, 1 - Math.pow(1 - clamp(u / 0.42), 3));
+  const pv = (rise - PACK) / (1 - PACK);
+  if (tau >= 0) {
+    if (!B.snapped) { B.snapped = true; H.sound('ring'); }
+    const x = Math.max(0, (u - 0.2) * 1.25), fill = 1 - Math.exp(-6 * x) * Math.cos(8 * x), br = 0.014 * Math.sin(t * 2.3) * clamp(u - 1);
+    W.g.visible = true;
+    W.w.position.set(0, WING.SK * rise, 0);
+    W.w.rotation.set(0, 0, 0);
+    W.w.scale.set(lerp(0.55, 1, smooth(0.08, 0.6, u)), lerp(1.9, 1, smooth(0.2, 0.8, u)) * (1 + br), (0.1 + 0.9 * fill) * (1 - 0.4 * br));
+  }
+  // ---- the rig: it leans back along the lines as the wing drags, and the pilot swings through under it and settles
+  const tilt = tau < 0 ? 0 : 0.5 * Math.exp(-2 * tau) * Math.cos(3.3 * tau);
+  const roll = B.ph0 * Math.exp(-3 * tt) + (tau < 0 ? 0 : 0.06 * Math.exp(-0.5 * tau) * Math.sin(1.9 * tau + 0.6)) + 0.02 * Math.sin(t * 0.8) * clamp(u);
+  CH.rig.rotation.set(tilt, B.psi, roll, 'YXZ');
+  CH.rig.position.copy(B.X).add(v1.set(0, HANG * pv, 0).applyEuler(CH.rig.rotation));   // (the top of the wing)
+  CH.hang.position.y = -HANG * pv;
+  // ---- the pilot: as the seat left them, thrown back a little, then over the top head first; whipped upright as the
+  //      wing takes their weight, to hang along its lines
+  const over = smoother((tt - (EJ_TOP - 0.32)) / 0.78), up = tau < 0 ? 0 : smoother((u - 0.1) / 0.62);
+  const lie = lerp(lerp(B.th0, 0.22, smooth(0, 0.3, tt)), -(Math.PI / 2 + DIVE), over);
+  CH.flip.rotation.z = lerp(lie, tilt, up) - tilt;       // (how they lie to the ground, less the rig's own lean)
   const P = F.pose;
   P.fill(0);
   P[SQ] = 1;
-  const g = smooth(CH_OPEN, CH_OPEN + 0.5, B.t);
-  P[SW] = P[SW + 1] = lerp(1.3, 2.75, g);
-  P[OUT] = lerp(0.7, 0.2, g); P[OUT + 1] = -P[OUT];
-  P[ELB] = P[ELB + 1] = lerp(0.2, 0.55, g);
-  P[HIP] = 0.15 + 0.12 * Math.sin(t * 1.7); P[HIP + 1] = 0.15 - 0.12 * Math.sin(t * 1.7);
-  P[SPREAD] = P[SPREAD + 1] = lerp(0.35, 0.05, g);
-  P[KNEE] = P[KNEE + 1] = lerp(0.5, 0.28, g); P[ANK] = P[ANK + 1] = 0.2;
-  P[HY] = 0.3 * Math.sin(t * 0.6); P[HZ] = lerp(-0.1, 0.25, g);   // (looking down at where it will come down)
+  P[HIP] = P[HIP + 1] = 1.42; P[KNEE] = P[KNEE + 1] = 1.5; P[ANK] = P[ANK + 1] = 0.15;                // (as they sat)
+  P[SW] = P[SW + 1] = 0.75; P[ELB] = P[ELB + 1] = 0.9; P[OUT] = -0.12; P[OUT + 1] = 0.12; P[WIND] = 1;
+  mixP(P, TUCK, smooth(0, 0.16, tt));
+  mixP(P, HEAD, smoother((tt - (EJ_TOP - 0.3)) / 0.6));
+  if (up < 1 && over > 0) {                              // (the dive is alive: the air working on arms and legs)
+    const fl = over * (1 - up);
+    P[SW] += 0.05 * Math.sin(t * 9) * fl; P[SW + 1] += 0.05 * Math.sin(t * 9 + 1.7) * fl;
+    P[KNEE] += 0.06 * Math.sin(t * 7.3) * fl; P[KNEE + 1] += 0.06 * Math.sin(t * 7.3 + 2.1) * fl;
+  }
+  mixP(P, HUNG, up);
+  if (up > 0) {
+    const sw = Math.sin(t * 1.25) * up;
+    P[HIP] += 0.06 * sw; P[HIP + 1] -= 0.06 * sw; P[KNEE] -= 0.1 * sw; P[KNEE + 1] += 0.1 * sw;
+    P[HY] = 0.25 * Math.sin(t * 0.6) * up;
+  }
   posed(K.fig, P, t);
+  // ---- its lines: from the wing down to the harness at the shoulders, and the brakes to the hands, wherever the
+  //      pilot is in the rig just now
+  CH.rig.updateMatrixWorld(true);
+  B.body.setFromMatrixPosition(CH.flip.matrixWorld);
+  if (tau >= 0) {
+    m1.copy(W.g.matrixWorld).invert();
+    v1.set(-0.012, K.fig.body.position.y + 0.104, 0).applyMatrix4(K.fig.root.matrixWorld).applyMatrix4(m1);
+    for (let j = 0; j < 2; j++) HANDS[j].setFromMatrixPosition(K.fig.arms[j].hand.matrixWorld).applyMatrix4(m1);
+    wingLines(W, v1.x, v1.y, 0.062, up > 0.5 ? HANDS : null);
+  }
 
-  // ---- the lens: off the plane and round onto the pilot, coming slowly round them as they drift down
-  B.orbit += dt * smooth(0.3, 1.5, B.t) * 0.32;
-  const a = B.psi + Math.PI + B.side * (0.5 + B.orbit);       // (from behind, round to their side)
-  // (far enough off for the whole canopy across the frame, swinging, and pilot and canopy both up and down it: an
-  // upright phone sees little to either side)
+  // ---- the lens. It travels with the pilot, and what eases is only where it stands about them: an angle round
+  //      from astern toward its own side (`al`), an angle up (`el`) and how far off (`ro`), so it swings round them
+  //      and never cuts across. Side on and close as they leave the seat; up behind them looking down the dive at
+  //      the ground coming up; then down and round onto them under the wing, the whole wing in the frame.
   const tv = Math.tan(THREE.MathUtils.degToRad(S.camera.fov) / 2), th = tv * (S.camera.aspect || 1.6);
-  const r = Math.max(lerp(4.2, 3.4, g), Math.max((1.5 * CH_R) / th, 1.3 / tv) + 0.6), lift = lerp(1.2, -0.25, g);
-  v2.set(B.X.x - Math.sin(a) * r, B.X.y + lift, B.X.z - Math.cos(a) * r);
-  v3.set(B.X.x, B.X.y + 0.8 * g, B.X.z);
-  B.cam.lerp(v2, damp(lerp(2, 3.5, g), dt));
-  S.camPos.lerp(B.cam, damp(5, dt));
+  // (It starts round for the wing before the wing is out: the wing fills in the frame, not over the top of it.)
+  const wB = smoother((tt - 0.35) / 1.35), wC = smoother((tau + 0.8) / 1.2);
+  const rx = Math.cos(B.psi) * B.side, rz = -Math.sin(B.psi) * B.side;
+  B.orbit += dt * wC * 0.3;
+  const half = WING.R * Math.sin(WING.A) * FIG;
+  // (In the dive it is off their quarter and a little over them, not behind their feet: from dead astern a body
+  // laid along the line of the dive is seen end on, a dot. From here it is seen along its length, laid across the
+  // frame, with the ground it is falling to beyond it.)
+  // It starts from where the lens was about them as they left the seat (`al0`, `el0`, `ro0`): so there is nothing
+  // for it to make up at the start, and it closes on them from there.
+  const al = lerp(lerp(B.al0, 0.9, wB), 0.55 + B.orbit, wC), el = lerp(lerp(B.el0, 0.28, wB), -0.1, wC);
+  const ro = lerp(lerp(B.ro0, clamp(0.42 / th, 1.3, 2.6), smoother(tt / 0.9)), Math.max(2.3, Math.max((1.4 * half) / th, (0.5 * HANG + 0.42) / tv) + 0.3), wC);
+  const ce = Math.cos(el), bx = -fx * Math.cos(al) + rx * Math.sin(al), bz = -fz * Math.cos(al) + rz * Math.sin(al);
+  // (about the pilot; and, the wing out, about the middle of pilot and wing)
+  v4.copy(B.body).lerp(v1.copy(B.body).lerp(CH.rig.position, 0.5), wC);
+  v2.set(v4.x + bx * ce * ro, v4.y + Math.sin(el) * ro, v4.z + bz * ce * ro);
+  // (it looks at them: a little over them as they go up, a little down the dive ahead of them as they fall)
+  // (less of it on a tall screen, where there is less width to put them off to one side of)
+  const lead = wB * (1 - wC) * 1.1 * clamp(S.camera.aspect || 1.6, 0.4, 1), dc = Math.cos(DIVE), ds = Math.sin(DIVE);
+  v3.set(v4.x + fx * dc * lead, v4.y + 0.3 * (1 - wB) - ds * lead, v4.z + fz * dc * lead);
+  // (For the first moments it is still going as it was about the plane, and takes up the pilot's way gradually: they
+  // leave the seat faster than the lens leaves the plane, and it goes after them.)
+  v4.copy(B.cv).lerp(B.V, smooth(0, 0.6, tt));
+  B.cam.addScaledVector(v4, dt); S.camPos.addScaledVector(v4, dt); F.look.addScaledVector(v4, dt);
+  B.cam.lerp(v2, damp(3.6, dt));
+  S.camPos.lerp(B.cam, damp(7, dt));
   S.camPos.y = Math.max(S.camPos.y, floorAt(K, S.camPos.x, S.camPos.z) + 0.6);
-  F.look.lerp(v3, damp(4, dt));
+  F.look.lerp(v3, damp(5, dt));
   S.camLook.copy(F.look);
   S.camRoll = lerp(S.camRoll, 0, damp(3, dt));
-  S.camDist = S.camFocus = S.camPos.distanceTo(B.X);
-  if (Math.abs(S.camera.fov - 54) > 0.01) { S.camera.fov = lerp(S.camera.fov, 54, damp(1.5, dt)); S.camera.updateProjectionMatrix(); }
+  S.camDist = S.camFocus = S.camPos.distanceTo(B.body);
+  // (The glass does what the lens cannot do gently: it closes on them at the top of the leap, while the lens is still
+  // coming, and opens wide as they dive, so the ground rushes.)
+  const fov = lerp(lerp(lerp(50, 36, smoother(tt / 0.55)), 58, wB), 50, wC);
+  if (Math.abs(S.camera.fov - fov) > 0.01) { S.camera.fov = lerp(S.camera.fov, fov, damp(4, dt)); S.camera.updateProjectionMatrix(); }
   S.applyCam();
-  if (!B.handed && B.t >= CH_HAND) { B.handed = true; if (H.bailDone) H.bailDone(); }
+  if (!B.handed && tau >= OPEN + GLIDE) { B.handed = true; if (H.bailDone) H.bailDone(); }
 }
+const HANDS = [new THREE.Vector3(), new THREE.Vector3()];
 
 /** The guns' tracer: one bar of light per shot in flight. */
 function bolts(K) {
@@ -758,24 +909,33 @@ SHOTS.flight = {
     S.world.add(K.root);
     S.use(CARDS);
 
-    // A fresh map every time: the plane on the loop a little short of the first ring, level with it and pointed
-    // through it (so the first one is flown through even before a hand is on the stick), every ring dark, every card up.
-    const first = K.rings[0].c;
+    // A fresh map every time: the plane on the loop a little short of the first ring and already flying it (heading,
+    // climb, bank and the autopilot's stick all as they are a lap later at this place, so the first second is like any
+    // other: nothing to settle), every ring dark, every card up.
+    courseAt(-0.5, CA);
     F.p = course(-0.5);
-    F.p.y = first.y;
-    F.psi = Math.atan2(-(first.x - F.p.x), -(first.z - F.p.z));
-    F.th = 0; F.ph = 0; F.phV = 0; F.speed = CRUISE; F.sx = 0; F.sy = 0;
+    F.psi = CA.ps; F.th = CA.sl; F.speed = CRUISE - Math.sin(CA.sl) * 3; F.sx = 0; F.sy = 0;
+    const ad0 = (F.speed * Math.cos(F.th)) / Math.max(20, CA.dh);
+    const ap0 = { a: -0.5, x: clamp(-(CA.dps * ad0) / 1.15, -1, 1), y: clamp((CA.dsl * ad0) / 0.95, -1, 1) };
+    F.ph = -ap0.x * 0.9; F.phV = 0;
     F.t = 0; F.cool = 0; F.lit = 0; F.down = 0; F.done = { rings: false, cards: false, both: false }; F.backT = 0;
     F.fw = new THREE.Vector3(); F.look = new THREE.Vector3(); F.snap = true; F.flash = 0;
+    F.cv = F.cv || new THREE.Vector3(); F.cwas = F.cwas || new THREE.Vector3();
     F.ground = (x, z) => floorAt(K, x, z); resetGhosts(K.ghosts, F);                            // ghosts
     setPortals(K.portals, p.portals, F);                                 // portals: where they lead this time
     F.homeDests = p.portals;                                             // sky party: your own sky's, to go back to
     if (F.hud.party) F.hud.party.reset();                                // sky party: a fresh map is your own sky
     F.ap = 0; F.lockSeen = false; F.lockRef = { x: 0, y: 0 };            // ghosts: flying with one of them
     F.handT = 99; F.autoT = 99; F.mine = false;                          // portals: nobody's line until a hand is on it
+    // The autopilot has it from the first frame: `auto` is how much of the plane is its (1 all of it), `idle` how long
+    // since a hand was on the stick, `apS` where on the loop it reckons the plane is and the stick it holds.
+    F.auto = 1; F.idle = 99; F.apS = ap0; F.autoHud = null;
+    F.arm = null;                                                        // chute: the pull-up before the pilot goes
+    // The lens (VIEWS): where it stands now (`c`) and how fast each of those is changing (`v`), and its own cut.
+    F.V = { c: { ...VIEWS[VIEW_CUT[0][0]] }, g: { ...VIEWS[VIEW_CUT[0][0]] }, v: Object.fromEntries(VK.map((k) => [k, 0])), cut: 0, cutT: VIEW_CUT[0][1], side: 1 };
     K.smoke.clear();                                                     // smoke
     F.race = null; K.ringKit.home();                                     // race: (none yet, and the rings on the loop)
-    for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.ei = 0.06; R.ec.setHex(0xe3e9f6); R.fo = 0.22; }
+    for (const R of K.rings) { R.lit = false; R.out = null; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.ei = 0.06; R.ec.setHex(0xe3e9f6); R.fo = 0.22; }
     ringLook(K.rings);
     // A fresh map each time: no fire in the air, no marks on the ground, every tree whole.                (blaze)
     K.scorch.clear();
@@ -813,6 +973,51 @@ SHOTS.flight = {
     F.sy = lerp(F.sy, clamp(I.y, -1, 1), damp(7, dt));
     const hands = smooth(0.5, 1.6, F.t);
     let tx = F.sx * hands, ty = F.sy * hands;
+    // ---- the autopilot: the plane is its own until a hand is on the stick (a key held, a finger dragging, a mouse
+    //      that has taken it, the layer's `held` and `live`), and again once nobody has touched it for a while. It flies
+    //      the loop: for a point AP_LOOK ahead of where the plane is abeam of it, at the loop's own slope, turning
+    //      with the loop as it turns (fed forward, so it does not trail out of the bends), and its stick is eased so
+    //      nothing it does is sudden. Its share of the plane comes in slowly and goes at once.
+    {
+      const out = !!(F.bail || F.arm), off = Math.abs(I.x) > 0.04 || Math.abs(I.y) > 0.04;
+      if (I.held || I.live) F.idle = 0; else F.idle += dt;
+      I.live = false;
+      const on = !race && !F.apH && (out || F.idle > (off ? LONG : IDLE));
+      F.auto = clamp(F.auto + (on ? dt / HAND_OUT : -dt / HAND_IN));
+      const hud = on && !out;
+      if (hud !== F.autoHud) { F.autoHud = hud; if (H.auto) H.auto(hud); }
+      if (F.auto > 0) {
+        const A = F.apS, pol = Math.atan2(F.p.x, -F.p.z);
+        if (Math.abs(wrap(A.a - pol)) > 0.5) A.a = pol;                  // (well off it: abeam is simply the way out from the middle)
+        for (let k = 0; k < 2; k++) { courseAt(A.a, CA); A.a += clamp(((F.p.x - CA.x) * -Math.sin(CA.ps) + (F.p.z - CA.z) * -Math.cos(CA.ps)) / CA.dh, -0.1, 0.1); }
+        A.a = wrap(A.a);
+        courseAt(A.a, CA);
+        const adot = (F.speed * Math.cos(F.th)) / Math.max(20, CA.dh);
+        courseAt(A.a + 0.25 * adot, CB);                                 // (the bend a quarter of a second on)
+        const eS = (CA.x - F.p.x) * Math.cos(CA.ps) - (CA.z - F.p.z) * Math.sin(CA.ps), eY = CA.y - F.p.y;
+        const ff = smooth(12, 4, Math.hypot(eS, eY));
+        const cx = clamp(-(wrap(CA.ps - Math.atan2(eS, AP_LOOK) - F.psi) * 2.6 + CB.dps * adot * ff) / 1.15, -1, 1);
+        const cy = clamp(((clamp(CA.sl + Math.atan2(eY, AP_LOOK), -0.6, 0.6) - F.th) * 2.6 + CB.dsl * adot * ff) / 0.95, -1, 1);
+        A.x = lerp(A.x, cx, damp(4, dt)); A.y = lerp(A.y, cy, damp(4, dt));
+        const w = smoother(F.auto);
+        tx = lerp(tx, A.x, w); ty = lerp(ty, A.y, w);
+      } else { F.apS.x = lerp(F.apS.x, 0, damp(4, dt)); F.apS.y = lerp(F.apS.y, 0, damp(4, dt)); }
+    }
+    // ---- "Travel to Story" (the layer's control, or B): the plane pulls up first, wings level, for the air to jump
+    //      into (`arm`); the pilot goes once there is enough of it, further down.                          (chute)
+    if (I.bail) {
+      I.bail = false;
+      if (!F.bail && !F.arm) { F.arm = { t: 0 }; if (H.bailed) H.bailed(); }
+    }
+    if (I.home) {                                                        // (Story could not take them: back in the seat)
+      I.home = false;
+      if (F.bail || F.arm) { homeFigure(K); seated(K, true); F.bail = null; F.arm = null; F.snap = true; }
+    }
+    if (F.arm) {
+      F.arm.t += dt;
+      const w = smooth(0, 0.5, F.arm.t);
+      tx = lerp(tx, 0, w); ty = lerp(ty, clamp(((0.42 - F.th) * 2.6) / 0.95, -1, 1), w);
+    }
     // ---- flying with one of the crew (ghosts.js): the plane steers itself for the place beside them and keeps their
     //      heading, height and speed. Any real move of the stick (well off where it rested when they locked on, or,
     //      once it has come back toward the middle, off that) breaks formation, and the stick comes back to the hand
@@ -867,7 +1072,8 @@ SHOTS.flight = {
       tx = lerp(tx, clamp(-wrap(pull.psi - F.psi) * 2.6 / 1.15, -1, 1), pull.w);
       ty = lerp(ty, clamp((pull.th - F.th) * 2.6 / 0.95, -1, 1), pull.w);
     }
-    const stX = F.apH || pull ? tx : F.sx, stY = F.apH || pull ? ty : F.sy;   // (what the rudder, elevator and pilot follow)
+    const self = F.apH || pull || F.auto > 0 || F.arm;
+    const stX = self ? tx : F.sx, stY = self ? ty : F.sy;               // (what the rudder, elevator and pilot follow)
     // Past the edge of the map it turns itself back toward the middle.
     const r = Math.hypot(F.p.x, F.p.z);
     if (r > BOUND) {
@@ -885,11 +1091,13 @@ SHOTS.flight = {
 
     F.psi = wrap(F.psi - tx * 1.15 * dt);
     F.th += ty * 0.95 * dt;
-    if (Math.abs(ty) < 0.05) F.th += -F.th * damp(0.9, dt);          // let go and it levels out
+    // Let go and it levels out. (A hand's plane: the autopilot holds the climb it means to, and this would fight it,
+    // on and off as its stick crossed the middle.)
+    if (Math.abs(ty) < 0.05) F.th += -F.th * damp(0.9, dt) * (1 - smoother(F.auto));
     F.th = clamp(F.th, -0.8, 0.8);
     F.phV += ((-tx * 0.9 - F.ph) * 32 - F.phV * 9.5) * dt;             // it banks into the turn and settles there
     F.ph += F.phV * dt;
-    const boost = I.boost && !race;                                      // (race: everyone at the same pace; a phone has no throttle)
+    const boost = I.boost && !race && F.auto < 0.5;                      // (race: everyone at the same pace; nor on the autopilot; a phone has no throttle)
     const base = (boost ? BOOST : CRUISE) - Math.sin(F.th) * 3;
     // In one of the crew's wake (ghosts.js): drawn along a little faster, but never up into them.
     let want = base + Math.min(CRUISE * DRAFT * (F.draft || 0), Math.max(0, (F.draftCap ?? Infinity) - base));
@@ -914,12 +1122,8 @@ SHOTS.flight = {
     PL.disc.material.opacity = 0.022 + 0.018 * (F.speed / BOOST);
     PL.elevator.rotation.x = lerp(PL.elevator.rotation.x, -stY * 0.45, damp(10, dt));
     PL.rudder.rotation.y = lerp(PL.rudder.rotation.y, -stX * 0.4, damp(10, dt));
-    // ---- bailing out (the layer's control, or B): only with the air for the canopy to open in          (chute)
-    if (I.bail) {
-      I.bail = false;
-      if (!F.bail && low >= CH_LOW) { startBail(F, K); if (H.bailed) H.bailed(); }
-      else if (!F.bail) { H.say('Too low to bail out', 1.6); if (H.bailed) H.bailed(false); }
-    }
+    // ---- out of the seat, once the pull-up has the air for it (or has gone on long enough)             (chute)
+    if (F.arm && !F.bail && ((F.arm.t >= ARM_MIN && low >= ARM_AIR) || F.arm.t >= ARM_MAX)) { F.arm = null; startBail(S, F, K); }
     if (!F.bail) {
       const P = F.pose;
       P.fill(0);
@@ -1016,16 +1220,29 @@ SHOTS.flight = {
     }
 
     // ---- the rings: through one and it catches; one alight keeps burning
+    //      Once all ten have been alight the loop goes on for ever: each one flown through flares up again, and the
+    //      one three on from it burns down and goes dark, to be lit when the plane comes to it.
     let next = null, best = 1e9;
-    for (const R of K.rings) {
+    for (let ri = 0; ri < RINGS; ri++) {
+      const R = K.rings[ri];
       const l = v1.copy(F.p).applyMatrix4(R.inv);
-      if (!race && !R.lit && Math.sign(l.z) !== Math.sign(R.z) && Math.abs(l.z) < 3 && l.x * l.x + l.y * l.y < RING_R * RING_R * 0.97) light(S, F, R);
+      if (!race && Math.sign(l.z) !== Math.sign(R.z) && Math.abs(l.z) < 3 && l.x * l.x + l.y * l.y < RING_R * RING_R * 0.97) {
+        const again = F.done.rings;
+        if (!R.lit || again) { R.out = null; light(S, F, R, !again); }
+        if (again) { const N = K.rings[(ri + 3) % RINGS]; if (N.lit && N.out == null) N.out = 0; }
+      }
       R.z = l.z || 1e-6;
       if (R.lit) {
         R.t += dt;
-        R.ei = 2.4 * Math.exp(-1.5 * R.t) + 0.55 + 0.08 * Math.sin(t * 9 + R.a * 5);
-        R.fo = 0.22 + 0.5 * Math.exp(-1.2 * R.t);
-        R.em += dt * (R.t < 1.4 ? 240 : 125) * (K.fire.n / 3000);           // (fewer licks on a phone: its pool is smaller)
+        let ei = 2.4 * Math.exp(-1.5 * R.t) + 0.55 + 0.08 * Math.sin(t * 9 + R.a * 5), fo = 0.22 + 0.5 * Math.exp(-1.2 * R.t), lick = R.t < 1.4 ? 240 : 125;
+        if (R.out != null) {                                             // (burning down)
+          R.out += dt;
+          const k = 1 - smooth(0, 2.4, R.out);
+          ei = lerp(0.06, ei, k); fo = lerp(0.22, fo, k); lick *= k * k;
+          if (R.out >= 2.4) { R.lit = false; R.out = null; R.ec.setHex(0xe3e9f6); }
+        }
+        R.ei = ei; R.fo = fo;
+        R.em += dt * lick * (K.fire.n / 3000);                           // (fewer licks on a phone: its pool is smaller)
         for (; R.em >= 1; R.em--) emitOnRing(K, R, t, R.t < 1.6);
       } else if (!race) {                                                // (race: the dark ones are race.js's to light up)
         // (the one to fly to next: the nearest still dark, one abeam counted twice as far as one ahead and one behind
@@ -1043,23 +1260,64 @@ SHOTS.flight = {
     S.spark.intensity = 60 * F.flash * F.flash;
     stepTrees(K, dt, t);                                                 // blaze
 
-    // ---- the lens: behind and a little above, easing after the plane, leaning a little with its bank (or, out of
-    //      the plane, on the pilot under the canopy: stepBail)
+    // ---- the lens: one of the views (VIEWS), each a place round the plane; from one to the next every number of it
+    //      is sprung across, so it swings round the plane and never cuts or passes through it. On the autopilot the
+    //      menu's "Auto" is the lens's own cut of them (VIEW_CUT); in the hand it is the chase, which is the one
+    //      the stick is flown from. (Out of the plane it is on the pilot: stepBail.)
     if (F.bail) stepBail(S, F, K, dt, t);                                // chute
     else {
-    const ch = F.th * 0.5;
-    v1.set(-Math.sin(F.psi) * Math.cos(ch), Math.sin(ch), -Math.cos(F.psi) * Math.cos(ch));
-    v2.copy(F.p).addScaledVector(v1, -2.9);       // (it trails a little further than this at speed: the ease lags)
-    v2.y += 1.0;
-    v3.copy(F.p).addScaledVector(fw, 5);
+    const V = F.V, c = V.c;
+    let name = VIEWS[I.view] ? I.view : 'auto';
+    if (race) name = 'chase';
+    else if (F.arm) {
+      if (name !== 'eject' && V.name !== 'eject') { v1.subVectors(S.camPos, F.p); const sd = v1.x * Math.cos(F.psi) - v1.z * Math.sin(F.psi); V.side = Math.abs(sd) > 0.5 ? Math.sign(sd) : F.ph > 0 ? -1 : 1; }
+      name = 'eject';
+    } else if (name === 'auto') {
+      if (F.auto < 0.5) { name = 'chase'; V.cutT = Math.max(V.cutT, 2.5); }
+      else {
+        V.cutT -= dt;
+        if (V.cutT <= 0) { V.cut = (V.cut + 1) % VIEW_CUT.length; V.cutT = VIEW_CUT[V.cut][1]; }
+        name = VIEW_CUT[V.cut][0];
+      }
+    }
+    V.name = name;
+    // (Each number is led toward its new value, `g`, and sprung after that: so it sets off as gently as it arrives,
+    // and a change of mind half way is taken up without a jolt. Quicker for the pull-up, which is short.)
+    // The further round it has to go, the more time it takes over it: a long swing is slow, never a whip.)
+    const T = VIEWS[name], narrow = smooth(1.3, 0.55, S.camera.aspect || 1.6), om = F.arm ? 5.5 : 3;
+    let azTo = T.az;
+    if (name === 'eject') azTo = 180 + V.side * (azTo - 180);            // (the side the lens is already on)
+    else if (I.view === 'auto' || !VIEWS[I.view]) azTo += 5 * Math.sin(t * 0.21);   // (its own cut is never quite still)
+    azTo = V.g.az + ((((azTo - V.g.az) % 360) + 540) % 360) - 180;       // (the short way round)
+    const lead = damp(F.arm ? 5 : 1.7 / (1 + Math.abs(azTo - V.g.az) / 70), dt);
+    for (const k of VK) {
+      let to = T[k];
+      if (k === 'az') to = azTo;
+      else if (k === 'r') to *= 1 + (T.tall - 1) * narrow;
+      if (F.snap) { c[k] = V.g[k] = to; V.v[k] = 0; }
+      else {
+        V.g[k] += (to - V.g[k]) * lead;
+        V.v[k] += ((V.g[k] - c[k]) * om * om - V.v[k] * 2 * om) * dt; c[k] += V.v[k] * dt;
+      }
+    }
+    const az = THREE.MathUtils.degToRad(c.az);
+    q1.setFromEuler(e1.set(F.th * lerp(0.5, 1, c.rig), F.psi, F.ph * c.rig, 'YXZ'));
+    v1.set(Math.sin(az) * c.r, 0, -Math.cos(az) * c.r).applyQuaternion(q1);
+    v4.set(0, 1, 0).applyQuaternion(q1).lerp(UP, 1 - c.rig);
+    v2.copy(F.p).add(v1).addScaledVector(v4, c.h);
+    v3.copy(F.p).addScaledVector(fw, c.ahead);
+    v3.y += c.up;
     if (race && race.lens) race.lens(S, F, v2, v3);                      // race: the whole line, from behind it, before Go
-    if (F.snap) { S.camPos.copy(v2); F.look.copy(v3); F.snap = false; }
-    else { S.camPos.lerp(v2, damp(6, dt)); F.look.lerp(v3, damp(9, dt)); }
+    // (Put there at once, it is put where it trails to at this speed: so it does not then drop back to it.)
+    if (F.snap) { S.camPos.copy(v2).addScaledVector(fw, -F.speed / c.stiff); F.look.copy(v3).addScaledVector(fw, -F.speed / (c.stiff * 1.5)); F.snap = false; F.cwas.copy(S.camPos).addScaledVector(fw, -F.speed * dt); }
+    else { S.camPos.lerp(v2, damp(c.stiff, dt)); F.look.lerp(v3, damp(c.stiff * 1.5, dt)); }
     S.camPos.y = Math.max(S.camPos.y, floorAt(K, S.camPos.x, S.camPos.z) + 0.6);
+    if (dt > 1e-4) F.cv.subVectors(S.camPos, F.cwas).divideScalar(dt);   // (how fast the lens itself is going: the jump's takes it up)
+    F.cwas.copy(S.camPos);
     S.camLook.copy(F.look);
-    S.camRoll = deg(F.ph * 0.35);
+    S.camRoll = deg(F.ph * c.roll);
     S.camDist = S.camFocus = S.camPos.distanceTo(F.p);
-    const fov = 62 + (boost ? 8 : 0);
+    const fov = c.fov + (boost ? 8 : 0);
     if (Math.abs(S.camera.fov - fov) > 0.01) { S.camera.fov = lerp(S.camera.fov, fov, damp(3, dt)); S.camera.updateProjectionMatrix(); }
     S.applyCam();                                   // (now, not next frame: the plane has already moved this one)
     }
@@ -1155,12 +1413,14 @@ function light(S, F, R, count = true) {
   if (!count) return;
   F.lit++;
   F.hud.score(F.lit, F.down);
-  if (F.lit === RINGS && !F.done.rings) { F.done.rings = true; F.hud.say('All ten rings alight', 2.8); F.hud.sound('win'); done(F); }
-  else if (F.lit < RINGS) F.hud.say(`${F.lit} of ${RINGS}`, 1.1);
+  // (Said to whoever is flying it: on the autopilot the rings just catch, one after another.)
+  const mine = F.auto < 0.5;
+  if (F.lit === RINGS && !F.done.rings) { F.done.rings = true; if (mine) { F.hud.say('All ten rings alight', 2.8); F.hud.sound('win'); } done(F); }
+  else if (F.lit < RINGS && mine) F.hud.say(`${F.lit} of ${RINGS}`, 1.1);
 }
 
 function done(F) {
-  if (F.done.rings && F.done.cards && !F.done.both) { F.done.both = true; setTimeout(() => F.hud.say('Clear skies. Land whenever you like', 3.4), 2900); }
+  if (F.done.rings && F.done.cards && !F.done.both) { F.done.both = true; setTimeout(() => F.hud.say('Clear skies', 3.4), 2900); }
 }
 
 /**
@@ -1298,10 +1558,13 @@ export class Flight {
     this.onLand = onLand; this.onPortal = onPortal; this.onBail = onBail; this.sfx = sfx;
     this.passing = null;                                 // portals: the way out being taken
     this.bailing = false;                                // chute: out of the plane
-    this.input = { x: 0, y: 0, fire: false, boost: false, burst: 0, bail: false, held: false, moved: false };
+    // (`held`: a key down or a finger dragging; `live`: the stick moved by a hand this frame; `view`: the lens, VIEWS;
+    // `home`: back in the seat, should Story not take them.)
+    this.input = { x: 0, y: 0, fire: false, boost: false, burst: 0, bail: false, held: false, moved: false, live: false, home: false, view: 'auto' };
+    this.view = 'auto';                                  // the menu's "View"
     this.on = false;
     this.keys = new Set();
-    this.mouse = { x: 0, y: 0, on: false };
+    this.mouse = { x: 0, y: 0, on: false, grab: false };   // (`grab`: a click has taken the stick from the autopilot)
     this.steer = null;                                   // a finger steering: where it went down
     this.bandR = []; this.bandT = -1e9;                  // ghosts: the HUD's rects on the screen, and when they were measured
     const el = (this.el = document.createElement('div'));
@@ -1324,16 +1587,17 @@ export class Flight {
     this.lit = 0; this.down = 0;                                         // (the count, for the menu)
     this.race = null;                                                    // race: the race being flown (race.js), if any
 
-    // Nothing on the screen to press: a mouse steers by where it is (off the middle is the stick) and fires while
-    // pressed; a finger steers by how far it has been dragged from where it went down, a quick tap fires a short burst,
-    // and a second finger down while one steers fires for as long as it is down.
+    // Nothing on the screen to press: a mouse steers by where it is (off the middle is the stick) once a click has
+    // taken the plane from the autopilot, and fires while pressed; a finger steers by how far it has been dragged from
+    // where it went down, a quick tap fires a short burst, and a second finger down while one steers fires for as
+    // long as it is down. Arrows or WASD take it too. Left alone, the autopilot has it back (the shot's `idle`).
     el.addEventListener('pointerdown', (e) => {
       if (!this.on || this.passing || this.bailing) return;
       this.heard();
       // A name over one of the agents: that one talks (and nothing fires or steers).                    (ghosts)
       const q = this.tagAt(e.clientX, e.clientY);
       if (q) { e.preventDefault(); this.talk(q.agent, { x: q.x, y: q.y }); return; }
-      if (e.pointerType === 'mouse') { if (e.button === 0) this.input.fire = true; this.aim(e); return; }
+      if (e.pointerType === 'mouse') { if (e.button === 0) { this.input.fire = true; this.mouse.grab = true; } this.aim(e); return; }
       if (this.steer) {
         if (this.trig || e.pointerId === this.steer.id) return;
         this.trig = { id: e.pointerId, t: performance.now() };
@@ -1392,6 +1656,7 @@ export class Flight {
       if (e.code === 'Escape') { e.preventDefault(); this.onLand(); return; }
       if (e.code === 'Space') { e.preventDefault(); this.input.fire = true; this.heard(); return; }
       if (e.code === 'KeyB' && this.onBail) { e.preventDefault(); this.bail(); return; }                // chute
+      if (e.code === 'KeyV' && !this.race) { e.preventDefault(); const i = VIEW_NAMES.findIndex((v) => v[0] === this.view); this.setView(VIEW_NAMES[(i + 1) % VIEW_NAMES.length][0], true); return; }
       if (e.key === 'Shift') { this.input.boost = true; return; }
       if (KEYS[e.code]) { e.preventDefault(); this.keys.add(KEYS[e.code]); this.heard(); this.mix(); }
     });
@@ -1405,7 +1670,8 @@ export class Flight {
 
     // The agents (agents.js, agentchat.js): who flies along, and talking to them. Fetched with the flight; without them
     // (or should they not load) nobody flies along and nothing else changes.                               (ghosts)
-    this.agentsMod = Promise.all([import('./agents.js'), import('./agentchat.js')])
+    // (Stood down, CREW: nobody flies along, and neither file is fetched.)
+    this.agentsMod = !CREW ? Promise.resolve(null) : Promise.all([import('./agents.js'), import('./agentchat.js')])
       .then(([a, c]) => ({ ...a, ...c }))
       .catch((err) => { console.warn('[slashed] flying without agents:', err); return null; });
 
@@ -1439,6 +1705,16 @@ export class Flight {
         clearTimeout(sayT); sayT = setTimeout(() => m.classList.remove('on'), sec * 1000);
       },
       busy: () => this.$.msg.classList.contains('on'),            // (a line of its own is up: the crew keep quiet)
+      // The autopilot has the plane (or a hand has taken it): the sight and the compass are the hand's, so they go
+      // while it flies itself; a quiet line says how to take it, and, the first time it is taken, how to fly it.
+      auto: (on) => {
+        this.el.classList.toggle('auto', on);
+        if (on) { this.mouse.grab = false; this.mix(); }
+        const touch = this.el.classList.contains('touch');
+        if (on) this.hint(touch ? 'Autopilot · drag to fly' : 'Autopilot · click or use the arrow keys to fly', 6500);
+        else if (this.firstHand) { this.firstHand = false; this.hint(touch ? 'Drag to steer · Tap to fire' : 'Steer with the pointer · Click or Space to fire · Shift for speed', 5600); }
+        else this.hint('');
+      },
       // What stands along the top over the flight (the compass, and the page's slash in the corner) as rects on the
       // screen, [x0, y0, x1, y1] each (CSS px): the crew keep their planes out from behind them (ghosts.js). Measured
       // twice a second, not every frame.                                                                  (ghosts)
@@ -1507,17 +1783,18 @@ export class Flight {
     const W = innerWidth, H = innerHeight, m = this.mouse;
     m.x = (e.clientX - W / 2) / (W / 2); m.y = -(e.clientY - H / 2) / (H / 2); m.on = true;
     this.input.moved = true;                                             // (a hand on the mouse: portals)
+    if (m.grab) this.input.live = true;                                  // (and, once it has the stick, on the stick)
     this.mix();
   }
 
   mix() {
     const I = this.input, K = this.keys, dz = (v, d = 0.07) => Math.sign(v) * clamp((Math.abs(v) - d) / (1 - d));
-    I.held = K.size > 0 || !!this.steer;                                 // (a key down or a finger on the stick: portals)
+    I.held = K.size > 0 || (!!this.steer && this.steer.far >= 8);        // (a key down or a finger dragging: a tap is not a hand on the stick)
     if (this.passing || this.bailing) { I.x = 0; I.y = 0; }            // (portals, chute: on its way out, no hands on it)
     else if (K.size) { I.x = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0); I.y = (K.has('u') ? 1 : 0) - (K.has('d') ? 1 : 0); }
     else if (this.steer) { I.x = clamp(this.steer.dx / 70, -1, 1); I.y = clamp(-this.steer.dy / 70, -1, 1); }
     // (While one of the agents' panels is open the pointer is the panel's: the plane holds its line.)     (ghosts)
-    else if (this.mouse.on && !this.el.classList.contains('ag-talking')) { I.x = dz(this.mouse.x * 1.25); I.y = dz(this.mouse.y * 1.4); }
+    else if (this.mouse.on && this.mouse.grab && !this.el.classList.contains('ag-talking')) { I.x = dz(this.mouse.x * 1.25); I.y = dz(this.mouse.y * 1.4); }
     else { I.x = 0; I.y = 0; }
   }
 
@@ -1532,26 +1809,39 @@ export class Flight {
     c.fBig = `600 10px ${face}`; c.fSmall = `500 8.5px ${face}`; c.fDist = `500 9.5px ${face}`;
   }
 
-  /** The hint goes once the stick has been touched (or after a while). */
-  heard() {
-    if (this.heardYet || !this.hintT) return;
-    this.heardYet = true;
-    clearTimeout(this.hintT);
-    this.hintT = setTimeout(() => this.$.hint.classList.remove('on'), 2400);
+  /** (A hand on a control. The hints are the autopilot's now: `hud.auto`.) */
+  heard() {}
+
+  /** The quiet line at the foot of the flight: `text` for `ms`, the last one faded out first; '' for none. */
+  hint(text, ms = 5000) {
+    const h = this.$.hint, was = h.classList.contains('on');
+    clearTimeout(this.hintT); clearTimeout(this.hintS);
+    h.classList.remove('on');
+    if (!text) return;
+    this.hintS = setTimeout(() => {
+      h.textContent = text;
+      h.classList.add('on');
+      this.hintT = setTimeout(() => h.classList.remove('on'), ms);
+    }, was ? 460 : 0);
+  }
+
+  /** The lens (VIEWS): the menu's "View", or V. `say`: its name over the flight a moment (the key gives no other sign). */
+  setView(id, say = false) {
+    if (!VIEW_NAMES.some((v) => v[0] === id)) return;
+    this.view = this.input.view = id;
+    if (say) this.hud.say(VIEW_NAMES.find((v) => v[0] === id)[1], 1.2);
   }
 
   show(year) {
     this.endPass();                                                      // portals
     const I = this.input;
-    I.x = I.y = 0; I.fire = I.boost = false; I.burst = 0; I.held = I.moved = false;
-    this.keys.clear(); this.steer = null; this.trig = null; this.mouse.on = false; this.heardYet = false;
+    I.x = I.y = 0; I.fire = I.boost = false; I.burst = 0; I.held = I.moved = I.live = I.home = false; I.view = this.view;
+    this.keys.clear(); this.steer = null; this.trig = null; this.mouse.on = this.mouse.grab = false;
     this.lit = this.down = 0;
     const touch = matchMedia('(pointer: coarse)').matches;
     this.el.classList.toggle('touch', touch);
-    this.$.hint.textContent = touch ? 'Drag to steer · Tap to fire'
-      : `Steer with the pointer · Click or Space to fire · Shift for speed${this.onBail ? ' · B to bail out' : ''}`;
     this.Y = year ? getYear(year) : null;                                // ghosts
-    this.wireAgents();
+    if (CREW) this.wireAgents();
     this.on = true;
     this.el.classList.add('on');
     this.el.setAttribute('aria-hidden', 'false');
@@ -1559,14 +1849,12 @@ export class Flight {
     this.liftMenu(true);                                                 // menu
     this.sizeCompass();                                                  // compass
     this.hud.race('');
-    // The hint, on the first flight on this device only: it goes once the stick is touched, or after a while.
+    // How to fly it is said the first time a hand takes the plane, on the first flight on this device only (`hud.auto`,
+    // which the shot calls as the autopilot takes the plane: its own line goes up then).
     let first = true;
     try { first = !localStorage.getItem(HINTED); localStorage.setItem(HINTED, '1'); } catch (_) { /* private mode: every time */ }
-    clearTimeout(this.hintT);
-    this.hintT = 0;
-    this.$.hint.classList.toggle('on', first);
-    if (first) this.hintT = setTimeout(() => this.$.hint.classList.remove('on'), 7000);
-    this.hud.say('Fly through the rings', 2.4);
+    this.firstHand = first;
+    this.hint('');
   }
 
   /**
@@ -1610,7 +1898,8 @@ export class Flight {
     this.$.ret.classList.remove('on'); this.$.stick.classList.remove('on');
     this.$.hold.style.opacity = '0'; this.holdA = 0;
     this.steer = null; this.trig = null;
-    clearTimeout(this.hintT); this.hintT = 0;
+    this.hint('');
+    this.el.classList.remove('auto');
     this.unwireAgents();                                                 // ghosts
     if (this.hud.party) this.hud.party.close();                          // sky party: landing leaves it
   }
@@ -1633,39 +1922,39 @@ export class Flight {
   // ---- the page's one slash menu, in the air (main.js `menu.use`, while the flight is on)                (menu)
 
   /**
-   * What the slash menu holds over the flight: Land (with the count under it), Bail out, adding an agent, the agents
-   * (tap one: its talk by its flyer; one put away: back up), and sound. Each fn runs once the menu has closed. While
-   * it is open the stick is let go (the plane levels out and flies on) and the guns are quiet.
+   * What the slash menu holds over the flight: "Travel to Story" (the pilot jumps, and glides down to the train), the
+   * ways to look at the plane ("View", standing open), sound, and the way out of Spatial. Each fn runs once the menu
+   * has closed. While it is open the stick is let go (the autopilot has the plane) and the guns are quiet.
    */
   menuModel() {
     const free = () => this.on && !this.passing && !this.bailing;
-    // In a race (race.js): leaving it, landing (which leaves it too) and where everyone stands; nothing else.   (race)
+    const leave = { label: 'Leave Spatial', fn: () => { if (free()) this.onLand(); } };
+    // In a race (race.js): leaving it, where everyone stands, and out of Spatial (which leaves it too).      (race)
     if (this.race) {
       const r = this.race.menu();
-      r.actions.push({ label: 'Land', hint: 'Leaves the race', fn: () => { if (free()) this.onLand(); } });
-      r.links = this.soundLinks(); r.pause = (on) => this.pause(on);
+      r.links = [...this.soundLinks(), leave]; r.pause = (on) => this.pause(on);
       return r;
     }
-    const actions = [{ label: 'Land', hint: `Rings ${this.lit}/${RINGS} · Cards ${this.down}/${CARDS}`, gold: true, fn: () => { if (free()) this.onLand(); } }];
-    if (this.onBail) actions.push({ label: 'Bail out', hint: this.el.classList.contains('touch') ? 'Into Story' : 'Into Story · B', fn: () => this.bail() });  // chute
+    const actions = [];
+    if (this.onBail) actions.push({ label: 'Travel to Story', hint: 'Jump and glide down' + (this.el.classList.contains('touch') ? '' : ' · B'), gold: true, fn: () => this.bail() });  // chute
     const M = this.M, Y = this.Y, m = { actions, links: [], pause: (on) => this.pause(on) };
-    if (M && Y) {                                                                                         // ghosts
+    m.chips = { kicker: 'View', open: true, items: VIEW_NAMES.map(([id, label]) => ({ label, on: this.view === id, fn: () => this.setView(id) })) };
+    if (CREW && M && Y) {                                                                                 // ghosts
       let all = [];
       try { all = M.agentsFor(Y); } catch (_) { /* no agents to show */ }
       const room = M.canAdd(Y);
       actions.push({ label: 'Add an agent', hint: room ? 'Any topic' : `${M.MAX_UP} flying`, fn: () => { if (free()) this.addAgent(); } });
       const items = [];
-      let n = 0;
       for (const a of all) if (!a.hidden) {
         const lead = this.hud.chat === a.id || this.withId === a.id;
-        items.push({ n: String(++n).padStart(2, '0'), label: a.name, value: lead ? 'With you' : 'Talk', on: lead, fn: () => { if (free()) this.talk(a); } });
+        items.push({ label: a.name, value: lead ? 'With you' : 'Talk', on: lead, fn: () => { if (free()) this.talk(a); } });
       }
       for (const a of all) if (a.hidden) {
-        items.push({ n: '–', label: a.name, value: 'Bring back', fn: () => { if (!M.restoreAgent(Y, a.id)) this.hud.say(`${M.MAX_UP} are flying. Put one away first`, 2.2); } });
+        items.push({ label: a.name, value: 'Bring back', fn: () => { if (!M.restoreAgent(Y, a.id)) this.hud.say(`${M.MAX_UP} are flying. Put one away first`, 2.2); } });
       }
       if (items.length) m.list = { kicker: 'Your agents', items };
     }
-    m.links = this.soundLinks();
+    m.links = [...this.soundLinks(), leave];
     return m;
   }
 
@@ -1691,14 +1980,14 @@ export class Flight {
     if (!on) return;
     const I = this.input;
     I.fire = false; I.burst = 0; I.boost = false;
-    this.keys.clear(); this.steer = null; this.trig = null; this.mouse.on = false;
+    this.keys.clear(); this.steer = null; this.trig = null; this.mouse.on = this.mouse.grab = false;
     this.$.stick.classList.remove('on');
     this.mix();
   }
 
   // ---- bailing out                                                                                      (chute)
 
-  /** Out: the guns and the stick go quiet, and the shot takes the pilot out of the plane (or says it is too low). */
+  /** Out: the guns and the stick go quiet, the plane pulls up, and the shot takes the pilot out of it. */
   bail() {
     if (!this.on || this.passing || this.bailing || !this.onBail || this.race) return;   // (race: leave it first)
     this.bailing = true;

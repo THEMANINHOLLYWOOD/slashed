@@ -83,9 +83,14 @@ body.flying > .slash-menu { z-index: 72; }
   position: absolute; left: var(--pad); right: var(--pad); bottom: calc(var(--sab) + 36px); text-align: center; pointer-events: none;
   font: 500 11.5px/1.6 var(--sans); letter-spacing: 0; color: var(--ink-2);
   text-shadow: 0 1px 10px rgba(0, 0, 0, .7);
-  opacity: 0; transition: opacity .9s var(--ease);
+  opacity: 0; transition: opacity .45s var(--ease);
 }
-.fl-hint.on { opacity: 1; }
+.fl-hint.on { opacity: 1; transition-duration: .9s; }
+
+/* ---- the autopilot has the plane: the sight and the compass are a hand's, so they stand down until one takes it */
+.fl-compass { transition: opacity .6s var(--ease); }
+.flight.auto { cursor: default; }
+.flight.auto .fl-compass, .flight.auto .fl-ret { opacity: 0; }
 
 /* ---- chute: out of the plane, the layer clears */
 .flight.bailing { cursor: default; }

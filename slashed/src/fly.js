@@ -9,14 +9,17 @@ sheet.rel = 'stylesheet';
 sheet.href = new URL('../flight.css', import.meta.url).href;
 document.head.appendChild(sheet);
 
-// The portals out of the sky (portals.js): which of the reel's chapters have one, and the look of each passage.
+// The portals out of the sky (portals.js): which of the reel's chapters have one, and the look of each passage. None
+// stand now (PORTALS): the ways out of the sky are the menu's, "Travel to Story" and "Leave Spatial".
 const CHAPTER_PORTALS = { volume: 'bars', map: 'globe', standing: 'slash' };                       // portals
+const PORTALS = false;
 
 /**
  * `dim(on)` and `frames(n)` are the page's own dark and its wait for drawn frames (main.js), so taking off and
  * landing are the same one breath of dark as going into Spatial. `year()` and `type()` say whose year it is and who
- * flies (the figure from Story). `go`: the ways out of Spatial the portals take, { journey(), hub() } (main.js; each
- * leaves Spatial in its own dark and lands the plane on the way); without it only the chapters' portals stand.
+ * flies (the figure from Story). `go`: the ways out of Spatial, { journey(), hub(), leave() } (main.js; each leaves
+ * Spatial in its own dark and lands the plane on the way): Story, for the pilot who has jumped; the overview; and
+ * back to wherever Spatial was opened from, which is what Esc and the menu's "Leave Spatial" do.
  * Returns { enter, land, on }.
  */
 export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, go = null }) {
@@ -42,7 +45,7 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
     busy = true;
     await dim(true);
     try {
-      if (!F) { const { Flight } = await import('./flight.js'); F = new Flight({ onLand: () => land(), onPortal: (d) => through(d), onBail: go && go.journey ? () => bailOut() : null, sfx }); }
+      if (!F) { const { Flight } = await import('./flight.js'); F = new Flight({ onLand: () => (go && go.leave ? go.leave() : land()), onPortal: (d) => through(d), onBail: go && go.journey ? () => bailOut() : null, sfx }); }
       // The reel holds where it is while the plane is out (and its keys and taps are not its own).
       was = { frozen: story.frozen, overlay: story.overlay };
       story.frozen = true; story.overlay = true;
@@ -83,6 +86,7 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
   /** Where they lead this flight: Story and the overview (when there is a way there), and the chapters in this reel. */
   function dests() {
     const out = [];
+    if (!PORTALS) return out;
     if (go && go.journey) out.push({ id: 'journey', kind: 'rails', name: 'Story' });
     for (const c of story.list || []) if (CHAPTER_PORTALS[c.id]) out.push({ id: c.id, kind: CHAPTER_PORTALS[c.id], name: c.kicker, chapter: true });
     if (go && go.hub) out.push({ id: 'hub', kind: 'grid', name: 'Overview' });
@@ -116,14 +120,14 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
   // ---- bailing out                                                                                      (chute)
 
   /**
-   * The pilot has jumped and drifted a while under the canopy: down into Story, which takes them from the sky
-   * (main.js: journey.open(Y, { arrive: true, type, from: 'sky' }), if journey.open is there at all). Should Spatial
-   * not let go just then, the plane simply lands.
+   * The pilot has jumped, dived, and flown on a moment under the wing: down into Story, which takes them from the sky
+   * still under it (main.js: journey.open(Y, { arrive: true, type, from: 'sky' })). Should Spatial not let go just
+   * then, they are back in the seat and the plane flies on.
    */
   async function bailOut() {
     if (!on || busy) return;
     await go.journey({ from: 'sky' });
-    if (on) land();
+    if (on && F) { F.endPass(); F.input.home = true; }
   }
 
   // ---- a party in the air: a link with ?sky= takes off into the sky of whoever sent it, once Spatial is up (sky party)

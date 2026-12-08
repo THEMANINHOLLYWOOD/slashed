@@ -173,7 +173,7 @@ const MENUS = {
 function flightMenu() {
   const F = flight && flight.ctl;
   if (F && typeof F.menuModel === 'function') return F.menuModel();
-  return { actions: [{ label: 'Land', gold: true, fn: () => flight && flight.land() }], links: [] };
+  return { actions: [], links: [{ label: 'Leave Spatial', fn: () => leaveSpace() }] };
 }
 // The name you go by heads the menu everywhere, and can be changed there.
 menu.you = { get: myName, set: (v) => { setMyName(v); party.renamed(); together.renamed(); if (duo) duo.renamed(); }, max: NAME_MAX };
@@ -477,6 +477,8 @@ function enterSpace() {
     });
 }
 
+// Spatial on a flat screen is the sky: the plane is up, flying itself round its loop, by the time the dark lifts
+// (fly.js; a headset keeps its seat). Should the flight not come up, it is the reel from Spatial's seat, as it was.
 async function enterPreview() {
   swapping = true;
   await dim(true);
@@ -485,9 +487,10 @@ async function enterPreview() {
   state.spatial = true;
   document.body.classList.add('spatial');
   if (state.spaceFrom === 'story' && state.view === 'story') story.replay(); else startReel();
-  await frames(3);
+  await frames(flight ? 2 : 3);
   swapping = false;
-  dim(false);
+  if (flight) await flight.enter();                // flight (its dark is this one: it takes off and lets the light back)
+  if (!flight || !flight.on) dim(false);
 }
 
 async function leaveSpace(ended = false, to = null) {   // flight: `to`, where a portal out of the sky leads instead
@@ -676,6 +679,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
         openRide(o);
       }),
       hub: () => leaveSpace(false, showHub),
+      leave: () => leaveSpace(),
     } });
     story.cb.onFly = () => flight.enter();
     stageEl.classList.toggle('on', state.view !== 'hub');
