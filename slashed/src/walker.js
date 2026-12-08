@@ -1,6 +1,6 @@
 // Slashed — the visitor: a paper figure on the Story's ride (rails.js).
 //
-// It drives the train. Out at a stop (Get out, journey.js) it climbs down from the cab through the gap behind it,
+// It drives the train. Out at a stop (Get out, journey.js) it climbs down from the cab by the doorway at its back,
 // and the set is its own to walk about: it walks where it is sent and runs when that is far, hops anything low in
 // its way, jumps when asked, and goes up to whatever is touched and has a go at it (a push, a kick, a jump and a
 // punch for what is high) before the card answers. Back in, it walks to the cab and climbs up; at the controls it
@@ -34,23 +34,24 @@ const G = 6.4, LEAP = 1.66;                 // how fast it falls, and how fast a
 const FLOOR = 0.011;                        // the face of the page (rails.js FORM)
 const CELL = 0.05;                          // the plan it finds its way by
 // In the engine's own terms (it is drawn 1.05 ahead of the train's middle, rails.js buildTrain): where the driver
-// stands, at the outer window and high enough that its head fills it; the gap behind the cab, between it and the
-// first coach, that it climbs in and out by; and the spot on the ground beside that gap. The gap is 0.11 across, and
-// under the coach roof's overhang only 0.085, too little for a head and its hat: so it goes through low, side-on and
-// in the gap's middle (`GAP_X`), its head under the overhang, and stands up only at the cab's open back, clear of it
-// (`GAP_IN`).
-const ENGINE = 1.05, CAB = { x: -0.29, y: 0.2, z: 0.05 }, GAP_X = -0.595, GAP_IN = -0.56, DOOR_Z = -0.44;
-// The hops in and out of the gap (`play`), each way over its own part of the move. In: across the line of the gap's
-// sides low, its head under the overhang, back to the cab's open back while it is still under it, and up over the
-// coupling only then. Out: up off the coupling and down, into the gap's middle, and out under the overhang.
-const IN_GAP = { h: 0.05, dur: 0.66, zAt: [0, 1], xAt: [0.6, 0.75], yAt: [0.4, 1] };
-const OUT_GAP = { h: 0.03, dur: 0.66, zAt: [0, 1], xAt: [0.25, 0.4], yAt: [0.1, 0.7] };
+// stands, at the outer window and high enough that its head fills it; where it crosses the cab's sides, by the doorway
+// cut in each at its back (`fitCab`), climbing in and out; and the spot on the ground beside it. The gap behind the
+// cab is only 0.11 across (0.085 under the coach roof's overhang), less than any of them is from front to back with
+// what they wear (a hat's brim, a pack: up to 0.19), and more across the shoulders. So the cab's sides are open at the
+// back, a third of the way along (`DOOR`), from their foot to the head of the window, as an engine's cab often is: the
+// gap and the doorway are 0.245 across together. It goes through them side-on, at `DOOR_X`, where every one of them
+// clears both the coach's end and the side beyond the doorway whichever way it faces.
+const ENGINE = 1.05, CAB = { x: -0.29, y: 0.2, z: 0.05 }, DOOR = 0.32, DOOR_X = -0.526, DOOR_Z = -0.44;
+// The hops in and out by the doorway (`play`), each way over its own part of the move. In: across the line of the
+// cab's side low, and up onto the footplate only then. Out: up off it and down, and out.
+const IN_DOOR = { h: 0.05, dur: 0.66, zAt: [0, 1], yAt: [0.4, 1] };
+const OUT_DOOR = { h: 0.03, dur: 0.66, zAt: [0, 1], yAt: [0.1, 0.7] };
 // What there is to walk on at a stop: the open page, to the edge of the ballast and to just short of the spine.
 const FRONT = -0.38, SIDE = 3.15;
 // Coming down from the sky (`fromSky`). In the train's terms (the first coach is drawn 0.075 behind the train's
 // middle, its roof 0.5 either way of that and 0.24 to each side): where on that roof it comes down, and the spot at
 // the roof's edge it jumps down from, on the lens's side of the line (the outer side: the shots all keep to it), to `z`
-// beside the gap behind the cab. It starts `H` over the roof and is `T` seconds coming down, still coming at `m` of its
+// beside the cab's doorway. It starts `H` over the roof and is `T` seconds coming down, still coming at `m` of its
 // mean pace at the end (a soft landing, not a stop in the air).
 const SKY = { at: [0.26, 0.1], edge: [0.375, 0.17], H: 4.2, T: 5.6, m: 0.4, z: 0.4 };
 // Its canopy (`buildChute`): the skirt `SK` over its feet; a sphere of radius `R` from a vent at the top round to
@@ -253,7 +254,8 @@ class Walker {
 
   /**
    * The cab, made to be stood in: its back is open (as a real engine's is, to the tender), its walls are card on
-   * both faces, its windows are cut through instead of printed lit, and a warm sheet on the inside of its front wall
+   * both faces, its windows are cut through instead of printed lit, each side has a doorway at its back (open from
+   * its foot to the window's head, and into the window: `DOOR`), and a warm sheet on the inside of its front wall
    * lights whoever is at the controls from in front. A regulator to pull, and a floor to stand on.
    */
   fitCab(C) {
@@ -262,14 +264,20 @@ class Walker {
     if (!cab || !Array.isArray(cab.material)) return;
     const two = (m) => { const c = m.clone(); c.side = THREE.DoubleSide; return c; };
     const [px, , py, ny, pz] = cab.material;              // [+x, −x, +y, −y, +z, −z]
-    const [cv, g] = canvas2d(84, 104);
-    g.fillStyle = '#fff'; g.fillRect(0, 0, 84, 104);
-    g.fillStyle = '#000'; g.fillRect(84 * 0.2, 104 * 0.14, 84 * 0.6, 104 * 0.3);   // the window, as the side is printed (rails.js)
-    const alpha = new THREE.CanvasTexture(cv);
-    K.owned.push(alpha);
-    const side = two(pz);
-    side.alphaMap = alpha; side.alphaTest = 0.5; side.emissiveIntensity = 0;
-    cab.material = [two(px), new THREE.MeshBasicMaterial({ visible: false }), two(py), two(ny), side, side];
+    // What is cut out of a side: its window, as the side is printed (rails.js), and the doorway at its back. (The
+    // back is the print's left on the +z side and its right on the −z side, which is seen from the other way.)
+    const cut = (back) => {
+      const [cv, g] = canvas2d(84, 104);
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 84, 104);
+      g.fillStyle = '#000'; g.fillRect(84 * 0.2, 104 * 0.14, 84 * 0.6, 104 * 0.3);
+      g.fillRect(back ? 84 * (1 - DOOR) : 0, 104 * 0.14, 84 * DOOR, 104 * 0.86);
+      const alpha = new THREE.CanvasTexture(cv);
+      K.owned.push(alpha);
+      const side = two(pz);
+      side.alphaMap = alpha; side.alphaTest = 0.5; side.emissiveIntensity = 0;
+      return side;
+    };
+    cab.material = [two(px), new THREE.MeshBasicMaterial({ visible: false }), two(py), two(ny), cut(0), cut(1)];
     cab.castShadow = true;
     const cx = cab.position.x;
     const lamp = new THREE.Mesh(new THREE.PlaneGeometry(0.34, 0.2), K.glow('lit', 0.9));
@@ -374,39 +382,39 @@ class Walker {
   }
 
   /**
-   * Out of the cab, back through the gap and down onto the ground beside the line, and a few steps into the set.
-   * (Through the gap side-on: between the coach's end and the cab's back there is room for it that way and not for
-   * its shoulders, so it turns to the page only once it is out of there, as it drops.)
+   * Out of the cab, back to its doorway and down onto the ground beside the line, and a few steps into the set.
+   * (Through the doorway side-on: there is room for it that way and not for its shoulders, so it turns to the page
+   * only once it is out, as it drops.)
    */
   alight(i) {
-    const tx = this.st.x - i * this.GAP, gx = tx + ENGINE + GAP_X, gi = tx + ENGINE + GAP_IN;
+    // (Facing back along the cab on the way out, a hat's brim leads toward the coach: it crosses a little further in.)
+    const tx = this.st.x - i * this.GAP, dx = tx + ENGINE + DOOR_X + 0.008;
     this.x = tx + ENGINE + CAB.x; this.y = CAB.y; this.z = CAB.z; this.yaw = 0;
     this.standOn(i);
     this.mode = 'script';
     this.script = [
       { face: Math.PI, dur: 0.3 },
-      { walk: [gi, 0], pace: WALK * 0.85, snug: true },
-      // (Down first, and only then back into the gap's middle: its head is under the overhang before it is under the
-      // coach's roof. Then out along the ground, turning to the page once it is clear.)
-      { hop: [gx, FLOOR, DOOR_Z], ...OUT_GAP, turn: HALF, turnAt: [0.75, 1], snug: true },
-      { fn: () => { this.mode = 'out'; this.goTo(clamp(gx + 0.15, -SIDE, SIDE), -1.25, false); } },
+      { walk: [dx, 0], pace: WALK * 0.85, snug: true },
+      // (Up off the footplate and down out of the doorway, turning to the page once it is clear of the cab.)
+      { hop: [dx, FLOOR, DOOR_Z], ...OUT_DOOR, turn: HALF, turnAt: [0.75, 1], snug: true },
+      { fn: () => { this.mode = 'out'; this.goTo(clamp(dx + 0.15, -SIDE, SIDE), -1.25, false); } },
     ];
   }
-  /** Back to the gap behind the cab (running if it is far), up into it and forward to the controls. */
+  /** Back to the cab's doorway (running if it is far), up into it and forward to the controls. */
   board() {
-    const tx = this.st.x - this.X, gx = tx + ENGINE + GAP_X, gi = tx + ENGINE + GAP_IN, cx = tx + ENGINE + CAB.x;
+    const tx = this.st.x - this.X, dx = tx + ENGINE + DOOR_X, cx = tx + ENGINE + CAB.x;
     this.cancel(true);
     this.boarding = true;
     const up = () => {
       this.mode = 'script';
       this.script = [
-        // (Into the gap side-on, turning to the cab before it is between the two, and up out of it: see `alight`.)
-        { hop: [gi, CAB.y, 0], ...IN_GAP, turn: 0, turnAt: [0, 0.3], snug: true },
+        // (Into the doorway side-on, turned to the cab's front before it is level with its side: see `alight`.)
+        { hop: [dx, CAB.y, 0], ...IN_DOOR, turn: 0, turnAt: [0, 0.3], snug: true },
         { walk: [cx, CAB.z], pace: WALK * 0.85, snug: true },
         { fn: () => this.seat() },
       ];
     };
-    this.goTo(gx, DOOR_Z, Math.hypot(gx - this.x, DOOR_Z - this.z) > 1.1, up);
+    this.goTo(dx, DOOR_Z, Math.hypot(dx - this.x, DOOR_Z - this.z) > 1.1, up);
   }
 
   // ------------------------------------------------------------------ from the sky
@@ -414,8 +422,8 @@ class Walker {
   /**
    * In from the sky (journey.js `from: 'sky'`, rails.js `sky`): high over the first stop under a paper canopy, which
    * opens out over it as the picture comes up. It comes down facing the lens onto the first coach's roof as the train
-   * draws in under it, folds the canopy away behind it, steps to the roof's edge, jumps down beside the gap behind the
-   * cab turning to face up the line as it drops, and hops up into the gap and walks forward to the controls. It is in
+   * draws in under it, folds the canopy away behind it, steps to the roof's edge, jumps down beside the cab's doorway
+   * turning to face up the line as it drops, and hops up into it and walks forward to the controls. It is in
    * the first stop's terms all the way (the train rolls in under it), carried along with the roof for the last little
    * way down.
    */
@@ -467,16 +475,19 @@ class Walker {
     this.x = SKY.at[0] + tx;
     this.landT += dt;
     if (k.t < 0.75) return;
-    const gx = tx + ENGINE + GAP_X, gi = tx + ENGINE + GAP_IN, cx = tx + ENGINE + CAB.x, R = this.roofY;
+    const dx = tx + ENGINE + DOOR_X, cx = tx + ENGINE + CAB.x, R = this.roofY;
     k.ph = 'roof';
     this.mode = 'script';
     this.script = [
       { walk: [tx + SKY.edge[0], SKY.edge[1]], pace: WALK * 0.7 },
-      { drop: [gx, FLOOR, SKY.z], over: R, h: 0.06, dur: 0.72, turn: 0, turnAt: [0.3, 0.95] },
-      { wait: 0.2 },
+      // (Down a step short of the doorway, where it is clear of the cab roof's back edge on the way down, and a step
+      // along to it.)
+      { drop: [dx - 0.08, FLOOR, SKY.z], over: R, h: 0.06, dur: 0.72, turn: 0, turnAt: [0.3, 0.95] },
+      { wait: 0.12 },
+      { walk: [dx, SKY.z], pace: WALK * 0.6 },
       { fn: () => { k.inGap = true; } },
-      // (Up into the gap side-on, already facing the cab: see `alight`.)
-      { hop: [gi, CAB.y, 0], ...IN_GAP, snug: true },
+      // (Up into the doorway side-on, already facing the cab's front: see `alight`.)
+      { hop: [dx, CAB.y, 0], ...IN_DOOR, snug: true },
       { walk: [cx, CAB.z], pace: WALK * 0.85, snug: true },
       { fn: () => this.seat() },
     ];
@@ -1114,7 +1125,7 @@ class Walker {
       }
       mixP(P, Q, this.actK);
     }
-    // Through the gap behind the cab (a `snug` step of the climb): its arms in at its sides, where there is room
+    // Through the cab's doorway (a `snug` step of the climb): its arms in at its sides, where there is room
     // for them, and not swinging or reaching out ahead into the coach's end or the cab's sides; its knees not drawn
     // up ahead of it as they are in a jump, and its head up.
     this.snugK = clamp((this.snugK || 0) + ((this.snug && this.mode === 'script') ? dt : -dt) / 0.14);

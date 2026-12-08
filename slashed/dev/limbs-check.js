@@ -27,8 +27,11 @@
 //   legLeg    the two legs and feet against each other
 //   chute     the canopy (every edge of its gores) and its lines against the coat, pelvis, head and all it wears, in
 //             every other frame it is out
-//   train     off the train or on its way in and out (`climb`, `sky`): every part of it against the first coach (its
-//             body and roof), the cab's roof and sides and the coupling between them, as boxes, where the train stands
+//   train     off the train or on its way in and out (`climb`, `sky`): every part of it, what it wears included,
+//             against the first coach (its body and roof), the cab's roof, its sides (what is left of each round its
+//             window and its doorway) and the coupling between them, as boxes, where the train stands
+//   worn      the same, for what it wears alone (every hat, and whatever is on its chest or back): kept apart from
+//             `train`, where a foot standing on the coach roof is 0
 // Below 0 two parts pass into each other (`through`: how many frames had any such). `fix` is how far the rule in
 // walker.js moved an arm (its tip, elbow or swing) to keep it clear: the most, and the most from one frame to the
 // next (whether it ever jumps).
@@ -376,15 +379,22 @@ function measure(R, note) {
   // The train, while it is not at the controls (in the stop's terms, where the train stands: `st.x`).
   if (R.w.mode !== 'cab' && R.w.i === 0) {
     const tx = R.st.x;
+    // (Each of the cab's sides is what is left of it round its window and the doorway at its back, walker.js `fitCab`:
+    // over them both, ahead of the window, and under it ahead of the doorway.)
     const B = [[tx - 0.55, tx + 0.4, 0.12, 0.48, -0.19, 0.19, 'coach'], [tx - 0.575, tx + 0.425, 0.48, 0.508, -0.24, 0.24, 'coach roof'],
-      [tx + 0.46, tx + 0.98, 0.64, 0.668, -0.24, 0.24, 'cab roof'], [tx + 0.51, tx + 0.93, 0.12, 0.64, 0.186, 0.19, 'cab side'], [tx + 0.51, tx + 0.93, 0.12, 0.64, -0.19, -0.186, 'cab side'],
-      [tx + 0.4, tx + 0.5, 0.135, 0.165, -0.03, 0.03, 'coupling']];
+      [tx + 0.46, tx + 0.98, 0.64, 0.668, -0.24, 0.24, 'cab roof'], [tx + 0.4, tx + 0.5, 0.135, 0.165, -0.03, 0.03, 'coupling']];
+    for (const [z0, z1] of [[0.186, 0.19], [-0.19, -0.186]]) {
+      B.push([tx + 0.51, tx + 0.93, 0.5672, 0.64, z0, z1, 'cab side (over the doorway)'], [tx + 0.846, tx + 0.93, 0.12, 0.5672, z0, z1, 'cab side (ahead of the window)'],
+        [tx + 0.6444, tx + 0.846, 0.12, 0.4112, z0, z1, 'cab side (under the window)']);
+    }
     const box = (p, b) => {
       const dx = Math.max(b[0] - p[0], p[0] - b[1]), dy = Math.max(b[2] - p[1], p[1] - b[3]), dz = Math.max(b[4] - p[2], p[2] - b[5]);
       return dx > 0 || dy > 0 || dz > 0 ? Math.hypot(Math.max(dx, 0), Math.max(dy, 0), Math.max(dz, 0)) : Math.max(dx, dy, dz);
     };
-    const pts = (P, what) => { tris(P, f); const W = P.TW; for (let k = 0; k < W.length; k += 3) for (const b of B) note('train', box([W[k], W[k + 1], W[k + 2]], b), what + ' / ' + b[6]); };
-    for (const P of R.body) pts(P, P.name);
+    const pts = (P, what, cls) => { tris(P, f); const W = P.TW; for (let k = 0; k < W.length; k += 3) for (const b of B) note(cls, box([W[k], W[k + 1], W[k + 2]], b), what + ' / ' + b[6]); };
+    // (What it wears, on its head and on its chest, is kept apart as `worn`: a hat's brim and a pack are what stand
+    // furthest out from it.)
+    for (const P of R.body) pts(P, P.name, /^(hat|worn) /.test(P.name) ? 'worn' : 'train');
     // (A foot on the coach roof stands on it: a few thousandths into it as it rolls off its heel or toe is standing.)
     for (const P of R.feet) { tris(P, f); const W = P.TW; for (let k = 0; k < W.length; k += 3) for (const b of B) { const v = box([W[k], W[k + 1], W[k + 2]], b); note('train', b[6] === 'coach roof' && v > -0.006 ? Math.max(v, 0) : v, 'foot / ' + b[6]); } }
     const cap = (a, b, r, what) => { for (let u = 0; u <= 1.0001; u += 0.2) { const p = mix(a, b, u); for (const bx of B) note('train', box(p, bx) - r, what + ' / ' + bx[6]); } };
@@ -436,7 +446,7 @@ const yieldNow = () => new Promise((r) => { const c = new MessageChannel(); c.po
 export async function check({ walker = '/src/walker.js', types = TYPES, scenes = Object.keys(SCENES), trace = null } = {}) {
   const t0 = performance.now();
   const M = await import(walker + (walker.includes('?') ? '&' : '?') + 'v=' + Date.now());
-  const CLS = ['armBody', 'armArm', 'armLeg', 'legLeg', 'shoulder', 'chute', 'train'];
+  const CLS = ['armBody', 'armArm', 'armLeg', 'legLeg', 'shoulder', 'chute', 'train', 'worn'];
   const min = {}, byType = {}, byScene = {}, worst = [];
   for (const c of CLS) min[c] = { v: Infinity };
   const fix = { most: 0, step: 0, at: null };
