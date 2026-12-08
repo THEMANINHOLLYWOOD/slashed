@@ -129,7 +129,7 @@ export class RingLoop {
     hg.scale(s, s);
     hg.textAlign = 'left'; hg.textBaseline = 'top';
     font(hg, 400, name.size, SERIF, 'italic');
-    hg.fillStyle = '#eef2fa';
+    hg.fillStyle = '#f8e6c4';                                    // pale gold, over the gold name
     name.lines.forEach((l, i) => hg.fillText(l, pad, pad + i * name.lh));
     this.sheen = layer(hi.width, hi.height);
 
@@ -285,10 +285,10 @@ export class RingLoop {
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
     const stroke = (w, col) => { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
-    stroke(110, `rgba(150,168,200,${0.045 * a})`);
-    stroke(34, `rgba(190,204,228,${0.11 * a})`);
-    stroke(8, `rgba(222,230,244,${0.42 * a})`);
-    stroke(2.4, `rgba(246,249,255,${0.95 * a})`);
+    stroke(110, `rgba(214,156,64,${0.045 * a})`);                 // gold, as the blade's own cut is
+    stroke(34, `rgba(226,173,85,${0.11 * a})`);
+    stroke(8, `rgba(243,210,154,${0.42 * a})`);
+    stroke(2.4, `rgba(255,246,226,${0.95 * a})`);
     g.restore();
   }
 

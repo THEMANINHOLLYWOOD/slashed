@@ -129,6 +129,7 @@ export const wreath = {
     K.rig.position.set(0, HERO_Y, 0);
     K.ring.material.color.setScalar(0); K.ring2.material.color.setScalar(0); K.glow.material.color.setScalar(0);
     K.glow.position.set(0, 0, -0.5);
+    S.goldAt = 0.95;                                             // only a blade truly lit turns gold, not one being born
     S.spark.color.set(0xe6edff);
     st.rimWas = S.rim.color.getHex(); S.rim.color.set(0xe3e9f5);
     S.light({ from: [-3.2, HERO_Y + 11, 8], at: [0, HERO_Y, 0], angle: 19, power: 285, haze: 1, rim: 1.5, rimFrom: [6, HERO_Y + 2.5, -8], fill: 0.34 });
@@ -180,7 +181,8 @@ export const wreath = {
       if (x <= 0 || x >= 1) { m.material.color.setScalar(0); return; }
       const R = IN * 0.7 + reach * ease.outQuint(x);
       m.scale.set(R, R, 1);
-      m.material.color.setScalar(Math.pow(1 - x, 2.4) * 0.62 * gone);
+      const v = Math.pow(1 - x, 2.4) * 0.62 * gone;
+      m.material.color.setRGB(v, v * 0.78, v * 0.44);              // the ring of light goes out in gold
     };
     ringAt(K.ring, 0, 5.0, 1.15);
     ringAt(K.ring2, 0.18, 3.3, 1.0);
@@ -190,7 +192,8 @@ export const wreath = {
     const st = S.state;
     if (st && st.undress) { st.undress(); st.undress = null; }
     if (S.finaleKit) { S.finaleKit.rig.visible = false; S.finaleKit.coins.visible = true; }
-    if (S.spark) { S.spark.intensity = 0; S.spark.color.set(0xcfdaf0); }
+    if (S.spark) { S.spark.intensity = 0; S.spark.color.setHex(S.spark.userData.base); }
+    S.goldAt = S.goldAt0;
     if (S.rim && st && st.rimWas != null) S.rim.color.setHex(st.rimWas);
   },
 };

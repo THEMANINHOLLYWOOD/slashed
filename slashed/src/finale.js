@@ -49,7 +49,7 @@ const eu = new THREE.Euler();
 const va = new THREE.Vector3(), vb = new THREE.Vector3();
 const ma = new THREE.Matrix4();
 
-/** The pieces that are this shot's own: silver coins, the ring of light, and the glow behind the card. */
+/** The pieces that are this shot's own: silver coins, the ring of light (gold), and the glow behind the card. */
 export function kit(S) {
   if (S.finaleKit) return S.finaleKit;
   const g = new THREE.CylinderGeometry(0.105, 0.105, 0.018, 32);
@@ -120,6 +120,7 @@ export const finale = {
     K.rig.position.set(0, HERO_Y, 0);
     K.ring.material.color.setScalar(0); K.ring2.material.color.setScalar(0); K.glow.material.color.setScalar(0);
     K.glow.position.set(0, 0, -0.5);
+    S.goldAt = 0.95;                                             // only a blade truly lit turns gold, not one being born
     S.spark.color.set(0xe6edff);                                 // this light is silver here (exit gives it back)
     st.rimWas = S.rim.color.getHex(); S.rim.color.set(0xe3e9f5); // and so is the light from behind
     S.light({ from: [-3.2, HERO_Y + 11, 8], at: [0, HERO_Y, 0], angle: 19, power: 285, haze: 1, rim: 1.5, rimFrom: [6, HERO_Y + 2.5, -8], fill: 0.34 });
@@ -235,7 +236,8 @@ export const finale = {
       if (x <= 0 || x >= 1) { m.material.color.setScalar(0); return; }
       const R = IN * 0.7 + reach * ease.outQuint(x);
       m.scale.set(R, R, 1);
-      m.material.color.setScalar(Math.pow(1 - x, 2.4) * 0.62 * (edge === Infinity ? 1 : 1 - smooth(edge - 0.6, edge - 0.05, R)));
+      const v = Math.pow(1 - x, 2.4) * 0.62 * (edge === Infinity ? 1 : 1 - smooth(edge - 0.6, edge - 0.05, R));
+      m.material.color.setRGB(v, v * 0.78, v * 0.44);              // gold: the one light here that is not the card's own
     };
     ringAt(K.ring, 0, 5.0, 1.5);
     ringAt(K.ring2, 0.18, 3.3, 1.3);
@@ -266,7 +268,8 @@ export const finale = {
   spot(S) { return S.state.hold ? null : S.heroRig.position; },
   exit(S) {
     if (S.finaleKit) S.finaleKit.rig.visible = false;
-    if (S.spark) { S.spark.intensity = 0; S.spark.color.set(0xcfdaf0); }
+    if (S.spark) { S.spark.intensity = 0; S.spark.color.setHex(S.spark.userData.base); }
+    S.goldAt = S.goldAt0;
     if (S.rim && S.state && S.state.rimWas != null) S.rim.color.setHex(S.state.rimWas);
   },
 };

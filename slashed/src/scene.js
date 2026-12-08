@@ -15,7 +15,7 @@
 
 import * as THREE from 'three';
 import { Post } from './post.js';
-import { CARD, cardGeometry, TAU, AX, AY, rnd, lerp, clamp, damp, ease, dotTexture, LIGHT_ONLY, roomEnv } from './kit.js';
+import { CARD, cardGeometry, TAU, AX, AY, rnd, lerp, clamp, smooth, damp, ease, dotTexture, LIGHT_ONLY, roomEnv } from './kit.js';
 import { SHOTS } from './shots.js';
 
 const FOV = 30;
@@ -40,6 +40,7 @@ const m2 = new THREE.Matrix4(), mInv = new THREE.Matrix4();
 const TURN0 = [0, 0];
 const capAt = [0, 0, 0, 1];
 const CW_RATIO = 1.6;                       // the Spatial words' sheet, wide to tall (spatial.js, 1280 × 800)
+const SPARK = 0xf2c27c;                     // the spark's own colour: gold (a shot that lends it silver gives back spark.userData.base)
 // The phone's own orientation → a camera looking out of the back of it (as three's old DeviceOrientationControls).
 const ZEE = new THREE.Vector3(0, 0, 1), UPY = new THREE.Vector3(0, 1, 0), mEuler = new THREE.Euler(), mq0 = new THREE.Quaternion(), mqYaw = new THREE.Quaternion();
 const BACK = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));   // -90° about x: out of the back, not the top
@@ -279,9 +280,13 @@ export class CardScene {
     const fill = (this.fill = new THREE.DirectionalLight(0x93a4c4, 0.1));
     fill.position.set(-6, 1, 8);
     this.world.add(rim, fill, new THREE.AmbientLight(0x12141a, 0.2));
-    // A small warm light any shot can borrow. It exists from the start so that
-    // switching it on never forces the shaders to rebuild mid-reel.
-    this.spark = new THREE.PointLight(0xcfdaf0, 0, 7, 1.5);
+    // A small warm light any shot can borrow, gold (a spark, a flash, the engine's lamp). It exists from the start
+    // so that switching it on never forces the shaders to rebuild mid-reel.
+    this.spark = new THREE.PointLight(SPARK, 0, 7, 1.5);
+    this.spark.userData.base = SPARK;
+    // How lit a card must be (its `G`) before it starts to turn gold; it is all gold 0.6 above that. A shot whose
+    // cards glow for other reasons as well (the wreath's are born in a breath of light) raises it while it is on.
+    this.goldAt = this.goldAt0 = 0.5;
     this.world.add(this.spark);
 
     // The floor only shows where the light lands on it. Past the pool of light it thins to nothing, and what is seen
@@ -668,8 +673,10 @@ export class CardScene {
       sv.set(s, s, s);
       m1.compose(this.P[i], this.Q[i], sv);
       this.cards.setMatrixAt(i, m1);
-      const g = 1 + this.G[i];
-      this.cards.setColorAt(i, c1.setRGB(g * (1 - 0.1 * Math.min(1, this.G[i])), g * (1 - 0.05 * Math.min(1, this.G[i])), g));
+      // A card a little lit stays the silver it is made of (a breath cool); one truly in the light (the one picked,
+      // the one the reel points at, one that flashes, the wreath's lit edge) turns gold, and gold keeps under white.
+      const G = this.G[i], k = smooth(this.goldAt, this.goldAt + 0.6, G), c = Math.min(1, G) * (1 - k), g = 1 + G * (1 - 0.7 * k);
+      this.cards.setColorAt(i, c1.setRGB(g * (1 - 0.1 * c), g * (1 - 0.05 * c - 0.38 * k), g * (1 - 0.88 * k)));
     }
     this.cards.visible = n > 0;
     this.cards.instanceMatrix.needsUpdate = true;

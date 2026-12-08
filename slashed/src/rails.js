@@ -136,7 +136,7 @@ const C = {
   ground: '#0c0d10', page: '#16181d', night: '#1e2128', cream: '#e4e7ee', bone: '#f4f5f8',
   coal: '#26282d', slate: '#474c57', gold: '#c9cfda', orange: '#e3e8f1', rust: '#8b93a3',
   cobalt: '#6f7889', sky: '#b9c1d0',
-  lit: '#eef3ff',               // light seen through a cut window
+  lit: '#d0853f',               // light seen through a cut window, and a lamp: gold, the one warm thing in the night paper
 };
 
 // ---------------------------------------------------------------- paper
@@ -1768,7 +1768,7 @@ function air(K, S, path, sites, hill) {
   lg.setAttribute('aS', new THREE.Float32BufferAttribute(ls, 1));
   const lm = new THREE.ShaderMaterial({
     vertexShader: LAMP_VERT, fragmentShader: LAMP_FRAG, transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY,
-    uniforms: { uAt: { value: 0 }, uTime: { value: 0 }, uPx: { value: 800 }, uSize: { value: 0.2 }, uMin: { value: 3 }, uNear: { value: 26 }, uFar: { value: 70 }, uPower: { value: 2.4 }, uColor: { value: new THREE.Color(0.72, 0.80, 1) } },
+    uniforms: { uAt: { value: 0 }, uTime: { value: 0 }, uPx: { value: 800 }, uSize: { value: 0.2 }, uMin: { value: 3 }, uNear: { value: 26 }, uFar: { value: 70 }, uPower: { value: 2.4 }, uColor: { value: new THREE.Color(1, 0.5, 0.12) } },   // gold lamps
   });
   const lamps = new THREE.Points(lg, lm);
   lamps.frustumCulled = false; lamps.renderOrder = 3;

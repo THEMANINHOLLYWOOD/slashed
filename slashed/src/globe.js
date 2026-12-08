@@ -118,7 +118,8 @@ function clearArcs(K) {
 const dotGeo = new THREE.SphereGeometry(1, 16, 12);
 const ringGeo = new THREE.RingGeometry(0.78, 1, 48);
 const ZUP = new THREE.Vector3(0, 0, 1);
-const GOLD = new THREE.Color(0xeef3ff);
+const GOLD = new THREE.Color().setRGB(1, 0.42, 0.07);            // the furthest route is the gold one; the rest are silver
+const FAR = 0xd07a1c;
 const CREAM = new THREE.Color(0xb4bfd3);
 const BEADS = 8;                                                  // the most payments in flight on one route at once
 
@@ -171,13 +172,13 @@ export const globe = {
       const isFar = c === far;
       const tube = new THREE.Mesh(
         new THREE.TubeGeometry(curve, 72, isFar ? 0.011 : 0.006, 6, false),
-        glowMat(isFar ? 0xeef3ff : 0xb4bfd3, isFar ? 4.5 : 1.15),
+        glowMat(isFar ? FAR : 0xb4bfd3, isFar ? 3 : 1.15),
       );
       tube.geometry.setDrawRange(0, 0);
-      const dot = new THREE.Mesh(dotGeo, glowMat(isFar ? 0xeef3ff : 0xc6cfdf, isFar ? 5 : 2.2));
+      const dot = new THREE.Mesh(dotGeo, glowMat(isFar ? FAR : 0xc6cfdf, isFar ? 3.4 : 2.2));
       dot.position.copy(to).multiplyScalar(R * 1.004);
       dot.scale.setScalar(0.0001);
-      const ring = ripple(to, isFar ? 0xeef3ff : 0xb4bfd3);
+      const ring = ripple(to, isFar ? FAR : 0xb4bfd3);
       K.arcs.add(tube, dot, ring);
       K.list.push({
         c, to, ang, curve, tube, dot, ring, isFar, at: 1.9 + (places.length - 1 - i) * 0.13, dur: 0.9 + 0.9 * (ang / Math.PI), grow: 0, hover: 0, dim: 1, total: 72 * 6 * 6,

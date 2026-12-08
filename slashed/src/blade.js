@@ -164,8 +164,9 @@ export class Blade {
   }
 
   /**
-   * Light in three weights: a wide soft halo, a silver body, a white core. With an `ink` the halo and the body take
-   * that colour and the core stays nearly white, so a coloured blade is still a blade of light.
+   * Light in three weights: a wide soft halo, a gold body, a pale core: the blade is the one gold thing over the
+   * silver room. With an `ink` the halo and the body take that colour and the core stays nearly white, so a
+   * coloured blade is still a blade of light.
    */
   light(pts, half, k, ink = null) {
     if (k <= 0.004) return;
@@ -176,9 +177,9 @@ export class Blade {
       this.ribbon(pts, half, 0.42, `rgba(${t.core}, ${(0.96 * k).toFixed(3)})`);
       return;
     }
-    this.ribbon(pts, half, 2.3, `rgba(176, 196, 232, ${(0.16 * k).toFixed(3)})`, 16, `rgba(160, 184, 228, ${(0.85 * k).toFixed(3)})`);
-    this.ribbon(pts, half, 1, `rgba(218, 228, 244, ${(0.8 * k).toFixed(3)})`, 5, `rgba(196, 210, 238, ${(0.7 * k).toFixed(3)})`);
-    this.ribbon(pts, half, 0.42, `rgba(255, 255, 255, ${(0.96 * k).toFixed(3)})`);
+    this.ribbon(pts, half, 2.3, `rgba(226, 173, 85, ${(0.18 * k).toFixed(3)})`, 16, `rgba(214, 156, 64, ${(0.85 * k).toFixed(3)})`);
+    this.ribbon(pts, half, 1, `rgba(240, 200, 132, ${(0.84 * k).toFixed(3)})`, 5, `rgba(226, 173, 85, ${(0.72 * k).toFixed(3)})`);
+    this.ribbon(pts, half, 0.42, `rgba(255, 246, 226, ${(0.96 * k).toFixed(3)})`);
   }
 
   /** A straight blade from (x0, y0) to (x1, y1): pointed at both ends, thickest at `lead` of the way along. */
@@ -280,8 +281,8 @@ export class Blade {
         const k = (1 - smooth(H + 60, END, ms)) * F.k;
         // A breath of light off the blade over the whole frame, gone in a few frames.
         const wash = 0.06 * F.k * (1 - clamp(ms / 130));
-        const t = tone(F.ink), air = t ? t.halo : '170, 192, 232';
-        if (wash > 0.002) { g.shadowBlur = 0; g.fillStyle = `rgba(${t ? t.core : '214, 222, 234'}, ${wash.toFixed(3)})`; g.fillRect(0, 0, this.w, this.h); }
+        const t = tone(F.ink), air = t ? t.halo : '214, 156, 64';
+        if (wash > 0.002) { g.shadowBlur = 0; g.fillStyle = `rgba(${t ? t.core : '243, 210, 154'}, ${wash.toFixed(3)})`; g.fillRect(0, 0, this.w, this.h); }
         this.ribbon(fp, fw, 7, `rgba(${air}, ${(0.07 * k).toFixed(3)})`, 30, `rgba(${air}, ${(0.7 * k).toFixed(3)})`);
         this.light(fp, fw, k, F.ink);
       }
