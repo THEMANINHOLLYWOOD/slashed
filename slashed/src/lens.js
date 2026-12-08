@@ -6,11 +6,15 @@
 //
 //   · The hero becomes the answer: what was asked (in their words, where "Highlight Reel" was), one figure set large
 //     with what it is under it, a sentence, and a way to watch the chapter it is about.
-//   · The month chart moves up under it and turns into whatever was asked for: anything in the year month by month
-//     (track.js: spend, cards, spend abroad, one country, hours in Slash, the biggest or the average day, against
-//     the year before), bar by bar from where it stood; or, for anything that is not by month, the page's own
-//     pictures of the year (viz.js: by weekday, by hour, the vendors, the mix, the countries, what came back, this
-//     year against the last) drawn large in the page's manner.
+//   · The month chart moves up under it and turns into whatever was asked for: anything in the year by the day, the
+//     week, the month or the quarter (track.js: spend, cards, spend abroad, one country, hours in Slash, the biggest
+//     or the average day, against the year before), stroke by stroke from where it stood (timechart.js); or, for
+//     anything that is not along the year, the page's own pictures of it (viz.js: by weekday, by hour, the vendors,
+//     the mix, the countries, what came back, this year against the last) drawn large in the page's manner.
+//   · A figure followed through the year can be changed where it stands: the section's line over the chart becomes
+//     the figures to pick from (spend, cards, hours, the biggest and the average day, abroad, each country), and
+//     under the chart are its timescales (day, week, month, quarter: those the figure is not kept at stay dim) and
+//     the year before. A pick is answered as an ask would be, without the words.
 //   · The shelf it belongs to comes up after it and turns to its case. The rest follows in the page's own order.
 //   · It can be asked to arrange the page as well: "hide parties", "types first", "just the numbers", "start over".
 //
@@ -32,12 +36,13 @@
 // Removable: delete the `new Lens(...)` line in main.js. The dock's name then plays the reel as it did, and the
 // page is the page (the `data-part` wrappers in hub.js are plain blocks). This file loads its own stylesheet, lens.css.
 
-import { YEARS, getYear, MONTHS_LONG, TYPES } from './data.js';
+import { YEARS, getYear, MONTHS, MONTHS_LONG, TYPES } from './data.js';
 import { usd, usdShort, num, pct, esc, icon } from './util.js';
 import { contextOf, askServer } from './ask.js';
 import { answerLocal, CHAPTERS } from './asklocal.js';
 import { VIEWS, FIGURES, tidy } from './viz.js';
-import { series, seriesFor, SERIES_ASKS } from './track.js';
+import { series, seriesFor, SERIES_ASKS, SCALES, BY } from './track.js';
+import { TimeChart } from './timechart.js';
 
 const sheet = document.createElement('link');
 sheet.rel = 'stylesheet';
@@ -101,6 +106,7 @@ const ty = (el) => { const t = String(getComputedStyle(el).translate || ''); ret
 const fresh = (year = null) => ({
   year, n: 0,
   q: '', text: '', phase: 'idle',      // the last ask, its sentence, and whether it is still being read ('reading')
+  own: false,                          // the ask is the page's words for a pick on the chart, not theirs
   pic: null,                           // what the chart shows: { kind: 'series' | 'view' | 'figure', … }
   chapter: null,                       // the chapter the answer is about (the shelf turns to it)
   typeFirst: false,                    // the answer is about their type (that shelf comes first)
@@ -362,6 +368,7 @@ export class Lens {
     if (matchMedia('(pointer: coarse)').matches) this.input.blur();
     this.drawWays([], `busy:${n}`);
     this.rec.q = q;
+    this.rec.own = false;
     this.rec.phase = 'reading';
     this.rec.n = n;
     // Whatever month was open gives way, so the hero and the chart are what they are.
@@ -388,7 +395,7 @@ export class Lens {
     if (lay) return { lay };
     if (PANEL.test(low)) return { panel: true };
     const sf = seriesFor(q, Y);
-    if (sf) { await new Promise((r) => setTimeout(r, 360)); return { track: { series: sf.id, name: sf.name, against: AGAINST.test(low) } }; }
+    if (sf) { await new Promise((r) => setTimeout(r, 360)); return { track: { series: sf.id, name: sf.name, against: AGAINST.test(low), scale: sf.scale } }; }
     if (!this.offline) {
       try {
         if (!this.ctx || this.ctx.year !== Y.year) this.ctx = { year: Y.year, text: contextOf(Y) };
@@ -451,7 +458,7 @@ export class Lens {
     // What the chart shows.
     let pic = null;
     if (out.track) {
-      const S = series(Y, out.track.series, out.track.name);
+      const S = series(Y, out.track.series, out.track.name, SCALES.includes(out.track.scale) ? out.track.scale : 'month');
       if (S) pic = { kind: 'series', S, against: !!out.track.against && !!S.prev, focus: null, chapter: S.chapter };
     }
     if (!pic && out.show) pic = this.picOf(out.show, Y);
@@ -558,25 +565,41 @@ export class Lens {
   /** A sentence for a picture asked for without words (following a figure through the year). */
   picText(pic, Y) {
     if (pic.kind !== 'series') return '';
-    const S = pic.S, pk = argmax(S.values), M = MONTHS_LONG[pk];
+    const S = pic.S, pk = argmax(S.values), M = cap1(S.periods[pk].long);
     if (pic.against && S.prev) {
       return S.sums
         ? `${cap1(phrase(S, S.total))} in ${Y.year}, against ${phrase(S, sum(S.prev))} in ${Y.year - 1}. ${M} ran highest.`
-        : `${M} ran highest: ${phrase(S, S.values[pk])}. In ${Y.year - 1} the best month came to ${phrase(S, Math.max(...S.prev))}.`;
+        : `${M} ran highest: ${phrase(S, S.values[pk])}. In ${Y.year - 1} the best ${S.scale} came to ${phrase(S, Math.max(...S.prev))}.`;
     }
     return `${M} ran highest: ${phrase(S, S.values[pk])}.${S.sums ? ` ${cap1(phrase(S, S.total))} across ${Y.year}.` : ''}`;
   }
 
+  /** Under the chart: the other end of the year and its pace (the hero has already said the highest). */
+  capOf(pic, Y) {
+    const S = pic.S, vals = S.values, n = vals.length, per = S.scale, D = S.periods, pk = argmax(vals);
+    const none = vals.filter((v) => !v).length;
+    const lo = vals.reduce((b, v, i) => (v && (b < 0 || v < vals[b]) ? i : b), -1);
+    return [
+      lo >= 0 && lo !== pk ? `${cap1(D[lo].long)} was the quietest: ${phrase(S, vals[lo])}.` : '',
+      none ? `Nothing ${per === 'day' ? 'on' : 'in'} ${none === 1 ? `one ${per}` : `${none} ${per}s`}.` : '',
+      S.sums && !none ? `About ${phrase(S, S.unit === 'usd' ? S.total / n : Math.round(S.total / n))} a ${per}.` : '',
+      pic.against && S.prev ? `${Y.year - 1} is fainter, behind.` : '',
+    ].filter(Boolean).join(' ') || `${cap1(D[pk].long)} ran highest.`;
+  }
+
   seriesPaths(pic, Y) {
-    const S = pic.S, what = S.id === 'country' ? `spend in ${S.name}` : S.title.toLowerCase();
+    const S = pic.S, what = S.id === 'country' ? `spend in ${S.name}` : S.title.toLowerCase(), by = BY[S.scale];
     const out = [];
-    if (S.prev && !pic.against) out.push({ kind: 'Deeper', label: `Against ${Y.year - 1}`, ask: `Track ${what} against ${Y.year - 1}` });
-    else out.push({ kind: 'Deeper', label: `Just ${Y.year}`, ask: `Track ${what} by month` });
+    if (S.prev && !pic.against) out.push({ kind: 'Deeper', label: `Against ${Y.year - 1}`, ask: `Track ${what} ${by} against ${Y.year - 1}` });
+    else out.push({ kind: 'Deeper', label: `Just ${Y.year}`, ask: `Track ${what} ${by}` });
+    // A step closer, where the figure is kept finer than it is shown.
+    const finer = S.scales.filter((x) => SCALES.indexOf(x) < SCALES.indexOf(S.scale)).pop();
+    if (finer) out.push({ kind: 'Closer', label: cap1(BY[finer]), ask: `Track ${what} ${BY[finer]}` });
     const other = SERIES_ASKS(Y).find((a) => !a.toLowerCase().includes(what));
     if (other) out.push({ kind: 'Elsewhere', label: other, ask: other });
     const ch = CHAPTERS[S.chapter];
     if (ch) out.push({ kind: 'Go', label: `Watch ${ch[0].replace(/^Your /, 'your ')}`, ask: `Take me to the ${ch[0]} chapter` });
-    return out;
+    return out.slice(0, 4);
   }
 
   layText(L) {
@@ -680,7 +703,8 @@ export class Lens {
     if (going.length) await Promise.all(going.map((a) => a.finished.catch(quiet)));
     await new Promise((r) => requestAnimationFrame(r));
     if (n !== this.n || months.hidden || !this.rec.pic) return;
-    const view = months.querySelector('.lens-pic:not([hidden])'), chart = months.querySelector('.chart.year');
+    const view = months.querySelector('.lens-pic:not([hidden])');
+    const chart = months.querySelector('.lz-time:not([hidden]) .lz-plot') || months.querySelector('.chart.year');
     const end = view || months.querySelector('[data-home="chart"] .caption') || chart;
     if (!end) return;
     const sc = this.hub.scroll, from = sc.scrollTop, ceil = this.ceil(), floor = this.floor();
@@ -739,7 +763,9 @@ export class Lens {
     if (live) {
       const going = [...parts].filter(([k, p]) => hidden.has(k) && !p.hidden).map(([, p]) => p);
       if (months && !hidden.has('months') && nextPic !== wasPic) {
-        const old = wasPic === 'chart' ? [months.querySelector('.chart.year'), months.querySelector('[data-home="chart"]')] : [months.querySelector('.lens-pic')];
+        const old = wasPic === 'chart'
+          ? [months.querySelector('.chart.year:not([hidden])'), months.querySelector('.lz-time:not([hidden])'), months.querySelector('[data-home="chart"]')]
+          : [months.querySelector('.lens-pic')];
         going.push(...old.filter(Boolean));
       }
       if (going.length) {
@@ -796,19 +822,27 @@ export class Lens {
     if (k >= 0 && (d.now ?? d.at) !== k) this.hub.turnShelf(key, k);
   }
 
-  /** The chart: the year's bars turned into the series asked for, or the picture asked for in their place. */
+  /**
+   * The chart: a figure followed through the year (the answer's own strokes, timechart.js), the picture asked for in
+   * its place, or the page's own bars. The page's bars turn into the answer's where they stand, and back.
+   */
   drawPic(live) {
     const months = this.hub.body.querySelector('[data-part="months"]'), Y = this.hub.Y;
     if (!months || !Y) return;
+    live = live && !this.reduced;
     const P = this.rec.pic, chart = months.querySelector('.chart.year'), home = months.querySelector('[data-home="chart"]');
-    const title = months.querySelector('.sec span');
-    let aside = months.querySelector('.sec i');
-    if (!aside) { aside = document.createElement('i'); months.querySelector('.sec').appendChild(aside); }
+    const sec = months.querySelector('.sec'), title = sec.querySelector('span');
+    let aside = sec.querySelector('i');
+    if (!aside) { aside = document.createElement('i'); sec.appendChild(aside); }
+    const T = this.timeOf(months, chart), cap = home && home.querySelector('.caption');
     let pic = months.querySelector('.lens-pic');
     if (P && P.kind === 'view') {
       chart.hidden = true;
+      T.wrap.hidden = true;
+      T.plot.done = null;
+      T.when.classList.remove('on');
       if (home) home.hidden = true;
-      if (!pic) { pic = document.createElement('div'); pic.className = 'lens-pic'; chart.after(pic); }
+      if (!pic) { pic = document.createElement('div'); pic.className = 'lens-pic'; T.wrap.after(pic); }
       const key = `v:${P.id}:${P.D.title}`;
       if (pic._key !== key || pic.hidden) {
         pic._key = key;
@@ -818,51 +852,236 @@ export class Lens {
         if (live) { void pic.offsetWidth; pic.classList.add('lz-in'); }
         this.bindPic(pic, P);
       }
+      this.secLine(T, 'title', live);
       this.say(title, esc(P.D.title), live);
       this.say(aside, P.D.items.length > 6 && P.D.kind === 'bars' ? `Top 6 of ${P.D.items.length}` : '', live, 60);
       return;
     }
-    const back = chart.hidden;
-    chart.hidden = false;
-    if (home) home.hidden = false;
     if (pic) pic.hidden = true;
-    if (back && live) [chart, home].filter(Boolean).forEach((el, k) => el.animate([COMING, HERE], { duration: IN, delay: 80 + k * 60, easing: EASE, fill: 'backwards' }));
+    if (home) home.hidden = false;
     const S = P && P.kind === 'series' ? P.S : null;
-    const vals = S ? S.values : Y.spendM, unit = S ? S.unit : 'usd';
-    const prev = S && P.against ? S.prev : null;
-    const max = Math.max(1e-9, ...vals, ...(prev || []));
-    const pk = argmax(vals), focus = P && P.kind === 'series' && P.focus != null ? P.focus : null;
-    chart.classList.add('lz-morph');
-    chart.classList.toggle('lz-vs', !!prev);
-    if (!S) chart.style.height = '';
-    chart.setAttribute('aria-label', S ? `${S.title}, by month` : 'Monthly spend');
-    [...chart.children].forEach((b, m) => {
-      b.style.setProperty('--h', (vals[m] / max).toFixed(4));
-      b.classList.toggle('pk', m === pk);
-      b.classList.toggle('lit', focus === m && m !== pk);
-      b.setAttribute('aria-label', `${MONTHS_LONG[m]}: ${full(unit, vals[m])}${prev ? `, ${full(unit, prev[m])} in ${Y.year - 1}` : ''}`);
-      let g = b.querySelector('.lz-was');
-      if (prev) {
-        if (!g) { g = document.createElement('b'); g.className = 'lz-was'; g.setAttribute('aria-hidden', 'true'); b.prepend(g); }
-        g.style.setProperty('--g', (prev[m] / max).toFixed(4));
-      } else if (g) g.style.setProperty('--g', '0');
-    });
-    this.say(title, S ? esc(`${S.title}, month by month`) : 'Month by month', live);
-    this.say(aside, prev ? `Against ${Y.year - 1}` : '', live, 60);
-    const cap = home && home.querySelector('.caption');
-    // The hero has already said the highest month: under the chart, the other end of the year and its pace.
-    let line = `${MONTHS_LONG[Y.peakMonth]} ran hottest: ${usdShort(Y.spendM[Y.peakMonth])}.`;
     if (S) {
-      const none = vals.filter((v) => !v).length;
-      const lo = vals.reduce((b, v, i) => (v && (b < 0 || v < vals[b]) ? i : b), -1);
-      line = [
-        lo >= 0 && lo !== pk ? `${MONTHS_LONG[lo]} was the quietest: ${phrase(S, vals[lo])}.` : '',
-        none ? `Nothing in ${none === 1 ? 'one month' : `${none} months`}.` : '',
-        S.sums && !none ? `About ${phrase(S, S.unit === 'usd' ? S.total / 12 : Math.round(S.total / 12))} a month.` : '',
-        prev ? `${Y.year - 1} stands behind each month, fainter.` : '',
-      ].filter(Boolean).join(' ') || `${MONTHS_LONG[pk]} ran highest.`;
+      const st = this.plotState(P, Y);
+      if (T.wrap.hidden) {
+        // The page's bars, in sight, turn into the answer's; from a picture, the strokes grow from nothing.
+        const fromBars = !chart.hidden;
+        chart.hidden = true;
+        T.wrap.hidden = false;
+        T.plot.measure();
+        T.plot.show(fromBars ? this.domState(Y) : { ...st, h: st.h.map(() => 0), g: st.g && st.g.map(() => 0), pk: -1, focus: -1 }, { live: false });
+        if (live && !fromBars) T.wrap.animate([COMING, HERE], { duration: IN, delay: 80, easing: EASE, fill: 'backwards' });
+      }
+      T.plot.show(st, { live });
+      this.tools(T, P, Y, live);
+      this.secLine(T, 'nav', live);
+      this.say(aside, '', live, 60);
+      if (cap) this.say(cap, esc(this.capOf(P, Y)), live, 120);
+      return;
     }
-    if (cap) this.say(cap, esc(line), live, 120);
+    // The page's own bars: the answer's strokes go back to being them, and then they are.
+    this.secLine(T, 'title', live);
+    T.when.classList.remove('on');
+    if (!T.wrap.hidden) {
+      T.box.style.height = '';
+      const back = () => {
+        const p = this.rec.pic;
+        if (p && p.kind !== 'figure') return;
+        T.wrap.hidden = true;
+        chart.hidden = false;
+      };
+      if (live) T.plot.show(this.domState(Y), { live: true, done: back }); else { T.plot.done = null; back(); }
+    } else {
+      const back = chart.hidden;
+      chart.hidden = false;
+      if (back && live) [chart, home].filter(Boolean).forEach((el, k) => el.animate([COMING, HERE], { duration: IN, delay: 80 + k * 60, easing: EASE, fill: 'backwards' }));
+    }
+    chart.style.height = '';
+    this.say(title, 'Month by month', live);
+    this.say(aside, '', live, 60);
+    if (cap) this.say(cap, esc(`${MONTHS_LONG[Y.peakMonth]} ran hottest: ${usdShort(Y.spendM[Y.peakMonth])}.`), live, 120);
+  }
+
+  /** The answer's chart, made once per page: the strokes, the timescales under them, the figures to pick from over them. */
+  timeOf(months, chart) {
+    let wrap = months.querySelector('.lz-time');
+    if (wrap && wrap._T) return wrap._T;
+    wrap = document.createElement('div');
+    wrap.className = 'lz-time';
+    wrap.hidden = true;
+    wrap.innerHTML = `<div class="lz-plot" tabindex="0" role="slider"></div>
+      <div class="lz-when-box"><div class="lz-when" role="group" aria-label="Timescale">${SCALES.map((s) => `<button type="button" data-scale="${s}" aria-pressed="false">${cap1(s)}</button>`).join('')}<i class="lz-line" aria-hidden="true"></i><button type="button" class="lz-vs" aria-pressed="false"></button></div></div>`;
+    chart.after(wrap);
+    const sec = months.querySelector('.sec'), nav = document.createElement('nav');
+    nav.className = 'lz-what';
+    nav.hidden = true;
+    nav.setAttribute('aria-label', 'What the chart shows');
+    sec.querySelector('span').after(nav);
+    const T = wrap._T = { wrap, sec, nav, box: wrap.querySelector('.lz-plot'), when: wrap.querySelector('.lz-when-box'), year: null, line: 'title' };
+    T.plot = new TimeChart(T.box);
+    T.when.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.classList.contains('lz-vs')) this.choose({ against: b.getAttribute('aria-pressed') !== 'true' });
+      else if (b.getAttribute('aria-disabled') === 'true') this.cannot(b.dataset.scale);
+      else this.choose({ scale: b.dataset.scale });
+    });
+    nav.addEventListener('click', (e) => {
+      const b = e.target.closest('button[data-id]');
+      if (b) this.choose({ id: b.dataset.id, name: b.dataset.name || '' });
+    });
+    // Its edges fade deeper the more of the line is under them.
+    T.edges = () => {
+      const pad = parseFloat(getComputedStyle(nav).paddingRight) || 24, L = nav.scrollLeft, R = nav.scrollWidth - nav.clientWidth - L;
+      nav.style.setProperty('--fl', `${(pad - 6 + Math.min(1, L / 40) * (62 - pad)).toFixed(1)}px`);
+      nav.style.setProperty('--fr', `${(Math.min(1, Math.max(0, R) / 40) * 48).toFixed(1)}px`);
+    };
+    nav.addEventListener('scroll', T.edges, { passive: true });
+    return T;
+  }
+
+  /** The figures to pick from and the timescales, as the figure on the chart has them. */
+  tools(T, P, Y, live) {
+    const S = P.S;
+    if (T.year !== Y.year) {
+      T.year = Y.year;
+      const kinds = [['spend', 'Spend'], ['cards', 'Cards'], ['hours', 'Hours'], ['bigday', 'Biggest day'], ['avgday', 'Average day'], ['abroad', 'Abroad']];
+      const cs = [...Y.countries].sort((a, b) => b.amount - a.amount);
+      T.nav.innerHTML = `<b class="lz-slash" aria-hidden="true">/</b>${kinds.map(([id, l]) => `<button type="button" data-id="${id}" aria-pressed="false">${l}</button>`).join('')}${
+        cs.map((c) => `<button type="button" data-id="country" data-name="${esc(c.name)}" aria-pressed="false" aria-label="Spend in ${esc(c.name)}">${esc(c.short || c.name)}</button>`).join('')}`;
+    }
+    T.nav.querySelectorAll('button').forEach((b) => {
+      const on = b.dataset.id === S.id && (S.id !== 'country' || b.dataset.name === S.name);
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    T.when.querySelectorAll('[data-scale]').forEach((b) => {
+      const s = b.dataset.scale, on = s === S.scale;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-disabled', String(!S.scales.includes(s)));
+    });
+    const vs = T.when.querySelector('.lz-vs'), against = !!(P.against && S.prev);
+    vs.hidden = !S.prev;
+    vs.textContent = `Against ${Y.year - 1}`;
+    vs.classList.toggle('on', against);
+    vs.setAttribute('aria-pressed', String(against));
+    T.when.classList.add('on');
+    this.mark(T, live);
+  }
+
+  /** The slash before the figure picked and the line under the timescale glide to where they now belong. */
+  mark(T, live) {
+    const put = (el, x, w = null) => {
+      const at = el._x == null || !live;
+      if (at) el.style.transition = 'none';
+      el.style.translate = `${x}px 0`;
+      if (w != null) el.style.width = `${w}px`;
+      if (at) { void el.offsetWidth; el.style.transition = ''; }
+      el._x = x;
+    };
+    const on = T.nav.querySelector('button.on'), sl = T.nav.querySelector('.lz-slash');
+    if (on && sl && !T.nav.hidden) {
+      put(sl, on.offsetLeft - sl.offsetWidth - 7);
+      // The one picked comes into sight, if the line had run it under the edge.
+      const L = T.nav.scrollLeft, V = T.nav.clientWidth;
+      if (on.offsetLeft - 48 < L || on.offsetLeft + on.offsetWidth + 56 > L + V) {
+        T.nav.scrollTo({ left: Math.max(0, on.offsetLeft - (V - on.offsetWidth) / 2), behavior: live ? 'smooth' : 'auto' });
+      }
+    }
+    if (!T.nav.hidden) T.edges();
+    const s = T.when.querySelector('[data-scale].on'), ln = T.when.querySelector('.lz-line');
+    if (s && ln) put(ln, s.offsetLeft, s.offsetWidth);
+  }
+
+  /** The section's line: its title, or (for a figure followed through the year) the figures to pick from. */
+  secLine(T, want, live) {
+    if (T.line === want) return;
+    T.line = want;
+    const span = T.sec.querySelector('span'), show = want === 'nav' ? T.nav : span, hide = want === 'nav' ? span : T.nav;
+    const swap = () => {
+      if (T.line !== want) return;
+      hide.hidden = true;
+      show.hidden = false;
+      if (want === 'nav') { const sl = T.nav.querySelector('.lz-slash'); if (sl) sl._x = null; this.mark(T, false); }
+      if (live && show.animate) show.animate([COMING, HERE], { duration: 720, easing: EASE });
+    };
+    if (!live || hide.hidden || !hide.animate) { swap(); return; }
+    const go = hide.animate(GONE, { duration: 280, easing: IO, fill: 'forwards' });
+    go.onfinish = () => { swap(); go.cancel(); };
+  }
+
+  /** A figure as the answer's chart draws it: its strokes, the year before, its labels and what each reads out. */
+  plotState(P, Y) {
+    const S = P.S, D = Y.daily.length, vals = S.values, prev = P.against && S.prev ? S.prev : null;
+    const max = Math.max(1e-9, ...vals, ...(prev || []));
+    const say = (v) => (S.unit === 'hours' ? `${Math.round(v * 10) / 10} hours` : full(S.unit, v));
+    return {
+      key: S.scale, spans: S.periods.map((p) => [p.t0 / D, p.t1 / D]),
+      h: vals.map((v) => v / max), g: prev ? prev.map((v) => v / max) : null,
+      pk: argmax(vals), focus: P.focus != null && S.scale === 'month' ? P.focus : -1,
+      labels: this.axisOf(Y, S.scale), head: 30, name: `${S.title}, ${BY[S.scale]}`,
+      read: (i) => ({ when: S.periods[i].short, value: say(vals[i]), was: prev ? `${Y.year - 1}: ${fig(S.unit, prev[i])}` : '' }),
+    };
+  }
+
+  /** The page's own bars (hub.js), as the answer's chart would draw them: so the one can turn into the other. */
+  domState(Y) {
+    const D = Y.daily.length, ms = Y.monthStart, end = (m) => (m < 11 ? ms[m + 1] : D), peak = Math.max(1, Y.spendM[Y.peakMonth]);
+    return {
+      key: 'month', spans: MONTHS.map((_, m) => [ms[m] / D, end(m) / D]), h: Y.spendM.map((v) => v / peak), g: null,
+      pk: Y.peakMonth, focus: -1, labels: this.axisOf(Y, 'month'), head: 0, name: 'Monthly spend',
+      read: (m) => ({ when: MONTHS_LONG[m], value: usd(Y.spendM[m]), was: '' }),
+    };
+  }
+
+  /** The labels along the year: each month's initial, or the quarters. */
+  axisOf(Y, scale) {
+    const D = Y.daily.length, ms = Y.monthStart, end = (m) => (m < 11 ? ms[m + 1] : D);
+    const at = (a, b, text) => ({ a: a / D, b: b / D, c: (a + b) / 2 / D, text });
+    if (scale === 'quarter') return [0, 1, 2, 3].map((q) => at(ms[q * 3], end(q * 3 + 2), `Q${q + 1}`));
+    return MONTHS.map((M, m) => at(ms[m], end(m), M[0]));
+  }
+
+  /**
+   * A pick on the chart (another figure, another timescale, the year before or not): answered as an ask would be,
+   * the page's words for it standing where theirs would.
+   */
+  choose(want) {
+    const Y = this.hub.Y, R = this.rec, P = R.pic;
+    if (!Y || !P || P.kind !== 'series') return;
+    const id = want.id || P.S.id, name = want.id ? want.name || '' : P.S.name;
+    const S = series(Y, id, name, want.scale || P.S.scale);
+    if (!S) return;
+    const against = (want.against !== undefined ? want.against : P.against) && !!S.prev;
+    if (S.id === P.S.id && S.name === P.S.name && S.scale === P.S.scale && against === !!(P.against && P.S.prev)) return;
+    const n = ++this.n;
+    if (this.ctrl) { this.ctrl.abort(); this.ctrl = null; }
+    if (this.timer) { clearTimeout(this.timer); this.timer = 0; }
+    R.n = n;
+    R.pic = { kind: 'series', S, against, focus: null, chapter: S.chapter };
+    R.q = `${S.title}, by ${S.scale}${against ? `, against ${Y.year - 1}` : ''}`;
+    R.own = true;
+    R.text = this.picText(R.pic, Y);
+    R.chapter = CHAPTERS[S.chapter] ? S.chapter : null;
+    R.typeFirst = false;
+    R.phase = 'answered';
+    R.asked = true;
+    R.paths = this.seriesPaths(R.pic, Y);
+    R.msgs.push({ role: 'user', content: `(Picked on the chart: ${R.q})` }, { role: 'assistant', content: R.text });
+    if (R.msgs.length > 10) R.msgs = R.msgs.slice(-10);
+    const moved = this.arrange(true);
+    this.drawHero(true);
+    this.waysKey = '';
+    this.suggest();
+    moved.then(() => this.frame(n));
+  }
+
+  /** A timescale the figure is not kept at: said under the chart, and nothing else changes. */
+  cannot(scale) {
+    const P = this.rec.pic, cap = this.hub.body.querySelector('[data-part="months"] [data-home="chart"] .caption');
+    if (!P || P.kind !== 'series' || !cap) return;
+    const S = P.S, fin = S.scales[0];
+    this.say(cap, esc(`There are no ${scale}-by-${scale} figures for ${S.id === 'country' ? `spend in ${S.name}` : S.title.toLowerCase()}, only ${BY[fin]}.`), !this.reduced);
   }
 
   /** The picture for anything not by month, in the page's manner: strokes, names in the display face, figures in mono. */
@@ -932,7 +1151,7 @@ export class Lens {
       if (O.label) hero.setAttribute('aria-label', O.label);
       return;
     }
-    this.say(k, `“${esc(R.q)}”`, live, 0, asked);
+    this.say(k, R.own ? esc(R.q) : `“${esc(R.q)}”`, live, 0, asked);
     if (!line) line = this.newLine(hero);
     if (R.phase === 'reading') {
       if (!(this.typing && this.typing.n === R.n)) this.hush(line, live);

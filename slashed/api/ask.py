@@ -8,8 +8,8 @@
       (src/ask.js `vet`), and a page that knows nothing of them can drop everything between the marks.
 
     With "surface": "overview" (the ask in the overview's dock, src/lens.js) the model has two more tools, and two
-    more notes can come: {"t": "track", "series", "name", "against"}, one figure followed month by month (the page
-    turns its month chart into it; src/track.js reads the twelve figures from the year itself), and
+    more notes can come: {"t": "track", "series", "name", "against", "scale"}, one figure followed by the day, week,
+    month or quarter (the page turns its month chart into it; src/track.js reads the figures from the year itself), and
     {"t": "lay", "first", "hide", "show", "reset"}, the page's parts put in another order or away.
 
 One file serves both places it runs: on Vercel it is a Python function (`handler`), and the local server
@@ -158,15 +158,19 @@ TOOLS = [
 
 # Only when the question comes from the overview's own box: the page itself rearranges round the answer there.
 OVERVIEW_TOOLS = [
-    tool("track", "Chart one figure of their year month by month, large, right under your answer: what they want to "
-         "follow through the year. The page draws the exact twelve figures; you choose which. Prefer it to show for "
-         "anything by month.", {
+    tool("track", "Chart one figure of their year, large, right under your answer: what they want to follow through the "
+         "year, by the day, the week, the month or the quarter. The page draws the exact figures; you choose which, and "
+         "at what timescale. Prefer it to show for anything by month, week or day.", {
              "series": {"type": "string", "enum": SERIES, "description":
                         "spend: card spend. cards: cards issued. abroad: spend in other countries. hours: hours in "
                         "Slash. bigday: the biggest day of each month. avgday: the average day of each month. "
                         "country: one country they paid into, named in `name`."},
              "name": {"type": "string", "description": "With country: the country as the year names it. Otherwise empty."},
              "against": {"type": "boolean", "description": "true lays the year before behind it, when they ask to compare. Otherwise false."},
+             "scale": {"type": "string", "enum": ["day", "week", "month", "quarter"], "description":
+                       "The timescale they ask for; month unless they say otherwise. Spend has all four; bigday, avgday "
+                       "and hours start at week; cards, abroad and country are kept by the month (the page uses the "
+                       "nearest it has)."},
          }),
     tool("layout", "Arrange their overview page. Only when they ask to: put a part first or last, hide one, bring one "
          "back, or put everything back as it was.", {
@@ -184,7 +188,8 @@ panel. There is no conversation on screen: the page itself rearranges round your
 one large figure at the top of the page, the picture you choose is drawn large right under them, and the shelf of \
 chapters turns to the chapter it belongs to. So:
 - One or two sentences, about 30 words at most.
-- For anything followed through the year ("track", "by month", "over the year", "trend"), call track rather than show.
+- For anything followed through the year ("track", "by month", "week by week", "daily", "over the year", "trend"), call \
+track rather than show, with the timescale they ask for.
 - The parts of the page are chapters (a shelf of the reel's chapters), parties (games played), months (the month \
 chart), types (the six types), actions (the buttons at the end). Call layout only when they ask to arrange the page, \
 and say in a few words what you did."""

@@ -141,7 +141,7 @@ function vet(f) {
     if (['party', 'story', 'share', 'spatial', 'overview', 'online'].includes(d)) return { t: 'act', act: { do: d } };
   }
   // Asked from the overview (lens.js): a figure followed through the year, and the page arranged.
-  if (f.t === 'track' && typeof f.series === 'string') return { t: 'track', track: { series: str(f.series, 20), name: str(f.name, 40), against: f.against === true } };
+  if (f.t === 'track' && typeof f.series === 'string') return { t: 'track', track: { series: str(f.series, 20), name: str(f.name, 40), against: f.against === true, scale: ['day', 'week', 'month', 'quarter'].includes(f.scale) ? f.scale : 'month' } };
   if (f.t === 'lay') {
     const parts = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string').map((x) => str(x, 20)).slice(0, 6) : []);
     return { t: 'lay', lay: { first: str(f.first, 20), hide: parts(f.hide), show: parts(f.show), reset: f.reset === true } };
