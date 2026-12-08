@@ -3,7 +3,7 @@
    The dock's words evaporate a letter at a time and a box comes up in their place; the play glyph turns up into
    send, the share glyph gives way to a close. Over the dock, a row of things to tap. On the page: the hero as the
    answer, the year's bars turning into whatever was asked for, and the page's own pictures of the year drawn large.
-   House rules: the type is the graphic, nothing gets a box, one silver accent. */
+   House rules: the type is the graphic, nothing gets a box, a silver world with gold for what matters. */
 
 /* ------------------------------------------------------------------ the dock */
 
@@ -178,7 +178,7 @@
 }
 .lz-cols span { height: 10px; white-space: nowrap; }
 .lz-cols .pk, .lz-cols .lit { color: var(--ink); }
-.lz-cols .pk i { background: rgba(211, 216, 224, .3); box-shadow: inset 0 1.5px var(--gold); }
+.lz-cols .pk i { background: rgba(var(--glow), .3); box-shadow: inset 0 1.5px var(--gold); }
 .lz-cols .lit i { background: rgba(245, 239, 226, .3); box-shadow: inset 0 1.5px var(--ink); }
 .lz-cols .over i {
   -webkit-mask-image: linear-gradient(#000 6px, transparent 6px 9px, #000 9px);
@@ -252,7 +252,7 @@
 @media (hover: hover) {
   .lz-cols button:hover { color: var(--ink); }
   .lz-cols button:hover i { background: rgba(245, 239, 226, .22); }
-  .lz-cols button.pk:hover i { background: rgba(211, 216, 224, .42); }
+  .lz-cols button.pk:hover i { background: rgba(var(--glow), .42); }
   .lz-row:hover .lz-l { color: var(--ink); }
 }
 

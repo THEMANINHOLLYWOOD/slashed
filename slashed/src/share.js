@@ -25,7 +25,8 @@ export const BG = '#060504';
 const INK = '#f5efe2';
 const INK2 = 'rgba(245,239,226,.6)';
 const INK3 = 'rgba(245,239,226,.38)';
-export const GOLD = '#dde2ea';   // the accent: silver now (the name is kept so its users do not change)
+export const GOLD = '#e2ad55';   // the highlight: Slash's gold, for the word or figure that matters and for you
+export const SILVER = '#dde2ea'; // the world: labels and the room, the metal the gold stands against
 
 // The shared links that have a page of their own (written by dev/pages.py, pictures by dev/og.js): what such a
 // link shows when it is pasted is that page's picture, the party's, the type's or the chapter's. Anything not
@@ -115,7 +116,7 @@ export function trackedWidth(g, text, sp) {
   return w - sp;
 }
 
-/** "Slashed ’26": the product wordmark, cut by a gold slash. */
+/** "Slashed ’26": the product wordmark, cut by a gold slash, the year in silver. */
 export function wordmark(g, x, y, size, year) {
   g.save();
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
@@ -126,7 +127,7 @@ export function wordmark(g, x, y, size, year) {
   g.strokeStyle = GOLD; g.lineCap = 'round'; g.lineWidth = Math.max(2, size * 0.035);
   g.beginPath(); g.moveTo(x - size * 0.1, y - size * 0.1); g.lineTo(x + w + size * 0.1, y - size * 0.44); g.stroke();
   font(g, 400, size * 0.62, SERIF, 'italic');
-  g.fillStyle = GOLD;
+  g.fillStyle = SILVER;
   g.fillText(`’${String(year).slice(2)}`, x + w + size * 0.2, y);
   g.restore();
 }
@@ -163,7 +164,7 @@ function drawCard(g, env, type, cx, cy, w, h) {
 /** A small mono label with a leading slash: the house eyebrow. */
 export function kicker(g, text, x, y, size) {
   font(g, 500, size, MONO);
-  g.fillStyle = GOLD;
+  g.fillStyle = SILVER;
   tracked(g, `/ ${text.toUpperCase()}`, x, y, size * 0.14);
 }
 

@@ -66,10 +66,10 @@
 .jy-spot.on { opacity: 1; transition: opacity .9s var(--ease) calc(var(--i, 0) * 50ms); }
 .jy-spot b {
   position: absolute; left: -3px; top: -3px; width: 6px; height: 6px; border-radius: 50%;
-  background: var(--gold); box-shadow: 0 0 10px 2px rgba(238, 243, 255, .5); transition: transform .5s var(--spring);
+  background: var(--gold-hi); box-shadow: 0 0 10px 2px rgba(var(--glow), .55); transition: transform .5s var(--spring);
 }
 .jy-spot b::after {
-  content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1px solid rgba(238, 243, 255, .75); opacity: 0;
+  content: ""; position: absolute; inset: -9px; border-radius: 50%; border: 1px solid rgba(var(--glow), .8); opacity: 0;
   animation: jy-glint 2.8s var(--ease-io) calc(var(--i, 0) * -330ms) infinite;
 }
 .jy-spot.hot b, .jy-spot.lit b { transform: scale(1.8); }
@@ -149,7 +149,7 @@
 .jo-dots i:nth-child(2) { animation-delay: .15s; }
 .jo-dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes jo-dot { 0%, 100% { opacity: .2; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
-/* The glass to type into, and a silver disc to send it once there is something to send. (It is typed into, not
+/* The glass to type into, and a gold disc to send it once there is something to send. (It is typed into, not
    pressed: it does not swell like a control.) */
 .jo-form {
   pointer-events: auto; justify-content: flex-start; gap: 6px; height: 50px; max-width: 440px; padding: 0 5px 0 18px; border-radius: 25px;

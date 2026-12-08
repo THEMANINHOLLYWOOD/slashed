@@ -143,7 +143,7 @@ export class TimeChart {
     this.padR = parseFloat(cs.paddingRight) || 0;
     this.fs = parseFloat(cs.fontSize) || 9.5;
     this.font = `${cs.fontWeight || 500} ${this.fs}px ${cs.fontFamily || 'monospace'}`;
-    const gold = rgb(v('--gold', '#e8e2d4')), ink = rgb(v('--ink', '#f5efe2'));
+    const gold = rgb(v('--gold', '#e2ad55')), silver = rgb(v('--silver', '#d3d8e0')), ink = rgb(v('--ink', '#f5efe2'));
     const a = (c, k) => [c[0], c[1], c[2], k];
     this.col = {
       // A bar: a faint body under a brighter top edge (by the day, where they touch, the body alone, a little brighter).
@@ -151,7 +151,7 @@ export class TimeChart {
       // …the highest in the light; the one read out, or open, in the ink.
       goldBody: a(gold, 0.3), goldEdge: gold, inkBody: a(ink, 0.3), inkEdge: ink,
       grid: rgb('rgba(245, 239, 226, .07)'), floor: rgb('rgba(245, 239, 226, .16)'), was: rgb('rgba(245, 239, 226, .7)'),
-      gold, ink, ink2: rgb(v('--ink-2', 'rgba(245, 239, 226, .62)')), ink3: rgb(v('--ink-3', 'rgba(245, 239, 226, .4)')),
+      gold, silver, ink, ink2: rgb(v('--ink-2', 'rgba(245, 239, 226, .62)')), ink3: rgb(v('--ink-3', 'rgba(245, 239, 226, .4)')),
     };
     // The scale's figures stand in a margin of their own, as wide as the widest of them.
     this.ctx.font = this.font;
@@ -431,7 +431,7 @@ export class TimeChart {
     ctx.save();
     ctx.setLineDash([3, 3]);
     ctx.lineWidth = 1;
-    ctx.strokeStyle = css(this.col.gold, 0.7 * A.a * alpha);
+    ctx.strokeStyle = css(this.col.silver, 0.7 * A.a * alpha);   // a measure, not a highlight: silver
     ctx.beginPath();
     ctx.moveTo(x0, y);
     ctx.lineTo(x0 + iw, y);
@@ -441,7 +441,7 @@ export class TimeChart {
     const say = (text, k, left, dy) => {
       if (k <= 0.01) return;
       this.type(left ? 'left' : 'right', 'alphabetic');
-      ctx.fillStyle = css(this.col.gold, 0.95 * k * k * A.a * alpha);
+      ctx.fillStyle = css(this.col.silver, 0.95 * k * k * A.a * alpha);
       ctx.fillText(`AVG ${text}`, left ? x0 + 2 : x0 + iw, y - 5 + dy);
     };
     if (A.was || A.l0 !== atLeft) {

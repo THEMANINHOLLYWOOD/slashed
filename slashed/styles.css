@@ -5,8 +5,9 @@
      a statement, Inter for small copy, a mono for labels and figures.
    · Nothing gets a box. No pills, cards, outlines or panels around text or
      controls: hierarchy comes from size, weight, colour and space.
-   · One accent. Everything is ink on black; gold is reserved for the number
-     or word that matters on each screen.
+   · A silver world, gold highlights. The room, the metal, the glass and the
+     labels are silver; gold is reserved for what matters on each screen (the
+     number or word, what is current, what is live) and is never a wash.
    · Dark. The light on screen comes from the cards, not from the page.
    · Mobile first; everything respects safe areas. */
 
@@ -16,11 +17,16 @@
   --ink: #f5efe2;
   --ink-2: rgba(245, 239, 226, .62);
   --ink-3: rgba(245, 239, 226, .36);
-  /* The accent is silver: the card's own metal. (It was gold; the names stay so nothing that uses them has to
-     change. `--glow` is the same silver as an r, g, b triplet, for light that spills: rgba(var(--glow), .4).) */
-  --gold: #d3d8e0;
-  --gold-hi: #ffffff;
-  --glow: 214, 222, 234;
+  /* Two metals, on purpose. Silver is the world: the card's own metal, the glass, the labels, the hairlines.
+     Gold is the highlight against it: the figure or word that matters, what is current, what is live, progress,
+     focus. Slash's gold (hue 38-45, never toward green), lifted a little for a dark room. `--glow` and `--sheen`
+     are the two as r, g, b triplets, for light that spills: rgba(var(--glow), .4). */
+  --gold: #e2ad55;
+  --gold-hi: #f3d29a;
+  --glow: 226, 173, 85;
+  --silver: #d3d8e0;
+  --silver-hi: #ffffff;
+  --sheen: 214, 222, 234;
   --hair: rgba(245, 239, 226, .12);
   /* Ivy Presto is Slash's headline face (licensed); Instrument Serif stands in. */
   --display: "ivypresto-display", "IvyPresto Display", "Ivy Presto Display", "Instrument Serif", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
@@ -105,7 +111,7 @@ body.spatial #grain { display: none; }
 
 /* ------------------------------------------------------- shared type pieces */
 
-.eyebrow { font: 500 11px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+.eyebrow { font: 500 11px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--silver); }
 .eyebrow::before { content: "/"; margin-right: .65em; opacity: .6; }
 
 /* Controls are words, not buttons. */
@@ -124,7 +130,7 @@ body.spatial #grain { display: none; }
   font-size: 22px; color: var(--ink); transition: opacity .2s;
 }
 .orb.sm { font-size: 19px; }
-.orb.gold { color: var(--gold); }
+.orb.gold { color: var(--silver); }   /* a glass disc is a control, and controls are silver (the class keeps its name) */
 
 @keyframes rise { from { opacity: 0; transform: translate3d(0, 22px, 0); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes up { from { transform: translateY(112%); } to { transform: none; } }
@@ -301,7 +307,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* 06 clock — the hour in the middle of the dial */
 .pin.centre { display: flex; align-items: baseline; gap: .5em; }
 .pin.centre .mega { font-size: 21cqw; line-height: 1; font-variant-numeric: lining-nums; }
-.pin.centre .unit { font: 500 12px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+.pin.centre .unit { font: 500 12px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--silver); }
 .pin.centre { transition: opacity 1s; }
 #story.no3d .pin.centre { top: 30%; }
 
@@ -328,7 +334,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .poster b { display: block; font-weight: 400; transform: translateY(112%); }
 .slide.on .poster b { animation: up .95s var(--ease) both; animation-delay: calc(450ms + var(--i) * 150ms + var(--lead, 0ms)); }
 .s-standing .line { margin-top: 18px; font-size: clamp(19px, 5.4cqw, 30px); }
-.chip { font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gold); margin-top: 16px !important; }
+.chip { font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--silver); margin-top: 16px !important; }
 .chip::before { content: "/"; margin-right: .65em; opacity: .6; }
 .chip.rank { transition: opacity .3s ease; }
 .slide.probing .chip.rank { opacity: 0 !important; }

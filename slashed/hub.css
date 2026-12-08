@@ -3,7 +3,7 @@
    Loaded after styles.css, which owns the tokens, the shared type pieces
    (.eyebrow, .cta, .link, .orb, .bare), the keyframes and the chapter cards
    (.cc-grid / .cc). Same house rules here: the type is the graphic, nothing
-   gets a box, one gold accent per view. The page is dark; the only light is a
+   gets a box; silver is the world and gold the few things that matter in each view. The page is dark; the only light is a
    dune light behind the hero that fades out before it reaches an edge. */
 
 /* --------------------------------------------------------------------- hub */
@@ -49,7 +49,7 @@
 .hub-title { display: flex; align-items: baseline; justify-content: space-between; padding: 18px var(--pad) 0; }
 .hub-title h1 { font: 400 clamp(56px, 17vw, 84px)/.95 var(--display); letter-spacing: -.025em; }
 .year-wrap { position: relative; }
-.year-pill { display: inline-flex; align-items: center; gap: 6px; height: 44px; font: 500 14px/1 var(--mono); letter-spacing: .06em; color: var(--gold); }
+.year-pill { display: inline-flex; align-items: center; gap: 6px; height: 44px; font: 500 14px/1 var(--mono); letter-spacing: .06em; color: var(--silver); }
 .year-pill svg { font-size: 13px; }
 /* The years come down from the year and go back up to it (hub.js: toggleMenu gives it its way out). */
 .menu {
@@ -150,7 +150,7 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
 .cc-ghost > .cc-face { animation: none; }
 
 /* The rest of the games, when there are more than a row or two. */
-.more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); transition: opacity .2s; }
+.more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--silver); transition: opacity .2s; }
 .more span::before { content: "/"; margin-right: .65em; opacity: .6; }
 .more:active { opacity: .5; }
 
@@ -173,7 +173,7 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
   background: rgba(245, 239, 226, .12); box-shadow: inset 0 1.5px rgba(245, 239, 226, .5); transform-origin: 50% 100%;
   transition: height .7s var(--ease-io) calc(var(--d, 0) * 9ms), background .5s var(--ease), box-shadow .5s var(--ease);
 }
-.chart.days i.pk::after { background: rgba(211, 216, 224, .3); box-shadow: inset 0 1.5px var(--gold); }
+.chart.days i.pk::after { background: rgba(var(--glow), .3); box-shadow: inset 0 1.5px var(--gold); }
 /* A day far over the rest stops at the top with a break just under it (the caption under the chart gives its figure). */
 .chart.days i.over::after {
   -webkit-mask-image: linear-gradient(#000 6px, transparent 6px 9px, #000 9px);
@@ -229,7 +229,7 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
 .shelf-k { font: 500 11px/1.2 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
 .shelf-big {
   margin-top: 12px; padding: 2px 8px; font: 400 clamp(44px, 12.5vw, 64px)/1 var(--display); letter-spacing: -.015em;
-  color: var(--ink); white-space: nowrap; transition: transform .5s var(--spring), color .3s var(--ease);
+  color: var(--gold); white-space: nowrap; transition: transform .5s var(--spring), color .3s var(--ease);   /* the figure: gold */
 }
 .shelf-big span { display: inline-block; }
 .shelf-big:active { transform: scale(.96); }
@@ -306,7 +306,7 @@ body.no-3d .shelf { display: none; }
 .dock-btn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; font-size: 21px; transition: opacity .2s; }
 .dock-btn:active, .dock-main:active { opacity: .5; }
 .dock-main:active { opacity: .7; }
-.dock-btn[data-act="play"] { font-size: 17px; color: var(--gold); }
+.dock-btn[data-act="play"] { font-size: 17px; color: var(--silver); }
 
 /* ------------------------------------------------------------- share sheet */
 
@@ -334,7 +334,7 @@ body.no-3d .shelf { display: none; }
 .preview[data-fmt="loop"] img { display: none; }
 /* The sound control sits in the empty top of the picture, clear of its type. */
 .preview .sound { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 10px 14px; font: 500 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; color: var(--ink); text-shadow: 0 1px 10px rgba(0, 0, 0, .9); transition: color .2s; }
-.preview .sound::before { content: "/"; margin-right: .6em; color: var(--gold); }
+.preview .sound::before { content: "/"; margin-right: .6em; color: var(--silver); }
 .preview .sound[aria-pressed="true"] { color: var(--gold); }
 .preview .sound[hidden], .sheet-actions [hidden] { display: none; }
 .preview img:not([src]) { visibility: hidden; }
@@ -346,7 +346,7 @@ body.no-3d .shelf { display: none; }
 .sheet-actions { display: flex; align-items: baseline; justify-content: center; gap: 34px; margin-top: 16px; }
 .sheet-social { display: flex; justify-content: center; gap: 30px; margin-top: 12px; }
 .sheet-social .link { padding: 8px 0; }
-.sheet-note a { color: var(--gold); text-decoration: underline; text-underline-offset: 3px; }
+.sheet-note a { color: var(--silver); text-decoration: underline; text-underline-offset: 3px; }
 .sheet-note { min-height: 16px; margin-top: 12px; text-align: center; font: 400 12.5px/1.3 var(--sans); color: var(--ink-2); }
 
 /* ------------------------------------------------------------- adaptations */
