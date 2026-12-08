@@ -71,7 +71,7 @@ const MAX = 6;                  // people in a party, bots included
 const SAY_MAX = 80;
 const NAME_MAX = 18;
 const RING = 3;                 // seconds a proposed move waits before it goes
-const BOTS = 2;                 // bots a party with one person in it keeps
+const BOTS = 0;                 // bots a party seats by itself: none (they come only from Add a bot, in the menu)
 // The tour: quiz rounds at the table, a ring race in the sky, a game at a stop of the ride, and the podium.
 export const LEGS = [{ k: 'quiz', w: 'table', name: 'Quiz' }, { k: 'race', w: 'sky', name: 'Ring race' }, { k: 'stop', w: 'ride', name: 'Stop game' }, { k: 'final', w: 'table', name: 'Podium' }];
 const RANK = [1000, 750, 550, 400, 300, 200];
@@ -622,7 +622,8 @@ export class Together {
     this.botT = setTimeout(() => this.botsIn(), sec * 1000);
   }
 
-  /** Host: a party with one person in it has company (two bots), in the leader's world. */
+  /** Host: the company a party with one person in it seats by itself, in the leader's world (`BOTS`: none now, so
+   *  every bot is one somebody asked for). */
   botsIn() {
     if (!this.host || !this.s || this.humans().length > 1) return;
     let n = this.s.people.filter((p) => p.bot).length;

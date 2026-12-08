@@ -555,10 +555,11 @@ export class Party {
   guestOf(person) { return { id: person.id, name: person.name, bot: true, crowd: true, ...spoof(this.Y, person.id) }; }
   /** A bot from the businesses a table starts with. */
   botOf(f) { return { ...f, bot: true, badges: [['type', f.type], ...spoof(this.Y, f.id).badges.slice(1)] }; }
-  /** The bots an empty table starts with, unless they have been changed this visit. */
+  /** The bots at the table. An empty table starts with none: every bot is one somebody added (Add a bot, here or in
+   *  the menu). */
   bench() {
     if (this.tgOn()) { this.botList = this.T.here('table').filter((p) => p.bot).map((p) => this.guestOf(p)); return; }
-    if (this.botList == null) this.botList = friends(this.Y).map((f) => this.botOf(f));
+    if (this.botList == null) this.botList = [];
   }
 
   /** Who is playing: you, the real people at the table from their own devices, and any bots (six at most). */
