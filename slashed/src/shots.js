@@ -17,6 +17,7 @@ import { cases } from './cases.js';
 import { rails } from './rails.js';
 import { finale } from './finale.js';   // the last chapter's shot: remove this line and `finale` below to go back to `returned`
 import { wreath } from './wreath.js';   // the finale as a loop (the year's share, the overview): remove this line and `wreath` below
+import { FAN, skySetup, skyFrame, skyOff, stackLift, sheetAt } from './partysky.js';   // what a party's answer throws into the air: remove this line and the lines marked "partysky"
 
 const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
@@ -941,7 +942,7 @@ const podium = {
   setup(S, p) {
     const st = S.state;
     const n = (st.n = clamp(p.count || 3, 2, 6));
-    S.use(n * (1 + PILE));                                          // each player's card, then their piles
+    S.use(n * (1 + PILE) + FAN);                                    // each player's card, then their piles, then a hand (partysky)
     st.s = n > 4 ? 0.72 : n > 3 ? 0.86 : 1;
     st.pitch = 1.8 * st.s;
     st.room = p.room || null;
@@ -959,7 +960,9 @@ const podium = {
     const w = n * st.pitch;
     S.light({ from: [-3, 13, 8], at: [0, 1.2, 0], angle: 20, power: 380, haze: 1.1, rim: 1.4, rimFrom: [6, 3, -8], fill: 0.18 });
     S.shoot({ at: [0, 1.5, 0], az: 9, el: 2, box: [w + 0.5, 7.2], shift: [0, LOW + st.pv] }, { at: [0, 1.5, 0], az: -5, el: 3, box: [w + 0.9, 7.8], shift: [0, LOW + st.pv] }, 8, ease.out);
+    skySetup(S, st);                                                // partysky
   },
+  exit(S) { skyOff(S); },                                           // partysky
   /**
    * Stand the row higher in the frame (a list goes under it), or bring it back down for a round. `room` says
    * where that list begins, so the row can clear it (see parkFor); left out, the last one said still holds.
@@ -1043,7 +1046,7 @@ const podium = {
     st.pv = lerp(st.pFrom, st.pTo, ease.inOut(span(el, st.pT, 1.2)));
     S.cam.a.shift[1] = S.cam.b.shift[1] = LOW + st.pv;
     const raw = S.pickCard();
-    const hot = (st.hot = raw < 0 ? -1 : raw < n ? raw : Math.floor((raw - n) / PILE));   // a pile answers for the player standing on it
+    const hot = (st.hot = raw < 0 ? -1 : raw < n ? raw : raw < n * (1 + PILE) ? Math.floor((raw - n) / PILE) : -1);   // a pile answers for the player standing on it
     // A round's own move starts from the line: the last one has to have come home first.
     let away = 0;
     for (let i = 0; i < n; i++) away = Math.max(away, st.m[i]);
@@ -1056,6 +1059,7 @@ const podium = {
       const on = go && el - st.t0 > i * 0.09;                       // one after the other, left to right
       st.h[i] += ((on ? st.to[i] : 0) - st.h[i]) * damp(2.6, dt);
       st.m[i] += ((on ? 1 : 0) - st.m[i]) * damp(on ? 2.3 : 4.2, dt);
+      stackLift(S, st, i, dt, el);                                  // partysky: minted, the card rides up as its cards come in
       const e = ease.inOut(clamp(st.m[i]));
       const x = (i - (n - 1) / 2) * st.pitch;
       const lift = st.h[i] * 1.6;
@@ -1093,7 +1097,8 @@ const podium = {
         const k = n + i * PILE + j;
         const grown = st.mode === 'stack' ? smooth(j + 0.4, j + 1.2, st.h[i] * PILE) : 0;
         qb.setFromAxisAngle(AY, j % 2 ? 0.07 : -0.07).multiply(SHEET);
-        S.put(k, x, foot + (j + 0.5) * (1.6 / PILE), 0, qb, s * grown);
+        if (!sheetAt(S, st, i, j, k, x, foot, qb, el))              // partysky: minted, it flies in instead
+          S.put(k, x, foot + (j + 0.5) * (1.6 / PILE), 0, qb, s * grown);
         S.G[k] = lerp(S.G[k], i === st.win ? 0.3 : st.win >= 0 ? -0.35 : 0, damp(7, dt));
       }
       // The name stays under whatever stands in the column: the card, or the pile it stands on.
@@ -1101,6 +1106,7 @@ const podium = {
       st.under[i][1] = y - 0.5 * s * Math.cos(tip) - 0.22 - (st.mode === 'stack' ? lift : 0);
       st.under[i][2] = 0;
     }
+    skyFrame(S, st, dt, el);                                        // partysky
   },
   tap(S) {
     const st = S.state;
