@@ -41,6 +41,8 @@ import { answerLocal, CHAPTERS } from './asklocal.js';
 import { VIEWS, FIGURES, tidy } from './viz.js';
 import { series, seriesFor, SERIES_ASKS, SCALES, BY } from './track.js';
 import { fig, full, phrase, reach } from './yearchart.js';
+import { posterOf } from './sharepic.js';
+import { openShare } from './share.js';
 
 const sheet = document.createElement('link');
 sheet.rel = 'stylesheet';
@@ -844,6 +846,7 @@ export class Lens {
       C.line('title', live);
       this.say(title, esc(P.D.title), live);
       this.say(aside, P.D.items.length > 6 && P.D.kind === 'bars' ? `Top 6 of ${P.D.items.length}` : '', live, 60);
+      this.shareLine(months, P);
       return;
     }
     if (pic) pic.hidden = true;
@@ -852,6 +855,34 @@ export class Lens {
     const came = C.answer(P && P.kind === 'series' ? { S: P.S, against: !!P.against, focus: P.focus, cap: this.capOf(P, Y) } : null, live);
     if (came && back && live) home.animate([COMING, HERE], { duration: IN, delay: 140, easing: EASE, fill: 'backwards' });
     this.say(aside, '', live, 60);
+    this.shareLine(months, P);
+  }
+
+  /**
+   * Share, under the answer's picture, where the picture may go out (sharepic.js decides: never merchant names or
+   * wire amounts): the share sheet, with the picture as it stands then made into a graphic in the manner of Slash's
+   * one-pagers. It opens out under the caption while there is an answer, and folds away with it.
+   */
+  shareLine(months, P) {
+    const ok = !!(P && posterOf(this.hub.Y, P));
+    let b = months.querySelector(':scope > .lz-share');
+    if (!b) {
+      if (!ok) return;
+      b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'lz-share';
+      b.innerHTML = `${icon.share}<span>Share</span>`;
+      b.addEventListener('click', () => {
+        const Y = this.hub.Y, Q = this.rec.pic && posterOf(Y, this.rec.pic);
+        if (Q) openShare({ Y, pic: Q });
+      });
+      months.appendChild(b);
+      void b.offsetWidth;                                     // (so it opens out, rather than arriving open)
+    }
+    b.classList.toggle('on', ok);
+    b.tabIndex = ok ? 0 : -1;
+    b.setAttribute('aria-hidden', String(!ok));
+    b.setAttribute('aria-label', ok ? 'Share this picture as an image' : '');
   }
 
   /**

@@ -185,6 +185,20 @@
           mask-image: linear-gradient(#000 6px, transparent 6px 9px, #000 9px);
 }
 
+/* Share, under an answer's picture (lens.js shareLine): the hero's "Watch" in its manner, opening out under the
+   caption while there is an answer and folding away with it. */
+.lz-share {
+  display: flex; width: fit-content; align-items: center; gap: 10px; max-height: 0; margin: 0 var(--pad); padding: 0; overflow: hidden;
+  font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink);
+  opacity: 0; visibility: hidden; -webkit-tap-highlight-color: transparent;
+  transition: max-height .6s var(--ease-io), padding .6s var(--ease-io), opacity .35s var(--ease), visibility 0s .6s;
+}
+.lz-share.on { max-height: 52px; padding: 16px 0; opacity: 1; visibility: visible; transition: max-height .6s var(--ease-io), padding .6s var(--ease-io), opacity .5s var(--ease) .2s, visibility 0s; }
+.lz-share svg { width: 12px; height: 12px; color: var(--gold); translate: 0 -1px; }
+.lz-share:active { opacity: .5; }
+@media (hover: hover) { .lz-share.on:hover { opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .lz-share, .lz-share.on { transition: none; } }
+
 /* Ranked things: names in the display face, figures in mono, a hairline under each as long as its share. */
 .lz-rows { display: flex; flex-direction: column; }
 .lz-row {

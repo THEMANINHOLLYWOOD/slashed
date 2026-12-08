@@ -9,10 +9,14 @@
 //
 // The image is pre-rendered when the sheet opens so the Share tap can hand a
 // ready file to the native share sheet inside the user gesture.
+//
+// The same sheet sends a picture from an answer (Ask's, the overview's): `pic`, from sharepic.js, which draws it
+// as a white one-pager-style graphic (Post 4:5, Story, Square) and decides what may go out.
 
-import { FONT, fontsReady, asPlayback } from './util.js';
+import { FONT, fontsReady, asPlayback, esc } from './util.js';
 import { posterFacts } from './chapters.js';
 import { Dunes } from './dunes.js';
+import { renderPicPoster, posterReady, PIC_FORMATS } from './sharepic.js';
 
 const SANS = FONT.sans;
 export const SERIF = FONT.display;
@@ -461,20 +465,22 @@ const getScore = () => (scoreMade = scoreMade || import('./score.js').then((m) =
  *   chapter optional { spec, stage, onRelease }: share one chapter of the reel instead of the type. Its image and
  *          its video are drawn by chapterloop.js from the live stage, which is borrowed until the sheet closes.
  *   party  optional, from partyFacts(): share a finished party instead (stills only; `card` then draws each player's card).
+ *   pic    optional, from posterOf() (sharepic.js): share a picture from an answer instead, as a one-pager-style
+ *          graphic (stills only: Post, Story and Square).
  */
-export function openShare({ Y, type = null, card = null, loop = null, ring = null, chapter = null, party = null, onClose = null, root = document.getElementById('sheet-root') }) {
+export function openShare({ Y, type = null, card = null, loop = null, ring = null, chapter = null, party = null, pic = null, onClose = null, root = document.getElementById('sheet-root') }) {
   const facts = posterFacts(Y, type);
-  const state = { fmt: 'story', blob: null, url: null, file: null };
+  const state = { fmt: pic ? 'post' : 'story', blob: null, url: null, file: null };
   const ch = chapter ? { spec: chapter.spec, L: null } : null;
   // The year itself, with the stage to hand: the card in its wreath of the year's cards (ringloop.js), as the
   // pictures and the video alike. Without a stage it is the poster (renderPoster) and its card (loop.js).
-  const rg = !ch && !party && ring && ring.stage ? { L: null } : null;
-  const formats = loop || ch || rg ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
-  const stem = `slashed-${facts.year}-${party ? 'party' : ch ? ch.spec.id : facts.type}`;
-  const caption = party ? `${SLASHED} ${party.head} #Slashed${facts.year}` : ch
+  const rg = !ch && !party && !pic && ring && ring.stage ? { L: null } : null;
+  const formats = pic ? PIC_FORMATS : loop || ch || rg ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
+  const stem = `slashed-${facts.year}-${pic ? pic.id : party ? 'party' : ch ? ch.spec.id : facts.type}`;
+  const caption = pic ? pic.caption : party ? `${SLASHED} ${party.head} #Slashed${facts.year}` : ch
     ? ch.spec.caption || `${ch.spec.kicker}: ${ch.spec.big}. My ${facts.year} on Slash. #Slashed${facts.year}`
     : `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}`;
-  const site = shareLink({ party: !!party, chapter: ch ? ch.spec.link || ch.spec.id : null, type: facts.type });
+  const site = shareLink({ party: !!party, chapter: pic ? pic.chapter : ch ? ch.spec.link || ch.spec.id : null, type: pic ? null : facts.type });
   const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   // The chapter's piece: one player for its stills and its loop.
   const chapterLoop = async (scale) => {
@@ -498,7 +504,7 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
   const wrapEl = document.createElement('div');
   wrapEl.className = 'sheet-backdrop';
   wrapEl.innerHTML = `
-    <div class="sheet" role="dialog" aria-modal="true" aria-label="${party ? 'Share this party' : ch ? (ch.spec.what || 'Share this chapter') : 'Share your type'}">
+    <div class="sheet" role="dialog" aria-modal="true" aria-label="${pic ? `Share ${esc(pic.title)}` : party ? 'Share this party' : ch ? (ch.spec.what || 'Share this chapter') : 'Share your type'}">
       <div class="sheet-head">
         <h3>Share</h3>
         <button class="link quiet" data-act="close">Done</button>
@@ -556,6 +562,10 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
       const L = await ringLoop(live.scale);
       if (mineJob !== job) return;
       canvas = L.still(state.fmt);
+    } else if (pic) {
+      await posterReady();
+      if (mineJob !== job) return;
+      canvas = renderPicPoster(pic, state.fmt);
     } else if (party) canvas = renderPartyPoster(party, state.fmt, { card });
     else canvas = renderPoster(facts, state.fmt, { card });
     const blob = await toBlob(canvas);

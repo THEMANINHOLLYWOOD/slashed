@@ -137,8 +137,21 @@
 .ask-did.said { color: var(--ink); border-left-color: var(--gold-hi); }
 
 /* ------------------------------------------------------------- the pictures (src/viz.js) */
-.vz { margin: 16px 0 2px; }
+.vz { position: relative; margin: 16px 0 2px; }
 .vz-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 10px; min-height: 22px; margin-bottom: 12px; }
+/* Share, at the end of the name line, in the line's own small capitals (ask.js `shareable`). The line keeps clear of it. */
+.vz-sharing .vz-head { padding-right: 78px; }
+.vz-share {
+  position: absolute; right: 0; top: -9px; display: inline-flex; align-items: center; gap: 7px; padding: 9px 0 9px 14px;
+  font: 500 10px/1.4 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3);
+  -webkit-tap-highlight-color: transparent; transition: color .25s var(--ease), opacity .2s;
+  animation: vz-share-in .7s var(--ease) .45s backwards;
+}
+.vz-share svg { width: 12px; height: 12px; translate: 0 -1px; }
+.vz-share[hidden] { display: none; }
+.vz-share:active { opacity: .5; }
+@media (hover: hover) { .vz-share:hover { color: var(--ink); } }
+@keyframes vz-share-in { from { opacity: 0; } }
 .vz-t { font: 500 10px/1.4 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
 .vz-t.on { font: 400 18px/1.2 var(--display); letter-spacing: -.006em; text-transform: none; color: var(--ink); }
 .vz-v { font: 500 12.5px/1.2 var(--mono); letter-spacing: .02em; color: var(--gold-hi); }
@@ -240,4 +253,5 @@
   .ask.on .ask-hello h2, .ask.on .ask-hello p, .ask.on .ask-sugs li, .ask-turn { animation: none; }
   .ask.on .ask-way, .ask-path, .ask-did, .vz.fresh .vz-bar, .vz.fresh .vz-rb i, .vz.fresh .vz-row, .vz.fresh .vz-track, .vz.fresh .vz-key, .vz.fresh .vz-pb i, .vz.fresh .vz-pair, .vz-big, .vz-spark polyline { animation: none; }
   .ask-dots i { animation-duration: 2.4s; }
+  .vz-share { animation: none; }
 }

@@ -28,6 +28,8 @@ import { chapters } from './chapters.js';
 import { booksOf } from './dive.js';
 import { esc, icon } from './util.js';
 import { mountViz, VIEW_IDS, FIGURE_IDS } from './viz.js';
+import { posterOf, fromShow } from './sharepic.js';
+import { openShare } from './share.js';
 import { answerLocal, CHAPTERS, ANGLES } from './asklocal.js';
 
 const link = document.createElement('link');
@@ -255,6 +257,8 @@ export class Ask {
     // While it is open the keys are its own: Esc closes it, and nothing reaches the view underneath (typing still types).
     window.addEventListener('keydown', (e) => {
       if (!this.open) return;
+      // A share sheet over it has the keys while it is up: its Esc closes the sheet, not this.
+      if (document.querySelector('#sheet-root .sheet-backdrop')) return;
       if (e.key === 'Escape') { e.preventDefault(); this.hide(); }
       e.stopImmediatePropagation();
     }, true);
@@ -342,11 +346,33 @@ export class Ask {
     return t;
   }
 
-  /** The picture under an answer. */
+  /** The picture under an answer, with a way to share it. */
   draw(turn, show) {
     const el = document.createElement('div');
     turn.appendChild(el);
-    try { return mountViz(el, this.Y, show); } catch (_) { el.remove(); return null; }
+    let v = null;
+    try { v = mountViz(el, this.Y, show); } catch (_) { el.remove(); return null; }
+    if (v) this.shareable(el, show);
+    return v;
+  }
+
+  /**
+   * A small Share at the end of a picture's name line, where the picture may go out (sharepic.js decides: never
+   * merchant names or wire amounts): it opens the share sheet with the picture as a graphic in the manner of
+   * Slash's one-pagers. In a quiz it waits until the guess is in.
+   */
+  shareable(el, show) {
+    const Y = this.Y, P = posterOf(Y, fromShow(Y, show));
+    if (!P) return;
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'vz-share';
+    b.innerHTML = `${icon.share}<span>Share</span>`;
+    b.setAttribute('aria-label', `Share “${P.title}” as an image`);
+    if (el.querySelector('.vz-body.hidden')) { b.hidden = true; el.addEventListener('vz-guess', () => { b.hidden = false; }, { once: true }); }
+    b.addEventListener('click', (e) => { e.stopPropagation(); openShare({ Y, pic: P }); });
+    el.classList.add('vz-sharing');
+    el.appendChild(b);
   }
 
   /** Three ways on, under the newest answer only. */
