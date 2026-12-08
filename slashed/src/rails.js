@@ -2253,7 +2253,7 @@ function auditAir(st) {
 // side is also the downhill side: the ground falls away from the line there,
 // which is why a lens can stand low on it and far off without a card in its way.
 const ARRIVE = 0.14;            // (stops) the cut to a stop, as the train draws in and its page starts to open
-const ARRIVAL = 4.2;            // (s) coming in from the overview: the lens comes down out of the dark onto the opening shot
+const DESCENT = 6.2;            // (s) coming in from the overview: one move down out of the dark onto the first stop (`direct`)
 const LEAVE = 0.1;              // …and the cut away from it, once the train has pulled out
 const LEGS = ['track', 'dive', 'long', 'top', 'low', 'wide', 'crane'];   // one travelling shot per leg, in this order
 const isWide = (k) => k === 'open' || k === 'run' || k === 'finale' || k.startsWith('wide');
@@ -2520,24 +2520,40 @@ function direct(S, st, dt) {
   // In at ARRIVE on the way in, out at LEAVE on the way out; between the two a held train stays where it was.
   let inStop = st.zone === near;
   if (off < LEAVE) inStop = true; else if (off > ARRIVE) inStop = false; else if (toward > 0.02) inStop = true; else if (toward < -0.02) inStop = false;
+  // Come down onto the first stop from the overview (the descent, below), the lens is on its shot from then on,
+  // though the train is still rolling in.
+  if (st.landed && near === 0 && pos < 0 && (st.to ?? 0) === 0) inStop = true;
   const to = st.to ?? near, far = (st.span || 0) > 1.5 && !(inStop && near === to);
   const drv = st.drive, away = !!(st.fig && st.fig.away);
   let key;
   if (far) key = 'run';                                           // a long run is watched from far off
-  else if (pos < -ARRIVE) key = 'open';                           // rolling in to the first stop
+  else if (pos < -ARRIVE && !(st.landed && inStop)) key = 'open';    // rolling in to the first stop
   // Driving (journey.js `drive`): over the driver's shoulder, the line ahead, for as long as the train is under way
   // and a moment after it has drawn up.
   else if (drv && !away && (drv.v > 0.0015 || drv.hold || drv.halt < 1.2)) key = 'drive';
   else if (inStop) key = st.done && near === n - 1 ? 'finale' : 'stop' + near;
   else { const j = clamp(Math.floor(pos), 0, n - 2); key = (S.reduced ? 'wide' : LEGS[j % LEGS.length]) + j; }
+  // The descent holds the opening's key (and so no words yet) for as long as the train is rolling in to the first
+  // stop; asked to go on elsewhere before it is down, it lets go, and the lens glides from wherever it is.
+  if (st.arrive != null) {
+    if (key === 'open' || key === 'stop0') key = 'open';
+    else { st.arrive = null; st.glide = true; }
+  }
   st.zone = inStop && key !== 'run' && key !== 'open' && key !== 'drive' ? near : -1;   // the Journey shows a stop's words while this says so
 
   if (key !== st.key) {
-    // Two moves are not cuts: the pull-back that ends the ride, and one wide shot handing over to another.
-    const was = st.key, soft = !!(was && st.last) && ((isWide(was) && isWide(key)) || (key === 'finale' && was === 'stop' + (n - 1)));
-    st.move = soft ? { from: st.last, t: 0, dur: isWide(was) ? 2.4 : 7.5 } : null;
-    st.key = key; st.cutT = 0; st.snap = !soft; st.in = 0; st.foot = 0; st.walk = st.walkTo = null;
-    if (key === 'run') st.runFrom = clamp(pos, 0, n - 1);
+    const was = st.key;
+    if (was === 'open' && key === 'stop0' && st.landed) {
+      // Down: the descent ended on this very framing, so nothing changes but the name (its clock runs on with it).
+      st.key = key; st.snap = false; st.move = null;
+    } else {
+      // Two moves are not cuts: the pull-back that ends the ride, and one wide shot handing over to another.
+      const soft = !!(was && st.last) && (st.glide || (isWide(was) && isWide(key)) || (key === 'finale' && was === 'stop' + (n - 1)));
+      st.move = soft ? { from: st.last, t: 0, dur: st.glide ? 1.8 : isWide(was) ? 2.4 : 7.5 } : null;
+      st.key = key; st.cutT = 0; st.snap = !soft; st.in = 0; st.foot = 0; st.walk = st.walkTo = null;
+      st.glide = false; st.landed = false;
+      if (key === 'run') st.runFrom = clamp(pos, 0, n - 1);
+    }
   }
   st.cutT += dt;
 
@@ -2568,7 +2584,20 @@ function direct(S, st, dt) {
       f = blend(f, c, ease.inOut(st.in));
     }
   }
-  // The opening: from the mountain's knees, looking up at where the train stands; the lens rises and comes round as it rolls in.
+  // The descent, coming in from the overview: one unbroken move from high over the far side of the summit, round and
+  // down onto the first stop's composed shot, timed to the train rolling in. Both ends are framings the ride already
+  // has (the arrival's wide, still; the stop's shot, which moves only as the train and its own slow push do) and the
+  // move between them eases in and out to the second derivative (smootherstep), so the lens leaves at rest and arrives
+  // at exactly the speed of the shot it becomes: no step in speed anywhere, and no cut. (Sizes ease as ratios: the
+  // lens's distance falls at an even rate in the eye's terms, a long way at first and inches at the end.)
+  else if (key === 'open' && st.arrive != null) {
+    st.arrive += dt;
+    const p = clamp(st.arrive / DESCENT), e = p * p * p * (p * (p * 6 - 15) + 10);
+    f = blend(wide(st, tall, -122, 1.32, 0, 2.15), master(S, st, 0, tall), e);
+    if (p >= 1) { st.arrive = null; st.landed = true; }
+  }
+  // The opening otherwise: from the mountain's knees, looking up at where the train stands; the lens rises and comes
+  // round as it rolls in.
   else if (key === 'open') { const a = ease.inOut(smooth(START, -ARRIVE, pos)); f = wide(st, tall, lerp(-46, -22, a), lerp(1.1, 0.96, a), 0, lerp(0.05, 0.4, a)); }
   else if (key === 'run') { const mid = (st.runFrom + to) / 2; f = wide(st, tall, st.path.at((mid + (clamp(pos, 0, n - 1) - mid) * 0.45) * GAP, TR).psi * DEG + 10, 1, 0, 0.5); }
   // The end: back out to all of it, the whole way down now lit, and the lens keeps going round.
@@ -2710,7 +2739,7 @@ export const rails = {
   /** What every opening of the ride starts from, whether its world was just made or was made ahead and kept. */
   ready(S, p, st) {
     const K = st.K;
-    st.drop = 0; st.fit = 0;
+    st.drop = 0; st.fit = 0; st.dropV = 0; st.fitV = 0; st.dropW = 0; st.fitW = 0;
     st.pg = 0; st.pgAt = -1; st.read = false; st.poke = null; st.spots = []; st.spotN = 0; st.bowT = 0;
     st.out = false; st.foot = 0; st.walk = st.walkTo = null; st.tapAt = null; st.walkBy = 0;
     st.keys = null; st.jump = false; st.useNear = false; st.wantIn = false; st.drive = null; st.hits = 0;
@@ -2734,6 +2763,7 @@ export const rails = {
     st.look = null; st.lookMax = NOLOOK;
     // Arriving from the overview, the ride fades up slowly and the first shot is a crane down onto the mountain.
     st.arrive = p.arrive && !S.reduced ? 0 : null;
+    st.landed = false; st.glide = false;
     if (p.arrive) S.fadeIn = S.reduced ? 1.2 : 2.4;
     // Start folded as this spot on the line would have it, so the first frame is already true.
     // (A card that waits for its stop's act starts down: the act has yet to play.)
@@ -2745,7 +2775,7 @@ export const rails = {
     this.update(S, 0, 0);
     // Every page already lying shut is drawn as one from the first frame (made once, with the world).
     if (!st.flats) st.flats = flats(st, K, GAP);
-    st.flats.ready(st.x);
+    st.flats.ready(st.x, st.warm);
   },
 
   update(S, dt) {
@@ -2924,14 +2954,6 @@ export const rails = {
     st.dt = dt;
     if (st.fig) st.fig.update(S, st, dt, t);
     let f = direct(S, st, dt);
-    // The arrival: from high over the far side of the summit the lens comes round and down, slowing all the way,
-    // until it is the opening shot. (A blend of two wides, so the whole mountain stays in frame throughout.)
-    if (st.arrive != null) {
-      st.arrive += dt;
-      const p = clamp(st.arrive / ARRIVAL), e = 1 - Math.pow(1 - p, 3.4);
-      f = blend(wide(st, tall, -122, 1.32, 0, 2.15), f, e);
-      if (p >= 1) st.arrive = null;
-    }
     const frame = (g) => {
       const z = TAN30 / Math.tan((g.fov * Math.PI) / 360);
       const fr = { at: g.at, az: g.az, el: g.el, box: [g.box[0] * z, g.box[1] * z], shift: g.shift, focus: g.focus };
@@ -3003,10 +3025,18 @@ export const rails = {
       };
       ask();
       // On the cut to a stop the set is already where it has to be: it does not arrive and then sink.
-      if (st.snap) for (let k = 0; k < 10; k++) { st.drop = want; st.fit = fit; f = st.last = master(S, st, f.stop, tall); frame(f); ask(); }
+      if (st.snap) { for (let k = 0; k < 10; k++) { st.drop = want; st.fit = fit; f = st.last = master(S, st, f.stop, tall); frame(f); ask(); } st.dropV = st.fitV = 0; }
     }
-    st.drop += (want - st.drop) * damp(2.5, dt);
-    st.fit += (fit - st.fit) * damp(2.5, dt);
+    // (Each eased as a spring that is critically damped, after what it is asked for has itself been eased: it sets off
+    // from rest and comes to rest with no step in its speed or in how fast that changes, so the set never starts to
+    // sink with a jolt, as the words arrive at the end of the descent above all.)
+    if (st.snap) { st.dropW = st.drop; st.fitW = st.fit; }
+    for (let k = 0, m = Math.max(1, Math.ceil(dt * 120)), h = dt / m; k < m; k++) {
+      st.dropW = (st.dropW ?? st.drop) + (want - (st.dropW ?? st.drop)) * Math.min(1, 6 * h);
+      st.fitW = (st.fitW ?? st.fit) + (fit - (st.fitW ?? st.fit)) * Math.min(1, 6 * h);
+      st.dropV = (st.dropV || 0) + (36 * (st.dropW - st.drop) - 12 * (st.dropV || 0)) * h; st.drop += st.dropV * h;
+      st.fitV = (st.fitV || 0) + (36 * (st.fitW - st.fit) - 12 * (st.fitV || 0)) * h; st.fit += st.fitV * h;
+    }
     const g = gazed(f);                       // the shot as the lens now stands: the lights and the air go by this
 
     // The key lamp belongs to the shot; the rim and the fill keep their place relative to the lens. From far off

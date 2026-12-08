@@ -187,9 +187,9 @@ export function flats(st, K, GAP) {
     S.on = true;
   };
   const wake1 = (S) => {
+    if (S.mesh) S.mesh.visible = false;
     if (!S.on) return;
     S.list.forEach((o, k) => { o.layers.mask = S.masks[k]; });
-    S.mesh.visible = false;
     S.on = false;
   };
   /** Is stop S lying still, the train well away, nothing on its page about to move? */
@@ -211,12 +211,19 @@ export function flats(st, K, GAP) {
         if (!S.on && S.rest >= 0.25) flatten(S);
       }
     },
-    /** At the opening (`ready`): every stop already at rest is laid as one straight away, so the first frame is. */
-    ready(x) {
+    /**
+     * At the opening (`ready`): every stop already at rest is laid as one straight away, so the first frame is.
+     * Made ahead (`warm`, the loader's one frame in the dark): the one mesh is made and shown beside its cards, so
+     * that both are on the GPU before either is first seen.
+     */
+    ready(x, warm = false) {
       for (const S of stops) {
         wake1(S);
         S.rest = 0;
-        if (resting(S, x)) { S.rest = 1; flatten(S); }
+        if (!resting(S, x)) continue;
+        if (warm) { if (!S.mesh && !S.list) make(S); if (S.mesh) S.mesh.visible = true; continue; }
+        S.rest = 1;
+        flatten(S);
       }
     },
     wake() { for (const S of stops) wake1(S); },
