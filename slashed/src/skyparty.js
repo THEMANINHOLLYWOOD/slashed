@@ -380,10 +380,14 @@ export class SkyParty {
     const t = S.time, now = performance.now(), H = F.hud, fog = S.scene.fog ? S.scene.fog.density : null;
     if (this.swap) this.applySky(S, F, K);
     const out = !!(H.passing && H.passing());
+    // A ring race on (race.js, F.race): whoever races is its to draw, name and place on the compass, and where they
+    // are goes through it, so here they stand down (else each would fly twice) and so do your own positions while
+    // you race. Whoever watches it, or has left it, is the party's here as before.
+    const R = F.race && F.race.byId ? F.race : null;
 
     // ---- where you are, for the others in the sky (only while there is someone real to see it)
     this.sendT -= dt;
-    if (this.sendT <= 0 && this.humans()) {
+    if (this.sendT <= 0 && this.humans() && !(R && R.my)) {
       this.sendT = BEAT;
       const M = this.atMsg || (this.atMsg = { t: 'at', w: '', p: [0, 0, 0], a: [0, 0, 0], s: 0 });
       M.w = this.w; M.p[0] = r2(F.p.x); M.p[1] = r2(F.p.y); M.p[2] = r2(F.p.z); M.a[0] = r2(F.psi); M.a[1] = r2(F.th); M.a[2] = r2(F.ph); M.s = r2(F.speed);
@@ -416,9 +420,10 @@ export class SkyParty {
         if (G && G.list) for (const C of G.list) if (C.on && C.u > 0.05) shove(p.show.p, C.g.position, 4);
         p.dodge.lerp(v3, damp(6, dt));
       }
-      const here = !p.gone && p.show.ok && p.w === this.w;
+      const racer = R && R.byId.get(p.id), racing = !!(racer && !racer.spect && !racer.gone);
+      const here = !p.gone && !racing && p.show.ok && p.w === this.w;
       const was = p.u;
-      p.u = clamp(p.u + (here ? dt / 0.6 : -dt / 0.5));
+      p.u = racing ? 0 : clamp(p.u + (here ? dt / 0.6 : -dt / 0.5));          // (gone at once into a race: never two)
       // (in a breath of sparks, not out of nowhere)
       if (was === 0 && p.u > 0) for (let k = 0; k < 16; k++) K.fire.spark(p.show.p.x, p.show.p.y, p.show.p.z, (Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 2, (Math.random() - 0.5) * 2.4, 0.7 + Math.random() * 0.5, 0.16);
     }
