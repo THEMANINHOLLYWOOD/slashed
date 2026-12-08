@@ -163,6 +163,12 @@ export class Lens {
     ways.setAttribute('role', 'group');
     ways.setAttribute('aria-label', 'Things to ask');
     dock.insertBefore(ways, bar);
+    // Behind it all while it is open, the page goes soft toward the foot of the screen (lens.css .dock-veil).
+    const veil = document.createElement('div');
+    veil.className = 'dock-veil';
+    veil.setAttribute('aria-hidden', 'true');
+    veil.innerHTML = '<i></i>'.repeat(6);
+    dock.insertBefore(veil, dock.firstChild);
     const places = this.places = document.createElement('nav');
     places.className = 'dock-places';
     places.setAttribute('aria-label', 'Go to');
