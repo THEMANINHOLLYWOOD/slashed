@@ -40,6 +40,7 @@ const FOG = 0x1a1d24;                      // the haze along the horizon: the fa
 const MOON = new THREE.Vector3(-0.55, 0.3, -0.78).normalize();
 const BOLTS = 48, RATE = 9, BOLT_V = 72;
 const DRAFT = 0.25;                        // in one of the crew's wake, this much faster than cruising (ghosts.js)
+const BAND = ['.fl-head', '.fl-acts', '.agb-row'];   // the HUD's pieces along the top the crew keep clear of (ghosts.js)
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -1137,6 +1138,7 @@ export class Flight {
     this.keys = new Set();
     this.mouse = { x: 0, y: 0, on: false };
     this.steer = null;                                   // a finger steering: where it went down
+    this.bandR = []; this.bandT = -1e9;                  // ghosts: the HUD's rects on the screen, and when they were measured
     const el = (this.el = document.createElement('div'));
     el.className = 'flight';
     el.setAttribute('aria-hidden', 'true');
@@ -1260,6 +1262,18 @@ export class Flight {
         clearTimeout(sayT); sayT = setTimeout(() => m.classList.remove('on'), sec * 1000);
       },
       busy: () => this.$.msg.classList.contains('on'),            // (a line of its own is up: the crew keep quiet)
+      // The flight's own lines along the top (the count, its controls, the agents' row under them) as rects on the
+      // screen, [x0, y0, x1, y1] each (CSS px): the crew keep their planes out from behind them (ghosts.js). Measured
+      // twice a second, not every frame.                                                                  (ghosts)
+      band: () => {
+        const now = performance.now();
+        if (now - this.bandT < 500) return this.bandR;
+        this.bandT = now;
+        const out = this.bandR;
+        out.length = 0;
+        for (const q of BAND) this.bandOf(this.el.querySelector(q), out);
+        return out;
+      },
       ret: (x, y, on, d = 0) => {
         this.follow();                                                   // ghosts: the talk's panel by its agent
         this.$.ret.style.transform = `translate(${x}px, ${y}px)`; this.$.ret.classList.toggle('on', on && this.on);
@@ -1302,6 +1316,13 @@ export class Flight {
         try { if (kind === 'ring') s.cut(0.11); else s.ui(kind); } catch (_) { /* a sound is never worth a frame */ }
       },
     };
+  }
+
+  /** One of the HUD's pieces as a rect on the screen, added to `out` (not when it is not shown). */
+  bandOf(el, out) {
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    if (r.width > 1 && r.height > 1) out.push([r.left, r.top, r.right, r.bottom]);
   }
 
   /** The mouse as the stick: how far off the middle of the screen it is, with a little dead ground in the middle. */

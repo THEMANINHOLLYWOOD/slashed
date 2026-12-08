@@ -27,7 +27,7 @@ import { Room } from './room.js';
 import { myName, spoof } from './party.js';
 import { crowd } from './crowd.js';
 import { Smoke } from './smoke.js';
-import { setPortals } from './portals.js';
+import { setPortals, underBand } from './portals.js';
 
 const sheet = document.createElement('link');
 sheet.rel = 'stylesheet';
@@ -728,7 +728,8 @@ export class SkyParty {
     const per = L.dist / f;
     const r = L.rect;
     r[0] = sx - L.w / 2; r[2] = sx + L.w / 2; r[3] = sy - 2; r[1] = sy - L.h;
-    let room = behind || out ? 0 : roomFor(r, W_, H_) * L.a;
+    const Hd = this.fl.hud, band = Hd && Hd.band ? Hd.band() : null;   // (flight.js: the HUD along the top, on screen)
+    let room = behind || out ? 0 : Math.min(roomFor(r, W_, H_), underBand(r, band)) * L.a;
     if (room > 0) {
       if (plane) room *= smooth(0.2, 1, apart(r, plane, 14, 9));
       if (msg) room *= smooth(0.2, 1, apart(r, msg, 24, 10));

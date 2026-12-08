@@ -337,6 +337,7 @@ export function stepPortals(PT, S, F, dt) {
   const G = F.K && F.K.ghosts, plane = G && G.planeRect ? G.planeRect : null;   // (ghosts.js: the plane on screen)
   const msg = Hd && Hd.busy && Hd.busy() ? MSG : null;
   if (msg) { MSG[0] = 0; MSG[1] = H_ * 0.23 - 6; MSG[2] = W_; MSG[3] = H_ * 0.23 + 46; }
+  const band = Hd && Hd.band ? Hd.band() : null;                       // (flight.js: the HUD along the top, on screen)
   PT.order.sort(PT.byDist);
   PT.words.length = 0;
   for (const P of PT.order) {
@@ -354,7 +355,7 @@ export function stepPortals(PT, S, F, dt) {
     if (plane && !behind && r[0] < plane[2] + 12 && r[2] > plane[0] - 12 && r[3] > plane[1] - 10 && r[1] < plane[3] + 10) want = Math.min(160, r[3] - (plane[1] - 10));
     P.lift = lerp(P.lift, want, damp(want > P.lift ? 14 : 4, dt));
     r[3] = sy + 10 - P.lift; r[1] = r[3] - h;
-    let room = behind ? 0 : roomFor(r, W_, H_) * smooth(175, 125, dist);
+    let room = behind ? 0 : Math.min(roomFor(r, W_, H_), underBand(r, band)) * smooth(175, 125, dist);
     if (msg) room *= smooth(0.2, 1, apart(r, msg, 24, 10));
     if (plane && !behind) room *= smooth(0.2, 1, apart(r, plane, 14, 9));   // (lifted as far as it goes and still on it)
     for (const w2 of PT.words) room *= smooth(0.1, 1, apart(r, w2.r, 24, 10));   // (a nearer name has the say)
@@ -375,6 +376,13 @@ export function stepPortals(PT, S, F, dt) {
 // layer over it, 0 … 1; how far apart two rects are, in steps of px across or py down.)
 const MSG = [0, 0, 0, 0];
 const roomFor = (r, W_, H_) => Math.min(smooth(8, 24, r[0]), smooth(8, 24, W_ - r[2]), smooth(62, 82, r[1]), smooth(88, 108, H_ - r[3]));
+/** Room for words at `r` (CSS px) under the HUD's pieces along the top (flight.js hud.band): none behind one, all of
+ *  it 8 px clear below. (skyparty.js too) */
+export function underBand(r, band) {
+  let room = 1;
+  if (band) for (const b of band) if (r[2] > b[0] - 8 && r[0] < b[2] + 8) room = Math.min(room, smooth(b[3] - 10, b[3] + 8, r[1]));
+  return room;
+}
 const apart = (r, b, px, py) => Math.max((b[0] - r[2]) / px, (r[0] - b[2]) / px, (b[1] - r[3]) / py, (r[1] - b[3]) / py);
 
 /** Off: the names go when the flight does. */

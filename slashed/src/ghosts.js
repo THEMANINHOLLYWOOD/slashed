@@ -74,11 +74,13 @@ const SLOT_SIDE = [1.2, 2.4], SLOT_BACK = [4.5, 2.6], SLOT_DOWN = 1.2;
 const CLEAR = 2.1;                // plane to flyer, middle to middle, at the least: 0.95 + 0.84 and a margin
 const CLEAR_CREW = 1.8;           // flyer to flyer: 0.84 + 0.84 and a margin
 const SPRING = 6;                 // how quickly one moves out of the plane's way (a critically damped spring, per s)
+const HUD_GAP = 14;               // the top of a flyer is held this far (CSS px) under the HUD along the top of the screen
+const HUD_AHEAD = 10;             // (or, rising over something, it goes on ahead of its place as far as this, m)
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
 const M4 = new THREE.Matrix4(), B3 = new THREE.Box3();
 const UP = new THREE.Vector3(0, 1, 0);
-const RIGHT = new THREE.Vector3(), NEAR1 = new THREE.Vector3(), GUN1 = new THREE.Vector3();
+const RIGHT = new THREE.Vector3(), NEAR1 = new THREE.Vector3(), GUN1 = new THREE.Vector3(), CAMUP = new THREE.Vector3(), CAMFW = new THREE.Vector3();
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** t as it is, up to most of L; past that, eased so it comes ever closer to L and never reaches it. */
@@ -261,6 +263,7 @@ function fresh(H, t0) {
   H.up = 0; H.say = 0; H.show = 0; H.clear = 1; H.lineClear = 0; H.ls = 0; H.held = 0; H.withA = 0; H.lift = 0; H.o = 0;
   H.sparked = false; H.folded = false; H.leaving = false; H.t0 = t0; H.g.visible = false; H.av.set(0, 0, 0); H.avV.set(0, 0, 0);
   H.rFig = null; H.placed = false; H.wake = 0;
+  H.hudPx = 0; H.hudA = 1; H.figUp = 30; H.figHW = 30;
 }
 
 /** Take-off: the formation stands round the plane where it starts, and each flyer gathers out of a spark. */
@@ -315,6 +318,39 @@ function syncAgents(G, F, start = false) {
   G.list.sort((p, q) => p.i - q.i);
 }
 
+/** Room for words at `r` (CSS px) under the HUD's pieces along the top (flight.js hud.band): none behind one, all of
+ *  it 8 px clear below. */
+function underBand(r, band) {
+  let room = 1;
+  if (band) for (const b of band) if (r[2] > b[0] - 8 && r[0] < b[2] + 8) room = Math.min(room, smooth(b[3] - 10, b[3] + 8, r[1]));
+  return room;
+}
+
+/** How far a flyer at (x, z), `y` high, rises to clear whatever stands there: a ring's rim, the pilot's canopy, a
+ *  portal's top or a flight of cards (eased in over the last metres before it). */
+function liftAt(K, F, x, z, y) {
+  let lift = 0;
+  for (const R of K.rings) {
+    const d = Math.hypot(x - R.c.x, z - R.c.z), w = smooth(10, 4.8, d);
+    if (w > 0) lift = Math.max(lift, (R.c.y + RING_R * RING_Y + 1.5 - y) * w);
+  }
+  if (F.bail && K.chute) {                                              // (chute: over the pilot's canopy, well clear)
+    const c = K.chute.rig.position, d = Math.hypot(x - c.x, z - c.z), w = smooth(9, 4, d);
+    if (w > 0) lift = Math.max(lift, (c.y + 2.5 - y) * w);
+  }
+  if (K.portals) for (const P of K.portals.list) {                      // (portals: over the top of one, well clear)
+    if (!P.dest) continue;
+    const d = Math.hypot(x - P.c.x, z - P.c.z), w = smooth(15, 7.5, d);
+    if (w > 0) lift = Math.max(lift, (P.topY + 2.2 - y) * w);
+  }
+  for (const cd of F.cards) {
+    if (cd.st !== 0) continue;
+    const d = Math.hypot(x - cd.c.x, z - cd.c.z), w = smooth(10.5, 5.2, d);
+    if (w > 0) lift = Math.max(lift, (cd.c.y + 2.8 - y) * w);
+  }
+  return lift;
+}
+
 /**
  * Each frame. Why none of them ever passes through another, or through the plane:
  *   · every one keeps its own slot in a formation, turned only about the vertical. Turning a set of points about one
@@ -325,7 +361,9 @@ function syncAgents(G, F, start = false) {
  *     the middle: `G.k`), more than a flyer's span plus both side-to-side drifts (1.3 + 2 × 0.35 m); the rows stand
  *     4.6 m or more apart along it, and however many fly (none to six), each keeps its own place;
  *   · anything else they do on their own is straight up or down (rising over a ring or a flight of cards ahead,
- *     keeping above the hills), which never brings two of them nearer across the ground;
+ *     keeping above the hills), which never brings two of them nearer across the ground; out from behind the HUD
+ *     along the top they go lower on the screen (down, or on ahead along the way while rising over something),
+ *     and should that ever bring two of them closer than CLEAR_CREW, they are set apart as below;
  *   · the formation keeps company with the plane but is its own: it can fall behind (Shift outruns it) or fly its own
  *     line, so the plane can come in among them. So each one also keeps out of the plane's way: out of the stretch
  *     the plane will fly in the next 1.2 s (and, while the guns are going, out of their line), by at least CLEAR,
@@ -404,8 +442,11 @@ export function stepGhosts(G, S, F, dt) {
   const W = S.w_ || 1280, Hh = S.h_ || 800, f = Hh / 2 / Math.tan(THREE.MathUtils.degToRad(S.camera.fov) / 2);
   // How much of a tag `r` (CSS px) the frame has room for: clear of its edges, and of the flight's own lines along the
   // top (the count) and the bottom (the hint).
-  const roomFor = (rc) => Math.min(smooth(10, 26, rc[0]), smooth(10, 26, W - rc[2]), smooth(64, 84, rc[1]), smooth(90, 110, Hh - rc[3]));
+  // (and of the HUD's pieces along the top, flight.js hud.band, where they reach lower: the agents' row on a phone)
+  const roomFor = (rc) => Math.min(smooth(10, 26, rc[0]), smooth(10, 26, W - rc[2]), smooth(64, 84, rc[1]), smooth(90, 110, Hh - rc[3]), underBand(rc, band));
   const right = RIGHT.setFromMatrixColumn(S.camera.matrixWorld, 0);
+  CAMUP.setFromMatrixColumn(S.camera.matrixWorld, 1); CAMFW.setFromMatrixColumn(S.camera.matrixWorld, 2).negate();
+  const band = F.hud && F.hud.band ? F.hud.band() : null;             // (flight.js: the HUD along the top, on screen)
   // The plane's next 1.2 s, and the guns' line while they are going.
   const fw = F.fw, firing = I.fire || I.burst > 0;
   const near0 = F.p, near1 = NEAR1.copy(F.p).addScaledVector(fw, Math.max(4, F.speed * 1.2));
@@ -415,25 +456,7 @@ export function stepGhosts(G, S, F, dt) {
     const a = H.at, ox = a[0] * G.kx + Math.sin(t * 0.62 + H.i * 1.9) * WEAVE, oz = a[2];
     const B = toWorld(ox, a[1] + Math.sin(t * 1.05 + H.i * 2.3) * BOB, oz, H.base);
     // Over whatever stands ahead: a ring (its rim) or a flight of cards, by rising before reaching it.
-    let lift = 0;
-    for (const R of K.rings) {
-      const d = Math.hypot(B.x - R.c.x, B.z - R.c.z), w = smooth(10, 4.8, d);
-      if (w > 0) lift = Math.max(lift, (R.c.y + RING_R * RING_Y + 1.5 - B.y) * w);
-    }
-    if (F.bail && K.chute) {                                            // (chute: over the pilot's canopy, well clear)
-      const c = K.chute.rig.position, d = Math.hypot(B.x - c.x, B.z - c.z), w = smooth(9, 4, d);
-      if (w > 0) lift = Math.max(lift, (c.y + 2.5 - B.y) * w);
-    }
-    if (K.portals) for (const P of K.portals.list) {                    // (portals: over the top of one, well clear)
-      if (!P.dest) continue;
-      const d = Math.hypot(B.x - P.c.x, B.z - P.c.z), w = smooth(15, 7.5, d);
-      if (w > 0) lift = Math.max(lift, (P.topY + 2.2 - B.y) * w);
-    }
-    for (const cd of F.cards) {
-      if (cd.st !== 0) continue;
-      const d = Math.hypot(B.x - cd.c.x, B.z - cd.c.z), w = smooth(10.5, 5.2, d);
-      if (w > 0) lift = Math.max(lift, (cd.c.y + 2.8 - B.y) * w);
-    }
+    const lift = liftAt(K, F, B.x, B.z, B.y);
     B.y += lift;
     H.liftY = lift;
     // (hAt is the map's; the plane already keeps above it: this keeps a flyer off a hill beside its path.)
@@ -459,6 +482,40 @@ export function stepGhosts(G, S, F, dt) {
     H.avV.addScaledVector(v3.copy(want).sub(H.av).multiplyScalar(SPRING * SPRING).addScaledVector(H.avV, -2 * SPRING), dt);
     H.av.addScaledVector(H.avV, dt);
     H.p.copy(B).add(H.av);
+    // Out from behind the flight's own lines along the top (flight.js hud.band: the count, its controls, the agents'
+    // row): a flyer that would stand behind one of them on the screen is held lower, by as much as it would reach into
+    // it and a margin, eased. (Measured from where it would be, not where it is held: nothing to chase.)
+    let need = 0;
+    if (band && band.length) {
+      v3.copy(H.p).project(S.camera);
+      if (v3.z < 1) {
+        const sx = (v3.x * 0.5 + 0.5) * W, top = (-v3.y * 0.5 + 0.5) * Hh - H.figUp;
+        for (const b of band) {
+          const across = Math.min(sx + H.figHW - b[0], b[2] - sx + H.figHW) + 16;   // (how far within it, across)
+          if (across > 0) need = Math.max(need, smooth(0, 20, across) * (b[3] + HUD_GAP - top));
+        }
+      }
+    }
+    H.hudPx = lerp(H.hudPx, Math.max(0, need), damp(need > H.hudPx ? 14 : 2.5, dt));
+    if (H.hudPx > 0.05) {
+      // (Rising over a ring, a portal or the cards it cannot go lower: it goes on ahead instead, as far as HUD_AHEAD,
+      // where the same height stands lower on the screen, and over whatever stands there too. In between, some of each.
+      // Whatever is still left behind the HUD fades there: see hudA.)
+      const k = smooth(0.1, 0.8, lift);
+      if (k < 1) H.p.addScaledVector(CAMUP, -H.hudPx * (1 - k) * S.camera.position.distanceTo(H.p) / f);
+      if (k > 0) {
+        // (s metres along the heading moves it fA.CAMUP up and fA.CAMFW deeper in the lens's view; s is what brings
+        // f y / depth down by dn pixels)
+        v3.copy(H.p).applyMatrix4(S.camera.matrixWorldInverse);
+        const dz = -v3.z, py = (v3.y * f) / Math.max(dz, 0.5), dn = H.hudPx * k;
+        const den = (py - dn) * fA.dot(CAMFW) - f * fA.dot(CAMUP);
+        if (dz > 0.5 && py > dn + 2 && den > 1) {
+          H.p.addScaledVector(fA, Math.min(HUD_AHEAD, (dz * dn) / den));
+          const l2 = liftAt(K, F, H.p.x, H.p.z, B.y - lift);
+          if (l2 > lift) H.p.y += l2 - lift;
+        }
+      }
+    }
   }
   // Should anything still have brought two of them, or one and the plane, too close: set apart, on the spot.
   for (let i = 0; i < G.list.length; i++) {
@@ -531,7 +588,20 @@ export function stepGhosts(G, S, F, dt) {
     H.rFig = u > 0.05 ? rectOf(H.box, H.g.matrixWorld, S.camera, W, Hh, H.rFigA) : null;
     const rc = H.rFig;
     H.edge = rc ? smooth(-6, 30, Math.min(rc[0], W - rc[2], rc[1], Hh - rc[3])) : 0;
-    H.mat.opacity = 0.85 * u * H.edge;
+    // (and still behind the HUD along the top, before the move out from behind it has caught up, or with no room left
+    // to move: it fades there, by how far it reaches up into it. Its reach above its middle and half its width, on
+    // screen, are what that move measures it by next frame.)
+    H.hudA = 1;
+    if (rc) {
+      v3.copy(H.p).project(S.camera);
+      const cx = (v3.x * 0.5 + 0.5) * W, cy = (-v3.y * 0.5 + 0.5) * Hh;
+      H.figUp = Math.max(0, cy - rc[1]); H.figHW = Math.max(cx - rc[0], rc[2] - cx, 0);
+      if (band) for (const b of band) {
+        if (rc[2] <= b[0] || rc[0] >= b[2]) continue;
+        H.hudA = Math.min(H.hudA, 1 - smooth(2, 18, b[3] - rc[1]));
+      }
+    }
+    H.mat.opacity = 0.85 * u * H.edge * H.hudA;
     // Smoke off the tail (smoke.js): the wake there is to be caught.
     if (K.smoke) {                                                             // smoke
       if (u > 0.3) { v3.set(0, H.mid.y, H.box.max.z).applyMatrix4(H.g.matrixWorld); K.smoke.puff(1 + H.i, v3.x, v3.y, v3.z, clamp((speedA - 6) / 8, 0, 1)); }
