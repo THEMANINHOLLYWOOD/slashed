@@ -72,6 +72,7 @@ body[data-view="party"] .slash-btn .mn-badge, body[data-view="party"] .mn-box { 
 }
 .slash-menu.open .mn { transform: none; opacity: 1; filter: none; visibility: visible; pointer-events: auto; transition: transform .62s var(--spring), opacity .3s var(--ease), filter .4s var(--ease); }
 .mn-in {
+  position: relative;   /* (what is in it is measured from it: menu.js keep) */
   flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 16px 22px 14px;
   /* A long list fades into the foot instead of being cut by its line. */
   -webkit-mask: linear-gradient(#000 calc(100% - 20px), transparent); mask: linear-gradient(#000 calc(100% - 20px), transparent);

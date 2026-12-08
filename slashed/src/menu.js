@@ -147,6 +147,26 @@ export class Menu {
     const t = document.createElement('div');
     t.innerHTML = this.drawParty(m.party, true);
     el.replaceWith(t.firstElementChild);
+    if (this.body.scrollTop < 2) this.keep();
+  }
+
+  /**
+   * A heading never stands alone at the foot of the panel with its rows under the fold, where it reads as a heading
+   * over nothing: if less than half its first row would show above the fade, it goes down under the fold with them
+   * (the panel scrolls to it). Measured in layout (offsetTop), so the opening's movement does not count.
+   */
+  keep() {
+    const B = this.body, H = B.clientHeight, FADE = 20;
+    const heads = B.querySelectorAll('.mn-k, .mn-pty-k');
+    for (const h of heads) h.style.marginTop = '';
+    if (B.scrollHeight <= H + 1) return;
+    const top = (el) => { let y = 0; for (let e = el; e && e !== B; e = e.offsetParent) y += e.offsetTop; return y; };
+    for (const h of heads) {
+      const next = h.nextElementSibling, row = next && (next.tagName === 'OL' ? next.firstElementChild : next);
+      if (!row) continue;
+      const y = top(h);
+      if (y < H && top(row) + row.offsetHeight / 2 > H - FADE) h.style.marginTop = `${parseFloat(getComputedStyle(h).marginTop) + H - y + 2}px`;
+    }
   }
 
   /** While a party is on, a thin ring in your ink round the slash ({ ink: 'r,g,b', n }); null: none. */
@@ -188,6 +208,7 @@ export class Menu {
     // The place you are is in view.
     const on = this.body.querySelector('.mn-it.on');
     this.body.scrollTop = 0;
+    this.keep();
     if (on && innerWidth > 640) on.scrollIntoView({ block: 'nearest' });   // (on a phone the menu opens at its head: what can be done here comes first)
   }
 
