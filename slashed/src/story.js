@@ -734,7 +734,8 @@ export class Story {
       // In Spatial a hand on the room is someone looking about, not asking for the next chapter: nothing is skipped
       // (the year still goes on by itself, and the slashes along the top or the keys move it on).
       if (document.body.classList.contains('spatial')) { this.touched(1.6); return; }
-      if (this.atIndex) { if (e.clientX < r.clientWidth * 0.28) this.go(this.list.length - 1); return; }
+      // On the last screen a tap beside the cases turns the arc one case that way (it goes round, so for ever).
+      if (this.atIndex) { const x = e.clientX / r.clientWidth; if (x < 0.28) this.turnCases(-1); else if (x > 0.72) this.turnCases(1); return; }
       if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.next();
     });
     r.addEventListener('pointercancel', () => { down = null; release(); });
@@ -769,7 +770,9 @@ export class Story {
       if (!this.active || this.diving || this.overlay || document.querySelector('.sheet-backdrop') || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'd' || k === 's' || (k === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
+      // On the last screen, left and right turn the arc of cases (round and round); up goes back into the reel.
+      if (this.atIndex && (k === 'ArrowRight' || k === 'd' || k === 'ArrowLeft' || k === 'a')) { e.preventDefault(); this.turnCases(k === 'ArrowRight' || k === 'd' ? 1 : -1); }
+      else if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'd' || k === 's' || (k === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
       else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'a' || k === 'w') { e.preventDefault(); this.prev(); }
       else if (k === 'Escape') this.cb.onClose();
       else if (/^[0-9]$/.test(k)) {
@@ -1110,7 +1113,7 @@ export class Story {
   shots(Y, type = null) {
     const list = chapters(Y, { type }).filter((c) => VIEW[c.id]);
     return [...list.map((c) => VIEW[c.id].shot(c, Y)),
-      ['cases', { year: Y.year, at: 0, items: caseItems(list) }]];
+      ['cases', { year: Y.year, at: 0, items: caseItems(list), loop: true }]];
   }
 
   open(Y, { at = null, type = null } = {}) {
@@ -1425,9 +1428,11 @@ export class Story {
       const at = this.pickAt ?? Math.max(0, this.list.findIndex((x) => x.id === 'standing'));
       this.showPick(at);
       this.fit(el);                                          // tells the grid how many rows it has
+      // It goes round: past the last chapter is the first again, either way, for as long as they keep swiping.
       this.setShot(['cases', {
         year: this.Y.year, at,
         items: caseItems(this.list),
+        loop: true,
       }], el, wait);
       this.cb.onMood && this.cb.onMood(0.05);
       this.caption = null;
@@ -1507,6 +1512,16 @@ export class Story {
       if (r > l) ink = { l: (l - box.left) / W, t: (t - box.top) / H, r: (r - box.left) / W, b: (b - box.top) / H };
     }
     return { top: top / H, bottom: bottom / H, ink };
+  }
+
+  /**
+   * The last screen's arc of cases turned `d` cases along. (cases.js comes with the stage, after the page: it is
+   * asked for here rather than imported, so the reel's words never wait for the 3D to load.)
+   */
+  turnCases(d) {
+    const S = this.stage;
+    if (!S || S.shotName !== 'cases') return;
+    import('./cases.js').then(({ caseStep }) => { if (this.atIndex && this.stage === S) caseStep(S, d); });
   }
 
   next() {
