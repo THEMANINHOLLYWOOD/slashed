@@ -1,0 +1,62 @@
+/* Slashed — the stop games played by more than two (src/duogames.js; the game's own look is in duo.css).
+
+   The board: everyone's name and score in a row under the game's name, the lead first; a chip slides to its place
+   when the order changes. The end: the verdict, and under it the ranking, one line after another. */
+
+.jg-board {
+  position: relative; width: min(372px, calc(100vw - 24px)); height: 46px; margin: 2px 0 0;
+}
+.jg-p {
+  position: absolute; left: 0; top: 0; width: calc(100% / var(--n)); display: grid; justify-items: center; gap: 6px;
+  transform: translate3d(calc(var(--i, 0) * 100%), 0, 0); transition: transform .7s var(--ease-io), opacity .5s var(--ease);
+}
+.jg-p b {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 500 9.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: rgb(var(--c));
+}
+.jg-p i {
+  display: inline-block; font: 400 clamp(20px, 6vw, 30px)/1 var(--display); font-style: normal; letter-spacing: -.02em;
+  color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; transition: color .5s var(--ease);
+}
+.jg-p.me i { color: var(--ink); }
+.jg-p.lead i { color: var(--gold-hi); text-shadow: 0 0 22px rgba(var(--glow), .45); }
+/* The lead: a hairline under its name. */
+.jg-p::after {
+  content: ""; position: absolute; left: 50%; top: 13px; width: 18px; height: 1px; margin-left: -9px; background: rgb(var(--c));
+  opacity: 0; transform: scaleX(.2); transition: opacity .5s var(--ease), transform .7s var(--ease);
+}
+.jg-p.lead::after { opacity: .8; transform: none; }
+.jg-p.gone { opacity: .35; }
+.jg-p i.bump { animation: jg-bump .6s var(--spring); }
+
+/* Sudden death: the clock's bar runs in the hand's own white. */
+.jg.sd .jg-time b { background: linear-gradient(90deg, rgba(255, 255, 255, .4), #fff); }
+
+/* The ranking under the verdict. */
+.jg-rank {
+  position: absolute; left: 0; right: 0; top: calc(50% + clamp(34px, 7vw, 56px)); margin: 0 auto; padding: 0;
+  width: min(300px, calc(100vw - 64px)); list-style: none; pointer-events: none; display: grid; gap: 9px;
+}
+.jg-rank li {
+  display: grid; grid-template-columns: 22px 1fr auto; align-items: baseline; gap: 12px; opacity: 0;
+  font: 500 11px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2);
+}
+.jg.done .jg-rank li { animation: jg-rank .9s var(--ease) both; animation-delay: calc(.45s + var(--k) * 90ms); }
+.jg-rank span { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.jg-rank b { font-weight: 500; color: rgb(var(--c)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.jg-rank i { font: 400 22px/1 var(--display); font-style: normal; letter-spacing: -.01em; color: var(--ink); text-transform: none; font-variant-numeric: lining-nums tabular-nums; }
+.jg-rank li.win i { color: var(--gold-hi); }
+.jg-rank li.gone { opacity: .35; }
+.jg-rank em { grid-column: 2 / 4; margin-top: -3px; font: 500 8.5px/1 var(--mono); font-style: normal; letter-spacing: .16em; color: var(--ink-3); }
+@keyframes jg-rank { 0% { opacity: 0; transform: translate3d(0, 8px, 0); filter: blur(6px); } 100% { opacity: 1; transform: none; filter: none; } }
+/* (the verdict sits a little higher to leave the ranking its room) */
+.jg.done .jg-call { padding-bottom: clamp(70px, 16vh, 150px); }
+
+/* Watching (arrived mid-game): nothing to throw, the court a touch quieter. */
+.jg.watch { cursor: default; }
+
+@media (prefers-reduced-motion: reduce) {
+  .jg-p { transition: opacity .3s linear; }
+  .jg-p i.bump { animation: none; }
+  .jg.done .jg-rank li { animation: none; opacity: 1; }
+}
