@@ -583,6 +583,7 @@ export class Journey {
     clearTimeout(this.arriveT);
     if (arrive) this.arriveT = setTimeout(() => this.root.classList.remove('arriving'), 4200);
     if (this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos, arrive, type: this.type });
+    if (this.cb.onOpen) this.cb.onOpen(this);     // (a shared ride, duo.js)
   }
 
   close() {
@@ -772,6 +773,7 @@ export class Journey {
     // (`rate` is how fast its clock runs: 1, more when hurried, down to nothing while a hand holds the train.)
     this.move = { from: this.goal, to: i, t: 0, dur: dur || clamp(1.8 + Math.abs(i - this.goal) * 5.2, 1.2, 9), rate: 1, fast: 1 };
     this.mark();
+    if (this.cb.onGo) this.cb.onGo(i);            // (a shared ride, duo.js: the other train goes too)
   }
   /** How many pages the stop the train is at has. */
   get pages() { const s = this.stops[this.at]; return s && s.pages ? s.pages.length : 1; }
@@ -1079,7 +1081,7 @@ export class Journey {
     }
 
     // Arrived and untouched, a page holds, then turns by itself; after the last, the train moves on.
-    const settled = !this.move && !this.down && !held && !this.out && !away && !this.drive && !this.overlay && off < 0.012 && landed && !this.fact;   // (overlay: the menu or Ask is open)
+    const settled = !this.move && !this.down && !held && !this.out && !away && !this.drive && !this.overlay && !this.waitFor && off < 0.012 && landed && !this.fact;   // (overlay: the menu or Ask is open; waitFor: the other rider, duo.js)
     const D = this.pg ? DWELL2 : DWELL, np = this.pages;
     if (settled && this.dwell < D && !(S && S.reduced)) {
       this.dwell = Math.min(D, this.dwell + dt);

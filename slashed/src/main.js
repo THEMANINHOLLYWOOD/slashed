@@ -15,6 +15,8 @@ import { Hub, shelfData, typePiece } from './hub.js';
 import { Party, myName, setMyName, NAME_MAX, savedGames, partyFacts } from './party.js';
 import { chapters } from './chapters.js';
 import { Journey, stopsFor } from './journey.js';
+// Story, ridden by two (duo.js, duorail.js, duogames.js, duo.css). Remove the lines marked "duo" and it rides alone.
+import { Duo } from './duo.js';
 import { openShare } from './share.js';
 import { fontsReady } from './util.js';
 import { Sound } from './sound.js';
@@ -141,6 +143,8 @@ const journey = new Journey($('#journey'), {
   // (With a stop's piece: that stop, drawn from the stage. Without: the year's poster.)
   onReel: () => startReel(), onParty: () => showParty(), onShare: (piece) => share(null, piece || null),
 });
+// Ride together: a link puts someone on the same ride, on a second line laid beside yours (src/duo.js).   (duo)
+const duo = new Duo(journey, { stage: () => stage, sfx, year: () => getYear(state.year) });
 // Party and Story reach the rest of the year from the slash menu too.
 party.cb.onReel = () => startReel();
 party.cb.onStory = () => showJourney();
@@ -151,9 +155,9 @@ keepViewport({ onSize: () => { if (stage) stage.resize(); blade.resize(); party.
 
 // The one control on the reel, Story and the party: a slash in the top-right corner (src/menu.js).
 const menu = new Menu($('#app'));
-const MENUS = { story: () => story.menuModel(), journey: () => journey.menuModel(), party: () => party.menuModel() };
+const MENUS = { story: () => story.menuModel(), journey: () => duo.menu(journey.menuModel()), party: () => party.menuModel() };
 // The name you go by heads the menu everywhere, and can be changed there.
-menu.you = { get: myName, set: (v) => { setMyName(v); party.renamed(); }, max: NAME_MAX };
+menu.you = { get: myName, set: (v) => { setMyName(v); party.renamed(); duo.renamed(); }, max: NAME_MAX };
 // While the menu has the screen the picture steps back a little (on a phone, where the menu is the whole screen),
 // or aside (where it is a panel on the right), and comes back as it closes.
 menu.onToggle = (open) => {
@@ -254,7 +258,7 @@ function show(view) {
   stageEl.classList.toggle('on', !!stage && view !== 'hub');
   if (view !== 'story') story.close();
   if (view !== 'party') party.close();
-  if (view !== 'journey') journey.close();
+  if (view !== 'journey') { duo.close(); journey.close(); }
   if (view === 'intro') {
     intro.classList.remove('cut', 'named');
     if (stage) stage.go('pack', { year: state.year });
@@ -569,7 +573,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     hub.ring = hubRing;                               // the overview's shelves are turned and opened through it
     if (state.view === 'hub') hubRing.show($('#hub .ring-art'));
     if (state.view === 'intro') { stage.go('pack', { year: state.year }); blade.arm(true); }
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, dunes, blade, state, xr, share, sfx, year: () => getYear(state.year) };
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, duo, dunes, blade, state, xr, share, sfx, year: () => getYear(state.year) };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {
@@ -608,7 +612,7 @@ function frame(now) {
       }
       if (state.view === 'story') story.tick(dt);
       else if (state.view === 'party') party.tick(dt);
-      else if (state.view === 'journey') { journey.tick(dt); sfx.ride(journey.rolling); }
+      else if (state.view === 'journey') { journey.tick(dt); duo.tick(dt); sfx.ride(journey.rolling); }
       else if (state.view === 'hub') { hub.tick(t, dt); if (hubRing) hubRing.tick(dt); }
     }
   } catch (err) {
@@ -621,7 +625,15 @@ requestAnimationFrame(frame);
 detectXR();
 
 // Deep links: ?view=hub | reel | space | party | story, ?at=<chapter id>, ?type=<type id>, ?room=<a live party>
-if (params.get('room') || params.get('join')) {
+// (?view=story&room=<a ride>: someone's shared ride, from ride/. Get on it.)   (duo)
+if (params.get('view') === 'story' && /^[a-z0-9]{6,12}$/.test(params.get('room') || '')) {
+  const ride = params.get('room');
+  const url = new URL(location.href);
+  url.searchParams.delete('room');
+  history.replaceState(null, '', url);
+  showJourney();
+  duo.join(ride);
+} else if (params.get('room') || params.get('join')) {
   // A party link: sit down at that table (room.js), then tidy the address bar. (`join` is the old kind of link,
   // which carried a player rather than a room: it opens the party.)
   const room = /^[a-z0-9]{6,12}$/.test(params.get('room') || '') ? params.get('room') : null;

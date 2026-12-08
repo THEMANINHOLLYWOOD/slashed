@@ -9,6 +9,7 @@ of its own. Each of these is a few tags and one line of script: the crawler stop
 sent straight on to the app with the link's own query kept (a party invite carries who asked in ?join=).
 
     party/            "Let's Slash": a party invite          -> ../?join=...   (or ../?view=party)
+    ride/             "Ride with me": a shared Story          -> ../?room=...&view=story
     t/<type>/         one of the six types                   -> ../../?type=<type>&at=standing
     c/<chapter>/      one chapter of the reel                -> ../../?at=<chapter>
 
@@ -139,6 +140,13 @@ def main():
         alt="Let’s Slash: a Slash card engraved with a party invitation.",
         send="if (!q.has('join')) q.set('view', 'party');", plain="view=party", open="Open the party",
     )]
+    made.append(write(
+        "ride", image="og",
+        title="Ride with me",
+        desc="My year on Slash, by train. Ride it beside me: your numbers on your own track.",
+        alt="Slashed: a Slash card on a dark page.",
+        send="q.set('view', 'story');", plain="view=story", open="Open the ride",
+    ))
     for i, (name, rule) in types().items():
         made.append(write(
             f"t/{i}", image=f"og-type-{i}",

@@ -32,15 +32,18 @@ const load = () => (lib || (lib = import(LIB).then((m) => m.Peer || (m.default &
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('');
 
-export const roomLink = (name) => {
-  const url = new URL('party/', new URL('.', location.href));
+export const roomLink = (name, path = 'party/') => {
+  const url = new URL(path, new URL('.', location.href));
   url.searchParams.set('room', name);
   return url.toString();
 };
 
 export class Room {
-  constructor(cb) {
+  /** (`opts`: another kind of room, with names of its own: { prefix, keep }. Story's shared ride is one, duo.js.) */
+  constructor(cb, opts = {}) {
     this.cb = cb;
+    this.prefix = opts.prefix || PREFIX;
+    this.keepKey = opts.keep || KEEP;
     this.peer = null;
     this.conns = new Map();                     // host: guest id → connection
     this.hub = null;                            // guest: the connection to the host
@@ -87,10 +90,10 @@ export class Room {
     const Peer = await load();
     this.isHost = true;
     let name = '';
-    try { name = localStorage.getItem(KEEP) || ''; } catch (_) { /* private mode */ }
-    if (!/^[a-z0-9]{6,12}$/.test(name)) { name = rand(); try { localStorage.setItem(KEEP, name); } catch (_) { /* fine */ } }
+    try { name = localStorage.getItem(this.keepKey) || ''; } catch (_) { /* private mode */ }
+    if (!/^[a-z0-9]{6,12}$/.test(name)) { name = rand(); try { localStorage.setItem(this.keepKey, name); } catch (_) { /* fine */ } }
     const open = (id) => new Promise((resolve, reject) => {
-      const peer = new Peer(PREFIX + id, { debug: 0 });
+      const peer = new Peer(this.prefix + id, { debug: 0 });
       const fail = (err) => { peer.destroy(); reject(err); };
       peer.once('open', () => { peer.off('error', fail); resolve(peer); });
       peer.once('error', fail);
@@ -100,7 +103,7 @@ export class Room {
       // The name is in use (this room is already open in another tab, or the server still holds it): a fresh one.
       if (!err || err.type !== 'unavailable-id') throw err;
       name = rand();
-      try { localStorage.setItem(KEEP, name); } catch (_) { /* fine */ }
+      try { localStorage.setItem(this.keepKey, name); } catch (_) { /* fine */ }
       this.peer = await open(name);
     }
     if (this.closed) { this.peer.destroy(); throw new Error('closed'); }
@@ -183,7 +186,7 @@ export class Room {
     await this.awake();
     if (this.closed) throw new Error('closed');
     return new Promise((resolve, reject) => {
-      const conn = this.peer.connect(PREFIX + this.name, { reliable: true, serialization: 'json' });
+      const conn = this.peer.connect(this.prefix + this.name, { reliable: true, serialization: 'json' });
       if (!conn) return reject(new Error('offline'));
       let settled = false;
       const fail = (err) => {

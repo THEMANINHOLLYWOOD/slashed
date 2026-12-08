@@ -2310,7 +2310,7 @@ function follow(S, st, i, tall) {
   const el = clamp(lerp(need + 2, Math.max(need + 2, 20), near), 16, 54);
   const free = (D, e) => {
     const ce = Math.cos(e / DEG), cx = w.x + D * Math.sin(th / DEG) * ce, cy = fy + D * Math.sin(e / DEG), cz = w.z + D * ct * ce;
-    if (cz > -0.5 && cz < 0.5 && cy < 1.0 && cx > tx - 1.95 && cx < tx + 1.95) return false;
+    if (cz > -0.5 && cz < (st.front ? st.front - 0.1 : 0.5) && cy < 1.0 && cx > tx - 1.95 && cx < tx + 1.95) return false;   // (st.front: a second line beside this one, duorail.js)
     for (const q of st.tops[i]) if (cx > q.x0 - X - 0.25 && cx < q.x1 - X + 0.25 && cz > q.z - 0.3 && cz < q.z + 0.4 && cy < q.h + 0.3) return false;
     return true;
   };
@@ -2531,6 +2531,7 @@ function dropKit(S, st) {
   const K = st.K;
   // The stacks' faces are the stage's own card: take the mountain out before the paper is thrown away.
   // (Materials are dropped, not disposed, so that their programs are still there the next time: kit.js `disposeTree`.)
+  if (st.extras) { for (const e of st.extras) if (e.drop) e.drop(); st.extras = null; st.front = 0; st.footPad = 0; }
   if (st.hill) { K.root.remove(st.hill.mesh); st.hill.mesh.geometry.dispose(); st.hill.mesh.dispose(); }
   S.world.remove(K.root);
   disposeTree(K.root, true);
@@ -2539,6 +2540,10 @@ function dropKit(S, st) {
 
 // The night paper and how a sheet of it is printed, for anything else folded in the same stock (flight.js).
 export { C as PAPER, paperTex, fibre };
+// What another file needs to lay more of the line into this world (duorail.js: the second line of a shared ride). Each
+// thing it adds goes in `st.extras` ({ update(S, st, dt), drop() }), is stepped with the train and is dropped with the
+// world. Nothing here depends on it: without that file the ride is as it was.
+export const RAILKIT = { buildTrain, lean, formAt, deckAt, girderAt, parapetAt, underAt, between, rel, ballastTex, timberTex, girderTex, PAPER: C, GAP, LEVEL, GAUGE, DECK, SLEEPER, WHEEL, PIER, PARAPET, GIRDER, JOINT, CORRIDOR };
 
 export const rails = {
   // A miniature: a narrow band of the frame is sharp, the rest falls away.
@@ -2705,6 +2710,7 @@ export const rails = {
       r.cross.position.set(xh, ax, r.cross.position.z);
     }
     st.cars[0].updateMatrixWorld();
+    if (st.extras) for (const e of st.extras) e.update(S, st, dt);    // more of the line, laid by another file (RAILKIT)
 
     // Where the train is decides which cards should stand; each then takes its
     // own time to get there, so a fast scrub still folds softly and a card caught
@@ -2905,8 +2911,8 @@ export const rails = {
           top = Math.min(top, S.project(q[0], q[1], q[2], P).y);
         }
         const need = (st.cap * S.h_ + 14 - top) / half;                  // + sink further, − room to rise again
-        const q = rel(at, clamp(x - f.stop * GAP, -LEVEL, LEVEL), 0, CORRIDOR);
-        const room = (S.h_ - 34 - S.project(q[0], q[1], q[2], P).y) / half;  // how far the track can still sink
+        const q = rel(at, clamp(x - f.stop * GAP, -LEVEL, LEVEL), 0, st.front || CORRIDOR);
+        const room = (S.h_ - (st.footPad || 34) - S.project(q[0], q[1], q[2], P).y) / half;  // how far the track can still sink (st.front, st.footPad: a second line, and a bar under it)
         fit = clamp(st.fit + (need > room ? (need - room) * 0.5 : need < 0 ? need * 0.5 : 0), 0, 0.42);
         want = fit > 0.002 && need < 0 ? st.drop : clamp(st.drop + Math.min(need, room), 0, 0.3);
       };
