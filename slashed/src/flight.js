@@ -12,7 +12,8 @@
 // Removable: delete this file, fly.js and flight.css, and the lines in main.js and story.js marked "flight".
 // The person's agents flying along are ghosts.js (its lines here are marked "ghosts"; who they are comes from agents.js
 // and talking to them from agentchat.js, both fetched with the flight and both optional); the smoke trails are
-// smoke.js ("smoke"); fire, and what a shot does to the world it hits, blaze.js ("blaze").
+// smoke.js ("smoke"); fire, and what a shot does to the world it hits, blaze.js ("blaze"); the rivers, their falls
+// and their tarns, water.js ("water").
 // Nothing else knows it is here (scene.js only skips its Spatial seat while `S.flying` is set).
 
 import * as THREE from 'three';
@@ -26,6 +27,7 @@ import { makeGhosts, resetGhosts, stepGhosts, crewOnLine, CREW_SIZE } from './gh
 import { getYear } from './data.js';                                 // ghosts: whose agents fly
 import { Smoke } from './smoke.js';                                   // smoke: the trails off the plane and the crew
 import { Blaze, Scorch, FLAME, FIRE, VAPOUR, PLAIN } from './blaze.js'; // blaze: fire, sparks, splashes, scorch
+import { waterMap, Water } from './water.js';                         // water: the rivers, the falls, the tarns
 
 const RINGS = 10, FLOCKS = 6, PER = 4, CARDS = FLOCKS * PER;
 const CRUISE = 8.5, BOOST = 14;            // units a second
@@ -44,13 +46,17 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const deg = THREE.MathUtils.radToDeg;
 const TINT = new THREE.Color(), HIT = { T: null, u: 1 };
 
-/** The ground: low folded hills, and mountains standing round the edge of the map. */
-function hAt(x, z) {
+/** The ground as it was folded: low hills, and mountains standing round the edge of the map. */
+function baseAt(x, z) {
   const r = Math.hypot(x, z);
   return Math.max(0.2, 2.2 + 2.4 * Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.04 - 0.7) + 1.3 * Math.sin(x * 0.11 + z * 0.07) + 0.8 * Math.cos(z * 0.13 - x * 0.05)
     + 1.1 * Math.sin(x * 0.23 + 0.4) * Math.cos(z * 0.21 - 1.2))
     + 17 * smooth(84, 150, r) * (0.62 + 0.38 * Math.sin(Math.atan2(z, x) * 5 + r * 0.05));
 }
+// The rivers are laid down the valleys once, from that ground, and cut into it (water.js).                      (water)
+const WATER = waterMap(baseAt);
+/** The ground: those hills and mountains, with the rivers' channels, gorges and tarns cut into them. */
+function hAt(x, z) { return WATER.cut(x, z, baseAt(x, z)); }
 
 /** The loop the rings stand on: round the middle of the map, swelling in and out and rising and falling. */
 function course(a, out = new THREE.Vector3()) {
@@ -103,6 +109,7 @@ function makeKit(S) {
   // One pool of light for all of it (blaze.js): 1200 at most on a phone, 3000 otherwise; and the marks shots leave.
   K.fire = new Blaze(K.root, { touch: matchMedia('(pointer: coarse)').matches, reduced: S.reduced });   // blaze
   K.scorch = new Scorch(K.root, 28);                                                                   // blaze
+  K.water = new Water(K.root, WATER, { touch: matchMedia('(pointer: coarse)').matches, reduced: S.reduced, moon: MOON });   // water
   K.bolts = bolts(K);
   K.ghosts = makeGhosts(K, S);                                         // ghosts
   K.smoke = new Smoke(K.root, 1 + CREW_SIZE, { reduced: S.reduced });  // smoke: the plane's, then one for each of the crew
@@ -111,7 +118,8 @@ function makeKit(S) {
 
 /** The map: one sheet of graphite card folded into hills, a scatter of paper pines, and a few far clouds. */
 function ground(K) {
-  const geo = new THREE.PlaneGeometry(340, 340, 85, 85).rotateX(-Math.PI / 2);
+  // (2.5 m between its points: fine enough for a river's banks to fold down into its channel. water)
+  const geo = new THREE.PlaneGeometry(340, 340, 136, 136).rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i++) pos.setY(i, hAt(pos.getX(i), pos.getZ(i)));
   geo.computeVertexNormals();
@@ -135,7 +143,7 @@ function ground(K) {
   let n = 0, top = 0;
   for (let i = 0; i < 900 && n < 220; i++) {
     const a = rnd(i, 3) * TAU, r = 12 + rnd(i, 4) * 110, x = Math.sin(a) * r, z = Math.cos(a) * r, y = hAt(x, z);
-    if (y > 2.6) continue;
+    if (y > 2.6 || WATER.wet(x, z, 2.5)) continue;                       // (none in the water: water)
     const s = 0.7 + rnd(i, 5) * 0.8, sy = s * (0.8 + rnd(i, 7) * 0.5), yaw = rnd(i, 6) * TAU;
     m1.compose(v1.set(x, y - 0.05, z), q1.setFromAxisAngle(UP, yaw), v2.set(s, sy, s));
     trees.setMatrixAt(n, m1);
@@ -479,7 +487,7 @@ SHOTS.flight = {
     F.th = 0; F.ph = 0; F.phV = 0; F.speed = CRUISE; F.sx = 0; F.sy = 0;
     F.t = 0; F.cool = 0; F.lit = 0; F.down = 0; F.done = { rings: false, cards: false, both: false }; F.backT = 0;
     F.fw = new THREE.Vector3(); F.look = new THREE.Vector3(); F.snap = true; F.flash = 0;
-    F.ground = hAt; resetGhosts(K.ghosts, F);                            // ghosts
+    F.ground = (x, z) => floorAt(K, x, z); resetGhosts(K.ghosts, F);                            // ghosts
     F.ap = 0; F.lockSeen = false; F.lockRef = { x: 0, y: 0 };            // ghosts: flying with one of them
     K.smoke.clear();                                                     // smoke
     for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.mat.emissiveIntensity = 0.06; R.mat.emissive.setHex(0xe3e9f6); R.fine.opacity = 0.22; }
@@ -559,7 +567,7 @@ SHOTS.flight = {
       if (F.t - F.backT > 4) { F.backT = F.t; H.say('Turning back', 1.8); }
     }
     // It will not fly into the ground, nor out of the sky.
-    const gh = hAt(F.p.x, F.p.z), low = F.p.y - gh;
+    const gh = floorAt(K, F.p.x, F.p.z), low = F.p.y - gh;
     if (low < FLOOR + 2.5) ty = Math.max(ty, smooth(FLOOR + 2.5, FLOOR, low) * 0.95);
     if (F.p.y > CEIL - 5) ty = Math.min(ty, -smooth(CEIL - 5, CEIL, F.p.y) * 0.95);
 
@@ -578,7 +586,7 @@ SHOTS.flight = {
     F.speed = lerp(F.speed, want, damp(lerp(I.boost ? 2.2 : 1.3, 4, fly ? fly[1] : 0), dt));
     const fw = F.fw.set(-Math.sin(F.psi) * Math.cos(F.th), Math.sin(F.th), -Math.cos(F.psi) * Math.cos(F.th));
     F.p.addScaledVector(fw, F.speed * dt);
-    F.p.y = clamp(F.p.y, hAt(F.p.x, F.p.z) + 1.1, CEIL + 2);
+    F.p.y = clamp(F.p.y, floorAt(K, F.p.x, F.p.z) + 1.1, CEIL + 2);
 
     // ---- the plane
     const PL = K.plane;
@@ -665,11 +673,14 @@ SHOTS.flight = {
         c.em += dt * 46;
         // (it burns as it falls: flame off it, cooling as it trails up behind)                             (blaze)
         for (; c.em >= 1; c.em--) K.fire.fire(c.p.x + (Math.random() - 0.5) * 0.5, c.p.y, c.p.z + (Math.random() - 0.5) * 0.5, c.v.x * 0.15, 0.6, c.v.z * 0.15, 0.45 + 0.5 * Math.random(), 0.34 + 0.2 * Math.random(), 0.55 + 0.45 * Math.random());
-        const floor = hAt(c.p.x, c.p.z) + 0.02;
+        const gnd = hAt(c.p.x, c.p.z), wet = K.water.at(c.p.x, c.p.z) > gnd, floor = Math.max(gnd, K.water.at(c.p.x, c.p.z)) + 0.02;
         if (c.p.y <= floor) {
           c.p.y = floor; c.st = 2; c.t = 0; c.rest.setFromEuler(e1.set(-Math.PI / 2, rnd(i, 9) * TAU, 0));
-          K.scorch.add(c.p.x, floor, c.p.z, normalAt(c.p.x, c.p.z, v4), 1.3);                           // blaze
-          K.fire.burst(c.p.x, floor + 0.1, c.p.z, 14, 2.2, 1.4, 0.16);
+          if (wet) splash(K, c.p);                                                                      // water: it goes out
+          else {
+            K.scorch.add(c.p.x, floor, c.p.z, normalAt(c.p.x, c.p.z, v4), 1.3);                         // blaze
+            K.fire.burst(c.p.x, floor + 0.1, c.p.z, 14, 2.2, 1.4, 0.16);
+          }
         }
         S.put(i, c.p.x, c.p.y, c.p.z, c.q, 0.9);
       } else if (c.st === 2) {
@@ -713,7 +724,7 @@ SHOTS.flight = {
     v3.copy(F.p).addScaledVector(fw, 5);
     if (F.snap) { S.camPos.copy(v2); F.look.copy(v3); F.snap = false; }
     else { S.camPos.lerp(v2, damp(6, dt)); F.look.lerp(v3, damp(9, dt)); }
-    S.camPos.y = Math.max(S.camPos.y, hAt(S.camPos.x, S.camPos.z) + 0.6);
+    S.camPos.y = Math.max(S.camPos.y, floorAt(K, S.camPos.x, S.camPos.z) + 0.6);
     S.camLook.copy(F.look);
     S.camRoll = deg(F.ph * 0.35);
     S.camDist = S.camFocus = S.camPos.distanceTo(F.p);
@@ -722,6 +733,7 @@ SHOTS.flight = {
     S.applyCam();                                   // (now, not next frame: the plane has already moved this one)
     stepGhosts(K.ghosts, S, F, dt);                                      // ghosts (after the lens: their tags face it)
     K.smoke.step(t);                                                     // smoke (after the crew have puffed theirs)
+    K.water.step(dt, t, K.fire);                                         // water (its mist, before the pool moves on)
     K.fire.step(dt, t, S.camera, S.renderer); K.scorch.step(dt);         // blaze (after the crew's sparks)
     K.sky.position.copy(S.camPos);
     K.sky.material.uniforms.uTime.value = t;
