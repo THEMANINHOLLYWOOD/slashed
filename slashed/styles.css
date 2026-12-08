@@ -183,12 +183,14 @@ body.no-3d .slash-it { bottom: 46vh; }
 #story.held .reel-chrome { opacity: .2; }
 .ticks { position: absolute; top: calc(var(--sat) + 14px); left: calc(var(--pad) - 4px); display: flex; }
 .reel-chrome .ticks { left: max(calc(var(--pad) - 4px), calc((100% - var(--col)) / 2 + var(--pad) - 4px)); }
-.tick { position: relative; width: 12px; height: 38px; display: grid; place-items: center; cursor: pointer; }
+/* A slash every 17px (20px on a wide screen): at 12 the two-figure numbers under them (10 to 14) ran together. */
+.tick { position: relative; width: 17px; height: 38px; display: grid; place-items: center; cursor: pointer; }
+@media (min-width: 700px) { .tick { width: 20px; } }
 .tick i { position: relative; display: block; width: 3px; height: 18px; border-radius: 2px; background: rgba(245, 239, 226, .2); transform: skewX(-22deg); overflow: hidden; transition: height .5s var(--spring), background .3s var(--ease); }
 .tick b { position: absolute; inset: 0; background: var(--gold); transform-origin: 50% 100%; transform: scaleY(0); }
 .tick.now i { height: 24px; }
 /* On a desk each slash shows its number (the key that goes there) once the cursor is on the row. */
-.tick::after { content: attr(data-n); position: absolute; top: 100%; left: 50%; transform: translate(-50%, -2px); font: 500 8.5px/1 var(--mono); color: var(--ink-3); opacity: 0; transition: opacity .35s var(--ease), transform .45s var(--ease); pointer-events: none; }
+.tick::after { content: attr(data-n); position: absolute; top: 100%; left: 50%; transform: translate(-50%, -2px); font: 500 8.5px/1 var(--mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); opacity: 0; transition: opacity .35s var(--ease), transform .45s var(--ease); pointer-events: none; }
 @media (hover: hover) { .ticks:hover .tick::after { opacity: 1; transform: translate(-50%, 2px); } .ticks:hover .tick.now::after { color: var(--gold); } }
 /* The only other control is the slash in the top-right corner (menu.css), and the rail along the bottom. */
 
