@@ -22,7 +22,7 @@
 // is being dragged.
 
 import * as THREE from 'three';
-import { CARD, lerp, clamp, damp, ease, span, canvas2d } from './kit.js';
+import { CARD, lerp, clamp, damp, ease, span, smooth, canvas2d } from './kit.js';
 import { plasticMat, slabGeometry } from './plastic.js';
 import { FONT } from './util.js';
 import { typeCardMats } from './typecards.js';
@@ -41,11 +41,20 @@ const SHEETS = 4;
 
 // A long shelf (`loop`) goes round: the case after the last is the first again. There are never more cases on it
 // than half the circle holds (16 at most, the circle holds 19), so the one going round from one end to the other
-// does it out of sight, behind, where nothing is drawn (update: |angle| ≥ 1.5 is hidden). A shelf asked to go round
-// with fewer than this many on it is dealt twice over (or more), so that is true of it too: the six types are twelve
-// cases, each type twice, and which one a case is is its place on the shelf modulo the six (`st.base`).
+// does it out of sight, behind, where nothing is drawn (update: past BACK it is hidden, and it shrinks to nothing on
+// the way there). A shelf asked to go round with fewer than this many on it is dealt twice over (or more), so that is
+// true of it too: the six types are twelve cases, each type twice, and which one a case is is its place on the shelf
+// modulo the six (`st.base`).
 const LOOP_MIN = 9;
 const OPEN = 1.1;      // seconds a case takes to come out of the arc (and, held, to go back)
+// Going round the back of the arc a case is not put out like a light: over its last stretch (GONE, in radians) it
+// shrinks away to nothing, and coming round it grows out of nothing. On a wide box the end of the arc is on screen,
+// and a case switched off there was a slab of lit edges blinking out. On a loop of few cases the end comes sooner:
+// a case is gone before it is the one going round to the other end.
+const BACK = 1.5, GONE = 0.24;
+// The plastic of the cases, and of one held out in the hand (gloss down, so the lamp does not mirror in it).
+const GLOSSY = { base: 0.075, edge: 0.7, gloss: 1.15, rough: 0.06, env: 3.4 };
+const HELD = { base: 0.075, edge: 0.55, gloss: 0.42, rough: 0.14, env: 2.4 };
 /** How far case `k` is from the middle, `pos` being where the arc stands: round the shortest way on a loop. */
 const off = (st, k, pos) => {
   const d = k - pos;
@@ -70,10 +79,11 @@ function build(S) {
   S.world.add(rig);
   const slab = slabGeometry(CW, CH, CD, 0.07, 0.014);
   // Hard, polished plastic: all but invisible face-on, bright along every edge.
-  const shell = plasticMat({ base: 0.075, edge: 0.7, gloss: 1.15, rough: 0.06, env: 3.4 });
-  // The same plastic, its gloss turned down, for a case held out and leaning in the hand: leaned toward the lamp, the
-  // full gloss would mirror it in one white patch over the card. (Same program: nothing new is compiled for it.)
-  const held = plasticMat({ base: 0.075, edge: 0.55, gloss: 0.42, rough: 0.14, env: 2.4 });
+  const shell = plasticMat(GLOSSY);
+  // The same plastic for a case held out and leaning in the hand, its gloss going down as it comes out (update): leaned
+  // toward the lamp, the full gloss would mirror it in one white patch over the card. (Same program: nothing new is
+  // compiled for it.)
+  const held = plasticMat(GLOSSY);
   // Inside it, a frosted frame holds the card: a rounded window a little larger than the card.
   const fw = CW - 0.1, fh = CARD.w * CARD_S + 0.16, iw = CARD.h * CARD_S + 0.05, ih = CARD.w * CARD_S + 0.05;
   const ring = (w, h, r, P) => {
@@ -257,7 +267,7 @@ export const cases = {
     st.target = p.pos != null && p.back ? p.pos : clamp(p.at ?? 0, 0, Math.max(0, st.base - 1));
     st.skip = p.back ? 10 : 0;                     // added to the shot's clock: arrived long ago
     st.pos = p.back ? st.target : st.target - 3.2;  // the arc turns into place
-    st.centre = -1; st.drag = false; st.moved = 0; st.open = null; st.openT = 0; st.closing = false;
+    st.centre = -1; st.drag = false; st.moved = 0; st.open = null; st.was = null; st.openT = 0; st.closing = false;
     st.flip = 0; st.flipV = 0; st.flipTo = 0; st.ix = 0; st.iy = 0; st.dir = 1;
     K.list.forEach((g, k) => {
       g.visible = k < st.n;
@@ -288,7 +298,9 @@ export const cases = {
       st.auto = (st.auto || 0) + dt;
       if (el > 5.2 && st.auto > 5.2) { st.auto = 0; st.target = Math.round(st.target) + 1; }
     }
-    if (!st.drag) st.pos = lerp(st.pos, st.target, damp(el < 2.4 ? 3.0 : 8, dt));
+    // Slow while it turns into place, brisk after (the one handing over to the other, so a hand that sent it on its way
+    // during the arrival does not feel it change step).
+    if (!st.drag) st.pos = lerp(st.pos, st.target, damp(lerp(3.0, 8, smooth(1.8, 2.6, el)), dt));
     // A case that has been opened comes forward out of the arc, toward the lens, and the others give it room, each
     // sliding further along the circle it stands on (in its own order, so none crosses another; the opened one leaves
     // the circle forwards, away from all of them). The light goes down on that move and the chapter comes up. Held
@@ -313,26 +325,41 @@ export const cases = {
       st.ix = lerp(st.ix, hand ? -S.ptr.y * 0.34 : Math.sin(t * 0.55) * 0.11 + Math.sin(t * 1.3) * 0.03, damp(hand ? 7 : 2.5, dt));
       st.iy = lerp(st.iy, hand ? S.ptr.x * 0.52 : Math.sin(t * 0.37) * 0.32, damp(hand ? 7 : 2.5, dt));
     }
+    // Held out, its plastic loses its gloss as it comes forward and gets it back going home: blended, never swapped.
+    if (st.hold && st.open != null) {
+      const H = K.held, u = H.userData.u;
+      u.uBase.value = lerp(GLOSSY.base, HELD.base, o);
+      u.uEdge.value = lerp(GLOSSY.edge, HELD.edge, o);
+      u.uGloss.value = lerp(GLOSSY.gloss, HELD.gloss, o);
+      H.roughness = lerp(GLOSSY.rough, HELD.rough, o);
+      H.envMapIntensity = lerp(GLOSSY.env, HELD.env, o);
+    }
+    const back = st.loop ? Math.min(BACK, (st.n / 2 - 0.1) * DTH) : BACK;
     for (let k = 0; k < st.n; k++) {
       const g = K.list[k];
       const opened = k === st.open, d = off(st, k, st.pos), th = d * DTH * (opened ? 1 : 1 + 0.7 * o);
-      g.visible = Math.abs(th) < 1.5;
+      g.visible = Math.abs(th) < back;
       if (!g.visible) continue;
+      // (While one is out the rest spread along the arc in a second, so the stretch is longer then: the ones pushed
+      // round the back go over the whole of that move, not in a blink.)
+      const away = ease.inOut(clamp((back - Math.abs(th)) / (GONE + 0.4 * o)));
+      // The last case held out keeps whatever turn it still has as it settles back into the arc.
+      const turn = k === st.was ? st.flip * Math.PI : 0;
       const near = ease.inOut(clamp(1 - Math.abs(d)));            // 1 for the case in the middle
       const rise = ease.out(span(el, 0.1 + Math.min(6, Math.abs(off(st, k, st.target))) * 0.08, 1.2));
       const r = R + 0.26 * near + (opened ? (st.hold ? 0.16 : 1.15) * o : 0);   // held: the box is only so tall
       const sink = opened ? 0 : 0.3 * o;
       g.position.set(Math.sin(th) * r, Y0 - (1 - rise) * 0.45 - sink + Math.sin(t * 0.7 + k * 1.3) * 0.018 * (1 - o), Math.cos(th) * r - R);
-      g.userData.shell.material = opened && st.hold && o > 0.02 ? K.held : K.shell;
+      g.userData.shell.material = opened && st.hold ? K.held : K.shell;
       // (In Spatial, with no cinematic pass to light the plastic from within, the tinted shell and its frosted frame
       // were dark slabs standing behind each card: there the card stands bare under its label.)
       g.userData.shell.visible = g.userData.frame.visible = !S.spatial;
       if (opened && st.hold) {
-        g.rotation.set(-0.03 * (1 - o) + st.hx * near * (1 - o) + st.ix * o, th + (Math.sin(t * 0.4 + k) * 0.03 + st.hy) * near * (1 - o) + st.iy * o + st.flip * Math.PI, 0);
+        g.rotation.set(-0.03 * (1 - o) + st.hx * near * (1 - o) + st.ix * o, th + (Math.sin(t * 0.4 + k) * 0.03 + st.hy) * near * (1 - o) + st.iy * o + turn, 0);
       } else {
-        g.rotation.set((-0.03 + st.hx * near) * (opened ? 1 - o : 1), th + (Math.sin(t * 0.4 + k) * 0.03 + st.hy) * near * (opened ? 1 - o : 1), 0);
+        g.rotation.set((-0.03 + st.hx * near) * (opened ? 1 - o : 1), th + (Math.sin(t * 0.4 + k) * 0.03 + st.hy) * near * (opened ? 1 - o : 1) + turn, 0);
       }
-      g.scale.setScalar(lerp(0.9, 1, rise) * (1 + 0.04 * near) * (opened ? 1 : 1 - 0.08 * o));
+      g.scale.setScalar(lerp(0.9, 1, rise) * (1 + 0.04 * near) * (opened ? 1 : 1 - 0.08 * o) * away);
     }
   },
 
@@ -379,7 +406,7 @@ export function openCase(S, k) {
     if (st.closing && st.open === k) { st.closing = false; S.emit('focus', { open: k % st.base }); }   // asked back while going
     return;
   }
-  st.open = k; st.openT = 0; st.closing = false; st.flipTo = 0; st.target = standFor(st, k); st.drag = false;
+  st.open = k; st.was = k; st.openT = 0; st.closing = false; st.flipTo = 0; st.target = standFor(st, k); st.drag = false;
   st.ix = st.hx || 0; st.iy = st.hy || 0;
   S.emit('focus', { open: k % st.base });
 }
