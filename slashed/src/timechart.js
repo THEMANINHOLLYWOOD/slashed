@@ -381,7 +381,7 @@ export class TimeChart {
     ctx.font = this.font;
     ctx.textAlign = align;
     ctx.textBaseline = base;
-    if ('letterSpacing' in ctx) ctx.letterSpacing = `${(this.fs * 0.08).toFixed(2)}px`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
   }
 
   /** The scale: the floor the bars stand on, faint lines at round figures, and the figures in the margin. */
@@ -542,11 +542,16 @@ export class TimeChart {
     const y = this.H - this.fs / 2;
     const L = this.main, at = (i) => (i >= 0 && L && i < L.n ? L.c[i] : -1), selC = at(this.sel), oa = at(op.a), ob = at(op.b);
     const back = 1 - 0.45 * op.dim;
-    const one = (A, w, a) => A.L.forEach((x, i) => {
+    // A month's name where every month has room for its own (its initial where they do not: a phone).
+    const full = (A) => {
+      if (A.fw == null || A.fwFont !== this.font) { A.fwFont = this.font; A.fw = A.L.reduce((w, x) => (x.full ? Math.max(w, ctx.measureText(x.full).width) : w), 0); }
+      return A.fw > 0 && A.L.every((x) => (x.b - x.a) * geo.iw >= A.fw + this.fs * 1.1);
+    };
+    const one = (A, w, a) => { const named = full(A); A.L.forEach((x, i) => {
       const has = (c) => c >= x.a && c < x.b, o = has(selC) ? 1 : has(ob) ? op.wb : has(oa) ? op.wa : 0;
       ctx.fillStyle = css(mix(mix(this.col.ink3, this.col.gold, w[i]), this.col.ink, o), a * lerp(back, 1, o));
-      ctx.fillText(x.text, geo.x0 + x.c * geo.iw, y);
-    });
+      ctx.fillText(named && x.full ? x.full : x.text, geo.x0 + x.c * geo.iw, y);
+    }); };
     if (this.axisWas) { const W = this.axisWas, k = clamp01((t - W.t0) / FADE); one(W, W.w, W.a0 * (1 - k)); }
     if (this.axis) { const cur = this.axisAt(this.axis, t); one(this.axis, cur.w, cur.a); }
   }

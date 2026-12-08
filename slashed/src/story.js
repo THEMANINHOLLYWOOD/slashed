@@ -13,8 +13,9 @@
 
 import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, clamp, FONT } from './util.js';
 import { chapters, chapterCards, tiltCards, typeFacts, typeCard, caseItems } from './chapters.js';
-import { MONTHS_LONG } from './data.js';
+import { MONTHS, MONTHS_LONG } from './data.js';
 import { Dive } from './dive.js';   // the deep dive: remove this line and the `new Dive` one below to take it out
+import { logo } from './logos.js';  // each vendor's mark beside its name: remove this line and the `logo(` calls below
 
 // Big type is set on a tight line (the figures at .86 of their size), so its box ends just under the baseline and
 // the tail of a "p", a "y", a comma or a "$" hangs out of it, onto the words below. So the reach of the letters
@@ -51,12 +52,35 @@ const GAP = 1.9, AFTER = 0.7, TAIL = 2.2;
 const times = (a, b) => { const r = a / Math.max(1e-9, b); return `${r >= 10 ? Math.round(r) : r.toFixed(1).replace(/\.0$/, '')}×`; };
 /** A day of the year by its index, as the calendar names it: "March 14". */
 const dayLabel = (Y, i) => { let m = 11; while (m > 0 && Y.monthStart[m] > i) m--; return `${MONTHS_LONG[m]} ${i - Y.monthStart[m] + 1}`; };
+/** ...and with its year, short, as the label beside a hand says it: "Mar 14, 2026". */
+const dayShort = (Y, i) => { let m = 11; while (m > 0 && Y.monthStart[m] > i) m--; return `${MONTHS[m]} ${i - Y.monthStart[m] + 1}, ${Y.year}`; };
+
+// Saying what a thing is, what a tap does, and how to go back. Every chapter a hand can play with does it the same way:
+//   - the label beside the hand (`probe`, per chapter below): what is under it, then what a tap does ("March 2026 ·
+//     tap to keep it", "Mar 14, 2026 · tap to keep it", "March · tap to see its vendors");
+//   - one short hint line in the chapter's words (`hint`): how to play with it, before anyone has;
+//   - after a tap that keeps something, that line becomes the way back ("Back to the year"), and so does a second tap
+//     on the same thing (Story.pinTo, Story.back).
+const KEEP = 'tap to keep it', AGAIN = 'tap again for the year';
+const hint = (text, d = 3400) =>
+  `<p class="hint"><span class="h-do r" style="--d:${d}">${esc(text)}</span><button class="h-back" data-act="back">Back to the year</button></p>`;
+/** Which calendar the chapter's figures are from: the whole of it, January 1 to December 31. */
+const yearLine = (Y, d = 260) => `<p class="yr r" style="--d:${d}">${Y.year} · Jan 1 – Dec 31</p>`;
+/** Whether two things a hand can touch are the same one (a month, a day, an hour, a part, a card). */
+const sameThing = (a, b) => !!a && !!b && ['month', 'day', 'idx', 'part', 'card'].some((k) => a[k] != null && a[k] === b[k]);
 /** The clock's figure as it counts round the dial: the hour, with am / pm written beside it as it goes. */
 const clockFmt = (el) => (v) => {
   const r = ((Math.round(v) % 24) + 24) % 24, unit = el.querySelector('.unit');
   if (unit) unit.textContent = unit.dataset.now = r < 12 ? 'am' : 'pm';
   return String(r % 12 === 0 ? 12 : r % 12);
 };
+/** The card a hand is on up the tower, as which one of the year's it is, and the month it went live. */
+function cardOf(Y, d) {
+  const nth = Math.max(1, Math.round(((d.card + 1) / d.of) * Y.cards));
+  let m = 0, run = Y.cardsM[0];
+  while (run < nth && m < 11) run += Y.cardsM[++m];
+  return { nth, m };
+}
 /** The year's figure again, for a chapter's last beat. */
 const yearBeat = (c) => ({ kicker: c.kicker, count: { to: c.value, fmt: c.fmt }, line: c.line, rank: true, cue: null });
 
@@ -94,11 +118,11 @@ function trackCentre(el, S, st) {
   pin.style.opacity = (st.fig ?? (S.el > 2.6 ? 1 : 0)) ? 1 : 0;   // once the hand has been round
 }
 
-// Vendors: the whole block is rebuilt when a month is picked.
+// Vendors: the whole block is rebuilt when a month is picked. Each vendor's mark stands before its name (logos.js).
 const ranks = (rows) => `<ol class="ranks">${rows.map((r, i) =>
-  `<li class="${r.lit ? 'lit' : ''}" style="--i:${i};--k:${r.k.toFixed(3)}"><span class="nm">${esc(r.name)}</span><i></i><span class="amt">${usdShort(r.amount)}</span></li>`).join('')}</ol>`;
-const vendorsYear = (c) => `
-  ${kicker(c)}${figure(c, 'data-fit data-max="27"')}
+  `<li class="${r.lit ? 'lit' : ''}" style="--i:${i};--k:${r.k.toFixed(3)}"><span class="nm">${logo(r)}${esc(r.name)}</span><i></i><span class="amt">${usdShort(r.amount)}</span></li>`).join('')}</ol>`;
+const vendorsYear = (c, Y) => `
+  <p class="eyebrow r" style="--d:120">${esc(c.kicker)} · ${Y.year}</p>${figure(c, 'data-fit data-max="27"')}
   <p class="line r" style="--d:700">${esc(c.line)}</p>
   ${ranks(c.rows)}
   ${small(c, 2300)}`;
@@ -108,10 +132,10 @@ function vendorsMonth(Y, M, c) {
   const nm = (m) => m.short || m.name;
   const big = usdShort(M.spend);
   return `
-    <p class="eyebrow">${esc(M.name)}</p>
+    <p class="eyebrow">${esc(M.name)} ${Y.year} · top vendors</p>
     <div class="fitbox"><span class="mega" data-fit data-max="27" data-final="${esc(big)}">${digitize(big)}</span></div>
     <p class="line">${esc(nm(top[0]))} led ${esc(M.name)}. ${usdShort(top[0].amount)}.</p>
-    ${ranks(top.map((m) => ({ name: nm(m), amount: m.amount, k: m.amount / top[0].amount, lit: !!lead && nm(m) === lead.name })))}
+    ${ranks(top.map((m) => ({ name: nm(m), logo: m.logo, amount: m.amount, k: m.amount / top[0].amount, lit: !!lead && nm(m) === lead.name })))}
     <p class="note"><span>Biggest day: ${esc(M.biggestDay.label)}, ${usdShort(M.biggestDay.amount)}.</span> <span>${num(M.cards)} cards issued.</span></p>`;
 }
 
@@ -196,8 +220,9 @@ function twinTags(el, f, swap) {
 const VIEW = {
   // 01 — bottom-left, under the current of cards.
   volume: {
-    shot: () => ['stream', {}], landAt: 1.6, mood: 0.2,
-    html: (c) => `<div class="bl">${kicker(c)}${figure(c)}<p class="line r" style="--d:800">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
+    shot: (c, Y) => ['stream', { year: Y.year }], landAt: 1.6, mood: 0.2,
+    html: (c, Y) => `<div class="bl">${kicker(c)}${yearLine(Y)}${figure(c)}<p class="line r" style="--d:800">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('Each card is a month. Tap one to keep it.')}</div>`,
+    probe: (d, c, Y, kept) => ({ label: `${MONTHS_LONG[d.month]} ${Y.year}`, hint: kept ? AGAIN : KEEP }),
     enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 1800, delay: 400 }),
     // A typical month, the biggest (its card turns to the lens), the biggest wire, and the year again.
     beats(c, Y) {
@@ -214,7 +239,7 @@ const VIEW = {
       if (!d) return ui.say(el, ui.base(c));
       const v = Y.spendM[d.month], diff = v / Y.avgMonth - 1, name = MONTHS_LONG[d.month];
       ui.say(el, {
-        kicker: `Volume · ${name}`, count: { to: v, fmt: usdShort }, line: `${name} moved ${usdShort(v)}.`,
+        kicker: `Volume · ${name} ${Y.year}`, count: { to: v, fmt: usdShort }, line: `${name} moved ${usdShort(v)}.`,
         note: `<span>${pct(Math.abs(diff))} ${diff >= 0 ? 'over' : 'under'} your average month.</span>`,
       });
     },
@@ -222,11 +247,12 @@ const VIEW = {
 
   // 02 — the figure is pinned to the top of the tallest day.
   spike: {
-    shot: (c, Y) => ['calendar', { daily: Y.daily, monthStart: Y.monthStart, spike: Y.spike }], landAt: 2.4, mood: 0.07,
-    html: (c) => `
-      <div class="tl">${kicker(c)}</div>
+    shot: (c, Y) => ['calendar', { daily: Y.daily, monthStart: Y.monthStart, spike: Y.spike, year: Y.year }], landAt: 2.4, mood: 0.07,
+    html: (c, Y) => `
+      <div class="tl">${kicker(c)}${yearLine(Y)}</div>
       <div class="pin"><span class="mega" data-count data-final="${esc(c.big)}">${esc(c.fmt(0))}</span></div>
-      <div class="bl"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
+      <div class="bl"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('A row for every month, a bar for every day. Tap a day to keep it.')}</div>`,
+    probe: (d, c, Y, kept) => ({ label: dayShort(Y, d.day), hint: kept ? AGAIN : KEEP }),
     enter: (el, ctx, c) => ctx.follow(el.querySelector('[data-count]'), c.value, c.fmt, { dur: 2600, delay: 1500 }),
     // The figure hops off the spike to an ordinary day, then to the runner-up, then home.
     beats(c, Y) {
@@ -262,7 +288,7 @@ const VIEW = {
     focus(el, d, c, Y, ui) {
       if (!d) return ui.say(el, ui.base(c));
       ui.say(el, {
-        kicker: c.kicker, count: { to: d.amount, fmt: usdShort }, line: `${d.label}. ${usdShort(d.amount)}.`,
+        kicker: c.kicker, count: { to: d.amount, fmt: usdShort }, line: `${d.label}, ${Y.year}. ${usdShort(d.amount)}.`,
         note: `<span>${d.day === Y.spike.doy ? 'Your biggest day of the year.' : `${pct(d.amount / Y.spike.amount)} of your biggest day.`}</span>`,
       });
     },
@@ -270,11 +296,12 @@ const VIEW = {
 
   // 03 — figure top-left, counting each card as it lands; the line waits for the last one.
   issued: {
-    shot: (c, Y) => ['tower', { count: Y.cards }],
+    shot: (c, Y) => ['tower', { count: Y.cards, months: Y.cardsM, year: Y.year }],
     landAt: 5.5, mood: 0.07,
-    html: (c) => `
-      <div class="tl">${kicker(c)}${figure(c, 'data-fit data-max="46"')}</div>
-      <div class="bl narrow"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
+    html: (c, Y) => `
+      <div class="tl">${kicker(c)}${yearLine(Y)}${figure(c, 'data-fit data-max="46"')}</div>
+      <div class="bl narrow"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('Every card you issued, January at the foot. Tap one to keep it.', 600)}</div>`,
+    probe(d, c, Y, kept) { const k = cardOf(Y, d); return { label: `Card ${num(k.nth)} · ${MONTHS[k.m]} ${Y.year}`, hint: kept ? AGAIN : KEEP }; },
     enter: (el, ctx, c) => ctx.follow(el.querySelector('[data-count]'), c.value, c.fmt, { dur: 5200, delay: 1900 }),
     // The tower opens at the month that issued the most, then at its foot, where the year's first card is.
     beats(c, Y) {
@@ -292,11 +319,9 @@ const VIEW = {
     // Run a hand up the tower: the figure is the card under it.
     focus(el, d, c, Y, ui) {
       if (!d) return ui.say(el, ui.base(c));
-      const nth = Math.max(1, Math.round(((d.card + 1) / d.of) * Y.cards));
-      let m = 0, run = Y.cardsM[0];
-      while (run < nth && m < 11) run += Y.cardsM[++m];
+      const { nth, m } = cardOf(Y, d);
       ui.say(el, {
-        kicker: 'Card', big: num(nth), line: `Issued in ${MONTHS_LONG[m]}.`,
+        kicker: 'Card', big: num(nth), line: `Issued in ${MONTHS_LONG[m]} ${Y.year}.`,
         note: `<span>${num(Y.cardsM[m])} cards went live that month.</span>`,
       }, { quiet: true });
     },
@@ -304,22 +329,25 @@ const VIEW = {
 
   // 04 — a ranked column under a row of months. Pick a month and the column becomes that month.
   vendors: {
-    shot: (c, Y) => ['months', { months: Y.loyal.months >= 6 ? Y.loyal.months : Y.top5[0].months }], beatAt: 3.4, gap: 2.6, mood: 0.07,
+    shot: (c, Y) => ['months', { months: Y.loyal.months >= 6 ? Y.loyal.months : Y.top5[0].months, year: Y.year }], beatAt: 3.4, gap: 2.6, mood: 0.07,
     // The reel picks the two biggest months itself (a column of five takes a little longer to read), then the year.
     beats(c, Y) {
       const by = Y.spendM.map((_, i) => i).sort((a, b) => Y.spendM[b] - Y.spendM[a]);
       const pick = (m) => ({ cue: m, run: (el, ui) => VIEW.vendors.focus(el, m < 0 ? null : { month: m }, c, Y, ui) });
       return [pick(by[0]), pick(by[1]), pick(-1)];
     },
-    html: (c) => `
-      <p class="cue"><span class="r" style="--d:2600">Pick a month</span></p>
-      <div class="bl">${vendorsYear(c)}</div>`,
+    // The hint under the row, which becomes the way back once a month is picked (see `hint`).
+    html: (c, Y) => `
+      <p class="cue hint"><span class="h-do r" style="--d:2600">Tap a month to see its vendors</span><button class="h-back" data-act="back">Back to the year</button></p>
+      <div class="bl">${vendorsYear(c, Y)}</div>`,
+    probe: (d, c, Y, kept) => ({ label: MONTHS_LONG[d.month], hint: kept ? AGAIN : 'tap to see its vendors' }),
     track(el, S, st) {
       const cue = el.querySelector('.cue');
       if (!cue || !st.anchor) return;
       const p = S.project(st.anchor[0], st.anchor[1], st.anchor[2]);
       const off = el.getBoundingClientRect();
-      cue.style.transform = `translate3d(${(p.x - off.left - cue.offsetWidth / 2).toFixed(1)}px, ${(p.y - off.top + 10).toFixed(1)}px, 0)`;
+      const w = cue.offsetWidth, x = Math.min(off.width - w - 16, Math.max(16, p.x - off.left - w / 2));   // kept on the screen
+      cue.style.transform = `translate3d(${x.toFixed(1)}px, ${(p.y - off.top + 10).toFixed(1)}px, 0)`;
     },
     focus(el, d, c, Y, ui) {
       const box = el.querySelector('.bl');
@@ -327,7 +355,7 @@ const VIEW = {
       box.classList.add('swap');
       ui.after(150, () => {
         const was = Number(el.dataset.spend || 0);
-        box.innerHTML = d ? vendorsMonth(Y, Y.month(d.month), c) : vendorsYear(c);
+        box.innerHTML = d ? vendorsMonth(Y, Y.month(d.month), c) : vendorsYear(c, Y);
         box.classList.add('quick');
         box.classList.remove('swap');
         ui.fit(el);
@@ -358,7 +386,8 @@ const VIEW = {
       <div class="tags">
         ${c.parts.map((p, i) => `<div class="tag${p.top ? ' top' : ''}" data-tag="${i}" style="--i:${i}"><b>${pct(p.share)}</b><span>${esc(p.label)}</span></div>`).join('')}
       </div>
-      <div class="bl"><p class="line r" style="--d:2400">${esc(c.line)}</p></div>`,
+      <div class="bl"><p class="line r" style="--d:2400">${esc(c.line)}</p>${hint('Each run of cards is one kind of spend. Tap one to keep it.', 3000)}</div>`,
+    probe: (d, c, Y, kept) => ({ label: `${c.parts[d.part].label} · ${pct(c.parts[d.part].share)}`, hint: kept ? AGAIN : KEEP }),
     track(el, S, st) {
       if (!st.anchors) return;
       const off = el.getBoundingClientRect();
@@ -402,9 +431,10 @@ const VIEW = {
   clock: {
     shot: (c, Y) => ['dial', { values: Y.hours, peak: Y.peakHour, lead: c.setup ? LEAD : 0 }], beatAt: 4.4, mood: 0.14,
     html: (c, Y) => `
-      <div class="tl">${kicker(c)}</div>
+      <div class="tl">${kicker(c)}${yearLine(Y)}</div>
       <div class="pin centre"><span class="mega" data-value="${Y.peakHour}">${esc(c.big.replace(/[ap]m$/, ''))}</span><span class="unit">${esc(c.big.slice(-2))}</span></div>
-      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p></div>`,
+      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${hint('A card for each hour of the day, all year. Tap one to keep it.')}</div>`,
+    probe: (d, c, Y, kept) => ({ label: `${hourShort(d.idx)}, all of ${Y.year}`, hint: kept ? AGAIN : KEEP }),
     track: trackCentre,
     // The figure counts round to the quietest hour (its card steps out, a roll runs round from it), then the
     // longest streak, then the peak again.
@@ -453,7 +483,9 @@ const VIEW = {
         </div>
         <p class="line r" style="--d:2400">${esc(c.line)}</p>
         ${rankTag(c, 3300)}
+        ${hint('Tap a landing to open its books.', 3600)}
       </div>`,
+    probe: (d) => ({ label: d.place.city === (d.place.short || d.place.name) ? d.place.city : `${d.place.city}, ${d.place.short || d.place.name}`, hint: 'tap to open its books' }),
     enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 1900, delay: 1900, easing: ease.outCubic }),
     // Point at a landing: the figure becomes the distance.
     focus(el, d, c, Y, ui) {
@@ -477,7 +509,7 @@ const VIEW = {
       <p class="segs r" style="--d:1500">
         ${Y.agents.api ? `<button data-act="seg" data-seg="1">${num(Y.agents.api)} API</button>` : ''}
         ${Y.agents.mcp ? `<button data-act="seg" data-seg="2">${num(Y.agents.mcp)} MCP</button>` : ''}
-      </p>${rankTag(c, 0, 'wait')}</div>`,
+      </p>${rankTag(c, 0, 'wait')}${Y.agents.api || Y.agents.mcp ? hint('Tap API or MCP to see only those calls.', 1900) : ''}</div>`,
     enter: (el, ctx, c) => ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2600, delay: 400, easing: ease.outCubic }),
     // Press a count: the wall shows only those calls and the figure follows.
     seg(el, kind, c, Y, ui, S) {
@@ -494,10 +526,11 @@ const VIEW = {
   // Hours — the same dial, turned into a year: a card for every week.
   hours: {
     shot: (c, Y) => ['dial', { values: Y.weeks, peak: Y.peakWeek, lead: c.setup ? LEAD : 0 }], landAt: 3.6, mood: 0.14,
-    html: (c) => `
-      <div class="tl">${kicker(c)}</div>
+    html: (c, Y) => `
+      <div class="tl">${kicker(c)}${yearLine(Y)}</div>
       <div class="pin centre"><span class="mega" data-count data-final="${esc(c.big)}">0</span><span class="unit">hrs</span></div>
-      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
+      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('A card for every week, January to December. Tap one to keep it.')}</div>`,
+    probe: (d, c, Y, kept) => ({ label: `Week of ${Y.weekLabels[d.idx]}, ${Y.year}`, hint: kept ? AGAIN : KEEP }),
     // The busiest week (a roll runs round the year from it), an ordinary week, then the year with its rank.
     beats: (c, Y) => [
       { kicker: 'Busiest week', count: { to: Y.weeks[Y.peakWeek], fmt: num }, line: `The week of ${Y.weekLabels[Y.peakWeek]}.`, cue: Y.peakWeek },
@@ -524,7 +557,9 @@ const VIEW = {
         <h2 class="poster">${c.big.split(' ').map((w, i) => `<span style="--i:${i}"><b>${esc(w)}</b></span>`).join('')}</h2>
         <p class="line r" style="--d:1300">${esc(c.line)}</p>
         ${c.chip ? `<p class="chip r" style="--d:1700">${esc(c.chip)}</p>` : ''}
+        ${hint('Tap the card for one more thing about your type.', 2200)}
       </div>`,
+    over: 'hero', probe: () => ({ label: 'Your card', hint: 'tap for one more thing' }),
     // Every tap on the card sets its scene off, and says one more thing.
     focus(el, d, c, Y, ui) {
       if (!d || !d.poke) return;
@@ -540,7 +575,7 @@ const VIEW = {
     dur: (c) => SEALED.first + (c.feats.length - 2) * SEALED.step + 0.72 + 2.6 - LEAD, mood: 0.12,
     html: (c) => `<div class="bc">${kicker(c)}
       <div class="fitbox r" style="--d:300"><span class="mega" data-fit data-max="27" data-final="Top 50%">Top 50%</span></div>
-      <p class="line r" style="--d:800">${esc(c.line)}</p></div>`,
+      <p class="line r" style="--d:800">${esc(c.line)}</p>${hint('Tap the pouch for the next one.', 1600)}</div>`,
     enter(el, ctx, c) {
       // Back to the first one (the reel may be passing through a second time), counting down into place.
       const m = el.querySelector('.mega');
@@ -561,7 +596,8 @@ const VIEW = {
     dur: (c) => twinAt(c.facts.length - 1) / 1000 + 2.6, mood: 0.14,
     html: (c) => `${[['You', 0], [c.big, 1]].map(([who, i]) => `<div class="twl" data-twl="${i}"><b></b><span>${esc(who)}</span></div>`).join('')}
       <div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="34"')}<p class="line r" style="--d:800">${esc(c.line)}</p>
-      <p class="note r" style="--d:1500"><span>${esc(c.facts[0].text)}</span></p>${c.chip ? `<p class="chip rank r" style="--d:2100">${esc(c.chip)}</p>` : ''}</div>`,
+      <p class="note r" style="--d:1500"><span>${esc(c.facts[0].text)}</span></p>${c.chip ? `<p class="chip rank r" style="--d:2100">${esc(c.chip)}</p>` : ''}${hint('Tap a card for the next thing.', 2600)}</div>`,
+    over: 'card', probe: () => ({ label: 'You and your twin', hint: 'tap for the next thing' }),
     enter(el, ctx, c) {
       c.facts.forEach((f, i) => ctx.after(twinAt(i), () => {
         if (i) ctx.say(el, { note: `<span>${esc(f.text)}</span>` });
@@ -622,7 +658,8 @@ const VIEW = {
     // last beat says when (returnedBeats), so `holdAt` is open here and `holdBy` is only when to expect it.
     // The finale (finale.js): the wreath closes round the card on the frame the count lands (0.5 s in, 2.4 s long).
     shot: (c, Y) => ['finale', { lead: c.setup ? LEAD : 0, landAt: (c.setup ? LEAD : 0) + 2.9, holdAt: Infinity, holdBy: (c.setup ? LEAD : 0) + 2.9 + AFTER + (returnedBeats(c, Y).length - 1) * GAP + 1.0 }], landAt: 2.9, tail: 4.3, mood: 0.2,
-    html: (c) => `<div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="30"')}<p class="line r" style="--d:800">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}</div>`,
+    html: (c) => `<div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="30"')}<p class="line r" style="--d:800">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('Tap the card to see what it is made of.', 1600)}</div>`,
+    over: 'hero', probe: () => ({ label: 'Your card', hint: 'tap to turn it over' }),
     enter(el, ctx, c) {
       ctx.count(el.querySelector('[data-count]'), c.value, { fmt: c.fmt, dur: 2400, delay: 500 });
     },
@@ -657,6 +694,8 @@ export class Story {
     this.hold = 0; this.seg = 0; this.lead = 0; this.durOverride = 0;
     this.leavings = [];             // chapters on their way out: { el, t, anims }
     this.beats = null; this.beatK = -1; this.beatNext = Infinity; this.beatWords = null; this.beatWait = 0; this.handOn = false;
+    // What a tap has kept on stage (pinTo), what is under the hand (for the label beside it), and what the words are on.
+    this.pin = null; this.hover = null; this.handHover = null; this.said = null; this.overT = 0;
     this.stage = null;
     this.want = null;
 
@@ -702,7 +741,7 @@ export class Story {
       if (!this.atIndex) holdTimer = setTimeout(() => { this.paused = true; r.classList.add('held'); }, 260);
     });
     r.addEventListener('pointermove', (e) => {
-      if (this.probeEl.textContent) this.placeProbe(e.clientX, e.clientY);
+      if (this.probeEl.classList.contains('on')) this.placeProbe(e.clientX, e.clientY);
       if (!down || down.moved) return;
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) {
         // A drag is for the things on stage: keep the chapter where it is meanwhile.
@@ -759,7 +798,9 @@ export class Story {
         const c = this.chapter, kind = Number(b.dataset.seg);
         this.seg = this.seg === kind ? 0 : kind;                    // the same word again shows everything
         if (c && VIEW[c.id].seg) VIEW[c.id].seg(this.slidesEl.children[this.i], this.seg, c, this.Y, this.ui(), this.stage);
+        this.slidesEl.children[this.i].classList.toggle('pinned', this.seg !== 0);   // the hint line becomes the way back
       }
+      else if (a === 'back') this.back();
       else if (a === 'chapter') this.goId(b.dataset.id);
     });
 
@@ -790,8 +831,9 @@ export class Story {
   attach(stage) {
     this.stage = stage;
     this.root.classList.remove('no3d');
-    stage.on('probe', (text) => this.probe(text));
+    stage.on('probe', (d) => this.hovered(d));               // only under the hand: the label beside it, the words stay
     stage.on('focus', (d) => this.focus(d));
+    stage.on('pin', (d) => this.pinTo(d));                     // a tap kept something (null: let it go)
     if (!this.active) return;
     if (this.want) { stage.words = this.wantWords || null; stage.go(...this.want); }
     if (this.caption) stage.setCaption(this.caption);
@@ -817,8 +859,11 @@ export class Story {
     // Between chapters the stage is still showing the last one for a moment. What a hand
     // touches there belongs to that chapter, not this one: these words are not about it.
     if (d && this.stage && this.stage.pending) return;
+    // The label beside the hand names what is under it (showProbe); a tap that has been and gone is not under it.
+    if (!(d && d.dive)) this.hovered(d && ['month', 'day', 'idx', 'part', 'card', 'place'].some((k) => d[k] != null) ? (this.handHover = d) : (this.handHover = null));
     if (!d && !this.focused) return;                        // nothing was being touched: nothing to put back
-    this.focused = !!d;
+    const shown = d || this.pin;                            // let go, the words go back to what a tap kept, if anything
+    this.focused = !!shown;
     this.handOn = !!d && d.poke == null && d.face == null && d.feat == null;   // resting on something, not a tap that has been and gone
     if (d && d.feat != null) this.feat = d.feat;            // which thing the pouch holds now (shareOf posts that one)
     // The reel always moves on by itself. A finger on something holds it a moment (a picked month a little longer);
@@ -826,11 +871,72 @@ export class Story {
     const pressed = !!(this.stage && this.stage.ptr && this.stage.ptr.down);
     // …and a cursor that is being moved from thing to thing is a hand at work: the clock waits while it explores.
     if (d && !pressed && this.stage && this.stage.ptr && !this.stage.ptr.touch && performance.now() - this.stage.ptr.t < 500) this.touched(2.2);
-    this.hold = d && d.sticky ? 7 : d && pressed && d.poke == null && d.face == null && d.feat == null ? 4 : 0;
+    const hold = d && d.sticky ? 7 : d && pressed && d.poke == null && d.face == null && d.feat == null ? 4 : 0;
+    this.hold = this.pin ? Math.max(this.hold, hold) : hold;  // (what a tap kept holds the clock a while, whatever the hand does)
     // A rank line is about the year's figure: it steps back while the figure is something else.
-    this.slidesEl.children[this.i].classList.toggle('probing', !!d && d.feat == null && d.poke == null && d.face == null);
+    this.slidesEl.children[this.i].classList.toggle('probing', !!shown && shown.feat == null && shown.poke == null && shown.face == null);
+    if (!d && this.pin && sameThing(this.said, this.pin)) return;   // the hand left the thing it kept: the words are on it
+    this.said = shown;
     const v = VIEW[c.id];
-    if (v.focus) v.focus(this.slidesEl.children[this.i], d, c, this.Y, this.ui());
+    if (v.focus) v.focus(this.slidesEl.children[this.i], shown, c, this.Y, this.ui());
+  }
+
+  /**
+   * A tap kept something on stage (`null`: it let it go). The words stay on it while the hand goes elsewhere, the
+   * chapter's hint line becomes the way back (`.pinned`), and the year's clock waits on it a while. A beat that comes
+   * after drops it (playBeat), as does the next chapter.
+   */
+  pinTo(d) {
+    if (this.quiet || this.frozen || !this.active || this.atIndex || this.diving) return;
+    if (this.stage && this.stage.pending) return;
+    const c = this.chapter, el = this.slidesEl.children[this.i];
+    if (!c || !el) return;
+    this.pin = d || null;
+    el.classList.toggle('pinned', !!d);
+    this.hold = d ? 7 : 0;
+    this.showProbe();                                          // "tap to keep it" turns to "tap again for the year"
+    const shown = d || this.handHover;
+    this.focused = !!shown;
+    el.classList.toggle('probing', !!shown);
+    if (sameThing(this.said, shown) || (!shown && !this.said)) return;
+    this.said = shown;
+    const v = VIEW[c.id];
+    if (v.focus) v.focus(el, shown, c, this.Y, this.ui());
+  }
+
+  /** The way back ("Back to the year"): whatever a tap kept is let go, and the chapter is about the whole year again. */
+  back() {
+    const S = this.stage, c = this.chapter, el = this.slidesEl.children[this.i];
+    if (!c || !el) return;
+    const v = VIEW[c.id];
+    if (this.seg && v.seg) { this.seg = 0; v.seg(el, 0, c, this.Y, this.ui(), S); el.classList.remove('pinned'); }
+    else if (S && !S.pending && S.shot && S.shot.pin && this.want && S.shotName === this.want[0]) S.shot.pin(S, -1);   // the stage lets go, and says so
+    else this.pinTo(null);
+    this.touched(2.4);
+  }
+
+  /** Under the hand now (`null`: nothing): the label beside it says what it is, and what a tap does. */
+  hovered(d) {
+    this.hover = d && typeof d === 'object' ? d : null;
+    this.showProbe();
+  }
+
+  showProbe() {
+    const v = this.view, d = this.hover;
+    this.probe(d && v && v.probe && this.active && !this.atIndex && !this.diving ? v.probe(d, this.chapter, this.Y, sameThing(d, this.pin)) : null);
+  }
+
+  /**
+   * The chapters whose one thing to touch is the card itself (`over` in VIEW: 'hero', or 'card' for any card on
+   * stage): the stage says nothing about a hand over it, so the label asks it, a few times a second.
+   */
+  feel(dt) {
+    const v = this.view, S = this.stage;
+    if (!v || !v.over || (this.overT -= dt) > 0) return;
+    this.overT = 0.1;
+    const live = S && !S.pending && !S.spatial && S.shot && this.want && S.shotName === this.want[0] && S.ptr.on && (!S.ptr.touch || S.ptr.down);
+    const on = live && (v.over === 'hero' ? !!S.pickHero() : S.pickCard() >= 0);
+    if (on !== !!(this.hover && this.hover.over)) this.hovered(on ? { over: true } : null);
   }
 
   /** A hand was on the scene: the clock waits `s` seconds from now (each touch renews it). */
@@ -911,6 +1017,14 @@ export class Story {
     // A hand resting on the stage has the words: the beat waits for it to let go, but not for long.
     if (this.handOn && this.beatWait < 2.4) { this.beatWait += 0.3; this.beatNext += 0.3; if (this.durOverride) this.durOverride += 0.3; return; }
     const v = this.view, c = this.chapter, S = this.stage, el = this.slidesEl.children[this.i];
+    // The reel moves on from whatever a tap kept: the stage lets go without a word (the beat has the words now).
+    if (this.pin || el.classList.contains('pinned')) {
+      this.quiet = true;
+      if (this.pin && S && !S.pending && S.shot && S.shot.pin && S.shotName === this.want[0]) S.shot.pin(S, -1);
+      this.quiet = false;
+      this.pin = null; el.classList.remove('pinned'); this.showProbe();
+    }
+    this.said = null;
     const k = ++this.beatK, b = this.beats[k];
     this.beatNext = k + 1 < this.beats.length ? this.elapsed + (v.gap || GAP) : Infinity;
     const words = {};
@@ -1024,11 +1138,12 @@ export class Story {
     this.band();                                               // with or without a line under the figure: the cases keep clear of it
   }
 
-  /** A word about whatever the pointer is over, beside the pointer. */
-  probe(text) {
+  /** A word about whatever the pointer is over, beside the pointer: what it is, then what a tap does. It eases out. */
+  probe(w) {
     const p = this.probeEl;
-    if (!text) { p.classList.remove('on'); p.textContent = ''; return; }
-    p.textContent = text;
+    if (!w) { p.classList.remove('on'); return; }
+    const html = typeof w === 'string' ? esc(w) : `${esc(w.label)}${w.hint ? `<span>${esc(w.hint)}</span>` : ''}`;
+    if (p._now !== html) { p.innerHTML = html; p._now = html; }
     p.classList.add('on');
     if (this.stage) this.placeProbe(this.stage.ptr.px, this.stage.ptr.py);
   }
@@ -1396,6 +1511,7 @@ export class Story {
     this.i = i;
     this.elapsed = 0;
     this.hold = 0; this.seg = 0; this.feat = 0; this.focused = false; this.handOn = false; this.durOverride = 0;
+    this.pin = null; this.hover = null; this.handHover = null; this.said = null;
     this.touch = 0; this.ghost = null; this.ghostEl.style.opacity = '0'; this.root.classList.remove('touching');
     this.beats = null; this.beatK = -1; this.beatNext = Infinity; this.beatWords = null; this.beatWait = 0;
     if (this.i >= 0 && els[this.i]) els[this.i].querySelectorAll('video').forEach((v) => v.pause());
@@ -1405,7 +1521,7 @@ export class Story {
     // chapter's clock starts as it always has.
     const wait = hand && this.stage ? Math.max(0, hand + CUT - (this.stage.dip || CUT)) : 0;
     const el = els[i];
-    el.classList.remove('landed', 'held', 'out', 'probing', 'ranked', 'picked');
+    el.classList.remove('landed', 'held', 'out', 'probing', 'ranked', 'picked', 'pinned');
     // Its beats left it saying something else last time: start from its own words again.
     if (el._fresh == null) el._fresh = el.innerHTML;
     else if (el.dataset.beaten) { el.innerHTML = el._fresh; delete el.dataset.beaten; }
@@ -1564,6 +1680,7 @@ export class Story {
     }
     if (this.dive) this.dive.tick();
     this.ghostStep(dt);
+    this.feel(dt);
     if (this.paused || this.diving || this.overlay) return;  // diving: the deep dive is open over it; overlay: the menu or Ask
     if (this.hold > 0) { this.hold -= dt; return; }          // a hand is on something: wait (but not for ever)
     // Someone has just touched the scene (a tap it answered, a drag, a cursor going from thing to thing): the year's

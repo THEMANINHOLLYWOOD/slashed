@@ -11,6 +11,7 @@
 
 import { MONTHS_LONG, DAYS_LONG } from './data.js';
 import { usd, usdShort, num, pct, hourShort, esc, icon } from './util.js';
+import { logo } from './logos.js';   // each vendor's mark beside its name: remove this line and the `logo(` call below
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -129,7 +130,7 @@ const BOOKS = {
         { k: 'Top five', v: pct(five), s: 'Of all card spend' },
       ],
       rows: Y.merchants.map((m) => ({
-        id: m.id, name: m.name, value: usdShort(m.amount), bar: m.amount / max,
+        id: m.id, name: m.name, mark: m, value: usdShort(m.amount), bar: m.amount / max,
         sub: `${(CAT[m.cat] || m.cat)} · paid in ${m.months} of 12 months`, tag: m.id === Y.loyal.id ? 'Most loyal' : null,
         facts: [
           { k: 'Rank', v: `#${m.rank}` },
@@ -507,7 +508,7 @@ export class Dive {
     const more = facts || spark ? `<div class="dr-more"><div>${spark}${facts}</div></div>` : '';
     return `<li class="dive-row${more ? ' has-more' : ''}" data-k="${k}" style="--i:${Math.min(k, 14)}">
       <button class="dr-main" aria-expanded="false">
-        <span class="dr-name">${esc(r.name)}${r.tag ? `<em class="dr-tag">${esc(r.tag)}</em>` : ''}</span>
+        <span class="dr-name">${r.mark ? logo(r.mark) : ''}${esc(r.name)}${r.tag ? `<em class="dr-tag">${esc(r.tag)}</em>` : ''}</span>
         <span class="dr-v">${esc(r.value)}</span>
         ${r.sub ? `<span class="dr-sub">${esc(r.sub)}</span>` : ''}
         <i class="dr-bar" style="--w:${Math.max(0.015, Math.min(1, r.bar || 0)).toFixed(3)}"></i>

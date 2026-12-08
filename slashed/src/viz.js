@@ -20,6 +20,7 @@
 
 import { YEARS, getYear, MONTHS, MONTHS_LONG, DAYS_LONG } from './data.js';
 import { usd, usdShort, num, pct, hourShort, esc } from './util.js';
+import { logo } from './logos.js';   // each vendor's mark beside its name: remove this line and the `logo(` call below
 
 const prevYear = (Y) => (YEARS.includes(Y.year - 1) ? getYear(Y.year - 1) : null);
 const sum = (a) => a.reduce((s, v) => s + v, 0);
@@ -40,29 +41,32 @@ function weekdays(Y) {
   return [1, 2, 3, 4, 5, 6, 0].map((d) => ({ label: DAYS_LONG[d].slice(0, 3), long: DAYS_LONG[d], value: t[d] }));
 }
 
+/** Which calendar a picture along the year covers: all of it. */
+const whole = (Y) => `${Y.year} · Jan 1 – Dec 31`;
+
 /**
  * The pictures there are, by name. Each gives { kind, title, unit, items: [{ label, long, value, note }], prev }
  * (`prev`: the same figures the year before, where there was one), and which chapter of the reel it is about.
  */
 export const VIEWS = {
-  months: (Y) => ({ kind: 'columns', title: 'Spend by month', unit: 'usd', chapter: 'volume',
-    items: Y.spendM.map((v, i) => ({ label: MONTHS[i], long: MONTHS_LONG[i], value: v })), prev: prevYear(Y) && prevYear(Y).spendM }),
+  months: (Y) => ({ kind: 'columns', title: 'Spend by month', unit: 'usd', chapter: 'volume', span: whole(Y),
+    items: Y.spendM.map((v, i) => ({ label: MONTHS[i], long: `${MONTHS_LONG[i]} ${Y.year}`, value: v })), prev: prevYear(Y) && prevYear(Y).spendM }),
   weekdays: (Y) => ({ kind: 'columns', title: 'Spend by day of the week', unit: 'usd', chapter: 'spike', items: weekdays(Y) }),
   spike: (Y) => {
     const a = Math.max(0, Y.spike.doy - 10), b = Math.min(Y.daily.length, Y.spike.doy + 11);
-    return { kind: 'columns', title: `The days round ${Y.spike.label}`, unit: 'usd', chapter: 'spike', every: 5,
-      items: Y.daily.slice(a, b).map((v, i) => { const d = new Date(Y.year, 0, a + i + 1); return { label: String(d.getDate()), long: `${MONTHS_LONG[d.getMonth()]} ${d.getDate()}`, value: v }; }) };
+    return { kind: 'columns', title: `The days round ${Y.spike.label}`, unit: 'usd', chapter: 'spike', every: 5, span: String(Y.year),
+      items: Y.daily.slice(a, b).map((v, i) => { const d = new Date(Y.year, 0, a + i + 1); return { label: String(d.getDate()), long: `${MONTHS_LONG[d.getMonth()]} ${d.getDate()}, ${Y.year}`, value: v }; }) };
   },
-  cards: (Y) => ({ kind: 'columns', title: 'Cards issued by month', unit: 'count', chapter: 'issued',
-    items: Y.cardsM.map((v, i) => ({ label: MONTHS[i], long: MONTHS_LONG[i], value: v })), prev: prevYear(Y) && prevYear(Y).cardsM }),
+  cards: (Y) => ({ kind: 'columns', title: 'Cards issued by month', unit: 'count', chapter: 'issued', span: whole(Y),
+    items: Y.cardsM.map((v, i) => ({ label: MONTHS[i], long: `${MONTHS_LONG[i]} ${Y.year}`, value: v })), prev: prevYear(Y) && prevYear(Y).cardsM }),
   hours: (Y) => ({ kind: 'columns', title: 'When the cards were used', unit: 'share', chapter: 'clock', every: 6,
     items: Y.hours.map((v, h) => ({ label: hourShort(h), long: hourShort(h), value: v })) }),
-  weeks: (Y) => ({ kind: 'columns', title: 'Hours in Slash, week by week', unit: 'hours', chapter: 'hours', every: 13,
-    items: Y.weeks.map((v, i) => ({ label: (Y.weekLabels[i] || '').split(' ')[0].slice(0, 3), long: `Week of ${Y.weekLabels[i]}`, value: v })) }),
+  weeks: (Y) => ({ kind: 'columns', title: 'Hours in Slash, week by week', unit: 'hours', chapter: 'hours', every: 13, span: whole(Y),
+    items: Y.weeks.map((v, i) => ({ label: (Y.weekLabels[i] || '').split(' ')[0].slice(0, 3), long: `Week of ${Y.weekLabels[i]}, ${Y.year}`, value: v })) }),
   vendors: (Y) => ({ kind: 'bars', title: 'Top vendors', unit: 'usd', chapter: 'vendors',
     // (a share here is of all card spend, as the page says it, not of the twelve listed)
     total: Y.merchants[0] && Y.merchants[0].share ? Y.merchants[0].amount / Y.merchants[0].share : 0,
-    items: Y.merchants.map((m) => ({ label: m.short || m.name, long: m.name, value: m.amount, note: `${m.months} of 12 months` })) }),
+    items: Y.merchants.map((m) => ({ label: m.short || m.name, long: m.name, value: m.amount, note: `${m.months} of 12 months`, mark: m })) }),
   mix: (Y) => ({ kind: 'bars', title: 'Where the spend went', unit: 'usd', chapter: 'mix', whole: true,
     items: Y.mix.map((m) => ({ label: m.label, long: m.label, value: m.amount })) }),
   countries: (Y) => ({ kind: 'bars', title: 'Spend abroad, by country', unit: 'usd', chapter: 'map',
@@ -158,7 +162,7 @@ export function mountViz(el, Y, spec = {}) {
   const say = () => {
     const x = st.pick >= 0 ? D.items[st.pick] : null;
     if (st.quiz && st.guessed < 0) { head.innerHTML = `<span class="vz-t">${esc(spec.prompt || 'Which was the biggest? Pick one.')}</span>`; return; }
-    if (!x) { head.innerHTML = `<span class="vz-t">${esc(D.title)}</span>`; return; }
+    if (!x) { head.innerHTML = `<span class="vz-t">${esc(D.title)}</span>${D.span ? `<span class="vz-n">${esc(D.span)}</span>` : ''}`; return; }
     const v = D.kind === 'pairs'
       ? `${(FULL[x.unit] || FULL.count)(x.value)}${x.prev != null ? ` · ${(FMT[x.unit] || FMT.count)(x.prev)} in ${D.years[1]}` : ''}`
       : `${st.share ? FMT.share(x.value / total) : (FULL[D.unit] || FULL.count)(x.value)}${!st.share && D.unit !== 'share' && D.items.length > 2 ? ` · ${FMT.share(x.value / total)}` : ''}`;
@@ -206,7 +210,7 @@ export function mountViz(el, Y, spec = {}) {
       body.innerHTML = ix.map((i, k) => {
         const x = D.items[i], w = hidden ? 0.5 + 0.12 * Math.sin(k * 2.1) : x.value / max;
         const cls = `${i === st.pick ? ' on' : ''}${!hidden && i === best ? ' best' : ''}${st.guessed === i ? (i === best ? ' right' : ' wrong') : ''}`;
-        return `<button type="button" class="vz-row${cls}" data-i="${i}" style="--w:${w.toFixed(4)};--k:${k}"><span class="vz-rl">${esc(x.label)}</span><span class="vz-rb"><i></i></span><span class="vz-rv">${hidden ? '?' : esc(fmt(x.value))}</span></button>`;
+        return `<button type="button" class="vz-row${cls}" data-i="${i}" style="--w:${w.toFixed(4)};--k:${k}"><span class="vz-rl">${x.mark ? logo(x.mark) : ''}${esc(x.label)}</span><span class="vz-rb"><i></i></span><span class="vz-rv">${hidden ? '?' : esc(fmt(x.value))}</span></button>`;
       }).join('');
     }
     say();

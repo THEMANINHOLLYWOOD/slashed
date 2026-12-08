@@ -7,7 +7,7 @@
 
 import * as THREE from 'three';
 import { CARD, TAU, AX, AY, AZ, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, glowMat } from './kit.js';
-import { allocate, MONTHS_LONG } from './data.js';
+import { allocate, MONTHS, MONTHS_LONG } from './data.js';
 import { usdShort, hourShort, pct } from './util.js';
 import { pack } from './pack.js';
 import { globe } from './globe.js';
@@ -18,6 +18,8 @@ import { rails } from './rails.js';
 import { finale } from './finale.js';   // the last chapter's shot: remove this line and `finale` below to go back to `returned`
 import { wreath } from './wreath.js';   // the finale as a loop (the year's share, the overview): remove this line and `wreath` below
 import { FAN, skySetup, skyFrame, skyOff, stackLift, sheetAt } from './partysky.js';   // what a party's answer throws into the air: remove this line and the lines marked "partysky"
+import { wear, unwear } from './monthwear.js';   // each month's card in its own outfit: remove this line and the lines marked "monthwear"
+import { marks, showMarks } from './calmarks.js';   // the months beside the charts along the year: remove this line and the lines marked "calmarks"
 
 const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
@@ -138,10 +140,12 @@ const PX = {};                                                // a point on scre
 const stream = {
   lens: { range: 3.2, near: 3.4, bloom: 0.5, streak: 0.36, fog: 0.03, haze: 0.8, par: 3, env: 0.6 },
   caption: [0, 0.5, 2, 1],
-  setup(S) {
+  setup(S, p = {}) {
     const st = S.state;
     st.per = Math.round(STREAM.len / STREAM.gap);
     st.n = S.use(RIBBONS.length * st.per);
+    wear(S, { year: p.year, count: st.n });                          // every card is a month, and wears it (monthwear)
+    st.pinM = -1;                                                     // the month a tap has kept
     st.push = 0; st.flow = RIBBONS.map(() => 0);
     st.spin = new Float32Array(st.n); st.spinV = new Float32Array(st.n);
     st.d = new Float32Array(st.n);
@@ -249,16 +253,27 @@ const stream = {
   },
   drag(S, dx, dy) { S.state.push = clamp(S.state.push + (-dx * 0.5 - dy) * 9, -8, 12); },
   tap(S) {
-    const hot = S.state.hot;
+    const st = S.state, hot = st.hot;
     if (hot < 0) return false;
-    S.state.pulse = { d: S.state.d[hot], t: 0 };
+    st.pulse = { d: st.d[hot], t: 0 };
+    stream.pin(S, st.pinM === hot % 12 ? -1 : hot % 12, hot);      // a tap keeps that month (again: lets it go)
     return true;
   },
+  /** A hand keeps month `m` (-1: lets go): its card comes to the middle and turns to the lens, as when the reel points
+   *  at it, and stays there (story.js keeps the words on it, with the way back). */
+  pin(S, m, j = -1) {
+    const st = S.state;
+    stream.cue(S, m);
+    if (j >= 0 && m >= 0) st.cueJ = j;                               // the very card under the hand
+    st.pinM = m == null ? -1 : m;
+    S.emit('pin', st.pinM < 0 ? null : { month: st.pinM });
+  },
+  exit: unwear,                                                       // monthwear
   /** The reel points at month `m` (story.js beats), or null to let go. Of that month's two cards in the front line,
    *  the one with less far to run is brought to the middle of the frame (see update). */
   cue(S, m) {
     const st = S.state;
-    st.cueJ = -1;
+    st.cueJ = -1; st.pinM = -1;
     if (m == null || m < 0) return;
     let best = Infinity;
     for (let j = m % 12; j < st.per; j += 12) {
@@ -300,7 +315,7 @@ const calendar = {
     st.top = 2.7;
     st.sx = st.x[p.spike.doy]; st.sz = st.z[p.spike.doy];
     st.anchor = [st.sx, st.top + 0.12, st.sz];
-    st.hot = -1; st.rip = null;
+    st.hot = -1; st.rip = null; st.pin = -1;
     const total = daily.length;
     st.index = (mm, d) => { const i = starts[mm] + d; const end = mm < 11 ? starts[mm + 1] : total; return i < Math.min(end, st.n) ? i : -1; };
     st.label = (i) => { let mm = 11; while (starts[mm] > i) mm--; return `${MONTHS_LONG[mm]} ${i - starts[mm] + 1}`; };
@@ -311,6 +326,17 @@ const calendar = {
     // Framed with headroom, so the figure that lands on the spike stays in shot on a wide screen too.
     const at = [st.sx * 0.5, 1.4, st.sz * 0.5];
     S.shoot({ at, az: -46, el: 15, box: [3.9, 5.8], shift: [0, 0.2] }, { at, az: -31, el: 23, box: [5.0, 6.8], shift: [0, 0.22] }, 8, ease.out);
+    // The months beside their rows, standing up to the lens, and the year beside them over January (calmarks). On a wide
+    // screen at the head of each row, on the floor, nearest the lens. On a phone the heads are off the screen to the
+    // left, so at the other end, past the 31st, and up at the height of the tallest days (the lens looks at the ends
+    // over the rows in front of them), a little larger the further back they are.
+    if (p.year) {
+      const a = (-36 * Math.PI) / 180, right = [Math.cos(a), 0, -Math.sin(a)], tall = S.aspect < 1;
+      const x = tall ? (30 - 15) * CAL.col + 0.14 : (0 - 15) * CAL.col - 0.13, y = tall ? 0.92 : 0.1, align = tall ? 'l' : 'r';
+      const items = MONTHS.map((M, mm) => ({ text: M, at: [x, y, (mm - 5.5) * CAL.row], h: tall ? 0.15 + (11 - mm) * 0.01 : 0.15, right, align, a: 0.66 }));
+      items.push({ text: String(p.year), at: [x, y + 0.01, (-1 - 5.5) * CAL.row], h: tall ? 0.28 : 0.17, right, align, a: 0.9 });
+      showMarks(S, marks(S, `calendar-${p.year}-${tall ? 'end' : 'head'}`, items));
+    }
   },
   update(S, dt, el) {
     const st = S.state, B = st.B, n = st.n;
@@ -325,7 +351,7 @@ const calendar = {
       st.hot = hot;
       S.emit('focus', hot < 0 ? null : { day: hot, label: st.label(hot), amount: st.daily[hot] });
     }
-    const vis = hot >= 0 ? hot : st.cue ?? -1;                    // the day a hand is on, else the one the reel points at
+    const vis = hot >= 0 ? hot : st.pin >= 0 ? st.pin : st.cue ?? -1;   // the day a hand is on, else the one kept, else the one the reel points at
     st.pinAt = vis >= 0 && vis !== st.spike.doy ? [st.x[vis], st.h[vis] + 0.42, st.z[vis]] : null;
     if (st.rip) { st.rip.t += dt; if (st.rip.t > 2.4) st.rip = null; }
     const rise = ease.outQuint(span(el, 1.5, 1.1));              // the spike leaving the rest behind
@@ -357,18 +383,25 @@ const calendar = {
     const st = S.state;
     if (st.hot < 0) return false;
     st.rip = { x: st.x[st.hot], z: st.z[st.hot], t: 0 };
+    calendar.pin(S, st.pin === st.hot ? -1 : st.hot);               // a tap keeps that day (again: lets it go)
     return true;
+  },
+  /** A hand keeps day `d` (-1: lets go): its bar stays up and lit with the figure on it. */
+  pin(S, d) {
+    const st = S.state;
+    st.pin = d == null ? -1 : d;
+    S.emit('pin', st.pin < 0 ? null : { day: st.pin, label: st.label(st.pin), amount: st.daily[st.pin] });
   },
   /** The reel points at day `d` (null: back to the spike). The bar rises and lights, the figure goes to stand on it,
    *  and a ripple runs out across the year from wherever it landed. */
   cue(S, d) {
     const st = S.state, at = d == null || d < 0 ? st.spike.doy : d;
-    st.cue = d == null ? -1 : d;
+    st.cue = d == null ? -1 : d; st.pin = -1;
     st.rip = { x: st.x[at], z: st.z[at], t: 0 };
   },
   /** Where a hand would be to do what the reel has just done (story.js shows a touch there). */
   spot(S) { const st = S.state, d = st.cue; return d != null && d >= 0 ? va.set(st.x[d], st.h[d] * 0.6, st.z[d]) : null; },
-  exit: barsOff,
+  exit(S) { barsOff(S); showMarks(S, null); },                       // (calmarks)
 };
 // ---------------------------------------------------------------- 03 issued
 // Every card issued, dropped onto one tower, each turned a little from the
@@ -401,7 +434,7 @@ const tower = {
       st.cum[j + 1] = st.cum[j] + st.s[j];
     }
     st.landed = new Float32Array(n).fill(-1);
-    st.twist = 0; st.twistV = 0; st.open = 0; st.kp = 0; st.waves = [];
+    st.twist = 0; st.twistV = 0; st.open = 0; st.kp = 0; st.waves = []; st.pinK = -1;
     S.floorAt(0);
     S.light({ from: [st.x0 - 1.2, st.H + 15, 2.2], at: [st.x0, st.H * 0.35, 0], angle: 11.5, power: 560, haze: 1.5, rim: 1.3, rimFrom: [7, -1, -9], fill: 0.14 });
     const bh = Math.max(3.6, st.H * 1.42 + 2.4);
@@ -411,7 +444,23 @@ const tower = {
       { at: [st.x0, 0.3, 0], az: -34, el: 14, box: [2.8, 2.6], shift: [0, -0.1] },
       { at: [0.1, st.H * 0.5, 0], az: -14, el: 8, box: [3.7, bh], shift: [0, -0.12], band: [-0.1, st.H + 0.54] },
       st.pre + st.build * 0.92, ease.inOut);
+    // Each month's name up the side of the tower, beside its own cards: January at the foot, where the year began
+    // (calmarks). A month with too few cards to stand a word beside shares the one under it.
+    if (p.months && p.months.length === 12) {
+      const total = p.months.reduce((a, b) => a + b, 0) || 1, a = (-20 * Math.PI) / 180, right = [Math.cos(a), 0, -Math.sin(a)];
+      const items = [];
+      let run = 0, last = -Infinity;
+      p.months.forEach((c, m) => {
+        const y = st.H * ((run + c / 2) / total);
+        run += c;
+        if (!c || y - last < 0.2) return;
+        last = y;
+        items.push({ text: MONTHS[m], at: [st.x0 + 1.06, Math.max(0.09, y), 0], h: 0.15, right, align: 'l', a: 0.62 });
+      });
+      showMarks(S, marks(S, `tower-${p.year}-${n}-${p.months.join(',')}`, items));
+    }
   },
+  exit(S) { showMarks(S, null); },                                   // (calmarks)
   /** How far down the string we are, in beads: bead k lands when this passes k + 1. */
   fed(st, t) {
     if (t <= st.pre) return -4 + 5 * (t / st.pre);
@@ -442,9 +491,9 @@ const tower = {
     st.over = over;
     const at = over && L >= n ? clamp(Math.round(st.kp), 0, n - 1) : -1;
     if (at !== st.at) { st.at = at; S.emit('focus', at < 0 ? null : { card: at, of: n }); }
-    // Not under a hand, the reel can point at a height (a month's cards, the first card): it opens there.
-    const cued = !over && st.cue != null && L >= n;
-    if (cued) st.kp = lerp(st.kp, st.cue * (n - 1), damp(5, dt));
+    // Not under a hand, the tower stays open where a tap kept it, or where the reel points (a month's cards, the first card).
+    const cued = !over && (st.pinK >= 0 || st.cue != null) && L >= n;
+    if (cued) st.kp = lerp(st.kp, st.pinK >= 0 ? st.pinK : st.cue * (n - 1), damp(5, dt));
     st.open += ((over || cued ? 0.42 : 0) - st.open) * damp(7, dt);
     for (const w of st.waves) w.t += dt;
     st.waves = st.waves.filter((w) => w.t < 3);
@@ -481,13 +530,20 @@ const tower = {
     const st = S.state;
     if (!st.over) return false;
     st.waves.push({ k: st.kp, t: 0, dir: 1 }, { k: st.kp, t: 0, dir: -1 });
+    if (st.at >= 0) tower.pin(S, st.pinK === st.at ? -1 : st.at);  // a tap keeps that card (again: lets it go)
     return true;
+  },
+  /** A hand keeps card `k` (-1: lets go): the tower stays open there. */
+  pin(S, k) {
+    const st = S.state;
+    st.pinK = k == null ? -1 : k;
+    S.emit('pin', st.pinK < 0 ? null : { card: st.pinK, of: st.n });
   },
   /** The reel points at a height up the tower, 0 (its foot) to 1 (its top), or null to let it close. A turn runs
    *  up and down the tower from there as it opens. */
   cue(S, f) {
     const st = S.state;
-    st.cue = f == null ? null : clamp(f);
+    st.cue = f == null ? null : clamp(f); st.pinK = -1;
     if (f != null) { const k = st.cue * (st.n - 1); st.waves.push({ k, t: 0, dir: 1 }, { k, t: 0, dir: -1 }); }
   },
   spot(S) { const st = S.state; return st.cue != null ? S.P[Math.round(st.cue * (st.n - 1))] : null; },
@@ -515,8 +571,15 @@ const months = {
     st.n = S.use(12);
     st.lift = new Float32Array(12); st.v = new Float32Array(12);
     st.rest = new Float32Array(36); st.live = false;
-    st.hot = -1; st.pick = -1; st.hop = null;
+    st.hot = -1; st.pick = -1; st.kept = -1; st.hop = null;
     st.anchor = [0, -0.5, 1.1];                                   // where a prompt can sit, in front of the row
+    // Nothing in the row takes a shadow. It stands so close that the floor under every card, and the foot of every
+    // card's face, is in the shadow of the card in front of it: a card that rose out of line opened a black slot
+    // under it (its neighbour's face and the floor, in its shade), a hole in the picture. Lit, the slot is just more
+    // silver. (scene.js cut gives the cards their shadows back; exit, below, the floor.)
+    S.cards.receiveShadow = false;
+    S.floor.receiveShadow = false;
+    wear(S, { year: p.year, count: 12 });                         // each card dressed as its month (monthwear)
     // A hairline on the floor for every month's place in line.
     st.B = B; B.mesh.visible = true; B.mesh.count = 12; B.lit.visible = false;
     S.floorAt(-0.5);
@@ -528,7 +591,7 @@ const months = {
   update(S, dt, el) {
     const st = S.state, B = st.B;
     const hot = st.live ? overSheets(S, st.q, 12, st.rest, 1, null, st.lift) : -1;   // card i is month i; picked from where it stands, not where it has risen to
-    if (hot !== st.hot) { st.hot = hot; S.emit('probe', hot < 0 || hot === st.pick ? null : MONTHS_LONG[hot]); }
+    if (hot !== st.hot) { st.hot = hot; S.emit('probe', hot < 0 ? null : { month: hot }); }   // story.js says what it is, and what a tap does
     if (st.hop) { st.hop.t += dt; if (st.hop.t > 2.2) st.hop = null; }
     st.slots.forEach((c, m) => {
       // The picked month stands tall; a touched one starts to rise; a pick sends a hop down the row.
@@ -559,21 +622,25 @@ const months = {
   tap(S) {
     const st = S.state;
     if (st.hot < 0) return false;
-    st.pick = st.pick === st.hot ? -1 : st.hot;                   // the same card again puts the year back
     st.hop = { m: st.hot, t: 0 };
-    S.emit('probe', null);
-    S.emit('focus', st.pick < 0 ? null : { month: st.pick, sticky: true });
+    months.pin(S, st.kept === st.hot ? -1 : st.hot);              // the same card again puts the year back (one the reel picked is kept)
     return true;
+  },
+  /** A hand picks month `m` (-1: the year again): it stands tall, and story.js says so, with the way back. */
+  pin(S, m) {
+    const st = S.state;
+    st.pick = st.kept = m == null ? -1 : m;
+    if (st.pick >= 0) st.hop = { m: st.pick, t: 0 };
+    S.emit('pin', st.pick < 0 ? null : { month: st.pick });
   },
   /** The reel picks month `m` itself (-1 or null: the year again); the words are story.js's to change. */
   cue(S, m) {
     const st = S.state;
-    st.pick = m == null ? -1 : m;
+    st.pick = m == null ? -1 : m; st.kept = -1;
     if (st.pick >= 0) st.hop = { m: st.pick, t: 0 };
-    S.emit('probe', null);
   },
   spot(S) { const m = S.state.pick; return m >= 0 ? S.P[m] : null; },
-  exit: barsOff,
+  exit(S) { barsOff(S); unwear(S); S.floor.receiveShadow = true; },   // (monthwear)
 };
 
 // ---------------------------------------------------------------- 05 mix
@@ -599,7 +666,7 @@ const ribbon = {
     st.parts.forEach((x, k) => { for (let j = 0; j < x.n; j++) { st.seg[i] = k; st.j[i] = j; i++; } });
     st.out = new Float32Array(M); st.v = new Float32Array(M);
     st.rest = new Float32Array(M * 3); st.live = false;
-    st.fan = null; st.hot = -1; st.grow = 0;
+    st.fan = null; st.hot = -1; st.grow = 0; st.pinK = -1;
     st.q = new THREE.Quaternion().setFromAxisAngle(AX, -RIB.tilt);
     st.face = RIB.s * Math.cos(RIB.tilt);                        // height of one whole card, as seen
     st.anchors = st.parts.map(() => [0, 0, 0]);
@@ -634,7 +701,7 @@ const ribbon = {
     });
     for (let i = 0; i < n; i++) {
       const k = st.seg[i], x = st.parts[k], T = tops[k];
-      const cued = hot < 0 && st.cue === k;                       // the run the reel is talking about
+      const cued = hot < 0 && (st.pinK >= 0 ? st.pinK : st.cue) === k;   // the run a tap kept, else the one the reel is talking about
       let want = i === hot ? 0.3 : cued ? 0.12 : 0;
       if (st.fan && st.fan.k === k) {
         const d = st.j[i] - st.fan.t * 26;
@@ -656,13 +723,21 @@ const ribbon = {
   tap(S) {
     const st = S.state;
     if (st.hot < 0) return false;
-    st.fan = { k: st.seg[st.hot], t: 0 };
+    const k = st.seg[st.hot];
+    st.fan = { k, t: 0 };
+    ribbon.pin(S, st.pinK === k ? -1 : k);                        // a tap keeps that part (again: lets it go)
     return true;
+  },
+  /** A hand keeps part `k` (-1: lets go): its run stays out and lit, and its label keeps the headline. */
+  pin(S, k) {
+    const st = S.state;
+    st.pinK = k == null ? -1 : k;
+    S.emit('pin', st.pinK < 0 ? null : { part: st.pinK });
   },
   /** The reel points at part `k` (null: none): its run slides out a little, lights, and a fan runs down it. */
   cue(S, k) {
     const st = S.state;
-    st.cue = k == null ? -1 : k;
+    st.cue = k == null ? -1 : k; st.pinK = -1;
     if (st.cue >= 0) st.fan = { k: st.cue, t: 0 };
   },
   spot(S) {
@@ -706,7 +781,7 @@ const dial = {
     st.reach = n > 30 ? 0.3 : 0.36;
     st.out = st.r0 + CARD.w * st.s + st.reach;
     st.lift = new Float32Array(n);                // how far each card has stepped out of the ring, 0 … 1
-    st.hot = -1; st.rip = null;
+    st.hot = -1; st.rip = null; st.pin = -1;
     st.anchor = [0, DIAL.cy, 0];
     // The sentence that opens the chapter has the screen first: the lines come out from under it as it goes.
     st.t0 = Math.max(0.1, (p.lead || 0) - 0.5);
@@ -757,7 +832,7 @@ const dial = {
         + 0.2 * Math.exp(-5.5 * after) * Math.sin(13 * after) * (after > 0 ? 1 : 0)   // it lands, and rocks once
         + 0.045 * Math.sin(t * 0.9 - i * (TAU / n) * 2) * w;                          // and is never quite still
       // Stepping out of the ring: the busiest one once the turn is done, or whichever a hand is on.
-      const vis = hot >= 0 ? hot : st.cue ?? -1;                  // the card a hand is on, else the one the reel points at
+      const vis = hot >= 0 ? hot : st.pin >= 0 ? st.pin : st.cue ?? -1;   // the card a hand is on, else the one kept, else the one the reel points at
       const want = i === vis ? (i === st.peak ? Math.max(0.7, settled) : 0.7) : i === st.peak ? (vis >= 0 ? 0.32 : 1) * settled : 0;
       const L = (st.lift[i] = lerp(st.lift[i], want, damp(i === vis ? 9 : 5, dt)));
       tilt = lerp(tilt, 0.02 * Math.sin(t * 0.8), Math.min(1, L * 1.5));
@@ -781,12 +856,19 @@ const dial = {
     const st = S.state;
     if (st.hot < 0) return false;
     st.rip = { at: st.hot, t: 0 };                                // send a roll round from here
+    dial.pin(S, st.pin === st.hot ? -1 : st.hot);                 // and keep it (again: let it go)
     return true;
+  },
+  /** A hand keeps slice `i` (-1: lets go): its card stays out of the ring. */
+  pin(S, i) {
+    const st = S.state;
+    st.pin = i == null ? -1 : i;
+    S.emit('pin', st.pin < 0 ? null : { idx: st.pin, value: st.vals[st.pin] });
   },
   /** The reel points at slice `i` (null: none): it steps out of the ring and a roll runs round from it. */
   cue(S, i) {
     const st = S.state;
-    st.cue = i == null ? -1 : i;
+    st.cue = i == null ? -1 : i; st.pin = -1;
     if (st.cue >= 0) st.rip = { at: st.cue, t: 0 };
   },
   spot(S) { const i = S.state.cue; return i != null && i >= 0 ? S.P[i] : null; },

@@ -81,19 +81,22 @@ export const CATEGORIES = [
 ];
 const CAT_LABEL = Object.fromEntries(CATEGORIES.map((c) => [c.id, c.label]));
 
+// `logo`: the vendor's mark, by its Simple Icons slug (simpleicons.org, CC0; the SVG is in assets/logos/, see logos.js).
+// Null where Simple Icons has none, and for Delta, whose icon there is its whole wordmark, too thin to read at the size
+// of the type beside it: those vendors are shown with a monogram instead.
 const MERCHANT = {
-  meta: { name: 'Meta Ads', cat: 'ads' },
-  google: { name: 'Google Ads', cat: 'ads' },
-  tiktok: { name: 'TikTok Ads', cat: 'ads' },
-  aws: { name: 'Amazon Web Services', short: 'AWS', cat: 'saas' },
-  anthropic: { name: 'Anthropic', cat: 'saas' },
-  shopify: { name: 'Shopify', cat: 'saas' },
-  klaviyo: { name: 'Klaviyo', cat: 'saas' },
-  northbeam: { name: 'Northbeam', cat: 'saas' },
-  figma: { name: 'Figma', cat: 'saas' },
-  flexport: { name: 'Flexport', cat: 'inventory' },
-  alibaba: { name: 'Alibaba', cat: 'inventory' },
-  delta: { name: 'Delta Air Lines', short: 'Delta', cat: 'travel' },
+  meta: { name: 'Meta Ads', cat: 'ads', logo: 'meta' },
+  google: { name: 'Google Ads', cat: 'ads', logo: 'googleads' },
+  tiktok: { name: 'TikTok Ads', cat: 'ads', logo: 'tiktok' },
+  aws: { name: 'Amazon Web Services', short: 'AWS', cat: 'saas', logo: 'amazonwebservices' },
+  anthropic: { name: 'Anthropic', cat: 'saas', logo: 'anthropic' },
+  shopify: { name: 'Shopify', cat: 'saas', logo: 'shopify' },
+  klaviyo: { name: 'Klaviyo', cat: 'saas', logo: null },
+  northbeam: { name: 'Northbeam', cat: 'saas', logo: null },
+  figma: { name: 'Figma', cat: 'saas', logo: 'figma' },
+  flexport: { name: 'Flexport', cat: 'inventory', logo: null },
+  alibaba: { name: 'Alibaba', cat: 'inventory', logo: 'alibabadotcom' },
+  delta: { name: 'Delta Air Lines', short: 'Delta', cat: 'travel', logo: null },
 };
 
 // Share of card spend by merchant rank; the remainder is the long tail.
