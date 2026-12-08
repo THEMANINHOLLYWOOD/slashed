@@ -3,11 +3,21 @@
 // While the visitor flies, a few of the people at Slash who did the year's actual work fly along ahead of the plane:
 // abstract figures cut like the Story figure (walker.js), drawn as translucent silver light (bright only at the
 // edges, like folded paper held up to the moon), each with a small name over it and, in turn, a line about the work.
-// They are not likenesses: the same paper figure for everyone, no faces, no pictures.
+// They are not likenesses: the same paper figure for everyone, no faces, no pictures. Each one trails a thin smoke.
+//
+// They keep company with the plane, a little ahead of it. Fly into the smoke behind one of them (their wake) and you
+// are drawn along with them, faster. Hold one of them in the sight for a moment and you fly together: the plane takes
+// a place beside them and keeps it, until the stick is moved.
 //
 //   makeGhosts(K, S)          once, into the flight's kit
 //   resetGhosts(G, F)         each take-off: they gather in place, from a spark, round the plane
 //   stepGhosts(G, S, F, dt)   each frame, after the plane has moved
+//   crewOnLine(G, a, b)       whether a shot from a to b would reach one of them (it stops short: they are never hit)
+//   hideGhosts(G)
+//
+// What it tells the flight (on its state F): F.draft (0 … 1, how far into someone's wake the plane is) and F.draftCap
+// (a speed not to pass while in it, so it never runs into them); F.lockH (whom the plane flies with) is set here and
+// cleared by the flight when the stick is moved, and G.slot is the place beside them that the flight steers for.
 //
 // Removable: delete this file and the lines in flight.js marked "ghosts".
 
@@ -17,26 +27,52 @@ import { PAPER as C } from './rails.js';
 import { figure, posed } from './walker.js';
 import { SQ, HY, HZ, HIP, KNEE, ANK, SW, OUT, ELB, WIND, LEAN, NP } from './cast.js';
 
-// Who flies, and where in the formation (metres, in the plane's own heading: x to its right, y up, z behind it).
+// Who flies, and where in the formation (metres, in the formation's own heading: x to its right, y up, z behind it,
+// from the point that keeps company with the plane).
 // (Mason and Victor by name; the others stand for their teams. Change a name or a line here and nothing else.)
 // They fly in three rows, as seen from the lens behind the plane: the nearest two low and to either side, the next two
 // higher and further out, the last highest of all. Each row stands far enough above the one before it on screen that
 // the names and lines over a row have the sky between them and the next row to themselves (about 100 px a row at the
 // flight's 62° lens), so nobody's words land on anybody else.
+// `side`: which side of them the plane takes when it flies with them (out of the formation; Card ops, in the middle
+// at the back, toward the middle, clear of Risk).
 const CREW = [
-  { name: 'Victor', line: 'approving your limits since 6am', at: [-2.9, 0.7, -5.6] },
-  { name: 'Mason', line: 'reconciling your ledger mid-air', at: [2.9, 0.5, -6] },
-  { name: 'Support', line: 'answered before you asked', at: [-6.2, 2.7, -10.6] },
-  { name: 'Risk', line: 'checking every swipe so you can fly', at: [6.4, 2.6, -11] },
-  { name: 'Card ops', line: 'printing your next card at altitude', at: [2.8, 4.4, -16.8] },
+  { name: 'Victor', line: 'approving your limits since 6am', at: [-2.9, 0.7, -5.6], side: -1 },
+  { name: 'Mason', line: 'reconciling your ledger mid-air', at: [2.9, 0.5, -6], side: 1 },
+  { name: 'Support', line: 'answered before you asked', at: [-6.2, 2.7, -10.6], side: -1 },
+  { name: 'Risk', line: 'checking every swipe so you can fly', at: [6.4, 2.6, -11], side: 1 },
+  { name: 'Card ops', line: 'printing your next card at altitude', at: [2.8, 4.4, -16.8], side: -1 },
 ];
+export const CREW_SIZE = CREW.length;
 const SIZE = 3.8;                 // a figure is built about 0.6 tall: this makes a flyer about 2.3 long
 const WEAVE = 0.45, BOB = 0.3;    // how far each one drifts in its lane, side to side and up and down
 const RING_R = 2.5, RING_Y = 1.32;
 const TAG_H = 30;                 // the tag's height on screen, CSS pixels (its line, and its name under it)
 const SAY = 4.6;                  // how long each one has the floor
 
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), B3 = new THREE.Box3();
+// Keeping company, and flying their own line.
+const KEEP_ALONG = 1.2, KEEP_ACROSS = 0.2;   // how hard the formation closes on the plane, along its way and across it (per s)
+const CREW_MAX = 11.5;            // the fastest they go: Shift (14) catches them up
+const CREW_V = 8.8;               // their own speed, flying their own line
+const EDGE = 62;                  // flying their own line, they turn back toward the middle past this far out
+// The wake: from 2 to 10 m behind one of them, 0.5 m either side of their line close up, opening to 2.7 m at 10 m.
+const DRAW = 0.2;                 // with someone in their wake they speed up this much (a little less than the plane
+                                  // does in it, flight.js DRAFT: it closes on them gently, and the cap keeps it off them)
+// Flying together.
+const HOLD = 0.8, HOLD_R = 40;    // held this long within this many pixels of the sight (plus their own size)
+// Your place beside them: to one side, a little behind and 1.2 m below (stepped down, as a wingman flies), so they are
+// in view over the plane. On a wide screen 2.4 m out and 2.6 back; on an upright phone, which sees little to either
+// side, 1.2 m out and 4.5 back (so they stand inside the frame, over the plane, not off its edge).
+const SLOT_SIDE = [1.2, 2.4], SLOT_BACK = [4.5, 2.6], SLOT_DOWN = 1.2;
+// Room. A flyer is about 0.6 m across, 0.7 tall and 1.3 long (its `box`, about 0.8 m from its middle to a corner); the
+// plane 1.7 m wing tip to wing tip and 1.3 long (about 0.95 m).
+const CLEAR = 2.1;                // plane to flyer, middle to middle, at the least: 0.95 + 0.8 and a margin
+const CLEAR_CREW = 1.8;           // flyer to flyer: 0.8 + 0.8 and a margin
+const SPRING = 6;                 // how quickly one moves out of the plane's way (a critically damped spring, per s)
+
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
+const M4 = new THREE.Matrix4(), B3 = new THREE.Box3();
+const UP = new THREE.Vector3(0, 1, 0);
 const HEAD = new THREE.IcosahedronGeometry(0.032, 1);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -65,6 +101,13 @@ function rectOf(b, m, cam, W, H) {
 }
 /** How far apart two screen rects are, in margins (`px` across, `py` up and down): 1 = by the margin, ≤ 0 = touching. */
 const apart = (r, b, px, py) => Math.max((b[0] - r[2]) / px, (r[0] - b[2]) / px, (b[1] - r[3]) / py, (r[1] - b[3]) / py);
+
+/** The point of the stretch a→b nearest to c (into `out`). */
+function nearestOn(c, a, b, out) {
+  v5.subVectors(b, a);
+  const L = v5.lengthSq();
+  return out.copy(a).addScaledVector(v5, L > 0 ? clamp(v4.subVectors(c, a).dot(v5) / L, 0, 1) : 0);
+}
 
 /** The flying pose: one arm reaching ahead, the other along the side, legs trailing, the scarf streaming. */
 function flyPose(P, t, i, ph) {
@@ -103,17 +146,18 @@ void main() {
 }`;
 
 /**
- * The tag: a name in the mono caps the site uses for eyebrows, and the line over it. No box behind it. Two sheets of
- * one size, laid on one spot: the name (it stays) and the line (when it is that one's turn to speak), so a line coming
- * and going never moves or dims the name.
+ * The tag: a name in the mono caps the site uses for eyebrows, and the line over it. No box behind it. Sheets of one
+ * size, laid on one spot: the name (it stays), the line (when it is that one's turn to speak), and "Flying with …"
+ * (while the plane flies with them), so a line coming and going never moves or dims the name.
  */
 function tag(name, line) {
   const scale = 2, H = TAG_H * scale;
-  const [c, g] = canvas2d(4, 4);
+  const [, g] = canvas2d(4, 4);
   const mono = `500 ${10 * scale}px "IBM Plex Mono", ui-monospace, Menlo, monospace`;
   const sans = `400 ${12.5 * scale}px Inter, -apple-system, "Helvetica Neue", sans-serif`;
+  const withLine = `Flying with ${name}`;
   g.font = sans;
-  const lw = g.measureText(line).width;
+  const lw = Math.max(g.measureText(line).width, g.measureText(withLine).width);
   g.font = mono;
   const nm = name.toUpperCase(), nw = g.measureText(nm).width + nm.length * 1.6 * scale;
   const W = Math.ceil(Math.max(lw, nw) + 8 * scale);
@@ -126,16 +170,17 @@ function tag(name, line) {
     t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
     return t;
   };
-  const tLine = sheet((gg) => { gg.font = sans; gg.fillStyle = 'rgba(233,237,244,.74)'; gg.fillText(line, W / 2, 0); });
+  const words = (text) => sheet((gg) => { gg.font = sans; gg.fillStyle = 'rgba(233,237,244,.74)'; gg.fillText(text, W / 2, 0); });
+  const tLine = words(line), tWith = words(withLine);
   const tName = sheet((gg) => {
     gg.font = mono; gg.fillStyle = '#e9edf4';
     if ('letterSpacing' in gg) gg.letterSpacing = `${1.6 * scale}px`;
     gg.fillText(nm, W / 2, 18 * scale);
   });
   const mk = (map) => new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 });
-  const said = new THREE.Sprite(mk(tLine)), named = new THREE.Sprite(mk(tName));
-  for (const s of [said, named]) { s.renderOrder = 990; s.center.set(0.5, 0); s.frustumCulled = false; }
-  return { line: said, name: named, w: W / scale, h: H / scale, nw: nw / scale + 8, lw: lw / scale + 8, maps: [tLine, tName] };
+  const said = new THREE.Sprite(mk(tLine)), named = new THREE.Sprite(mk(tName)), along = new THREE.Sprite(mk(tWith));
+  for (const s of [said, named, along]) { s.renderOrder = 990; s.center.set(0.5, 0); s.frustumCulled = false; }
+  return { line: said, name: named, with: along, w: W / scale, h: H / scale, nw: nw / scale + 8, lw: lw / scale + 8, maps: [tLine, tName, tWith] };
 }
 
 export function makeGhosts(K, S) {
@@ -173,137 +218,309 @@ export function makeGhosts(K, S) {
     posed(fig, pose, 0);
     const box = localBox(g).expandByScalar(0.04);
     const T = tag(who.name, who.line);
-    root.add(T.line, T.name);
-    return { ...who, i, g, lie, fig, mat, line, T, box, pose, p: new THREE.Vector3(), up: 0, say: 0, show: 0 };
+    root.add(T.line, T.name, T.with);
+    return {
+      ...who, i, g, lie, fig, mat, line, T, box, pose, mid: box.getCenter(new THREE.Vector3()),
+      p: new THREE.Vector3(), c: new THREE.Vector3(), base: new THREE.Vector3(), av: new THREE.Vector3(), avV: new THREE.Vector3(),
+      up: 0, say: 0, show: 0,
+    };
   });
   K.root.add(root);
-  return { root, list, psi: 0, ph: 0, th: 0, t: 0, turn: 0, k: 1, planeBox: null };
+  return {
+    root, list, ph: 0, th: 0, t: 0, k: 1, planeBox: null,
+    A: { p: new THREE.Vector3(), v: new THREE.Vector3(), psi: 0, lead: 0, turn: 0 },
+    slot: new THREE.Vector3(), slotVel: new THREE.Vector3(), slotFor: null, holdH: null, holdP: 0, ring: { H: null, p: 0, a: 0 },
+  };
 }
 
 /** Take-off: the formation stands round the plane where it starts, and each flyer gathers out of a spark. */
 export function resetGhosts(G, F) {
-  G.psi = F.psi; G.ph = 0; G.th = 0; G.t = 0; G.turn = 0;
+  const A = G.A;
+  A.p.copy(F.p); A.psi = F.psi; A.lead = 0; A.turn = 0;
+  A.v.set(-Math.sin(F.psi), 0, -Math.cos(F.psi)).multiplyScalar(F.speed || CREW_V);
+  G.ph = 0; G.th = 0; G.t = 0;
   G.speaker = null; G.sayT = SAY; G.lastI = -1;
-  for (const H of G.list) { H.up = 0; H.say = 0; H.show = 0; H.clear = 1; H.lineClear = 0; H.ls = 0; H.held = 0; H.sparked = false; H.g.visible = false; }
+  G.holdH = null; G.holdP = 0; G.ring.H = null; G.ring.p = 0; G.ring.a = 0; G.slotFor = null; G.left = G.was = null;
+  F.draft = 0; F.draftCap = Infinity; F.lockH = null; F.apH = null;
+  for (const H of G.list) {
+    H.up = 0; H.say = 0; H.show = 0; H.clear = 1; H.lineClear = 0; H.ls = 0; H.held = 0; H.withA = 0; H.lift = 0;
+    H.sparked = false; H.g.visible = false; H.av.set(0, 0, 0); H.avV.set(0, 0, 0);
+  }
 }
 
 /**
  * Each frame. Why none of them ever passes through another, or through the plane:
- *   · every one keeps its own slot in a formation that is carried by the plane's position and a softened copy of its
- *     heading, turned only about the vertical. Turning a set of points about one of them keeps every distance among
- *     them, so the formation swings wide and late through a turn but nobody's distance to anybody changes;
+ *   · every one keeps its own slot in a formation, turned only about the vertical. Turning a set of points about one
+ *     of them keeps every distance among them, so the formation swings wide and late through a turn but nobody's
+ *     distance to anybody changes;
  *   · a flyer takes up about 0.6 m across and 1.3 m along the way it flies (its `box`). The two in a row stand 2.3 m
  *     or more apart across it (at the narrowest screen, where the formation is drawn in toward the middle: `G.k`),
  *     more than a flyer's width plus both side-to-side drifts (0.6 + 2 × 0.45 m); the rows stand 4.6 m or more apart
- *     along it, and the nearest row 5.6 m ahead of the plane, more than a flyer's length and the plane's;
- *   · anything else they do is straight up or down (rising over a ring or a flight of cards ahead, keeping above the
- *     hills), which never brings two of them, or one and the plane, nearer across the ground;
- *   · and no slot is on the plane's own line (each is 1.1 m or more to one side), so its fire never goes through one.
+ *     along it;
+ *   · anything else they do on their own is straight up or down (rising over a ring or a flight of cards ahead,
+ *     keeping above the hills), which never brings two of them nearer across the ground;
+ *   · the formation keeps company with the plane but is its own: it can fall behind (Shift outruns it) or fly its own
+ *     line, so the plane can come in among them. So each one also keeps out of the plane's way: out of the stretch
+ *     the plane will fly in the next 1.2 s (and, while the guns are going, out of their line), by at least CLEAR,
+ *     moving off to its own side of the formation on a spring; and should anything still bring the two closer than
+ *     that, or two of them closer than CLEAR_CREW, they are set apart on the spot;
+ *   · the place the plane takes to fly with one of them (G.slot) is to one side of them (out of the formation, or for
+ *     Card ops at the back, in toward the middle), a little behind and 1.2 m below: 2.4 m out and 2.6 back on a wide
+ *     screen, 1.2 out and 4.5 back on an upright phone. That keeps 2.7 m or more from every one of them at any
+ *     screen (never in another's lane: the rows are 4.6 m apart along the way and stand at different heights), and
+ *     the guns' line from there passes 1.7 m or more from anyone ahead (a shot stops short at 1.1 m: crewOnLine).
  */
 export function stepGhosts(G, S, F, dt) {
-  const K = F.K, t = S.time;
+  const K = F.K, t = S.time, A = G.A, I = F.input || {};
   G.t += dt;
   // The formation draws in on a narrow screen (an upright phone sees little to either side).
   G.k = lerp(G.k, clamp((S.aspect || 1.6) / 1.3, 0.4, 1), damp(2, dt));
-  G.psi += wrap(F.psi - G.psi) * damp(1.5, dt);
-  G.ph = lerp(G.ph, F.ph, damp(2.2, dt));
-  G.th = lerp(G.th, F.th, damp(1.8, dt));
-  const c = Math.cos(G.psi), s = Math.sin(G.psi);
+
+  // ---- where the formation is. Keeping company: it closes on the plane, quickly along the way and slowly across it,
+  //      never faster than CREW_MAX, and turns with it, late. Its own line (while the plane is in someone's wake, has
+  //      one of them in the sight, or flies with one): straight on at its own speed, turning back from the edge of the
+  //      map, clear of the hills. The one eases into the other.
+  const own = !!F.lockH || F.draft > 0.2 || G.holdP > 0.05;
+  A.lead = lerp(A.lead, own ? 1 : 0, damp(own ? 2.2 : 0.8, dt));
+  const psi0 = A.psi, r = Math.hypot(A.p.x, A.p.z);
+  const back = clamp(wrap(Math.atan2(A.p.x, A.p.z) - A.psi), -1, 1) * 0.5 * smooth(EDGE, EDGE + 18, r);
+  A.psi = wrap(A.psi + lerp(wrap(F.psi - A.psi) * damp(1.5, dt), back * dt, A.lead));
+  A.turn = lerp(A.turn, wrap(A.psi - psi0) / Math.max(dt, 1e-4), damp(4, dt));
+  const fA = v1.set(-Math.sin(A.psi), 0, -Math.cos(A.psi));
+  const e = v2.copy(F.p).sub(A.p), along = e.dot(fA);
+  const vKeep = v3.copy(F.fw).multiplyScalar(F.speed).addScaledVector(fA, along * KEEP_ALONG).addScaledVector(e.addScaledVector(fA, -along), KEEP_ACROSS);
+  if (vKeep.length() > CREW_MAX) vKeep.setLength(CREW_MAX);
+  const ground = F.ground || (() => 0);
+  const ahead = ground(A.p.x + fA.x * 20, A.p.z + fA.z * 20);
+  const alt = clamp(A.p.y, Math.max(ground(A.p.x, A.p.z), ahead) + 8, 44);
+  const vOwn = v4.copy(fA).multiplyScalar(CREW_V * (1 + DRAW * F.draft)).addScaledVector(UP, clamp((alt - A.p.y) * 0.6, -2.5, 2.5));
+  A.v.lerp(vKeep.lerp(vOwn, A.lead), damp(2.2, dt));
+  A.p.addScaledVector(A.v, dt);
+  const speedA = A.v.length();
+  // How they lie in the air: banking into the formation's turns, nosing up a climb.
+  G.ph = lerp(G.ph, lerp(F.ph, clamp(A.turn * 0.8, -0.6, 0.6), A.lead), damp(2.2, dt));
+  G.th = lerp(G.th, lerp(F.th, Math.asin(clamp(A.v.y / Math.max(1, speedA), -0.6, 0.6)), A.lead), damp(1.8, dt));
+  const c = Math.cos(A.psi), s = Math.sin(A.psi);
+  const toWorld = (ox, oy, oz, out) => out.set(A.p.x + c * ox + s * oz, A.p.y + oy, A.p.z - s * ox + c * oz);
+
   // (None of them says anything while the flight's own message is up.)
   const busy = F.hud && F.hud.busy ? F.hud.busy() : false;
   const W = S.w_ || 1280, Hh = S.h_ || 800, f = Hh / 2 / Math.tan(THREE.MathUtils.degToRad(S.camera.fov) / 2);
   // How much of a tag `r` (CSS px) the frame has room for: clear of its edges, and of the flight's own lines along the
   // top (the count) and the bottom (the hint).
-  const roomFor = (r) => Math.min(smooth(10, 26, r[0]), smooth(10, 26, W - r[2]), smooth(64, 84, r[1]), smooth(90, 110, Hh - r[3]));
-  const right = v3.setFromMatrixColumn(S.camera.matrixWorld, 0);
+  const roomFor = (rc) => Math.min(smooth(10, 26, rc[0]), smooth(10, 26, W - rc[2]), smooth(64, 84, rc[1]), smooth(90, 110, Hh - rc[3]));
+  const right = v5.setFromMatrixColumn(S.camera.matrixWorld, 0).clone();
+  // The plane's next 1.2 s, and the guns' line while they are going.
+  const fw = F.fw, firing = I.fire || I.burst > 0;
+  const near0 = F.p, near1 = new THREE.Vector3().copy(F.p).addScaledVector(fw, Math.max(4, F.speed * 1.2));
+  const gun1 = new THREE.Vector3().copy(F.p).addScaledVector(fw, 40);
 
   for (const H of G.list) {
     const a = H.at, ox = a[0] * G.k + Math.sin(t * 0.62 + H.i * 1.9) * WEAVE, oz = a[2];
-    // Plane-relative slot, turned by the softened heading (forward is -z at psi = 0).
-    const x = F.p.x + c * ox + s * oz, z = F.p.z - s * ox + c * oz;
-    let y = F.p.y + a[1] + Math.sin(t * 1.05 + H.i * 2.3) * BOB;
+    const B = toWorld(ox, a[1] + Math.sin(t * 1.05 + H.i * 2.3) * BOB, oz, H.base);
     // Over whatever stands ahead: a ring (its rim) or a flight of cards, by rising before reaching it.
     let lift = 0;
     for (const R of K.rings) {
-      const d = Math.hypot(x - R.c.x, z - R.c.z), w = smooth(10, 4.8, d);
-      if (w > 0) lift = Math.max(lift, (R.c.y + RING_R * RING_Y + 1.5 - y) * w);
+      const d = Math.hypot(B.x - R.c.x, B.z - R.c.z), w = smooth(10, 4.8, d);
+      if (w > 0) lift = Math.max(lift, (R.c.y + RING_R * RING_Y + 1.5 - B.y) * w);
     }
     for (const cd of F.cards) {
       if (cd.st !== 0) continue;
-      const d = Math.hypot(x - cd.c.x, z - cd.c.z), w = smooth(10.5, 5.2, d);
-      if (w > 0) lift = Math.max(lift, (cd.c.y + 2.8 - y) * w);
+      const d = Math.hypot(B.x - cd.c.x, B.z - cd.c.z), w = smooth(10.5, 5.2, d);
+      if (w > 0) lift = Math.max(lift, (cd.c.y + 2.8 - B.y) * w);
     }
-    y += lift;
+    B.y += lift;
+    H.liftY = lift;
     // (hAt is the map's; the plane already keeps above it: this keeps a flyer off a hill beside its path.)
-    y = Math.max(y, (F.ground ? F.ground(x, z) : 0) + 1.6);
-    H.p.set(x, y, z);
+    B.y = Math.max(B.y, ground(B.x, B.z) + 1.6);
 
+    // Out of the plane's way: its middle (`mid`, ahead of where it is held) kept CLEAR from the plane's next stretch,
+    // and from the guns' line while they fire, moving off to its own side.
+    const mx = B.x + fA.x * -H.mid.z, my = B.y + H.mid.y, mz = B.z + fA.z * -H.mid.z;
+    const want = v2.set(0, 0, 0);
+    const push = (p1, room) => {
+      const q = nearestOn(v3.set(mx, my, mz), near0, p1, v4);
+      const d = v3.sub(q);                                         // from the line to the flyer
+      d.addScaledVector(fw, -d.dot(fw));
+      const dist = d.length(), need = room - dist;
+      if (need <= 0) return;
+      // (Right on the line: off to its own side of the formation, and a little up.)
+      const side = Math.sign(a[0]) || 1;
+      const dir = dist > 0.25 ? d.multiplyScalar(1 / dist) : d.set(c * side, 0.4, -s * side).normalize();
+      if (need * 1.1 > want.length()) want.copy(dir).multiplyScalar(need * 1.1);
+    };
+    push(near1, CLEAR);
+    if (firing) push(gun1, 1.5);
+    // (A critically damped spring: it moves off smoothly, and comes back once the plane has gone by.)
+    H.avV.addScaledVector(v3.copy(want).sub(H.av).multiplyScalar(SPRING * SPRING).addScaledVector(H.avV, -2 * SPRING), dt);
+    H.av.addScaledVector(H.avV, dt);
+    H.p.copy(B).add(H.av);
+  }
+  // Should anything still have brought two of them, or one and the plane, too close: set apart, on the spot.
+  for (let i = 0; i < G.list.length; i++) {
+    const P = G.list[i];
+    for (let j = i + 1; j < G.list.length; j++) {
+      const Q = G.list[j], d = v3.subVectors(Q.p, P.p), l = d.length();
+      if (l < CLEAR_CREW && l > 1e-4) { d.multiplyScalar((CLEAR_CREW - l) / (2 * l)); Q.p.add(d); P.p.sub(d); }
+    }
+    const d = v3.subVectors(P.p, F.p), l = d.length();
+    if (l < CLEAR && l > 1e-4) P.p.addScaledVector(d, (CLEAR - l) / l);
+  }
+
+  // ---- the wake: behind one of them, close to their line, flying their way (not while flying with one of them: the
+  //      place beside them is out of everyone's wake, and the two would only pull at each other)
+  let best = 0, cap = Infinity;
+  for (const H of G.list) {
+    H.wake = 0;
+    if (H.up < 0.9 || F.lockH || F.apH) continue;
+    const rr = v3.subVectors(F.p, H.p), bk = -rr.dot(fA);
+    const side = rr.addScaledVector(fA, bk).length();
+    // (Whether the plane is in their wake, whichever way it points: the sight's hold waits while it is. See the hold.)
+    H.wake = smooth(1.2, 2.2, bk) * smooth(11.5, 9.5, bk) * smooth(0.55 + 0.24 * bk, 0.3 + 0.12 * bk, side);
+    const w = smooth(1.6, 2.6, bk) * smooth(11, 8.5, bk) * smooth(0.5 + 0.22 * bk, 0.25 + 0.11 * bk, side) * smooth(0.75, 0.92, fw.dot(fA));
+    if (w > best) { best = w; cap = speedA + clamp((bk - 3.2) * 1.2, -2, 6); }
+  }
+  F.draft = lerp(F.draft || 0, best, damp(best > F.draft ? 1.1 : 1.8, dt));
+  F.draftCap = best > 0.01 ? cap : Infinity;
+
+  // ---- the place beside the one the plane flies with (or is easing away from): out on their far side, a little back
+  const L = F.lockH || F.apH;
+  if (L) {
+    const w = (G.k - 0.4) / 0.6;
+    const P = toWorld(L.at[0] * G.k + L.side * lerp(SLOT_SIDE[0], SLOT_SIDE[1], w), L.at[1] - SLOT_DOWN, L.at[2] + lerp(SLOT_BACK[0], SLOT_BACK[1], w), v3);
+    P.y = Math.max(P.y + (L.liftY || 0), ground(P.x, P.z) + 2.4);
+    // How the place itself is moving, measured (eased): in a turn a place out to the side swings round faster or slower
+    // than the middle of the formation goes, and over a ring it rises; matching the middle's speed instead left the
+    // plane metres off its place for as long as the turn lasted.
+    const V = G.slotVel, fresh = G.slotFor !== L || !(dt > 0);
+    if (fresh) { G.slotFor = L; V.copy(A.v); G.slotW = 0; }
+    else V.lerp(v4.subVectors(P, G.slot).multiplyScalar(1 / dt), damp(6, dt));
+    G.slot.copy(P);
+    const hv = Math.hypot(V.x, V.z), psi = hv > 1 ? Math.atan2(-V.x, -V.z) : A.psi;
+    // (and how fast it is turning, so the plane turns with it instead of trailing out to the side of it)
+    if (!fresh) G.slotW = lerp(G.slotW, clamp(wrap(psi - G.slotPsi) / dt, -1.2, 1.2), damp(4, dt));
+    G.slotPsi = psi; G.slotV = V.length(); G.slotVy = V.y;
+  } else G.slotFor = null;
+
+  // ---- each one: shown, posed, trailing smoke, and its place on the screen
+  const sight = v4.copy(F.p).addScaledVector(fw, 32).project(S.camera);
+  const qx = (sight.x * 0.5 + 0.5) * W, qy = (-sight.y * 0.5 + 0.5) * Hh, sightOn = sight.z < 1;
+  let cand = null, candD = Infinity;
+  for (const H of G.list) {
     // Appear: a spark where the slot is, then the figure gathers out of it.
     H.up = Math.min(1, H.up + dt / 1.6 * (G.t > 0.5 + H.i * 0.22 ? 1 : 0));
     if (!H.sparked && H.up > 0) {
       H.sparked = true;
-      for (let k = 0; k < 18; k++) K.fire.emit(x, y, z, (Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 2, (Math.random() - 0.5) * 2.4, 0.7 + Math.random() * 0.5, 0.3, 0.9);
+      for (let k = 0; k < 18; k++) K.fire.emit(H.p.x, H.p.y, H.p.z, (Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 2, (Math.random() - 0.5) * 2.4, 0.7 + Math.random() * 0.5, 0.3, 0.9);
     }
     const u = smooth(0, 1, H.up);
+    H.u = u;
     H.g.visible = u > 0.002;
     H.g.position.copy(H.p);
-    H.g.rotation.set(G.th * 0.5, G.psi, G.ph * 0.8 + Math.sin(t * 0.8 + H.i) * 0.08, 'YXZ');
+    H.g.rotation.set(G.th * 0.5, A.psi, G.ph * 0.8 + Math.sin(t * 0.8 + H.i) * 0.08, 'YXZ');
     H.g.scale.setScalar(0.7 + 0.3 * u);
     H.mat.uniforms.uA.value = u;
     H.line.opacity = 0.22 * u;
-
     posed(H.fig, flyPose(H.pose, t, H.i, G.ph), t + H.i);
-
-    // A thin wake of silver light off the feet.
-    H.wake = (H.wake || 0) + dt * 9 * u;
-    for (; H.wake >= 1; H.wake--) {
-      v1.set(0, -0.05, 0.85).applyEuler(H.g.rotation).multiplyScalar(SIZE * 0.55).add(H.p);
-      K.fire.emit(v1.x, v1.y, v1.z, (Math.random() - 0.5) * 0.3, 0.15, (Math.random() - 0.5) * 0.3, 0.55 + Math.random() * 0.3, 0.16, 0.35);
+    H.g.updateMatrixWorld();
+    H.c.copy(H.mid).applyMatrix4(H.g.matrixWorld);
+    // Smoke off the feet (smoke.js): the wake there is to be caught.
+    if (K.smoke) {                                                             // smoke
+      if (u > 0.3) { v3.set(0, 0, H.box.max.z).applyMatrix4(H.g.matrixWorld); K.smoke.puff(1 + H.i, v3.x, v3.y, v3.z, clamp((speedA - 6) / 8, 0, 1)); }
+      else K.smoke.stop(1 + H.i);
     }
+    // Where the figure itself is on screen (what the others' words keep off).
+    H.rFig = u > 0.05 ? rectOf(H.box, H.g.matrixWorld, S.camera, W, Hh) : null;
+    H.dist = S.camera.position.distanceTo(H.p);
+    // In the sight: the nearest to it within reach. (Not the one just left, until they have been out of the sight:
+    // otherwise steering away gently would only hold them again and fly straight back in beside them.)
+    if (H.rFig && sightOn && !F.lockH && u > 0.99 && H.dist < 45 && G.t > 3) {
+      const fx = (H.rFig[0] + H.rFig[2]) / 2, fy = (H.rFig[1] + H.rFig[3]) / 2;
+      const d = Math.hypot(fx - qx, fy - qy) - 0.5 * Math.min(H.rFig[2] - H.rFig[0], H.rFig[3] - H.rFig[1]);
+      if (H === G.left) { if (d > HOLD_R * 1.6) G.left = null; }
+      else if (d < HOLD_R && d < candD) { cand = H; candD = d; }
+    } else if (H === G.left && !F.lockH && (!H.rFig || !sightOn)) G.left = null;
+  }
+  if (G.was && !F.lockH) G.left = G.was;                                   // formation just broken: that one waits
+  G.was = F.lockH || null;
 
-    // The tag, over the head, a constant size on screen: the name, and its line when it is that one's turn.
+  // ---- holding one in the sight: a ring fills round them, and at the end of it the plane flies with them
+  //      (not from inside their wake: from there they sit right in the sight, and being behind one is drafting, not
+  //      looking at them. A hold neither starts nor fills there; it waits, dimmed, and goes on once the plane is out of
+  //      the wake with them still in the sight: beside them, above them, or farther back.)
+  const R = G.ring;
+  if (cand && cand === G.holdH) G.holdP = cand.wake > 0.3 ? G.holdP : Math.min(1, G.holdP + dt / HOLD);
+  else if (cand && G.holdP < 0.05 && cand.wake <= 0.3) { G.holdH = cand; G.holdP = dt / HOLD; }
+  else G.holdP = Math.max(0, G.holdP - dt / 0.35);
+  if (G.holdP <= 0) G.holdH = null;
+  if (G.holdH && G.holdP >= 1) {
+    F.lockH = F.apH = G.holdH;
+    G.holdH = null; G.holdP = 0;
+    G.speaker = F.lockH; G.sayT = 0; G.lastI = F.lockH.i;
+    if (F.hud) F.hud.sound('tap');
+  }
+  // (While the hold waits on a wake the ring dims: the draft has the say there.)
+  if (G.holdH) { R.H = G.holdH; R.p = G.holdP; R.a = lerp(R.a, smooth(0, 0.12, G.holdP) * (G.holdH.wake > 0.3 ? 0.35 : 1), damp(G.holdH.wake > 0.3 ? 5 : 14, dt)); }
+  else if (F.lockH && R.H === F.lockH) { R.p = 1; R.a = Math.max(0, R.a - dt / 0.6); }   // locked on: the ring closes, then goes
+  else R.a = Math.max(0, R.a - dt / 0.3);
+  if (R.a <= 0) R.H = null;
+  let ringR = null;
+  if (R.H && R.H.rFig) {
+    const q = R.H.rFig, rx = (q[0] + q[2]) / 2, ry = (q[1] + q[3]) / 2;
+    const rad = Math.max(16, 0.5 * Math.hypot(q[2] - q[0], q[3] - q[1]) + 6);
+    ringR = [rx - rad, ry - rad, rx + rad, ry + rad];
+    if (F.hud && F.hud.hold) F.hud.hold(rx, ry, rad, R.p, R.a);
+  } else if (F.hud && F.hud.hold) F.hud.hold(0, 0, 0, 0, 0);
+
+  // ---- the tags: over each one, a constant size on screen, 6 px clear of the top of the figure as it stands on screen
+  //      (seen from close behind, a head or an arm can reach higher than where it is held), and lifted clear of the
+  //      ring round whoever has it
+  for (const H of G.list) {
+    const T = H.T;
     v2.copy(H.p); v2.y += 0.2;
-    H.dist = S.camera.position.distanceTo(v2);
-    const per = H.dist / f;                                              // metres per CSS pixel there
-    v2.y += 6 * per;                                                     // and 6 px clear of the figure
+    const per = S.camera.position.distanceTo(v2) / f;                  // metres per CSS pixel there
     v1.copy(v2).project(S.camera);
-    const sx = (v1.x * 0.5 + 0.5) * W, sy = (-v1.y * 0.5 + 0.5) * Hh, behind = v1.z > 1, T = H.T;
+    const y0 = (-v1.y * 0.5 + 0.5) * Hh;
+    const overFig = H.rFig ? Math.max(0, y0 - H.rFig[1]) : 0;
+    H.lift = lerp(H.lift, ringR && R.H === H ? Math.max(0, y0 - (ringR[1] - 4)) * R.a : 0, damp(10, dt));
+    v2.y += (6 + Math.max(overFig, H.lift)) * per;
+    v1.copy(v2).project(S.camera);
+    const sx = (v1.x * 0.5 + 0.5) * W, sy = (-v1.y * 0.5 + 0.5) * Hh, behind = v1.z > 1;
     // (A line near a side of the frame slides in to stay on it, still over its name.)
     const lx = clamp(sx, T.lw / 2 + 18, W - T.lw / 2 - 18);
     H.rName = [sx - T.nw / 2, sy - 13, sx + T.nw / 2, sy];
     H.rLine = [lx - T.lw / 2, sy - TAG_H, lx + T.lw / 2, sy - 15];
     H.roomName = behind ? 0 : roomFor(H.rName);
     H.roomLine = behind ? 0 : roomFor(H.rLine);
-    H.u = u;
-    for (const sprite of [T.line, T.name]) sprite.scale.set(T.w * per, T.h * per, 1);
+    for (const sprite of [T.line, T.name, T.with]) sprite.scale.set(T.w * per, T.h * per, 1);
     T.name.position.copy(v2);
     T.line.position.copy(v2).addScaledVector(right, (lx - sx) * per);
-    // Where the figure itself is on screen (what the others' words keep off).
-    H.g.updateMatrixWorld();
-    H.rFig = u > 0.05 ? rectOf(H.box, H.g.matrixWorld, S.camera, W, Hh) : null;
+    T.with.position.copy(T.line.position);
   }
 
   // Words over a flyer are words nobody reads: every tag and line keeps clear of the other flyers (each one's figure
-  // as it stands on screen), of the plane, and of the words already placed, and gives way (softly, with room to fade
-  // before they meet) where it would not. Names first, nearest first; a line only where it is clear of all of that.
+  // as it stands on screen, and the ring round whoever is in the sight), of the plane, and of the words already
+  // placed, and gives way (softly, with room to fade before they meet) where it would not. Names first, nearest
+  // first; a line only where it is clear of all of that.
   if (!G.planeBox) G.planeBox = localBox(K.plane.g);
   const plane = rectOf(G.planeBox, K.plane.g.matrixWorld, S.camera, W, Hh);
   // How clear words at `r` are of all that: 1 or more, by the whole margin (24 × 10 px from other words, 14 × 9 from a
   // flyer or the plane); 0 or less, touching. What has given way waits for more than the margin to come back (no
   // flicker at the edge), and whatever the fades are doing, words are out altogether before anything touches them.
-  const roomAmong = (H, r, words) => {
-    let c = 9;
-    for (const w of words) if (w.H !== H) c = Math.min(c, apart(r, w.r, 24, 10));
-    if (plane) c = Math.min(c, apart(r, plane, 14, 9));
-    for (const o of G.list) if (o !== H && o.rFig) c = Math.min(c, apart(r, o.rFig, 14, 9));
-    return c;
+  const roomAmong = (H, rc, words) => {
+    let k = 9;
+    for (const w of words) if (w.H !== H) k = Math.min(k, apart(rc, w.r, 24, 10));
+    if (plane) k = Math.min(k, apart(rc, plane, 14, 9));
+    if (ringR && R.H !== H) k = Math.min(k, apart(rc, ringR, 14, 9));
+    for (const o of G.list) if (o !== H && o.rFig) k = Math.min(k, apart(rc, o.rFig, 14, 9));
+    return k;
   };
   const words = [];
-  for (const H of G.list.slice().sort((a, b) => a.dist - b.dist)) {
-    const c = roomAmong(H, H.rName, words), hit = c < (H.clear < 0.5 ? 2 : 1.3);
+  for (const H of G.list.slice().sort((p, q) => p.dist - q.dist)) {
+    const k = roomAmong(H, H.rName, words), hit = k < (H.clear < 0.5 ? 2 : 1.3);
     H.clear = lerp(H.clear ?? 1, hit ? 0 : 1, damp(hit ? 16 : 6, dt));
     H.show = lerp(H.show, H.roomName * H.u * (busy ? 0 : 1), damp(6, dt));
-    H.o = H.show * H.clear * H.roomName * smooth(0.1, 0.9, c);         // (room as it is now: never past an edge)
+    H.o = H.show * H.clear * H.roomName * smooth(0.1, 0.9, k);         // (room as it is now: never past an edge)
     H.named = !hit && H.o > 0.6;
     if (H.o > 0.02) words.push({ H, r: H.rName });
   }
@@ -317,10 +534,13 @@ export function stepGhosts(G, S, F, dt) {
 
   // One speaks at a time, in turn: the next one round whose line is free. One whose line stops being free (another
   // flyer has come in behind it, or it has run toward the edge) holds it back, and after a moment hands the turn on.
+  // Whoever the plane flies with keeps the floor ("Flying with …") for as long as it does.
   if (!busy) G.sayT = (G.sayT ?? SAY) + dt;
+  if (F.lockH) { G.speaker = F.lockH; G.sayT = Math.min(G.sayT, 1); }
+  else if (G.speaker && G.speaker.withA > 0.5 && G.sayT < SAY - 0.7) G.sayT = SAY - 0.7;   // (flown away from: it bows out)
   const cur = G.speaker;
   if (cur) cur.held = cur.free ? 0 : (cur.held || 0) + dt;
-  if (!busy && G.t > 3 && (G.sayT >= SAY || (cur && cur.held > 0.8))) {
+  if (!busy && !F.lockH && G.t > 3 && (G.sayT >= SAY || (cur && cur.held > 0.8))) {
     const n = G.list.length;
     let next = null;
     for (let j = 1; j <= n; j++) { const H = G.list[((G.lastI ?? -1) + j) % n]; if (H.free && H.u >= 0.99 && H !== cur) { next = H; break; } }
@@ -331,15 +551,25 @@ export function stepGhosts(G, S, F, dt) {
   for (const H of G.list) {
     const on = H === G.speaker && !busy;
     H.say = on ? Math.min(smooth(0, 0.6, G.sayT), 1 - smooth(SAY - 0.7, SAY, G.sayT)) : Math.max(0, H.say - dt * 2.5);
+    // ("Flying with …" stays until the line has gone, so the quip never shows through as it goes.)
+    const withOn = H === F.lockH || (H.withA > 0.01 && H.say > 0.01);
+    H.withA = lerp(H.withA || 0, withOn ? 1 : 0, damp(withOn ? 5 : 8, dt));
     H.lineClear = lerp(H.lineClear ?? 0, H.free ? 1 : 0, damp(H.free ? 6 : 16, dt));
     H.ls = H.say * H.lineClear * H.roomLine * smooth(0.1, 0.9, H.cLine);
     H.T.name.material.opacity = H.o;
-    H.T.line.material.opacity = H.o * H.ls;
+    H.T.line.material.opacity = H.o * H.ls * (1 - H.withA);
+    H.T.with.material.opacity = H.o * H.ls * H.withA;
   }
+}
+
+/** Whether a shot along a→b would reach one of the crew (so it stops short: they are never hit). */
+export function crewOnLine(G, a, b) {
+  for (const H of G.list) if (H.g.visible && H.u > 0.05 && nearestOn(H.c, a, b, v3).distanceToSquared(H.c) < 1.1 * 1.1) return true;
+  return false;
 }
 
 /** Off: the crew go when the flight does. */
 export function hideGhosts(G) {
   if (!G) return;
-  for (const H of G.list) { H.g.visible = false; H.T.line.material.opacity = H.T.name.material.opacity = 0; }
+  for (const H of G.list) { H.g.visible = false; H.T.line.material.opacity = H.T.name.material.opacity = H.T.with.material.opacity = 0; }
 }

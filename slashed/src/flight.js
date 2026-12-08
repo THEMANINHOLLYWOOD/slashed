@@ -10,7 +10,7 @@
 //   Flight         the layer over the screen (the count, Land, the hint, the sight) and the hand on the stick
 //
 // Removable: delete this file, fly.js and flight.css, and the lines in main.js and story.js marked "flight".
-// The crew flying along are ghosts.js (its lines here are marked "ghosts").
+// The crew flying along are ghosts.js (its lines here are marked "ghosts"); the smoke trails are smoke.js ("smoke").
 // Nothing else knows it is here (scene.js only skips its Spatial seat while `S.flying` is set).
 
 import * as THREE from 'three';
@@ -20,7 +20,8 @@ import { SEATS } from './scene.js';
 import { PAPER as C, paperTex, fibre } from './rails.js';
 import { figure, posed } from './walker.js';
 import { LEAN, SQ, HY, HZ, HIP, KNEE, ANK, SW, OUT, ELB, WIND, NP } from './cast.js';
-import { makeGhosts, resetGhosts, stepGhosts } from './ghosts.js';   // ghosts: the crew flying along
+import { makeGhosts, resetGhosts, stepGhosts, crewOnLine, CREW_SIZE } from './ghosts.js';   // ghosts: the crew flying along
+import { Smoke } from './smoke.js';                                   // smoke: the trails off the plane and the crew
 
 const RINGS = 10, FLOCKS = 6, PER = 4, CARDS = FLOCKS * PER;
 const CRUISE = 8.5, BOOST = 14;            // units a second
@@ -30,6 +31,7 @@ const FIG = 1.3;                           // the pilot, against the figure that
 const FOG = 0x1a1d24;                      // the haze along the horizon: the far ground fades into the sky's own colour
 const MOON = new THREE.Vector3(-0.55, 0.3, -0.78).normalize();
 const BOLTS = 48, RATE = 9, BOLT_V = 72;
+const DRAFT = 0.25;                        // in one of the crew's wake, this much faster than cruising (ghosts.js)
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ');
@@ -96,6 +98,7 @@ function makeKit(S) {
   K.fire = new Fire(K, 2600);
   K.bolts = bolts(K);
   K.ghosts = makeGhosts(K, S);                                         // ghosts
+  K.smoke = new Smoke(K.root, 1 + CREW_SIZE, { reduced: S.reduced });  // smoke: the plane's, then one for each of the crew
   return K;
 }
 
@@ -391,7 +394,7 @@ class Fire {
 
 // ---------------------------------------------------------------- the shot
 
-const NOHUD = { score() {}, say() {}, ret() {}, chev() {}, sound() {}, busy() { return false; } };
+const NOHUD = { score() {}, say() {}, ret() {}, chev() {}, sound() {}, busy() { return false; }, hold() {} };
 
 SHOTS.flight = {
   lens: { range: 60, near: 2.5, bloom: 0.9, streak: 0.5, threshold: 0.55, exposure: 0.95, fog: 0.0042, haze: 0, dust: 0, par: 0, env: 0.85, tilt: 0 },
@@ -444,6 +447,8 @@ SHOTS.flight = {
     F.t = 0; F.cool = 0; F.lit = 0; F.down = 0; F.done = { rings: false, cards: false, both: false }; F.backT = 0;
     F.fw = new THREE.Vector3(); F.look = new THREE.Vector3(); F.snap = true; F.flash = 0;
     F.ground = hAt; resetGhosts(K.ghosts, F);                            // ghosts
+    F.ap = 0; F.lockSeen = false; F.lockRef = { x: 0, y: 0 };            // ghosts: flying with one of them
+    K.smoke.clear();                                                     // smoke
     for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.mat.emissiveIntensity = 0.06; R.fine.opacity = 0.22; }
     F.cards = [];
     for (let k = 0; k < FLOCKS; k++) {
@@ -468,6 +473,38 @@ SHOTS.flight = {
     F.sy = lerp(F.sy, clamp(I.y, -1, 1), damp(7, dt));
     const hands = smooth(0.5, 1.6, F.t);
     let tx = F.sx * hands, ty = F.sy * hands;
+    // ---- flying with one of the crew (ghosts.js): the plane steers itself for the place beside them and keeps their
+    //      heading, height and speed. Any real move of the stick (well off where it rested when they locked on, or,
+    //      once it has come back toward the middle, off that) breaks formation, and the stick comes back to the hand
+    //      over half a second.                                                                          (ghosts)
+    let fly = null;
+    {
+      const ix = clamp(I.x, -1, 1), iy = clamp(I.y, -1, 1), R = F.lockRef;
+      if (F.lockH && !F.lockSeen) { F.lockSeen = true; R.x = ix; R.y = iy; }
+      if (F.lockH) {
+        if (Math.abs(ix) < Math.abs(R.x)) R.x = ix;
+        if (Math.abs(iy) < Math.abs(R.y)) R.y = iy;
+        if (Math.abs(ix - R.x) > 0.22 || Math.abs(iy - R.y) > 0.22) { F.lockH = null; F.lockSeen = false; }
+      }
+      F.ap = clamp(F.ap + (F.lockH ? dt / 0.7 : -dt / 0.5));
+      if (F.ap <= 0) F.apH = null;
+      const G = K.ghosts;
+      if (F.apH && F.ap > 0 && G.slotPsi != null) {
+        // Steering for the place: aim at a point on their heading a second and a bit ahead of it, so the plane eases
+        // in on a curve (heading and height each follow on a first-order lag: no overshoot, no snap).
+        const w = smooth(0, 1, F.ap), ps = G.slotPsi;
+        v1.subVectors(G.slot, F.p);
+        const eS = v1.x * Math.cos(ps) - v1.z * Math.sin(ps), eL = -v1.x * Math.sin(ps) - v1.z * Math.cos(ps);
+        const look = Math.max(6, F.speed * 1.25);
+        const psiDes = ps - Math.atan2(eS, look);
+        const thDes = clamp(Math.atan2(v1.y, look) + Math.asin(clamp(G.slotVy / Math.max(1, G.slotV), -0.5, 0.5)), -0.6, 0.6);
+        // (plus the place's own turn, fed forward: the plane turns with it rather than trailing out of it)
+        tx = lerp(tx, clamp(-(wrap(psiDes - F.psi) * 2.6 + (G.slotW || 0)) / 1.15, -1, 1), w);
+        ty = lerp(ty, clamp((thDes - F.th) * 2.6 / 0.95, -1, 1), w);
+        fly = [G.slotV + clamp(eL * 0.6, -2.5, 2.5), w];
+      }
+    }
+    const stX = F.apH ? tx : F.sx, stY = F.apH ? ty : F.sy;              // (what the rudder, elevator and pilot follow)
     // Past the edge of the map it turns itself back toward the middle.
     const r = Math.hypot(F.p.x, F.p.z);
     if (r > BOUND) {
@@ -486,8 +523,13 @@ SHOTS.flight = {
     F.th = clamp(F.th, -0.8, 0.8);
     F.phV += ((-tx * 0.9 - F.ph) * 32 - F.phV * 9.5) * dt;             // it banks into the turn and settles there
     F.ph += F.phV * dt;
-    const want = (I.boost ? BOOST : CRUISE) - Math.sin(F.th) * 3;
-    F.speed = lerp(F.speed, want, damp(I.boost ? 2.2 : 1.3, dt));
+    const base = (I.boost ? BOOST : CRUISE) - Math.sin(F.th) * 3;
+    // In one of the crew's wake (ghosts.js): drawn along a little faster, but never up into them.
+    let want = base + Math.min(CRUISE * DRAFT * (F.draft || 0), Math.max(0, (F.draftCap ?? Infinity) - base));
+    if (fly) want = lerp(want, fly[0], fly[1]);
+    // (Flying with one of the crew the throttle answers quicker: with the gap fed back that way the plane settles into
+    // its place without passing it, eL'' + 4 eL' + 2.4 eL = 0.)
+    F.speed = lerp(F.speed, want, damp(lerp(I.boost ? 2.2 : 1.3, 4, fly ? fly[1] : 0), dt));
     const fw = F.fw.set(-Math.sin(F.psi) * Math.cos(F.th), Math.sin(F.th), -Math.cos(F.psi) * Math.cos(F.th));
     F.p.addScaledVector(fw, F.speed * dt);
     F.p.y = clamp(F.p.y, hAt(F.p.x, F.p.z) + 1.1, CEIL + 2);
@@ -497,17 +539,20 @@ SHOTS.flight = {
     PL.g.position.copy(F.p);
     PL.g.rotation.set(F.th, F.psi, F.ph, 'YXZ');
     PL.g.updateMatrixWorld(true);
+    // A thin smoke off the tail: thicker at speed (smoke.js).                                    (smoke)
+    v1.set(0, 0.03, 0.72).applyMatrix4(PL.g.matrixWorld);
+    K.smoke.puff(0, v1.x, v1.y, v1.z, clamp((F.speed - 6) / (BOOST - 6)));
     PL.prop.rotation.z += dt * (38 + F.speed * 2.5);
     PL.disc.material.opacity = 0.022 + 0.018 * (F.speed / BOOST);
-    PL.elevator.rotation.x = lerp(PL.elevator.rotation.x, -F.sy * 0.45, damp(10, dt));
-    PL.rudder.rotation.y = lerp(PL.rudder.rotation.y, -F.sx * 0.4, damp(10, dt));
+    PL.elevator.rotation.x = lerp(PL.elevator.rotation.x, -stY * 0.45, damp(10, dt));
+    PL.rudder.rotation.y = lerp(PL.rudder.rotation.y, -stX * 0.4, damp(10, dt));
     const P = F.pose;
     P.fill(0);
     P[SQ] = 1 + 0.01 * Math.sin(t * 2.4);
     P[HIP] = P[HIP + 1] = 1.42; P[KNEE] = P[KNEE + 1] = 1.5; P[ANK] = P[ANK + 1] = 0.15;
     P[SW] = P[SW + 1] = 0.75; P[ELB] = P[ELB + 1] = 0.9; P[OUT] = -0.12; P[OUT + 1] = 0.12;
-    P[LEAN] = -0.06 - F.sy * 0.05;
-    P[HY] = -F.sx * 0.38; P[HZ] = F.sy * 0.16;                           // looks into the turn, and up into a climb
+    P[LEAN] = -0.06 - stY * 0.05;
+    P[HY] = -stX * 0.38; P[HZ] = stY * 0.16;                           // looks into the turn, and up into a climb
     P[WIND] = 1;
     posed(K.fig, P, t);
 
@@ -535,6 +580,7 @@ SHOTS.flight = {
           for (let k = 0; k < 6; k++) K.fire.emit(B.p.x, B.p.y + 0.1, B.p.z, (rnd(k, t) - 0.5) * 3, 1 + rnd(k, t + 1) * 2, (rnd(k, t + 2) - 0.5) * 3, 0.4, 0.22, 0.6);
         } else {
           for (const c of F.cards) if (c.st === 0 && segHit(c.p, B.o, B.p, 0.95)) { hit(S, F, c, B.d); B.t = 9; break; }
+          if (B.t < 1 && crewOnLine(K.ghosts, B.o, B.p)) B.t = 9;      // ghosts: a shot stops short of the crew, unseen
         }
       }
       if (B.t < 1) m1.compose(B.p, q2.setFromUnitVectors(v4.set(0, 0, -1), B.d), SC);
@@ -613,6 +659,7 @@ SHOTS.flight = {
     if (Math.abs(S.camera.fov - fov) > 0.01) { S.camera.fov = lerp(S.camera.fov, fov, damp(3, dt)); S.camera.updateProjectionMatrix(); }
     S.applyCam();                                   // (now, not next frame: the plane has already moved this one)
     stepGhosts(K.ghosts, S, F, dt);                                      // ghosts (after the lens: their tags face it)
+    K.smoke.step(t);                                                     // smoke (after the crew have puffed theirs)
     K.sky.position.copy(S.camPos);
     K.sky.material.uniforms.uTime.value = t;
     K.fire.mat.uniforms.uScale.value = (S.h_ || 800) * S.dpr / (2 * Math.tan(THREE.MathUtils.degToRad(S.camera.fov) / 2));
@@ -624,7 +671,7 @@ SHOTS.flight = {
     // ---- the layer over the screen: where the guns point, and which way the next dark ring lies when it is out of view
     v3.copy(F.p).addScaledVector(fw, 32);
     const a = S.project(v3.x, v3.y, v3.z);
-    H.ret(a.x, a.y, !a.behind);
+    H.ret(a.x, a.y, !a.behind, F.draft || 0);                           // (it tightens a little in someone's wake)
     if (next) {
       const b = S.project(next.c.x, next.c.y, next.c.z);
       const W = S.w_, Hh = S.h_, m = 58;
@@ -743,13 +790,14 @@ export class Flight {
       </div>
       <div class="fl-msg" aria-live="polite"></div>
       <div class="fl-ret"><i></i></div>
+      <div class="fl-hold"><svg aria-hidden="true"><circle class="tr" cx="0" cy="0" r="20"/><circle class="pg" cx="0" cy="0" r="20"/></svg></div>
       <div class="fl-chev"></div>
       <div class="fl-stick"><i></i></div>
       <div class="fl-hint"></div>
       <button class="fl-fire lg" type="button" aria-label="Fire"><i></i></button>`;
     document.body.appendChild(el);
     const $ = (s) => el.querySelector(s);
-    this.$ = { kicker: $('.fl-kicker'), rings: $('.fl-rings b'), cards: $('.fl-cards b'), msg: $('.fl-msg'), ret: $('.fl-ret'), chev: $('.fl-chev'), stick: $('.fl-stick'), knob: $('.fl-stick i'), hint: $('.fl-hint'), fire: $('.fl-fire'), land: $('.fl-land') };
+    this.$ = { kicker: $('.fl-kicker'), rings: $('.fl-rings b'), cards: $('.fl-cards b'), msg: $('.fl-msg'), ret: $('.fl-ret'), hold: $('.fl-hold'), holdSvg: $('.fl-hold svg'), holdPg: $('.fl-hold .pg'), chev: $('.fl-chev'), stick: $('.fl-stick'), knob: $('.fl-stick i'), hint: $('.fl-hint'), fire: $('.fl-fire'), land: $('.fl-land') };
     this.$.land.addEventListener('click', (e) => { e.stopPropagation(); if (this.on) this.onLand(); });
     this.$.land.addEventListener('pointerdown', (e) => e.stopPropagation());
 
@@ -828,7 +876,28 @@ export class Flight {
         clearTimeout(sayT); sayT = setTimeout(() => m.classList.remove('on'), sec * 1000);
       },
       busy: () => this.$.msg.classList.contains('on'),            // (a line of its own is up: the crew keep quiet)
-      ret: (x, y, on) => { this.$.ret.style.transform = `translate(${x}px, ${y}px)`; this.$.ret.classList.toggle('on', on && this.on); },
+      ret: (x, y, on, d = 0) => {
+        this.$.ret.style.transform = `translate(${x}px, ${y}px)`; this.$.ret.classList.toggle('on', on && this.on);
+        const dr = Math.round(d * 50) / 50;
+        if (dr !== this.dr) { this.dr = dr; this.$.ret.style.setProperty('--dr', dr); }
+      },
+      // Holding one of the crew in the sight: a thin ring round them, filling (`p`), at `a` of its full strength.
+      hold: (x, y, r, p, a) => {
+        const el = this.$.hold;
+        if (!(a > 0.002) || !this.on) { if (this.holdA !== 0) { this.holdA = 0; el.style.opacity = '0'; } return; }
+        this.holdA = a;
+        el.style.opacity = a.toFixed(3);
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+        const R = Math.round(r * 2) / 2, C = 2 * Math.PI * R;
+        if (R !== this.holdR) {
+          this.holdR = R;
+          const s = this.$.holdSvg, D = 2 * R + 4;
+          s.setAttribute('viewBox', `${-D / 2} ${-D / 2} ${D} ${D}`); s.style.setProperty('--d', `${D}px`);
+          for (const c of s.querySelectorAll('circle')) c.setAttribute('r', R);
+          this.$.holdPg.style.strokeDasharray = `${C}`;
+        }
+        this.$.holdPg.style.strokeDashoffset = `${(C * (1 - clamp(p))).toFixed(2)}`;
+      },
       chev: (x, y, a, on) => { this.$.chev.style.transform = `translate(${x}px, ${y}px) rotate(${a}rad)`; this.$.chev.classList.toggle('on', on && this.on); },
       sound: (kind) => {
         const s = this.sfx;
@@ -874,7 +943,8 @@ export class Flight {
     this.$.rings.textContent = '0'; this.$.cards.textContent = '0';
     const touch = matchMedia('(pointer: coarse)').matches;
     this.el.classList.toggle('touch', touch);
-    this.$.hint.textContent = touch ? 'Drag to steer · Tap or hold the button to fire' : 'Steer with the pointer · Click or Space to fire · Shift for speed';
+    this.$.hint.textContent = touch ? 'Drag to steer · Tap or hold the button to fire · Hold a flyer in the sight to fly together'
+      : 'Steer with the pointer · Click or Space to fire · Shift for speed · Hold a flyer in the sight to fly together';
     this.on = true;
     this.el.classList.add('on');
     this.el.setAttribute('aria-hidden', 'false');
@@ -892,6 +962,7 @@ export class Flight {
     this.el.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('flying');
     this.$.ret.classList.remove('on'); this.$.chev.classList.remove('on'); this.$.stick.classList.remove('on');
+    this.$.hold.style.opacity = '0'; this.holdA = 0;
     clearTimeout(this.hintT); this.hintT = 0;
   }
 }
