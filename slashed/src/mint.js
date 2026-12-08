@@ -216,6 +216,9 @@ export class Mint {
       const im = new Image();
       im.onload = () => { this.word = wordmark(im); done(); };
       im.onerror = () => done();                            // without it the corner carries the one-stroke mark
+      // Asked for the way the page preloads it (index.html, `crossorigin`): asked for any other way the browser
+      // does not count it as the same request, and a phone downloads the 1.2 MB file a second time.
+      im.crossOrigin = 'anonymous';
       im.src = CARD.maps + 'orm.png';
     });
   }
