@@ -80,15 +80,17 @@ html.vp-fix #app, html.vp-fix #sheet-root, html.vp-fix .slash-menu, html.vp-fix 
 }
 #stage { z-index: 1; pointer-events: none; opacity: 0; transition: opacity .9s var(--ease); }
 #stage.on { opacity: 1; }
-/* Grain over everything, like one more pass through the lens. */
+/* Grain over everything, like one more pass through the lens. The layer is bigger than the screen by more than its
+   furthest jump and the whole of it is moved, so the compositor shifts it and nothing is painted again (moving the
+   tile inside it, as it used to, repainted the whole screen at every jump). */
 #grain {
-  position: fixed; inset: 0; z-index: 80; pointer-events: none;
+  position: fixed; inset: -96px; z-index: 80; pointer-events: none;
   background-size: 192px 192px; opacity: .08;
   animation: grain .72s steps(1) infinite;
 }
 @keyframes grain {
-  0% { background-position: 0 0; } 17% { background-position: -61px 37px; } 33% { background-position: 43px -79px; }
-  50% { background-position: -17px -53px; } 67% { background-position: 71px 23px; } 83% { background-position: -89px -11px; }
+  0% { transform: translate(0, 0); } 17% { transform: translate(-61px, 37px); } 33% { transform: translate(43px, -79px); }
+  50% { transform: translate(-17px, -53px); } 67% { transform: translate(71px, 23px); } 83% { transform: translate(-89px, -11px); }
 }
 @media (prefers-reduced-motion: reduce) { #grain { animation: none; } }
 body.spatial #grain { display: none; }

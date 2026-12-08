@@ -683,7 +683,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     hub.ring = hubRing;                               // the overview's shelves are turned and opened through it
     if (state.view === 'hub') hubRing.show($('#hub .ring-art'));
     if (state.view === 'intro') { stage.go('pack', { year: state.year }); blade.arm(true); }
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, get duo() { return duo; }, together, travel, flight, menu, frame, dunes, blade, state, xr, share, sfx, year: () => getYear(state.year) };
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, get duo() { return duo; }, together, travel, flight, menu, frame, pacer, dunes, blade, state, xr, share, sfx, year: () => getYear(state.year) };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {
@@ -703,9 +703,35 @@ fontsReady().then(() => story.fit());
 if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', () => story.fit());
 
 // ---- one loop for everything
+// It draws about 60 times a second, whatever the screen offers. A 120 Hz screen (a MacBook Pro's, most gaming
+// monitors) asks twice as often, and drawing every one of those doubles the GPU's work for motion nobody can tell
+// apart, so whole frames are let go, evenly: every other one at 120 Hz (and at 144, which leaves 72), three in four at
+// 240, none at 60 or 90. While the window is not the one in front (another app over it, or the page left on a second
+// screen) it draws half as often again; `stage.slack` tells the stage's governor (scene.js) that those slower frames
+// are by choice, not the device falling behind.
+const pacer = () => {
+  let prev = 0, gap = 1000 / 60, n = 0, each = 1;
+  return (now, away) => {
+    const step = now - (prev || now);
+    prev = now;
+    if (step > 0 && step < 50) gap += (step - gap) * 0.05;     // how often the screen asks, smoothed
+    // Screen frames to one of ours. Close to the line between two counts (a 165 Hz screen is) it keeps the one it
+    // has, so the frames it draws stay evenly spaced instead of going every second one, then every third.
+    const r = 1000 / 60 / gap, lo = Math.floor(r + 0.22), hi = Math.floor(r + 0.38);
+    if (lo === hi) each = Math.max(1, lo);
+    const every = each * (away ? 2 : 1);
+    if (++n < every) return false;
+    n = 0;
+    return true;
+  };
+};
+const pace = pacer();
 let last = performance.now();
 let flying = false;
 function frame(now) {
+  const away = !document.hasFocus();
+  if (!pace(now, away)) { requestAnimationFrame(frame); return; }
+  if (stage) stage.slack = away;
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   const t = now / 1000;

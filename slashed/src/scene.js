@@ -19,6 +19,10 @@ import { CARD, cardGeometry, TAU, AX, AY, rnd, lerp, clamp, damp, ease, dotTextu
 import { SHOTS } from './shots.js';
 
 const FOV = 30;
+// The most pixels the stage draws (see `resize`): about a 2K picture. Past it a moving, softly lit set looks no
+// sharper, and a laptop's whole screen at two pixels a point (five or six million), or a 5K display's fourteen, would
+// have the GPU drawing every one of them sixty times a second.
+const PX_BUDGET = 3.0e6;
 const TAN = Math.tan(THREE.MathUtils.degToRad(FOV / 2));
 const rad = THREE.MathUtils.degToRad;
 const deg = THREE.MathUtils.radToDeg;
@@ -1046,17 +1050,19 @@ export class CardScene {
     this.lastT = now;
     const G = this.gov || (this.gov = { slow: 0, fast: 0, hold: 3, ceil: this.dpr, up: -1e9, low: 0 });
     if (real > 0 && real < 0.25) G.hold = Math.max(0, G.hold - real);
-    if (real > 0 && real < 0.25 && !this.pending && this.el > 0.8 && !this.warming && !this.lent && !this.renderer.xr.isPresenting) {
+    // (`slack`: the page's loop is drawing less often on purpose, main.js, so those frames say nothing of the device.)
+    if (real > 0 && real < 0.25 && !this.pending && this.el > 0.8 && !this.warming && !this.lent && !this.slack && !this.renderer.xr.isPresenting) {
       this.avg = this.avg * 0.94 + real * 0.06;
       this.frames++;
       G.slow = this.avg > 1 / 40 ? G.slow + 1 : 0;
       G.fast = this.avg < 1 / 56 ? G.fast + 1 : 0;
       if (G.slow > 110 && G.hold <= 0) {
         G.slow = 0; G.hold = 3;
-        if (now - G.up < 30000) G.ceil = Math.max(1, this.dpr - 0.25);   // it went up and could not hold it: stay below
-        if (this.dpr > 1) { this.dpr = Math.max(1, this.dpr - 0.25); this.resize(); }
+        const at = this.px || this.dpr;                                  // what it draws at now (the budget may hold it under dpr)
+        if (now - G.up < 30000) G.ceil = Math.max(1, at - 0.25);          // it went up and could not hold it: stay below
+        if (at > 1) { this.dpr = Math.max(1, at - 0.25); this.resize(); }
         else if (this.post && this.post.enabled && ++G.low >= 3) this.post.enabled = false;
-      } else if (G.fast > 540 && G.hold <= 0 && this.dpr < G.ceil) {
+      } else if (G.fast > 540 && G.hold <= 0 && this.dpr < G.ceil && !(this.px < this.dpr)) {   // (held by the budget: more would not show)
         G.fast = 0; G.hold = 12; G.up = now;
         this.dpr = Math.min(G.ceil, this.dpr + 0.25);
         this.resize();
@@ -1161,7 +1167,7 @@ export class CardScene {
     this.dust.material.uniforms.uPower.value = 1.7 * L.dust * (this.spatial ? 0.3 : 1);
     // (In Spatial the motes are the set's own, at the set's scale: drawn at full size from a metre or two they were
     // great soft discs drifting over everything, the words included.)
-    this.dust.material.uniforms.uSize.value = (this.h_ || 800) * this.dpr * 0.085 * (this.spatial && !this.flying ? Math.min(1, this.world.scale.x * 1.4) : 1);
+    this.dust.material.uniforms.uSize.value = (this.h_ || 800) * (this.px || this.dpr) * 0.085 * (this.spatial && !this.flying ? Math.min(1, this.world.scale.x * 1.4) : 1);
     // (…and the pool of light on the floor is kept low there: seen from above, from the tabletop or the balcony, the
     // whole of it faces the eye, and at the reel's strength it was a white blot under the set and its words.)
     this.floor.material.opacity = this.spatial ? 0.38 : 1;
@@ -1227,7 +1233,7 @@ export class CardScene {
    */
   lend(w, h) {
     if (!this.lent) { this.lent = { dpr: this.dpr }; this.canvas.style.visibility = 'hidden'; }
-    this.dpr = 1;
+    this.dpr = this.px = 1;
     this.w_ = w; this.h_ = h;
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
@@ -1246,15 +1252,23 @@ export class CardScene {
     this.resize();
   }
 
+  /**
+   * The ratio a picture of w × h CSS pixels is drawn at: `dpr` (the stage's own unless given), brought down on a big
+   * window or box until the picture is within PX_BUDGET, never below one pixel a point for it. A phone, or a laptop
+   * window of ordinary size, keeps nearly all of its ratio.
+   */
+  ratio(w, h, dpr = this.dpr) { return Math.min(dpr, Math.max(1, Math.sqrt(PX_BUDGET / Math.max(1, w * h)))); }
+
   resize() {
     if (this.renderer.xr.isPresenting) return; // the headset owns the framebuffer
     if (this.lent) return;                     // whoever has it set its size
     const w = this.canvas.clientWidth || window.innerWidth || 390;
     const h = this.canvas.clientHeight || window.innerHeight || 844;
     this.w_ = w; this.h_ = h;
-    this.renderer.setPixelRatio(this.dpr);
+    this.px = this.ratio(w, h);
+    this.renderer.setPixelRatio(this.px);
     this.renderer.setSize(w, h, false);
-    if (this.post) this.post.setSize(w * this.dpr, h * this.dpr);
+    if (this.post) this.post.setSize(w * this.px, h * this.px);
     this.aspect = w / h;
     this.camera.aspect = this.aspect;
     if (this.spatial && !this.flying) this.camera.fov = this.spatialFov();
@@ -1677,7 +1691,7 @@ export class CardScene {
     if (undress) undress();
     // Put the stage back exactly as it was before the next paint.
     r.shadowMap.enabled = shadows;
-    r.setPixelRatio(this.dpr);
+    r.setPixelRatio(this.px || this.dpr);
     r.setSize(this.w_, this.h_, false);
     this.draw();
     return out;

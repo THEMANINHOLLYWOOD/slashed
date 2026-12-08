@@ -280,7 +280,7 @@ export class HubRing {
     if (!this.on || this.held || !b || !b.el.isConnected) return;
     const r = b.el.getBoundingClientRect();
     if (r.width < 4 || r.height < 4) return;
-    const d = Math.min(2, window.devicePixelRatio || 1);
+    const d = S.ratio(r.width, r.height, Math.min(2, window.devicePixelRatio || 1));   // within the stage's pixel budget
     const w = Math.round(r.width * d), h = Math.round(r.height * d);
     S.canvas.style.visibility = '';
     if (S.lent && S.w_ === w && S.h_ === h && S.canvas.width === w) return;   // (a canvas told its size again is wiped)

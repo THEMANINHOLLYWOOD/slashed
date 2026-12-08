@@ -1792,7 +1792,7 @@ function air(K, S, path, sites, hill) {
       dusk.position.set(Math.sin(b) * far, hill.peak * 0.36, Math.cos(b) * far);
       lit(dusk, 0.5 * (f.wide || 0));
       const u = lm.uniforms;
-      u.uAt.value = st.x; u.uTime.value = t; u.uPx.value = (S.h_ || 800) * S.dpr; u.uMin.value = 3.2 * S.dpr;
+      u.uAt.value = st.x; u.uTime.value = t; u.uPx.value = (S.h_ || 800) * (S.px || S.dpr); u.uMin.value = 3.2 * (S.px || S.dpr);
     },
     dispose() { for (const m of mats) m.dispose(); for (const r of rings) r.mesh.geometry.dispose(); lg.dispose(); },
   };

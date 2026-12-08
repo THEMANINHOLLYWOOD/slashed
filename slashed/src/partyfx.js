@@ -16,6 +16,7 @@ export class Fx {
     this.bits = [];
     this.tones = accent();
     this.dirty = false;
+    this.shown = true;      // whether the confetti's layer is showing (hidden while nothing is in the air)
     const mk = (cls, tag = 'div') => { const el = document.createElement(tag); el.className = cls; el.setAttribute('aria-hidden', 'true'); root.appendChild(el); return el; };
     this.canvas = mk('pt-confetti', 'canvas');
     this.g = this.canvas.getContext('2d');
@@ -60,7 +61,13 @@ export class Fx {
 
   tick(dt) {
     const B = this.bits, g = this.g;
-    if (!B.length) { if (this.dirty) { g.clearRect(0, 0, this.canvas.width, this.canvas.height); this.dirty = false; } return; }
+    // Hidden while there is nothing in the air, so a whole screen of empty canvas is not blended over the room every frame.
+    if (!B.length) {
+      if (this.dirty) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.canvas.width, this.canvas.height); this.dirty = false; }
+      if (this.shown) { this.canvas.style.visibility = 'hidden'; this.shown = false; }
+      return;
+    }
+    if (!this.shown) { this.canvas.style.visibility = ''; this.shown = true; }
     g.setTransform(this.k, 0, 0, this.k, 0, 0);
     g.clearRect(0, 0, this.w, this.h);
     g.lineCap = 'round';

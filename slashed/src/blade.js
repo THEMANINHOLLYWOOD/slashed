@@ -65,6 +65,7 @@ export class Blade {
     this.ang = REST; this.sp = 0; this.show = 0;
     this.cuts = []; this.ghost = null;
     this.dirty = false;
+    this.shown = true;                    // whether the layer is showing (it is hidden while there is nothing on it)
     this.L = []; this.R = [];             // the two edges of whatever ribbon is being drawn
 
     const add = (e) => {
@@ -210,10 +211,14 @@ export class Blade {
     this.show += (mark - this.show) * (1 - Math.exp(-dt * 14));
 
     const live = this.cuts.length || this.ghost || (this.armed && (pts.length > 1 || this.show > 0.01));
+    // With nothing on it the layer is hidden, so the page's compositor does not blend a whole screen of nothing over
+    // everything else every frame; it shows again on the frame something is drawn.
     if (!live) {
       if (this.dirty) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.c.width, this.c.height); this.dirty = false; }
+      if (this.shown) { this.c.style.visibility = 'hidden'; this.shown = false; }
       return;
     }
+    if (!this.shown) { this.c.style.visibility = ''; this.shown = true; }
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.clearRect(0, 0, this.w, this.h);
     this.dirty = true;
