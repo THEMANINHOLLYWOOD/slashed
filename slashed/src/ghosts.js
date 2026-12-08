@@ -19,12 +19,16 @@ import { SQ, HY, HZ, HIP, KNEE, ANK, SW, OUT, ELB, WIND, LEAN, NP } from './cast
 
 // Who flies, and where in the formation (metres, in the plane's own heading: x to its right, y up, z behind it).
 // (Mason and Victor by name; the others stand for their teams. Change a name or a line here and nothing else.)
+// They fly in three rows, as seen from the lens behind the plane: the nearest two low and to either side, the next two
+// higher and further out, the last highest of all. Each row stands far enough above the one before it on screen that
+// the names and lines over a row have the sky between them and the next row to themselves (about 100 px a row at the
+// flight's 62° lens), so nobody's words land on anybody else.
 const CREW = [
-  { name: 'Victor', line: 'approving your limits since 6am', at: [-3.8, 1.4, -5.5] },
-  { name: 'Mason', line: 'reconciling your ledger mid-air', at: [4.2, 1.1, -7] },
-  { name: 'Support', line: 'answered before you asked', at: [-8.2, 2.3, -12] },
-  { name: 'Risk', line: 'checking every swipe so you can fly', at: [8.6, 2, -13.5] },
-  { name: 'Card ops', line: 'printing your next card at altitude', at: [2.8, 3.4, -18] },
+  { name: 'Victor', line: 'approving your limits since 6am', at: [-2.9, 0.7, -5.6] },
+  { name: 'Mason', line: 'reconciling your ledger mid-air', at: [2.9, 0.5, -6] },
+  { name: 'Support', line: 'answered before you asked', at: [-6.2, 2.7, -10.6] },
+  { name: 'Risk', line: 'checking every swipe so you can fly', at: [6.4, 2.6, -11] },
+  { name: 'Card ops', line: 'printing your next card at altitude', at: [2.8, 4.4, -16.8] },
 ];
 const SIZE = 3.8;                 // a figure is built about 0.6 tall: this makes a flyer about 2.3 long
 const WEAVE = 0.45, BOB = 0.3;    // how far each one drifts in its lane, side to side and up and down
@@ -32,9 +36,51 @@ const RING_R = 2.5, RING_Y = 1.32;
 const TAG_H = 30;                 // the tag's height on screen, CSS pixels (its line, and its name under it)
 const SAY = 4.6;                  // how long each one has the floor
 
-const v1 = new THREE.Vector3(), v2 = new THREE.Vector3();
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), M4 = new THREE.Matrix4(), B3 = new THREE.Box3();
 const HEAD = new THREE.IcosahedronGeometry(0.032, 1);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** The box round everything `obj` draws, in its own space. */
+function localBox(obj) {
+  obj.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(obj.matrixWorld).invert(), out = new THREE.Box3();
+  obj.traverse((o) => {
+    if (!o.isMesh || !o.visible || !o.geometry) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    out.union(B3.copy(o.geometry.boundingBox).applyMatrix4(M4.multiplyMatrices(inv, o.matrixWorld)));
+  });
+  return out;
+}
+
+/** Where box `b` (in the space of matrix `m`) lands on screen, in CSS pixels [x0, y0, x1, y1]; null if behind the lens. */
+function rectOf(b, m, cam, W, H) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let k = 0; k < 8; k++) {
+    v1.set(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z).applyMatrix4(m).project(cam);
+    if (v1.z > 1) return null;
+    const x = (v1.x * 0.5 + 0.5) * W, y = (-v1.y * 0.5 + 0.5) * H;
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  return [x0, y0, x1, y1];
+}
+/** How far apart two screen rects are, in margins (`px` across, `py` up and down): 1 = by the margin, ≤ 0 = touching. */
+const apart = (r, b, px, py) => Math.max((b[0] - r[2]) / px, (r[0] - b[2]) / px, (b[1] - r[3]) / py, (r[1] - b[3]) / py);
+
+/** The flying pose: one arm reaching ahead, the other along the side, legs trailing, the scarf streaming. */
+function flyPose(P, t, i, ph) {
+  P.fill(0);
+  P[SQ] = 1 + 0.015 * Math.sin(t * 2 + i);
+  P[SW] = 2.85 + 0.06 * Math.sin(t * 1.3 + i); P[SW + 1] = -0.35;
+  P[ELB] = 0.12; P[ELB + 1] = 0.25;
+  P[OUT] = -0.1; P[OUT + 1] = 0.18;
+  P[HIP] = 0.08 + 0.1 * Math.sin(t * 1.7 + i); P[HIP + 1] = -0.06 + 0.1 * Math.sin(t * 1.7 + i + 2);
+  P[KNEE] = 0.25 + 0.15 * Math.sin(t * 1.7 + i + 0.5); P[KNEE + 1] = 0.35;
+  P[ANK] = P[ANK + 1] = -0.5;
+  P[LEAN] = -0.05;
+  P[HY] = -ph * 0.3; P[HZ] = 0.85;
+  P[WIND] = 1;
+  return P;
+}
 
 const VERT = /* glsl */ `
 varying vec3 vN;
@@ -56,7 +102,11 @@ void main() {
   gl_FragColor = vec4(uCol * (0.12 + 0.95 * f) * uA, 1.0);
 }`;
 
-/** The tag: a name in the mono caps the site uses for eyebrows, and the line under it. No box behind it. */
+/**
+ * The tag: a name in the mono caps the site uses for eyebrows, and the line over it. No box behind it. Two sheets of
+ * one size, laid on one spot: the name (it stays) and the line (when it is that one's turn to speak), so a line coming
+ * and going never moves or dims the name.
+ */
 function tag(name, line) {
   const scale = 2, H = TAG_H * scale;
   const [c, g] = canvas2d(4, 4);
@@ -67,30 +117,25 @@ function tag(name, line) {
   g.font = mono;
   const nm = name.toUpperCase(), nw = g.measureText(nm).width + nm.length * 1.6 * scale;
   const W = Math.ceil(Math.max(lw, nw) + 8 * scale);
-  c.width = W; c.height = H;
-  // The line on top and the name under it, next to the figure: a line coming and going never moves the name.
-  g.textAlign = 'center'; g.textBaseline = 'top';
-  g.font = sans; g.fillStyle = 'rgba(233,237,244,.74)';
-  g.fillText(line, W / 2, 0);
-  g.font = mono; g.fillStyle = '#e9edf4';
-  if ('letterSpacing' in g) g.letterSpacing = `${1.6 * scale}px`;
-  g.fillText(nm, W / 2, 18 * scale);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
-  // Two sheets: the name alone (it stays) and the name with its line (when it is that one's turn to speak).
-  const [c2, g2] = canvas2d(W, H);
-  g2.textAlign = 'center'; g2.textBaseline = 'top';
-  g2.font = mono; g2.fillStyle = '#e9edf4';
-  if ('letterSpacing' in g2) g2.letterSpacing = `${1.6 * scale}px`;
-  g2.fillText(nm, W / 2, 18 * scale);
-  const t2 = new THREE.CanvasTexture(c2);
-  t2.colorSpace = THREE.SRGBColorSpace;
-  t2.minFilter = THREE.LinearFilter; t2.generateMipmaps = false;
+  const sheet = (draw) => {
+    const [cv, gg] = canvas2d(W, H);
+    gg.textAlign = 'center'; gg.textBaseline = 'top';
+    draw(gg);
+    const t = new THREE.CanvasTexture(cv);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.minFilter = THREE.LinearFilter; t.generateMipmaps = false;
+    return t;
+  };
+  const tLine = sheet((gg) => { gg.font = sans; gg.fillStyle = 'rgba(233,237,244,.74)'; gg.fillText(line, W / 2, 0); });
+  const tName = sheet((gg) => {
+    gg.font = mono; gg.fillStyle = '#e9edf4';
+    if ('letterSpacing' in gg) gg.letterSpacing = `${1.6 * scale}px`;
+    gg.fillText(nm, W / 2, 18 * scale);
+  });
   const mk = (map) => new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 });
-  const full = new THREE.Sprite(mk(t)), only = new THREE.Sprite(mk(t2));
-  for (const s of [full, only]) { s.renderOrder = 990; s.center.set(0.5, 0); s.frustumCulled = false; }
-  return { full, only, w: W / scale, h: H / scale, nw: nw / scale + 8, maps: [t, t2] };
+  const said = new THREE.Sprite(mk(tLine)), named = new THREE.Sprite(mk(tName));
+  for (const s of [said, named]) { s.renderOrder = 990; s.center.set(0.5, 0); s.frustumCulled = false; }
+  return { line: said, name: named, w: W / scale, h: H / scale, nw: nw / scale + 8, lw: lw / scale + 8, maps: [tLine, tName] };
 }
 
 export function makeGhosts(K, S) {
@@ -123,19 +168,23 @@ export function makeGhosts(K, S) {
     turn.add(fig.root); lie.add(turn); g.add(lie);
     g.visible = false;
     root.add(g);
+    // (The room a flyer takes up, in its own space, in its flying pose: what the others' tags keep clear of.)
+    const pose = flyPose(new Float32Array(NP), 0, i, 0);
+    posed(fig, pose, 0);
+    const box = localBox(g).expandByScalar(0.04);
     const T = tag(who.name, who.line);
-    root.add(T.full, T.only);
-    return { ...who, i, g, lie, fig, mat, line, T, pose: new Float32Array(NP), p: new THREE.Vector3(), up: 0, say: 0, show: 0 };
+    root.add(T.line, T.name);
+    return { ...who, i, g, lie, fig, mat, line, T, box, pose, p: new THREE.Vector3(), up: 0, say: 0, show: 0 };
   });
   K.root.add(root);
-  return { root, list, psi: 0, ph: 0, th: 0, t: 0, turn: 0, k: 1 };
+  return { root, list, psi: 0, ph: 0, th: 0, t: 0, turn: 0, k: 1, planeBox: null };
 }
 
 /** Take-off: the formation stands round the plane where it starts, and each flyer gathers out of a spark. */
 export function resetGhosts(G, F) {
   G.psi = F.psi; G.ph = 0; G.th = 0; G.t = 0; G.turn = 0;
   G.speaker = null; G.sayT = SAY; G.lastI = -1;
-  for (const H of G.list) { H.up = 0; H.say = 0; H.show = 0; H.clear = 1; H.sparked = false; H.g.visible = false; }
+  for (const H of G.list) { H.up = 0; H.say = 0; H.show = 0; H.clear = 1; H.lineClear = 0; H.ls = 0; H.held = 0; H.sparked = false; H.g.visible = false; }
 }
 
 /**
@@ -143,9 +192,10 @@ export function resetGhosts(G, F) {
  *   · every one keeps its own slot in a formation that is carried by the plane's position and a softened copy of its
  *     heading, turned only about the vertical. Turning a set of points about one of them keeps every distance among
  *     them, so the formation swings wide and late through a turn but nobody's distance to anybody changes;
- *   · the slots stand at least 5.5 m from the plane and 3.5 m from each other across the ground (at the narrowest
- *     screen, where the formation is drawn in toward the middle: `G.k`), more than a flyer's length plus both drifts
- *     (2.3 m and 2 × 0.45 m);
+ *   · a flyer takes up about 0.6 m across and 1.3 m along the way it flies (its `box`). The two in a row stand 2.3 m
+ *     or more apart across it (at the narrowest screen, where the formation is drawn in toward the middle: `G.k`),
+ *     more than a flyer's width plus both side-to-side drifts (0.6 + 2 × 0.45 m); the rows stand 4.6 m or more apart
+ *     along it, and the nearest row 5.6 m ahead of the plane, more than a flyer's length and the plane's;
  *   · anything else they do is straight up or down (rising over a ring or a flight of cards ahead, keeping above the
  *     hills), which never brings two of them, or one and the plane, nearer across the ground;
  *   · and no slot is on the plane's own line (each is 1.1 m or more to one side), so its fire never goes through one.
@@ -165,6 +215,7 @@ export function stepGhosts(G, S, F, dt) {
   // How much of a tag `r` (CSS px) the frame has room for: clear of its edges, and of the flight's own lines along the
   // top (the count) and the bottom (the hint).
   const roomFor = (r) => Math.min(smooth(10, 26, r[0]), smooth(10, 26, W - r[2]), smooth(64, 84, r[1]), smooth(90, 110, Hh - r[3]));
+  const right = v3.setFromMatrixColumn(S.camera.matrixWorld, 0);
 
   for (const H of G.list) {
     const a = H.at, ox = a[0] * G.k + Math.sin(t * 0.62 + H.i * 1.9) * WEAVE, oz = a[2];
@@ -201,20 +252,7 @@ export function stepGhosts(G, S, F, dt) {
     H.mat.uniforms.uA.value = u;
     H.line.opacity = 0.22 * u;
 
-    // Flying pose: one arm reaching ahead, the other along the side, legs trailing, the scarf streaming.
-    const P = H.pose;
-    P.fill(0);
-    P[SQ] = 1 + 0.015 * Math.sin(t * 2 + H.i);
-    P[SW] = 2.85 + 0.06 * Math.sin(t * 1.3 + H.i); P[SW + 1] = -0.35;
-    P[ELB] = 0.12; P[ELB + 1] = 0.25;
-    P[OUT] = -0.1; P[OUT + 1] = 0.18;
-    P[HIP] = 0.08 + 0.1 * Math.sin(t * 1.7 + H.i); P[HIP + 1] = -0.06 + 0.1 * Math.sin(t * 1.7 + H.i + 2);
-    P[KNEE] = 0.25 + 0.15 * Math.sin(t * 1.7 + H.i + 0.5); P[KNEE + 1] = 0.35;
-    P[ANK] = P[ANK + 1] = -0.5;
-    P[LEAN] = -0.05;
-    P[HY] = -G.ph * 0.3; P[HZ] = 0.85;
-    P[WIND] = 1;
-    posed(H.fig, P, t + H.i);
+    posed(H.fig, flyPose(H.pose, t, H.i, G.ph), t + H.i);
 
     // A thin wake of silver light off the feet.
     H.wake = (H.wake || 0) + dt * 9 * u;
@@ -230,47 +268,78 @@ export function stepGhosts(G, S, F, dt) {
     v2.y += 6 * per;                                                     // and 6 px clear of the figure
     v1.copy(v2).project(S.camera);
     const sx = (v1.x * 0.5 + 0.5) * W, sy = (-v1.y * 0.5 + 0.5) * Hh, behind = v1.z > 1, T = H.T;
+    // (A line near a side of the frame slides in to stay on it, still over its name.)
+    const lx = clamp(sx, T.lw / 2 + 18, W - T.lw / 2 - 18);
     H.rName = [sx - T.nw / 2, sy - 13, sx + T.nw / 2, sy];
-    H.rFull = [sx - T.w / 2, sy - TAG_H, sx + T.w / 2, sy];
+    H.rLine = [lx - T.lw / 2, sy - TAG_H, lx + T.lw / 2, sy - 15];
     H.roomName = behind ? 0 : roomFor(H.rName);
-    H.roomFull = behind ? 0 : roomFor(H.rFull);
+    H.roomLine = behind ? 0 : roomFor(H.rLine);
     H.u = u;
-    for (const sprite of [T.full, T.only]) { sprite.position.copy(v2); sprite.scale.set(T.w * per, T.h * per, 1); }
+    for (const sprite of [T.line, T.name]) sprite.scale.set(T.w * per, T.h * per, 1);
+    T.name.position.copy(v2);
+    T.line.position.copy(v2).addScaledVector(right, (lx - sx) * per);
+    // Where the figure itself is on screen (what the others' words keep off).
+    H.g.updateMatrixWorld();
+    H.rFig = u > 0.05 ? rectOf(H.box, H.g.matrixWorld, S.camera, W, Hh) : null;
   }
 
-  // One speaks at a time, in turn: the next one round whose line has room on the frame (on an upright phone the
-  // ones out at the sides keep to their names).
+  // Words over a flyer are words nobody reads: every tag and line keeps clear of the other flyers (each one's figure
+  // as it stands on screen), of the plane, and of the words already placed, and gives way (softly, with room to fade
+  // before they meet) where it would not. Names first, nearest first; a line only where it is clear of all of that.
+  if (!G.planeBox) G.planeBox = localBox(K.plane.g);
+  const plane = rectOf(G.planeBox, K.plane.g.matrixWorld, S.camera, W, Hh);
+  // How clear words at `r` are of all that: 1 or more, by the whole margin (24 × 10 px from other words, 14 × 9 from a
+  // flyer or the plane); 0 or less, touching. What has given way waits for more than the margin to come back (no
+  // flicker at the edge), and whatever the fades are doing, words are out altogether before anything touches them.
+  const roomAmong = (H, r, words) => {
+    let c = 9;
+    for (const w of words) if (w.H !== H) c = Math.min(c, apart(r, w.r, 24, 10));
+    if (plane) c = Math.min(c, apart(r, plane, 14, 9));
+    for (const o of G.list) if (o !== H && o.rFig) c = Math.min(c, apart(r, o.rFig, 14, 9));
+    return c;
+  };
+  const words = [];
+  for (const H of G.list.slice().sort((a, b) => a.dist - b.dist)) {
+    const c = roomAmong(H, H.rName, words), hit = c < (H.clear < 0.5 ? 2 : 1.3);
+    H.clear = lerp(H.clear ?? 1, hit ? 0 : 1, damp(hit ? 16 : 6, dt));
+    H.show = lerp(H.show, H.roomName * H.u * (busy ? 0 : 1), damp(6, dt));
+    H.o = H.show * H.clear * H.roomName * smooth(0.1, 0.9, c);         // (room as it is now: never past an edge)
+    H.named = !hit && H.o > 0.6;
+    if (H.o > 0.02) words.push({ H, r: H.rName });
+  }
+  // A line may be said where its name is up and the line has the frame to itself (the line still going out from
+  // whoever spoke last counts as in the way).
+  for (const H of G.list) if (H.ls > 0.01) words.push({ H, r: H.rLine });
+  for (const H of G.list) {
+    H.cLine = roomAmong(H, H.rLine, words);
+    H.free = H.named && H.roomLine >= 0.99 && H.cLine >= ((H.lineClear ?? 0) < 0.5 ? 2 : 1.3);
+  }
+
+  // One speaks at a time, in turn: the next one round whose line is free. One whose line stops being free (another
+  // flyer has come in behind it, or it has run toward the edge) holds it back, and after a moment hands the turn on.
   if (!busy) G.sayT = (G.sayT ?? SAY) + dt;
   const cur = G.speaker;
-  if (!busy && (G.sayT >= SAY || (cur && cur.roomFull < 0.99)) && G.t > 3) {
+  if (cur) cur.held = cur.free ? 0 : (cur.held || 0) + dt;
+  if (!busy && G.t > 3 && (G.sayT >= SAY || (cur && cur.held > 0.8))) {
     const n = G.list.length;
     let next = null;
-    for (let j = 1; j <= n; j++) { const H = G.list[((G.lastI ?? -1) + j) % n]; if (H.roomFull >= 0.99 && H.u >= 0.99) { next = H; break; } }
-    G.speaker = next; G.sayT = 0;
-    if (next) G.lastI = next.i;
+    for (let j = 1; j <= n; j++) { const H = G.list[((G.lastI ?? -1) + j) % n]; if (H.free && H.u >= 0.99 && H !== cur) { next = H; break; } }
+    G.speaker = next;
+    G.sayT = next ? 0 : SAY - 0.4;                                     // (nobody free: look again shortly)
+    if (next) { G.lastI = next.i; next.held = 0; }
   }
   for (const H of G.list) {
     const on = H === G.speaker && !busy;
     H.say = on ? Math.min(smooth(0, 0.6, G.sayT), 1 - smooth(SAY - 0.7, SAY, G.sayT)) : Math.max(0, H.say - dt * 2.5);
-  }
-  // No two tags over each other: the one speaking first, then the nearest; whichever would land on one already
-  // placed gives way (softly).
-  const order = G.list.slice().sort((a, b) => (b.say - a.say) || (a.dist - b.dist));
-  const placed = [];
-  for (const H of order) {
-    const r = H.say > 0.01 ? H.rFull : H.rName;
-    const hit = placed.some((b) => r[0] < b[2] + 22 && b[0] < r[2] + 22 && r[1] < b[3] + 9 && b[1] < r[3] + 9);   // (with room to fade before they meet)
-    H.clear = lerp(H.clear ?? 1, hit ? 0 : 1, damp(hit ? 16 : 6, dt));
-    H.show = lerp(H.show, H.roomName * H.u * (busy ? 0 : 1), damp(6, dt));
-    if (!hit && H.show * H.clear * H.roomName > 0.05) placed.push(r);
-    const o = H.show * H.clear * H.roomName;                           // (room as it is now: never past an edge)
-    H.T.full.material.opacity = o * H.say * H.roomFull;
-    H.T.only.material.opacity = o * (1 - H.say);
+    H.lineClear = lerp(H.lineClear ?? 0, H.free ? 1 : 0, damp(H.free ? 6 : 16, dt));
+    H.ls = H.say * H.lineClear * H.roomLine * smooth(0.1, 0.9, H.cLine);
+    H.T.name.material.opacity = H.o;
+    H.T.line.material.opacity = H.o * H.ls;
   }
 }
 
 /** Off: the crew go when the flight does. */
 export function hideGhosts(G) {
   if (!G) return;
-  for (const H of G.list) { H.g.visible = false; H.T.full.material.opacity = H.T.only.material.opacity = 0; }
+  for (const H of G.list) { H.g.visible = false; H.T.line.material.opacity = H.T.name.material.opacity = 0; }
 }
