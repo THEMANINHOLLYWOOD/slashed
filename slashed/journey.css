@@ -115,6 +115,93 @@
   background: linear-gradient(180deg, rgba(var(--scrim), 0) 0, rgba(var(--scrim), .8) 46%, rgba(var(--scrim), .9) 100%);
 }
 
+/* A stop of one's own (journey.js, `ownDraw`): out at a stop, at the foot of the screen. What this stop suggests,
+   in words, and a glass to type into; asked, the stop it would make comes up in the same place, its name, its
+   figure and its line, with Add and what else to try. No boxes: the glass is the one thing with an edge. The foot
+   of the room goes a little darker under it, as it does under the hint. */
+.jy-own {
+  position: absolute; left: var(--pad); right: var(--pad); bottom: calc(var(--sab) + 50px + var(--okb, 0px)); z-index: 3;
+  display: flex; flex-direction: column; gap: 12px; pointer-events: none;
+  opacity: 0; visibility: hidden; transform: translate3d(0, 10px, 0);
+  transition: opacity .35s var(--ease-io), transform .45s var(--ease-io), visibility 0s linear .45s, bottom .3s var(--ease);
+}
+#journey.own .jy-own { opacity: 1; visibility: visible; transform: none; transition: opacity .7s var(--ease) .35s, transform .8s var(--ease) .35s, visibility 0s, bottom .3s var(--ease); }
+.jy-own::before {
+  content: ""; position: absolute; left: -100vw; right: -100vw; top: -64px; bottom: calc(-50px - var(--sab) - var(--okb, 0px)); z-index: -1; pointer-events: none;
+  background: linear-gradient(180deg, rgba(var(--scrim), 0) 0, rgba(var(--scrim), .55) 42%, rgba(var(--scrim), .74) 100%);
+}
+/* (A touch screen's jump stands in the lower right corner: the glass and what is offered keep to the left of it.
+   Once something has been asked, the surface is what the hand is on, and the jump stands aside for it.) */
+@media (pointer: coarse) {
+  .jo-form { margin-right: 60px; }
+  #journey.own:not(.ownask) .jo-body { padding-right: 60px; }
+  #journey.isout.ownask .jy-jump { opacity: 0; pointer-events: none; transition: opacity .3s var(--ease-io); }
+}
+.jo-body { min-width: 0; }
+.jo-body > * { animation: jo-in .5s var(--ease) both; }
+.jo-body > :nth-child(2) { animation-delay: .05s; }
+.jo-body > :nth-child(3) { animation-delay: .1s; }
+.jo-body > :nth-child(4) { animation-delay: .15s; }
+@keyframes jo-in { from { opacity: 0; transform: translate3d(0, 6px, 0); filter: blur(4px); } }
+.jo-k { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 1.1em; }
+.jo-after { font-style: normal; color: var(--ink-3); }
+.jo-fig {
+  margin: 10px 0 0; font: 400 clamp(38px, 11.5vw, 54px)/.95 var(--display); letter-spacing: -.025em;
+  white-space: nowrap; color: var(--gold); font-variant-numeric: lining-nums;
+}
+.jo-line { margin: 6px 0 0; max-width: 21em; font: 400 clamp(16px, 4.6vw, 19px)/1.2 var(--display); letter-spacing: -.008em; color: var(--ink); text-wrap: balance; }
+.jo-k + .jo-line { margin-top: 8px; color: var(--ink-2); }
+.jo-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin-top: 6px; }
+.jo-fig ~ .jo-opts { margin-top: 12px; }
+.jo-o {
+  display: inline-flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px;
+  min-height: 44px; padding: 4px 0; text-align: left; color: var(--ink); pointer-events: auto; transition: opacity .2s, color .2s;
+}
+.jo-o small { font: 500 9.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); opacity: .75; }
+.jo-o span { font: 400 19px/1.05 var(--display); letter-spacing: -.008em; }
+.jo-o:active { opacity: .5; }
+@media (hover: hover) { .jo-o:hover span { color: var(--gold-hi); } }
+.jo-not span { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.jo-add { pointer-events: auto; color: var(--gold-hi); }
+/* Being read: three points breathing. */
+.jo-dots { display: inline-flex; gap: 5px; margin: 0; padding: 14px 0 6px; }
+.jo-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--gold); animation: jo-dot 1.2s var(--ease-io) infinite; }
+.jo-dots i:nth-child(2) { animation-delay: .15s; }
+.jo-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes jo-dot { 0%, 100% { opacity: .2; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+/* The glass to type into, and a silver disc to send it once there is something to send. (It is typed into, not
+   pressed: it does not swell like a control.) */
+.jo-form {
+  pointer-events: auto; justify-content: flex-start; gap: 6px; height: 50px; max-width: 440px; padding: 0 5px 0 18px; border-radius: 25px;
+}
+.jo-form.lg-on { --lg-s: 1; }
+.jo-form.lg:focus-within { box-shadow: inset 0 0 0 .5px rgba(var(--glow), .55), 0 0 0 4px rgba(var(--glow), .07), 0 12px 30px -12px rgba(0, 0, 0, .7); }
+.jo-in {
+  flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none;
+  font: 400 16px/1.2 var(--sans); color: var(--ink); caret-color: var(--gold);
+  -webkit-user-select: text; user-select: text; touch-action: manipulation; cursor: text;
+}
+.jo-in::placeholder { color: var(--ink-3); }
+.jo-in:disabled { cursor: default; }
+.jo-send {
+  flex: none; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%;
+  color: #0f1115; background: linear-gradient(180deg, var(--gold-hi), var(--gold) 62%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65), inset 0 -1px 2px rgba(30, 36, 48, .35), 0 6px 16px -4px rgba(var(--glow), .5);
+  transition: opacity .25s var(--ease), transform .4s var(--spring), filter .25s var(--ease);
+}
+.jo-send svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.jo-send:disabled { opacity: .22; filter: saturate(.2); transform: scale(.9); }
+.jo-send:not(:disabled):active { transform: scale(.92); }
+/* The hint stands clear of it, and gives way while something is typed. */
+#journey.own .jy-hint { bottom: calc(var(--sab) + 56px + var(--own-h, 120px)); }
+#journey.owntyping .jy-hint { opacity: 0; }
+/* A stop of one's own among the slashes: a shorter one, closer in. (On the narrowest phones, with three of them, the
+   row is drawn a little tighter so that it still ends before the controls beside it.) */
+.jy-ticks .tick.own { width: 12px; }
+.jy-ticks .tick.own i { height: 12px; }
+.jy-ticks .tick.own.now i { height: 17px; }
+@media (max-width: 359px) { .jy-ticks:has(.tick.own) .tick { width: 14px; } .jy-ticks:has(.tick.own) .tick.own { width: 9px; } }
+
 /* Wide screens: the set sits right of centre and the caption stands to its left. */
 @media (min-aspect-ratio: 9/10) {
   #journey::before {
@@ -124,10 +211,14 @@
   }
   .jy-cap { left: max(var(--pad), 5vw); right: auto; width: min(31vw, 430px); top: max(calc(var(--sat) + 92px), 21vh); }
   .jy-again, .jy-hint { left: max(var(--pad), 5vw); }
+  .jy-own { left: max(var(--pad), 5vw); right: auto; width: min(440px, 42vw); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .jy-cap > * { transition-duration: .2s; transition-delay: 0s; filter: none; transform: none; }
+  .jy-own, #journey.own .jy-own { transform: none; transition-duration: .2s; transition-delay: 0s; }
+  .jo-body > * { animation: none; }
+  .jo-dots i { animation: none; opacity: .6; }
   .jy-spot b::after { animation: none; opacity: .55; transform: none; }
   .jy-spot b { transition: none; }
 }

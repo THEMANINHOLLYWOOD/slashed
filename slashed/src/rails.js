@@ -1148,12 +1148,50 @@ function terminus(K, X) {
   return [0, 1, ROW.b];
 }
 
-const BUILD = { depart, volume, spike, vendors, map: airfield, agents: works, clock, terminus };
+// A stop of the visitor's own (ownstops.js): a halt. Its name board is the other way about from the first stop's,
+// dark stock printed in silver, with its name and what it is (`s.sign`, `s.sub`); behind it a shelter with the slash
+// cut through its gable; a lamp, the starting signal, trees, pines. The act: the shelter's windows come on one after
+// another, the slash in its gable lights, and the signal drops.
+// Clearance: as the first stop's. The board (row a) is 2.3 wide and 1.1 tall, the lamp and the signal stand 1.95
+// either side of it; the shelter (row b) is 2.2 wide with its eaves and 1.52 tall, hinged 2.3 in front of the pines;
+// its trees stand outside its eaves.
+function own(K, X, s) {
+  const b = K.pop(X, ROW.a, 'name board');
+  K.put(b, K.card(rect(0.07, 0.56, -0.9), 'coal'));
+  K.put(b, K.card(rect(0.07, 0.56, 0.9), 'coal'));
+  K.put(b, K.sign(2.3, 0.58, 'coal', (g, W, H, px) => {
+    g.strokeStyle = C.gold; g.lineWidth = px * 0.016; g.strokeRect(px * 0.05, px * 0.05, W - px * 0.1, H - px * 0.1);
+    g.fillStyle = C.bone; write(g, s.sign || 'Your stop', W / 2, H * 0.43, W * 0.84, px * 0.26, 400, FONT.display);
+    g.fillStyle = C.gold; write(g, (s.sub || '').toUpperCase(), W / 2, H * 0.8, W * 0.84, px * 0.085, 600, FONT.mono);
+  }), 0, 0.5, 1);
+  lamp(K, X - 1.95);
+  const sig = signal(K, X + 1.95, 2.3);
+  K.touch('signal', [1.95, 1.05, ROW.a], { pop: sig.g, burst: false, fn: (u) => { if (u < 1.5) sig.arm.rotation.z = -0.92 * (u < 0.4 ? 1 - ease.out(u / 0.4) : ease.out(span(u, 0.55, 0.4)) - 0.09 * Math.sin(Math.PI * span(u, 0.95, 0.35))); } });
+  K.touch('board', [0, 1.2, ROW.a], { pop: b });
+
+  const hall = K.pop(X, ROW.b, 'shelter');
+  const wx = [-0.6, 0, 0.6], wins = wx.map((x) => arch(0.3, 0.5, x, 0.22));
+  // The slash, leaning as it does everywhere else, cut through the gable over the windows.
+  const cut = poly([[-0.13, 1.02], [-0.02, 1.02], [0.13, 1.34], [0.02, 1.34]]);
+  wx.forEach((x, i) => K.on(K.lit(hall, 0.36, 0.54, x, 0.2), 0.45 + i * 0.28));
+  K.on(K.lit(hall, 0.34, 0.38, 0, 1.0, 0, 'lit', 2.4), 1.5);
+  K.put(hall, K.card(punch(gable(2, 0.92, 0.6, 0.1), [...wins, cut]), 'cream/brick/slate/3'));
+  K.put(hall, K.card(rect(2.2, 0.08, 0, 0.92), 'coal'), 0, 0, 1);
+  K.touch('hall', [0, 1.62, ROW.b], { pop: hall });
+
+  K.put(K.pop(X - 2.2, ROW.b, 'tree'), K.card(tree(0.38, 0.5), 'slate/scales/night/3'));
+  K.put(K.pop(X + 2.2, ROW.b, 'tree'), K.card(tree(0.34, 0.6), 'night/scales/cobalt/3'));
+  [[-2.1, 2.6], [-0.7, 3.0], [0.75, 2.4], [2.15, 2.9]].forEach(([x, h], i) => K.put(K.pop(X + x, ROW.c - 0.2, 'pine'), K.card(pine(1.0, h, h > 2.7 ? 4 : 3), i % 2 ? 'night/pin/cobalt/4' : 'slate/pin/night/4')));
+  tuft(K, X - 1.4, 3); tuft(K, X + 1.1, 4);
+  return [0, 0.9, ROW.a];
+}
+
+const BUILD = { depart, volume, spike, vendors, map: airfield, agents: works, clock, terminus, own };
 
 // ---------------------------------------------------------------- the book
 // (See "The book" at the top.) Where each stop's page is bound: its spine runs along the line, this far behind it.
 // Everything in rows a and b lies in front of it when folded, everything in row c stands behind it.
-const SPINE = { depart: -4.4, volume: -4.9, spike: -5.3, vendors: -4.35, map: -4.6, agents: -4.22, clock: -4.33, terminus: -4.47 };
+const SPINE = { depart: -4.4, volume: -4.9, spike: -5.3, vendors: -4.35, map: -4.6, agents: -4.22, clock: -4.33, terminus: -4.47, own: -4.4 };
 // The further pages of every stop (spreads.js), built with this file's own paper and scissors.
 const MORE = spreads({
   THREE, C, ROW, T, LAYER, HALF, DEG, TAU, GAP, FONT, num, rnd, lerp, clamp, smooth, ease, span, canvas2d,
@@ -2506,6 +2544,7 @@ const CLOSE = {
   agents: { at: [0.3, 1.15, -1.8], th: -28, el: 9, d: [4.8, 8.0], tall: { at: [-0.5, 1.15, -1.8], th: -23 } },
   clock: { at: [0, 1.75, -3.1], th: -21, el: 6, d: [5.8, 9.4] },
   terminus: { at: [0.3, 1.0, -1.8], th: -26, el: 9, d: [4.7, 7.8], tall: { at: [-0.45, 1.0, -1.8], th: -21 } },
+  own: { at: [0.4, 0.95, -1.7], th: -30, el: 9, d: [4.6, 7.6], tall: { at: [0.05, 0.95, -1.7] } },
 };
 for (const c of [...Object.values(CLOSE), ...Object.values(MORE.close).flat()]) if (c) c.tall = c.tall ? { ...c, ...c.tall, tall: null } : c;
 function close(S, st, i, tall) {

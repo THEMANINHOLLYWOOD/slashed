@@ -11,11 +11,16 @@
 // the stage makes it answer (`poke`), and its own figure takes the caption's
 // place for a few seconds (`facts`).
 //
+// Out of the train, a visitor can add a stop of their own after the one they stand at (ownstops.js): the ride
+// they take (`line`) is then the year's stops (`stops`) with theirs among them. Only `stops` is ever read from
+// outside (a shared ride, duo.js; a share, `shareOf`), so what is theirs stays on this device.
+//
 // It never imports the 3D code, so the page still loads (and the captions still
 // step through the year) if the stage is unavailable.
 
 import { account, MONTHS, MONTHS_LONG } from './data.js';
 import { usd, usdCompact, usdShort, num, pct, hourShort, esc, digitize, ease } from './util.js';
+import { loadOwn, saveOwn, rideFor, suggest, draft, draftOf, newUid, MAX_OWN, WORDS } from './ownstops.js';
 
 const DWELL = 8.6;            // seconds a stop holds before the train moves on: its words, then the lens goes in and its act plays out
 const HOLD = 4;               // …and how long it goes on waiting after a hand has been on the picture
@@ -391,13 +396,19 @@ export function stopsFor(Y) {
   return out;
 }
 
+/** The ride a visitor riding alone takes through this year: its stops with their own among them (ownstops.js). The
+ *  world made ahead for Story (main.js, `warm`) is kept only for the very stops it is opened with. */
+export const rideOf = (Y) => rideFor(stopsFor(Y), Y, loadOwn(Y.year));
+
 export class Journey {
   constructor(root, cb = {}) {
     this.root = root;
     this.cb = cb;
     this.stage = null;
     this.active = false;
-    this.stops = [];
+    this.stops = [];                // the year's stops, as everything outside reads them
+    this.line = this.stops;         // …and the ride: the same, with the visitor's own among them when riding alone
+    this.Y = null;
     this.n = 0;
     this.pos = this.goal = START;   // where the train is / is heading, in stops
     this.move = null;               // the run in progress: { from, to, t, dur }
@@ -418,6 +429,9 @@ export class Journey {
     this.out = false;               // off the train at this stop: the lens is the visitor's and the train waits (rails.js, `foot`)
     this.idle = 0;                  // …and how long they have stood there without touching anything
     this.tweens = [];
+    // A stop of one's own, being made: what the surface is showing ('pick', 'busy', 'answer', 'none', 'mine',
+    // 'full'), the draft it shows, what it offers, the question in flight.
+    this.own = { on: false, mode: '', at: -1, draft: null, offers: [], ac: null };
     root.innerHTML = `
       <div class="jy">
         <div class="ticks jy-ticks" role="tablist" aria-label="Stops"></div>
@@ -437,9 +451,17 @@ export class Journey {
           </button>
         </div>
         <button class="jy-jump" data-act="jump" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5 12 8.5l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+        <div class="jy-own" role="group" aria-label="A stop of your own">
+          <div class="jo-body" aria-live="polite"></div>
+          <form class="jo-form lg" autocomplete="off">
+            <input class="jo-in" name="q" type="text" maxlength="${WORDS}" enterkeyhint="go" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Add a stop of your own">
+            <button class="jo-send" type="submit" aria-label="Find it" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.5V5"/><path d="M6.5 10.5L12 5l5.5 5.5"/></svg></button>
+          </form>
+        </div>
       </div>`;
     const q = (s) => root.querySelector(s);
-    this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline'), spots: q('.jy-spots'), hint: q('.jy-hint'), go: q('.jy-go') };
+    this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline'), spots: q('.jy-spots'), hint: q('.jy-hint'), go: q('.jy-go'),
+      own: q('.jy-own'), ownBody: q('.jo-body'), ownForm: q('.jo-form'), ownIn: q('.jo-in'), ownSend: q('.jo-send') };
     this.keys = { up: false, down: false, left: false, right: false, run: false };
     this.drive = null;              // driving: { v (stops a second), press, hold, stopAt, b, halt, idle, auto }
     this.bind();
@@ -457,8 +479,10 @@ export class Journey {
     // not on something walks over to where it landed, and the pages are turned with a flick or the space bar.
     const pts = new Map();
     const spread = () => { const [p, q] = [...pts.values()]; return Math.hypot(p.x - q.x, p.y - q.y); };
+    // (The surface for a stop of one's own is a hand on that, never on the picture.)
+    const mine = (e) => !!e.target.closest('button, .jy-own');
     r.addEventListener('pointerdown', (e) => {
-      if (!this.active || e.target.closest('button')) return;
+      if (!this.active || mine(e)) return;
       if (this.drive) { this.drive.press = true; this.drive.idle = 0; }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try { r.setPointerCapture(e.pointerId); } catch { /* a pointer that is already gone */ }
@@ -468,7 +492,7 @@ export class Journey {
     r.addEventListener('pointermove', (e) => {
       const p = pts.get(e.pointerId), d = this.down;
       // A pointer over something that can be touched says so.
-      if (!d && e.pointerType === 'mouse') { this.hot = this.active && !e.target.closest('button') ? this.spotAt(e.clientX, e.clientY, 'mouse') : null; r.classList.toggle('point', !!this.hot); }
+      if (!d && e.pointerType === 'mouse') { this.hot = this.active && !mine(e) ? this.spotAt(e.clientX, e.clientY, 'mouse') : null; r.classList.toggle('point', !!this.hot); }
       if (!p || !d) return;
       p.x = e.clientX; p.y = e.clientY;
       if (d.pinch && pts.size >= 2) { this.turn(0, 0, d.pinch.z - Math.log(Math.max(1, spread()) / d.pinch.d) - this.look.zoom); return; }
@@ -506,7 +530,7 @@ export class Journey {
     r.addEventListener('pointerup', (e) => up(e, false));
     r.addEventListener('pointercancel', (e) => up(e, true));
     r.addEventListener('wheel', (e) => {
-      if (!this.active || this.overlay || e.target.closest('button')) return;
+      if (!this.active || this.overlay || mine(e)) return;
       e.preventDefault();
       this.turn(0, 0, clamp(e.deltaY, -80, 80) * 0.0024);
       this.hold = this.move ? RESUME : HOLD;
@@ -520,6 +544,7 @@ export class Journey {
       else if (a === 'again') this.go(0);
       else if (a === 'go') this.swap();
       else if (a === 'jump') this.hop();
+      else if (a.startsWith('own-')) this.ownAct(a.slice(4), Number(b.dataset.i));
       else if (a === 'line') {
         // The rail along the bottom is the whole ride: a tap on it goes to the stop at that point.
         const rr = b.getBoundingClientRect();
@@ -547,11 +572,38 @@ export class Journey {
     });
     window.addEventListener('keyup', (e) => { this.held(e.key.length === 1 ? e.key.toLowerCase() : e.key, false, e); });
     window.addEventListener('blur', () => { for (const k in this.keys) this.keys[k] = false; });
+
+    // A stop of one's own: typed into the glass at the foot of the screen, and sent with the arrow or Enter.
+    const $ = this.$, inp = $.ownIn;
+    inp.addEventListener('input', () => { $.ownSend.disabled = !inp.value.trim() || inp.disabled; this.idle = 0; });
+    inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape') inp.blur(); else this.idle = 0; });
+    $.ownForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = inp.value.trim();
+      if (text && !inp.disabled) this.ownAsk(text);
+    });
+    // With a phone's keyboard up, the surface rides on top of it.
+    const vv = window.visualViewport;
+    const rise = () => {
+      const on = document.activeElement === inp, kb = vv && on ? Math.round(innerHeight - vv.height - vv.offsetTop) : 0;
+      $.own.style.setProperty('--okb', `${kb > 60 ? kb : 0}px`);
+      $.own.classList.toggle('typing', on);
+      this.root.classList.toggle('owntyping', on);
+    };
+    if (vv) { vv.addEventListener('resize', rise); vv.addEventListener('scroll', rise); }
+    inp.addEventListener('focus', () => { this.idle = 0; requestAnimationFrame(rise); });
+    inp.addEventListener('blur', () => setTimeout(rise, 0));
+    // Riding together, the ride is the year's own stops on both screens: the moment it is shared, any of this
+    // device's own leave the line (before anything has been sent: the room is not open yet).
+    if (typeof MutationObserver === 'function') {
+      new MutationObserver(() => { if (this.root.classList.contains('duo') && this.line !== this.stops) this.dropOwn(); })
+        .observe(this.root, { attributes: true, attributeFilter: ['class'] });
+    }
   }
 
   attach(stage) {
     this.stage = stage;
-    if (this.active) stage.go('rails', { stops: this.stops, at: this.pos, arrive: this.arrive, from: this.from, type: this.type });
+    if (this.active) stage.go('rails', { stops: this.line, at: this.pos, arrive: this.arrive, from: this.from, type: this.type });
   }
 
   /**
@@ -568,9 +620,12 @@ export class Journey {
     const sky = from === 'sky';
     this.from = sky ? 'sky' : null;
     if (sky) arrive = true;
+    this.Y = Y;
     this.stops = stopsFor(Y);
+    // (Riding alone, the visitor's own stops are on the line; a shared ride is the year's stops only.)
+    this.line = this.solo() ? rideFor(this.stops, Y, loadOwn(Y.year)) : this.stops;
     this.type = type || Y.type || null;           // who climbs out at the stops (cast.js)
-    this.n = this.stops.length;
+    this.n = this.line.length;
     this.active = true;
     this.pos = this.goal = START;
     this.down = null;
@@ -586,9 +641,8 @@ export class Journey {
     this.$.cap.classList.remove('fact');
     this.root.classList.remove('done', 'hint', 'grab', 'inside', 'point', 'canout', 'isout');
     this.inside = false;
-    this.$.ticks.innerHTML = this.stops.map((s, i) =>
-      `<button class="tick" data-act="tick" data-i="${i}" data-n="${i + 1}" role="tab" aria-label="${esc(s.kicker)}"><i><b></b></i></button>`).join('');
-    this.fills = [...this.$.ticks.querySelectorAll('b')];
+    this.ownClose();
+    this.drawTicks();
     this.done = false;
     // Coming in from the overview the lens takes its time to come down, and the train takes as long to roll in.
     // (From the sky the train is in sooner: the figure comes down onto it once it has drawn up.)
@@ -598,8 +652,16 @@ export class Journey {
     this.root.classList.toggle('sky', sky);
     clearTimeout(this.arriveT);
     if (arrive) this.arriveT = setTimeout(() => this.root.classList.remove('arriving', 'sky'), sky ? 9000 : 4200);
-    if (this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos, arrive, from: this.from, type: this.type });
+    if (this.stage) this.stage.go('rails', { stops: this.line, at: this.pos, arrive, from: this.from, type: this.type });
     if (this.cb.onOpen) this.cb.onOpen(this);     // (a shared ride, duo.js)
+  }
+
+  /** The row of slashes: one a stop. (A stop of one's own has a shorter one.) */
+  drawTicks() {
+    this.$.ticks.innerHTML = this.line.map((s, i) =>
+      `<button class="tick${s.own ? ' own' : ''}" data-act="tick" data-i="${i}" data-n="${i + 1}" role="tab" aria-label="${esc(s.own ? `Your stop: ${s.kicker}` : s.kicker)}"><i><b></b></i></button>`).join('');
+    this.fills = [...this.$.ticks.querySelectorAll('b')];
+    this.mark();
   }
 
   close() {
@@ -610,8 +672,162 @@ export class Journey {
     this.letGo();
     this.fact = null; this.glint = false; this.hot = null;
     this.out = false;
+    this.ownClose();
     for (const el of this.$.spots.children) el.className = 'jy-spot';
     this.root.classList.remove('hint', 'grab', 'inside', 'point', 'canout', 'isout');
+  }
+
+  /** Whether this is a ride alone (a shared ride, duo.js, is the year's stops and nothing else). */
+  solo() { return !this.root.classList.contains('duo') && !new URLSearchParams(location.search).has('room'); }
+  /** The stops of one's own on the line now, as what they are about. */
+  ownHave() { return this.line.filter((s) => s.own).map((s) => ({ kind: s.kind, ref: s.ref })); }
+
+  /**
+   * The surface for a stop of one's own, at the foot of the screen while the visitor is out at a stop (riding
+   * alone): what this stop suggests, and the glass to type into. It changes in place: a question goes in, the stop
+   * it would make comes up there (its name, its figure, its line) with Add, two others like it and Not this; at a
+   * stop of one's own it offers to take it off the line.
+   */
+  ownOpen() {
+    const O = this.own;
+    O.on = true; O.at = this.at; O.draft = null;
+    this.$.ownIn.value = ''; this.$.ownSend.disabled = true;
+    this.root.classList.add('own');
+    this.ownDraw(this.line[this.at] && this.line[this.at].own ? 'mine' : 'pick');
+  }
+  ownClose() {
+    const O = this.own;
+    if (O.ac) { O.ac.abort(); O.ac = null; }
+    if (!O.on && !O.mode) return;
+    O.on = false; O.draft = null; O.mode = '';
+    this.root.classList.remove('own', 'owntyping', 'ownask');
+    if (document.activeElement === this.$.ownIn) this.$.ownIn.blur();
+  }
+  ownDraw(mode) {
+    const O = this.own, $ = this.$, Y = this.Y, here = this.line[this.at];
+    if (!here || !Y) return;
+    const have = this.ownHave(), full = have.length >= MAX_OWN;
+    if (full && (mode === 'pick' || mode === 'none')) mode = 'full';
+    O.mode = mode;
+    if (mode === 'pick' || mode === 'mine') O.offers = full ? [] : suggest(here, Y, have).slice(0, mode === 'mine' ? 2 : 3);
+    const opt = (o, i) => `<button type="button" class="jo-o" data-act="own-pick" data-i="${i}"><small>${esc(o.tag)}</small><span>${esc(o.label)}</span></button>`;
+    const offers = () => O.offers.map(opt).join('');
+    // (With all of one's own on the line, what is offered is a way to each of the others.)
+    const others = () => this.line.map((s, i) => (s.own && i !== this.at ? `<button type="button" class="jo-o" data-act="own-go" data-i="${i}"><small>Go to</small><span>${esc(s.kicker)}</span></button>` : '')).join('');
+    let h = '';
+    if (mode === 'pick') h = `<p class="eyebrow jo-k">A stop of your own</p><div class="jo-opts">${offers()}</div>`;
+    else if (mode === 'mine') {
+      h = `<p class="eyebrow jo-k">Your stop</p><div class="jo-opts"><button type="button" class="jo-o jo-x" data-act="own-remove"><small>Yours</small><span>Take it off</span></button>${full ? others() : offers()}</div>`;
+    } else if (mode === 'busy') h = `<p class="eyebrow jo-k">Looking through ${Y.year}</p><p class="jo-dots" role="status" aria-label="Looking"><i></i><i></i><i></i></p>`;
+    else if (mode === 'none') h = `<p class="eyebrow jo-k">Nothing in ${Y.year} by that name</p><p class="jo-line">Try a vendor, a place, a month or a day of the week.</p><div class="jo-opts">${offers()}</div>`;
+    else if (mode === 'full') h = `<p class="eyebrow jo-k">${MAX_OWN} stops of your own</p><p class="jo-line">All on the line. Take one off to add another.</p><div class="jo-opts">${others()}</div>`; else if (mode === 'answer') {
+      const st = O.draft.stop;
+      h = `<p class="eyebrow jo-k">${esc(st.kicker)}<i class="jo-after">After ${esc(here.kicker)}</i></p><p class="jo-fig">${esc(st.fmt(st.value))}</p><p class="jo-line">${esc(st.line)}</p>`
+        + `<div class="jo-opts"><button type="button" class="jo-add lg lg-pill" data-act="own-add">Add this stop</button>${offers()}<button type="button" class="jo-o jo-not" data-act="own-not"><span>Not this</span></button></div>`;
+    }
+    $.ownBody.innerHTML = h;
+    $.ownBody.dataset.mode = mode;
+    this.root.classList.toggle('ownask', mode !== 'pick' && mode !== 'mine');
+    $.ownIn.disabled = full;
+    $.ownIn.placeholder = full ? 'Take one off to add more' : mode === 'mine' ? 'Or type another' : 'Or type one of your own';
+    $.ownSend.disabled = full || !$.ownIn.value.trim();
+    // (The hint at the foot stands clear of it.)
+    this.root.style.setProperty('--own-h', `${$.own.offsetHeight}px`);
+  }
+  /** A press on the surface: one of what it offers, Add, Not this, Take it off, or Go to one of one's own. */
+  ownAct(a, i) {
+    const O = this.own;
+    this.idle = 0;
+    if (!O.on) return;
+    if (a === 'pick') {
+      const o = O.offers[i], d = o && draftOf(o.rec, this.Y, this.ownHave());
+      if (!d) return;
+      if (O.ac) { O.ac.abort(); O.ac = null; }
+      this.$.ownIn.value = '';
+      O.draft = d; O.offers = d.ways;
+      this.ownDraw('answer');
+    } else if (a === 'add') this.ownAdd();
+    else if (a === 'not') { O.draft = null; this.$.ownIn.value = ''; this.ownDraw(this.line[this.at].own ? 'mine' : 'pick'); }
+    else if (a === 'remove') this.ownRemove();
+    else if (a === 'go' && this.line[i]) this.go(i);
+  }
+  /** Something typed: read as a stop (ownstops.js, `draft`; through Ask's own reading of a question). */
+  async ownAsk(text) {
+    const O = this.own, Y = this.Y;
+    if (O.ac) O.ac.abort();
+    const ac = (O.ac = new AbortController());
+    if (matchMedia('(pointer: coarse)').matches) this.$.ownIn.blur();    // (the keyboard goes down: the answer is read over the picture)
+    this.ownDraw('busy');
+    let ask = null;
+    try {
+      const [A, L] = await Promise.all([import('./ask.js'), import('./asklocal.js')]);
+      ask = { askServer: A.askServer, contextOf: A.contextOf, answerLocal: L.answerLocal };
+    } catch (_) { /* read on the device, from the names alone */ }
+    const d = await draft(text, Y, { have: this.ownHave(), signal: ac.signal, ask });
+    if (ac.signal.aborted || O.ac !== ac || !O.on) return;
+    O.ac = null;
+    if (!d || d.none) { O.offers = d ? d.ways : []; this.ownDraw('none'); return; }
+    O.draft = d; O.offers = d.ways;
+    this.ownDraw('answer');
+  }
+  /**
+   * Put the stop on the line, after this one (after one's own, right behind it; at the last stop, just before it),
+   * and keep it. The world is laid again with it (the picture dips to dark and comes up where the train stands),
+   * and the train takes the visitor to it: its page opens as it draws in, like any other stop's.
+   */
+  ownAdd() {
+    const O = this.own, d = O.draft, Y = this.Y, here = this.line[this.at];
+    if (!d || !here || !this.solo()) return;
+    const recs = loadOwn(Y.year);
+    if (recs.length >= MAX_OWN) { this.ownDraw('full'); return; }
+    const last = this.stops[this.stops.length - 1];
+    const rec = { uid: newUid(), after: here.own ? here.after : here.id, ...d.rec };
+    let k = here.own ? recs.findIndex((r) => r.uid === here.uid) + 1 : here === last ? recs.length : recs.findIndex((r) => r.after === rec.after);
+    if (k < 0) k = recs.length;
+    recs.splice(k, 0, rec);
+    saveOwn(Y.year, recs);
+    this.getIn();
+    this.relay(here);
+    const to = this.line.findIndex((s) => s.uid === rec.uid);
+    if (to >= 0) this.go(to);
+  }
+  /** Take the stop of one's own the train stands at off the line; the ride stands at the stop before it. */
+  ownRemove() {
+    const here = this.line[this.at], Y = this.Y;
+    if (!here || !here.own) return;
+    saveOwn(Y.year, loadOwn(Y.year).filter((r) => r.uid !== here.uid));
+    const back = this.line[this.at - 1] || this.line[this.at + 1];
+    this.getIn();
+    this.relay(back);
+  }
+  /**
+   * Lay the line again, the visitor's own stops as they now are (none, riding together), with the train standing
+   * at `keep`. The stage dips to dark, makes the world again and comes up on it; the words come again with it.
+   */
+  relay(keep) {
+    this.line = this.solo() && this.Y ? rideFor(this.stops, this.Y, loadOwn(this.Y.year)) : this.stops;
+    this.n = this.line.length;
+    const i = Math.max(0, this.line.findIndex((s) => s === keep || (!!keep && keep.own && s.uid === keep.uid)));
+    this.ownClose();
+    this.drawTicks();
+    if (!this.active) { this.at = Math.min(this.at, this.n - 1); return; }
+    this.at = i; this.pos = this.goal = i;
+    this.move = null; this.drive = null; this.out = false;
+    this.pg = 0; this.fact = null; this.dwell = 0; this.stay = 0;
+    this.done = false; this.root.classList.remove('done');
+    this.letGo();
+    this.tweens = []; this.said.clear();
+    this.cap = { shown: '', stop: -1, pg: 0, out: 0 };
+    this.$.cap.classList.add('out');
+    this.mark();
+    if (this.stage) this.stage.go('rails', { stops: this.line, at: i, type: this.type });
+  }
+  /** Riding together from now on: the line is the year's stops (a stop of one's own the train stood at gives way to
+   *  the stop it was made at). */
+  dropOwn() {
+    const s = this.line[this.at];
+    const keep = s && s.own ? this.stops.find((x) => x.id === s.after) || this.stops[this.stops.length - 1] : s;
+    this.relay(keep);
   }
 
   /**
@@ -792,7 +1008,7 @@ export class Journey {
     if (this.cb.onGo) this.cb.onGo(i);            // (a shared ride, duo.js: the other train goes too)
   }
   /** How many pages the stop the train is at has. */
-  get pages() { const s = this.stops[this.at]; return s && s.pages ? s.pages.length : 1; }
+  get pages() { const s = this.line[this.at]; return s && s.pages ? s.pages.length : 1; }
   /** Turn to page `p` of this stop. The stage does the turning; the words leave now and come back when it has landed. */
   page(p) {
     p = clamp(p, 0, this.pages - 1);
@@ -828,7 +1044,7 @@ export class Journey {
   }
   /** A hand has touched something on the open page: it answers on the stage, and says what it is. */
   touch(key) {
-    const s = this.stops[this.at], P = s && s.pages[this.pg], f = P && P.facts && P.facts[key], S = this.stage;
+    const s = this.line[this.at], P = s && s.pages[this.pg], f = P && P.facts && P.facts[key], S = this.stage;
     if (S && S.shotName === 'rails') { S.state.poke = key; S.state.pgAt = this.at; }
     this.cb.onTouch && this.cb.onTouch(key);
     this.hinted = true;
@@ -877,11 +1093,12 @@ export class Journey {
    * the reel): the open page's words, how its figure counts, and the stop itself as the picture: the ride, posed at
    * this stop with its book open at this page (rails.js, `posed`). A page that names a vendor or a wire is not for
    * posting (`priv`): the stop's first page that is stands in for it. Null between stops and at the end of the line,
-   * where the year's own poster is the thing to share.
+   * where the year's own poster is the thing to share, and at a stop of the visitor's own, which is never posted.
+   * (The picture is the year's own line, posed at this stop: none of the visitor's own stops stand in it.)
    */
   shareOf() {
-    const s = this.stops[this.at];
-    if (!s || !s.pages || this.move || this.done || this.cap.stop !== this.at) return null;
+    const s = this.line[this.at], at = this.stops.indexOf(s);
+    if (!s || s.own || at < 0 || !s.pages || this.move || this.done || this.cap.stop !== this.at) return null;
     let p = clamp(this.pg, 0, s.pages.length - 1);
     if (s.pages[p].priv) p = s.pages.findIndex((q) => !q.priv);
     if (p < 0) return null;
@@ -891,7 +1108,7 @@ export class Journey {
       kicker: P.kicker, big, unit: null, line: P.line.charAt(0).toUpperCase() + P.line.slice(1), chip: null,
       // (A figure that is hardly a number, "11pm", is set as a word: counted, its digits would stand in cells, apart.)
       count: /\d.*\d.*\d|[$%×]/.test(big) ? (k) => P.fmt(from + (P.value - from) * k) : null,
-      shot: ['rails', { stops: this.stops, at: this.at, page: p, share: true }],
+      shot: ['rails', { stops: this.stops, at, page: p, share: true }],
       again: (S) => !!(S.shot && S.shot.again && S.shot.again(S)),
     };
   }
@@ -903,7 +1120,7 @@ export class Journey {
     if (on) { this.sharing = true; this.out = false; this.letGo(); return; }
     if (!this.sharing) return;
     this.sharing = false;
-    if (back && this.active && this.stage) this.stage.go('rails', { stops: this.stops, at: this.pos, page: this.pg });
+    if (back && this.active && this.stage) this.stage.go('rails', { stops: this.line, at: this.pos, page: this.pg, type: this.type });
   }
 
   /** What the slash in the corner offers on the ride (menu.js): every stop, the other ways through the year, out. */
@@ -913,10 +1130,11 @@ export class Journey {
       actions: [
         ...(this.done ? [{ label: 'Ride again', gold: true, fn: () => this.go(0) }] : []),
         ...(piece ? [{ label: 'Share this stop', gold: true, fn: () => cb.onShare(this.shareOf()) }] : []),
+        ...(this.solo() && !this.out && !this.move && !this.done && this.cap.stop === this.at ? [{ label: 'Add a stop of your own', fn: () => this.getOut() }] : []),
         ...(cb.onShare ? [{ label: 'Share your year', gold: !this.done && !piece, fn: () => cb.onShare() }] : []),
         ...(cb.onAsk ? [{ label: 'Ask about your year', fn: () => cb.onAsk() }] : []),
       ],
-      list: { kicker: 'Stops', items: this.stops.map((s, i) => ({ n: String(i + 1).padStart(2, '0'), label: s.kicker, value: s.fmt ? s.fmt(s.value) : '', on: i === this.at, fn: () => this.go(i) })) },
+      list: { kicker: 'Stops', items: this.line.map((s, i) => ({ n: String(i + 1).padStart(2, '0'), label: s.kicker, value: s.fmt ? s.fmt(s.value) : '', on: i === this.at, fn: () => this.go(i) })) },
       links: [
         ...(cb.onReel ? [{ label: 'The reel', fn: () => cb.onReel() }] : []),
         ...(cb.onParty ? [{ label: 'Party', fn: () => cb.onParty() }] : []),
@@ -949,7 +1167,7 @@ export class Journey {
    */
   say(key) {
     const [a, b, f] = key.split(':'), i = Number(a), p = Number(b), $ = this.$;
-    const s = this.stops[i], P = s.pages[p] || s.pages[0], F = f ? P.facts[f] : null, w = F || P;
+    const s = this.line[i], P = s.pages[p] || s.pages[0], F = f ? P.facts[f] : null, w = F || P;
     const from = w.from || 0, at = (e) => w.fmt(from + (w.value - from) * e), again = !F && this.said.has(key);
     $.k.innerHTML = esc(w.kicker) + (!F && s.pages.length > 1 ? `<i class="jy-folio">${p + 1}/${s.pages.length}</i>` : '');
     $.line.textContent = w.line;
@@ -1086,6 +1304,9 @@ export class Journey {
     this.root.classList.toggle('canout', !this.move && !this.done && want === this.at && c.stop === this.at && off < 0.02);
     this.root.classList.toggle('isout', this.out);
     this.root.classList.toggle('driving', !!this.drive);
+    // Out at a stop, riding alone: the surface for a stop of one's own (and it goes as they get back in).
+    const ownOn = this.out && this.cap.stop === this.at && this.solo();
+    if (ownOn !== this.own.on) { if (ownOn) this.ownOpen(); else this.ownClose(); }
     const gl = this.out ? 'Back in and drive' : 'Get out';
     if (this.$.go.getAttribute('aria-label') !== gl) { this.$.go.setAttribute('aria-label', gl); this.$.go.title = gl; }
     // (While the figure is still on its way back to the cab the train waits for it.)
@@ -1093,6 +1314,8 @@ export class Journey {
     // Nobody out of the train is left there: untouched for long enough, they are brought back aboard and the ride goes on.
     if (this.out) {
       if (this.down || this.fact || !landed || this.overlay || held || (S && S.state.keys && (S.state.keys.x || S.state.keys.y))) this.idle = 0;
+      // (Typing a stop of their own, or waiting for it to be read, is not standing idle.)
+      else if (this.own.mode === 'busy' || document.activeElement === this.$.ownIn) this.idle = 0;
       else if ((this.idle += dt) > OUT_IDLE) this.getIn();
     }
 
