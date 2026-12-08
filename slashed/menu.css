@@ -24,6 +24,25 @@
 /* Without the glass (glass.js removed) it is still a finished control. */
 .slash-btn:not(.lg) { border-radius: 50%; background: rgba(11, 12, 14, .4); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2); }
 
+/* Something waiting for you (an invite, src/nudge.js): a small silver +1 sits on the rim of the disc. It lands with
+   a breath of light (and is heard: main.js listens for mn-new); open, the menu shows what it is, so it steps aside. */
+.slash-btn .mn-badge {
+  position: absolute; top: -3px; right: -5px; min-width: 19px; height: 16px; padding: 0 5px; border-radius: 8px;
+  display: grid; place-items: center; pointer-events: none;
+  font: 600 9.5px/1 var(--mono); letter-spacing: .02em; color: #0b0c0f; background: var(--gold);
+  box-shadow: 0 0 0 1.5px rgba(8, 9, 12, .85), 0 0 12px rgba(var(--glow), .45);
+  transition: opacity .3s var(--ease), transform .45s var(--spring);
+}
+.slash-btn .mn-badge[hidden] { display: none; }
+.slash-btn .mn-badge.new { animation: mn-new .9s var(--spring) both; }
+@keyframes mn-new {
+  0% { opacity: 0; transform: scale(.3); filter: blur(4px); }
+  45% { opacity: 1; filter: none; box-shadow: 0 0 0 1.5px rgba(8, 9, 12, .85), 0 0 22px rgba(var(--glow), .95); }
+}
+.slash-menu.open .slash-btn .mn-badge { opacity: 0; transform: scale(.5); visibility: hidden; transition: opacity .3s var(--ease), transform .45s var(--spring), visibility 0s linear .3s; }
+/* In a party the invites wait; they are there again when you come out. */
+body[data-view="party"] .slash-btn .mn-badge, body[data-view="party"] .mn-box { display: none; }
+
 /* Behind the panel: the screen dims a little, and a tap there closes it (and never reaches the view). */
 .mn-scrim { position: absolute; inset: 0; background: rgba(4, 3, 2, 0); transition: background .4s var(--ease); }
 .slash-menu.open .mn-scrim { pointer-events: auto; background: rgba(4, 3, 2, .42); }
@@ -70,6 +89,30 @@
   .mn-you-b:hover .mn-you-e { letter-spacing: .2em; color: var(--gold-hi); }
 }
 .mn-you-b:active .mn-you-n { transform: scale(.97); transition-duration: .12s; }
+
+/* What is waiting for you, under your name: one line each, who and what, the one thing to do about it in silver,
+   and a ✕ to put it away (the line folds up where it was). */
+.mn-box { flex: none; margin: 0 22px; padding: 6px 0; border-bottom: .5px solid var(--hair); }
+.mn-box[hidden] { display: none; }
+.mn-msg { display: flex; align-items: center; gap: 10px; max-height: 90px; }
+.mn-msg + .mn-msg { border-top: .5px solid var(--hair); }
+.mn-msg-t { flex: 1; min-width: 0; margin: 0; padding: 9px 0; font: 400 13.5px/1.3 var(--sans); color: var(--ink-2); }
+.mn-msg-t b { font: italic 400 19px/1.1 var(--display); color: var(--ink); margin-right: 2px; }
+.mn-msg-go { position: relative; flex: none; padding: 12px 2px; font: 500 10.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gold-hi); transition: letter-spacing .5s var(--ease), transform .5s var(--spring); }
+.mn-msg-go::after { content: ""; position: absolute; left: 2px; right: 2px; bottom: 7px; height: 1px; background: currentColor; opacity: .55; transform: scaleX(.35); transform-origin: left; transition: transform .5s var(--ease), opacity .3s; }
+.mn-msg-x { flex: none; width: 30px; height: 30px; margin-right: -8px; display: grid; place-items: center; color: var(--ink-3); transition: color .25s, transform .5s var(--spring); }
+.mn-msg-x svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+@media (hover: hover) {
+  .mn-msg-go:hover { letter-spacing: .22em; }
+  .mn-msg-go:hover::after { transform: none; opacity: .9; }
+  .mn-msg-x:hover { color: var(--ink); transform: rotate(90deg); }
+}
+.mn-msg-go:active { transform: scale(.92); transition-duration: .1s; }
+.mn-msg-x:active { transform: scale(.8); transition-duration: .1s; }
+.mn-msg.fresh { animation: mn-in .6s var(--ease) both; }
+.mn-msg.gone, .slash-menu.open .mn-box.gone { animation: mn-gone .3s var(--ease) forwards; overflow: hidden; pointer-events: none; }
+.slash-menu.open .mn-box.gone { max-height: 120px; }
+@keyframes mn-gone { to { opacity: 0; max-height: 0; padding-top: 0; padding-bottom: 0; border-width: 0; filter: blur(5px); } }
 
 /* What can be done here: a few words, the first in silver. A cursor on one slides a slash in ahead of it and moves
    the words over to make room; pressed, the slash tips and the words give. */
@@ -168,15 +211,16 @@
 @keyframes mn-picked { 0%, 40% { color: var(--gold-hi); text-shadow: 0 0 22px rgba(var(--glow), .75); } }
 
 /* Its contents come in one after another… */
-.slash-menu.open .mn-you, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot { animation: mn-in .6s var(--ease) both; }
+.slash-menu.open .mn-you, .slash-menu.open .mn-box, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot { animation: mn-in .6s var(--ease) both; }
 .slash-menu.open .mn-act { animation-delay: calc(.06s + var(--i) * 45ms); }
 .slash-menu.open .mn-chipset { animation-delay: .2s; }
 .slash-menu.open .mn-k { animation-delay: .16s; }
 .slash-menu.open .mn-list li { animation-delay: calc(.18s + var(--i) * 18ms); }
 .slash-menu.open .mn-foot { animation-delay: .3s; }
+.slash-menu.open .mn-box { animation-delay: .04s; }
 @keyframes mn-in { from { opacity: 0; transform: translate3d(0, 8px, 0); filter: blur(5px); } }
 /* …and leave the same way, quicker, before the panel goes. */
-.slash-menu.closing .mn-you, .slash-menu.closing .mn-act, .slash-menu.closing .mn-chipset, .slash-menu.closing .mn-k, .slash-menu.closing .mn-list li, .slash-menu.closing .mn-foot { animation: mn-out .26s var(--ease) both; }
+.slash-menu.closing .mn-you, .slash-menu.closing .mn-box, .slash-menu.closing .mn-act, .slash-menu.closing .mn-chipset, .slash-menu.closing .mn-k, .slash-menu.closing .mn-list li, .slash-menu.closing .mn-foot { animation: mn-out .26s var(--ease) both; }
 .slash-menu.closing .mn-act { animation-delay: calc(var(--i) * 16ms); }
 .slash-menu.closing .mn-list li { animation-delay: calc(.03s + var(--i) * 6ms); }
 @keyframes mn-out { to { opacity: 0; transform: translate3d(0, -8px, 0); filter: blur(5px); } }
@@ -203,6 +247,9 @@
   .slash-menu.open .mn { transition: opacity .2s var(--ease); }
   .mn-you { margin: 0 28px; padding: 4px 0 16px; }
   .mn-you-n, .mn-you-in { font-size: 24px; }
+  .mn-box { margin: 0 28px; padding: 4px 0 8px; }
+  .mn-msg-t { font-size: 14.5px; }
+  .mn-msg-t b { font-size: 22px; }
   .mn-in { flex: 1 1 auto; padding: 20px 28px 26px; }
   .mn-act { padding: 10px 0; font-size: clamp(31px, 9.4vw, 40px); }
   .mn-view { padding: 16px 0; }
@@ -214,8 +261,9 @@
   .mn-foot { margin: 0 28px; padding: 16px 0 4px; gap: 6px 10px; justify-content: space-between; }
   .mn-link { font-size: 21px; padding: 8px 0; }
   /* The words come up from further down, out of focus, one after another. */
-  .slash-menu.open .mn-you, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot { animation: mn-rise .85s var(--ease) both; }
+  .slash-menu.open .mn-you, .slash-menu.open .mn-box, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot { animation: mn-rise .85s var(--ease) both; }
   .slash-menu.open .mn-you { animation-delay: .08s; }
+  .slash-menu.open .mn-box { animation-delay: .11s; }
   .slash-menu.open .mn-act { animation-delay: calc(.14s + var(--i) * 70ms); }
   .slash-menu.open .mn-chipset { animation-delay: .34s; }
   .slash-menu.open .mn-k { animation-delay: .38s; }
@@ -248,6 +296,7 @@ body.spatial .pline { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .mn, .slash-menu.open .mn { transition: opacity .2s, visibility 0s; transform: none; filter: none; }
-  .slash-menu.open .mn-you, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot,
-  .slash-menu.closing .mn-you, .slash-menu.closing .mn-act, .slash-menu.closing .mn-chipset, .slash-menu.closing .mn-k, .slash-menu.closing .mn-list li, .slash-menu.closing .mn-foot { animation: none; }
+  .slash-menu.open .mn-you, .slash-menu.open .mn-box, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot,
+  .slash-menu.closing .mn-you, .slash-menu.closing .mn-box, .slash-menu.closing .mn-act, .slash-menu.closing .mn-chipset, .slash-menu.closing .mn-k, .slash-menu.closing .mn-list li, .slash-menu.closing .mn-foot { animation: none; }
+  .slash-btn .mn-badge.new, .mn-msg.fresh { animation: none; }
 }

@@ -62,11 +62,6 @@
 }
 .jy-jump svg { width: 24px; height: 24px; }
 @media (pointer: coarse) { #journey.isout .jy-jump { opacity: 1; pointer-events: auto; transition: opacity .7s var(--ease) .4s; } }
-/* On a tall screen someone asking you into a party lands on this row (nudge.css). The control gives it the room,
-   once it has landed, and comes back when it has gone: two pieces of glass never lie one over the other. */
-@media (max-aspect-ratio: 9/10) {
-  body:has(#nudge .nd:not(.out):not(.new)) #journey .jy-ctl > * { opacity: 0; pointer-events: none; transition: opacity .3s var(--ease-io); }
-}
 /* (A very small wide window centres its slashes: there the control stands under the menu instead of beside it.) */
 @media (min-aspect-ratio: 1/1) and (max-width: 460px) { .jy-ctl { top: calc(var(--sat) + 62px); right: 12px; } }
 

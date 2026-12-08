@@ -185,13 +185,13 @@ window.addEventListener('keydown', (e) => {
 
 // The controls have sounds of their own once they have been made (api/sfx.py; silent until then). They are heard
 // from here so that no view has to know: any button answers a press (the slash in the corner has the menu's own
-// swish instead), an invite arriving is heard as it drops in (nudge.css, `nd-in`), and the party's final gets
+// swish instead), an invite arriving is heard as its +1 lands on the slash (menu.css, `mn-new`), and the party's final gets
 // its flourish as the screen turns to it.
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('button, [role="button"]');
   if (b && !b.closest('.slash-btn')) sfx.ui('tap');
 }, true);
-document.addEventListener('animationstart', (e) => { if (e.animationName === 'nd-in') sfx.ui('invite'); });
+document.addEventListener('animationstart', (e) => { if (e.animationName === 'mn-new') sfx.ui('invite'); });
 {
   const el = $('#party');
   let was = el.dataset.phase || '';
@@ -269,10 +269,11 @@ function showParty(opts = {}) {
 }
 
 // People on Slash can ask you into a party wherever you are on the site (nudge.js; until there is a real room
-// they are crowd.js's stand-ins). It loads late and by itself: delete this statement and nobody asks. (Someone who
-// has got out of the train in Story is not asked until they are back in: the invitation waits, as it does for a sheet.)
+// they are crowd.js's stand-ins). Nothing pops up over the year for it: the slash in the corner wears a +1, and the
+// invite is answered inside the menu (menu.js, `inbox`). It loads late and by itself: delete this statement and
+// nobody asks.
 setTimeout(() => import('./nudge.js').then(({ nudges }) => nudges({
-  ok: () => state.view !== 'party' && !(state.view === 'journey' && journey.out) && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on'),
+  menu,
   join: (from) => showParty({ host: from }),
 })).catch(() => {}), 4000);
 

@@ -367,15 +367,16 @@ a room id, a roster, and each account's five numbers.
 the invites that reach you elsewhere on the site come from `src/crowd.js`:
 stand-in businesses with finance names, invented on this device. Nothing is
 sent anywhere and nobody real is behind them; the lobby says "Stand-in" beside
-each one at the table. An invite shows as one line of glass at the top of the
-screen wherever you are (`src/nudge.js`, `nudge.css`): who, "wants you in a
-party", Join, Later. It waits if you are in a party, the share sheet, Ask or
-the menu, or out of the train in Story, and goes by itself after eleven
-seconds. On a tall screen the ride and the reel set their words where it
-lands, so there it takes the row of the slashes instead; Story's train button
-gives it that room while it is up. It takes no tap for its first 0.45 s, so a
-finger already on its way to something else does not land on "Join". Remove the one `import` of
-`nudge.js` in `main.js` and it is gone. A real room replaces `crowd.js`.
+each one at the table. An invite never pops up over the year: the slash in
+the corner wears a small silver +1 (the count), and it is answered inside the
+slash menu, where it heads the panel under your name: who, "wants you in a
+party", Join, and a ✕ to put it away (`src/nudge.js` keeps them, `inbox` in
+`src/menu.js` shows them). The newest four are kept, one per person; an invite
+nobody answers is let go after ten minutes. In a party the +1 waits and comes
+back when you leave. The overview and the opening have no slash, so there an
+invite waits until you are in the reel, Story or the ride. Remove the one
+`import` of `nudge.js` in `main.js` and it is gone. A real room replaces
+`crowd.js`.
 
 **Games are kept.** A finished game is saved on the device (`slashed.parties`,
 the newest twelve): who played, their figures, what you picked each round. The
@@ -1077,7 +1078,6 @@ slashed/
   glass.css         liquid glass on the controls
   hub.css           the overview page and the share sheet
   party.css         Slashed Party: the live show (strip, clock, chat, who is on Slash)
-  nudge.css         the invite that drops in at the top of the screen
   party/            where a party invite lands (written by dev/pages.py)
   t/<type>/         where a shared type lands (same)
   c/<chapter>/      where a shared chapter lands (same)
@@ -1107,7 +1107,7 @@ slashed/
     party.js        Slashed Party: names, emblems, rounds, awards, invite links, saved games
     partyfx.js      the party's air: votes, reactions, the host's words, confetti
     crowd.js        who else is on Slash (stand-ins, made up on this device)
-    nudge.js        an invite or a message, shown wherever you are on the site
+    nudge.js        invites and messages, kept for the slash menu's +1 and inbox
     mint.js         strikes any words into the card's metal (overview cards, share pictures)
     marks.js        one pictogram per type and per chapter: cut into the cards, set beside names in the party
     scene.js        the stage: light, haze, floor, cards, camera, cuts, input

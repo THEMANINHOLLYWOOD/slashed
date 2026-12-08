@@ -17,6 +17,10 @@
 //
 // Above all of it sits the name you go by (`menu.you = { get, set, max }`): tap it and it becomes a field in place;
 // Enter keeps the new name, Esc leaves it as it was.
+//
+// What other people send you (nudge.js: someone asking you into a party) never pops up over the year. `inbox(items)`
+// keeps it here: the slash wears a small +1 (the count) until it is answered, and the panel opens with it at its
+// head, one line each, with the one thing to do about it (Join) and a way to put it away.
 
 import { esc } from './util.js';
 
@@ -39,8 +43,9 @@ export class Menu {
       <div class="mn-scrim" aria-hidden="true"></div>
       <button class="slash-btn" aria-label="Menu" aria-expanded="false" aria-haspopup="menu">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="s1" d="M12 5.2v13.6"/><path class="s2" d="M12 5.2v13.6"/></svg>
+        <span class="mn-badge" aria-hidden="true" hidden></span>
       </button>
-      <nav class="mn" aria-label="Menu"><div class="mn-you" hidden></div><div class="mn-in"></div><div class="mn-foot"></div></nav>`;
+      <nav class="mn" aria-label="Menu"><div class="mn-you" hidden></div><div class="mn-box" hidden></div><div class="mn-in"></div><div class="mn-foot"></div></nav>`;
     el.style.display = 'none';
     styled.then(() => el.style.removeProperty('display'));
     host.appendChild(el);
@@ -50,6 +55,24 @@ export class Menu {
     this.foot = el.querySelector('.mn-foot');
     this.youEl = el.querySelector('.mn-you');
     this.you = null;
+    this.boxEl = el.querySelector('.mn-box');
+    this.badge = el.querySelector('.mn-badge');
+    this.box = [];
+    this.badge.addEventListener('animationend', () => this.badge.classList.remove('new'));
+    this.boxEl.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-b]');
+      if (!b) return;
+      const it = this.box.find((x) => String(x.id) === b.dataset.id);
+      if (!it) return;
+      if (b.dataset.b === 'x') {
+        // Put away: the line folds up in place (the last one takes its hairline with it), and the menu stays.
+        (this.box.length === 1 ? this.boxEl : b.closest('.mn-msg')).classList.add('gone');
+        setTimeout(() => it.drop && it.drop(), this.reduced ? 0 : 300);
+        return;
+      }
+      b.classList.add('picked');
+      setTimeout(() => { this.hide(); it.fn && it.fn(); }, this.reduced ? 0 : 130);
+    });
     this.youEl.addEventListener('click', (e) => { if (e.target.closest('[data-you]')) this.rename(); });
     this.youEl.addEventListener('submit', (e) => { e.preventDefault(); this.renamed(true); });
     this.btn.addEventListener('click', () => (this.open ? this.hide() : this.show()));
@@ -105,6 +128,8 @@ export class Menu {
     this.body.innerHTML = this.render(m);
     this.editing = false;
     this.drawYou();
+    this.drawn = null;
+    this.drawBox();
     // The ways on stay at the foot of the panel, however long the list above them.
     this.foot.innerHTML = (m.links || []).map((l, i) => `<button class="mn-link" data-k="k${i}">${esc(l.label)}</button>`).join('');
     this.foot.hidden = !(m.links || []).length;
@@ -119,6 +144,36 @@ export class Menu {
     const on = this.body.querySelector('.mn-it.on');
     this.body.scrollTop = 0;
     if (on && innerWidth > 640) on.scrollIntoView({ block: 'nearest' });   // (on a phone the menu opens at its head: what can be done here comes first)
+  }
+
+  /**
+   * What other people have sent: `items` [{ id, name, text, act, fn, drop }], newest first. The slash wears the count
+   * (a new one lands on it with a breath of light, and is heard: main.js listens for `mn-new`), and an open panel
+   * redraws its head in place.
+   */
+  inbox(items) {
+    const had = this.box.length, ids = new Set(this.box.map((x) => x.id));
+    this.box = items || [];
+    const n = this.box.length, B = this.badge;
+    B.hidden = !n;
+    B.textContent = n ? `+${n}` : '';
+    if (n > had && this.box.some((x) => !ids.has(x.id))) { B.classList.remove('new'); void B.offsetWidth; B.classList.add('new'); }
+    this.btn.setAttribute('aria-label', n ? `Menu, ${n} new` : 'Menu');
+    if (this.open) this.drawBox();
+  }
+
+  drawBox() {
+    // A line that arrives while the panel is open comes in on its own; the rest stay where they were.
+    const L = this.box, was = this.drawn;
+    this.drawn = new Set(L.map((x) => x.id));
+    this.boxEl.classList.remove('gone');
+    this.boxEl.hidden = !L.length;
+    this.boxEl.innerHTML = L.length ? L.map((x, i) => `
+      <div class="mn-msg${was && !was.has(x.id) ? ' fresh' : ''}" style="--i:${i}">
+        <p class="mn-msg-t"><b>${esc(x.name)}</b> <span>${esc(x.text)}</span></p>
+        ${x.act ? `<button class="mn-msg-go" data-b="go" data-id="${x.id}">${esc(x.act)}</button>` : ''}
+        <button class="mn-msg-x" data-b="x" data-id="${x.id}" aria-label="Put away"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+      </div>`).join('') : '';
   }
 
   /** The name row: the name, and a word saying it can be changed. */
