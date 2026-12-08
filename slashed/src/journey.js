@@ -454,7 +454,6 @@ export class Journey {
         <div class="jy-spots" aria-hidden="true"></div>
         <p class="jy-hint" aria-hidden="true">${HINT}</p>
         <button class="link quiet jy-again" data-act="again">Ride again</button>
-        <div class="jy-ctl"></div>
         <div class="jy-own" role="group" aria-label="A stop of your own">
           <div class="jo-body" aria-live="polite"></div>
           <form class="jo-form lg" autocomplete="off">
@@ -1163,7 +1162,7 @@ export class Journey {
     return {
       actions: [
         // Out at a stop (and, riding alone, room to add one of your own), or back on the train and at its controls.
-        ...(canOut ? [{ label: 'Get out and walk', hint: this.solo() ? 'Or add a stop of your own' : '', gold: true, fn: () => this.getOut() }] : []),
+        ...(canOut ? [{ label: 'Get out', hint: this.solo() ? 'Walk, or add your own stop' : 'And walk around', gold: true, fn: () => this.getOut() }] : []),
         ...(this.out ? [{ label: 'Back on the train', gold: true, fn: () => this.swap() }] : []),
         ...(this.done ? [{ label: 'Ride again', gold: true, fn: () => this.go(0) }] : []),
         ...(piece ? [{ label: 'Share this stop', gold: !canOut && !this.out, fn: () => cb.onShare(this.shareOf()) }] : []),

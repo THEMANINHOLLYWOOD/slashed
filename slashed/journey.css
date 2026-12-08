@@ -41,16 +41,8 @@
   opacity: 0; pointer-events: none; transition: opacity .7s var(--ease);
 }
 #journey.done .jy-again { opacity: 1; pointer-events: auto; }
-/* Nothing stands on the ride's screen but the slashes and the menu's own slash: getting out, back in and everything
-   else is the menu's (journey.js `menuModel`), and on a phone a tap on the figure jumps. `.jy-ctl` is left as an
-   empty row beside the menu for whatever another part still puts there (duo.js, until the party moves into the
-   menu too). */
-.jy-ctl {
-  position: absolute; top: calc(var(--sat) + 13px); right: 64px; z-index: 3;
-  display: flex; align-items: center; gap: 8px; pointer-events: none;
-}
-/* (A very small wide window centres its slashes: there the row stands under the menu instead of beside it.) */
-@media (min-aspect-ratio: 1/1) and (max-width: 460px) { .jy-ctl { top: calc(var(--sat) + 62px); right: 12px; } }
+/* Nothing stands on the ride's screen but the slashes and the menu's own slash: getting out, back in, the party and
+   everything else are the menu's (journey.js `menuModel`), and on a phone a tap on the figure jumps. */
 
 /* Someone has taken hold of the picture to look round: the words step back until they let go. */
 #journey.looking .jy-cap > * { opacity: 0; filter: blur(6px); transition-duration: .35s; transition-delay: 0s; }
