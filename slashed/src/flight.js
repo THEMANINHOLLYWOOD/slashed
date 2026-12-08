@@ -836,7 +836,9 @@ SHOTS.flight = {
       const d = wrap(Math.atan2(F.p.x, F.p.z) - F.psi);
       tx = lerp(tx, clamp(-d * 1.4, -1, 1), smooth(BOUND, BOUND + 10, r));
       F.autoT = 0;                                                       // (portals: the line is the edge's now)
-      if (F.t - F.backT > 4) { F.backT = F.t; H.say('Turning back', 1.8); }
+      // (Said only to someone flying it: a plane nobody has touched, as one is when it arrives from another world and
+      // flies on by itself, just comes round.)
+      if (F.t - F.backT > 4 && F.handT < MINE) { F.backT = F.t; H.say('Turning back', 1.8); }
     }
     // It will not fly into the ground, nor out of the sky.
     const gh = floorAt(K, F.p.x, F.p.z), low = F.p.y - gh;
