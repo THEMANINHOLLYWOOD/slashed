@@ -138,6 +138,13 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
     setTimeout(join, 600);
   }
 
+  // ---- a race against bots: ?race=1 takes off by itself once Spatial is up (flight.js then starts it: race.js)  (race)
+  if (new URLSearchParams(location.search).get('race') === '1') {
+    let tries = 0;
+    const up = async () => { if (!can() || busy) { if (++tries < 60) setTimeout(up, 500); return; } if (!on) await enter(); };
+    setTimeout(up, 600);
+  }
+
   const api = { enter, land, get on() { return on; }, get ctl() { return F; } };
   if (new URLSearchParams(location.search).has('debug')) window.__flight = api;
   return api;

@@ -16,7 +16,8 @@
 // and talking to them from agentchat.js, both fetched with the flight and both optional); the smoke trails are
 // smoke.js ("smoke"); fire, and what a shot does to the world it hits, blaze.js ("blaze"); the rivers, their falls
 // and their tarns, water.js ("water"); the portals out of the sky to Story, three chapters and the overview,
-// portals.js ("portals"); bailing out under a paper parachute, down into Story ("chute").
+// portals.js ("portals"); bailing out under a paper parachute, down into Story ("chute"); a ring race against the
+// others in a party or against bots (?race=1), race.js ("race": it has the rings and the start, F.race, while it runs).
 // Nothing else knows it is here (scene.js only skips its Spatial seat while `S.flying` is set).
 
 import * as THREE from 'three';
@@ -43,7 +44,8 @@ const MOON = new THREE.Vector3(-0.55, 0.3, -0.78).normalize();
 const BOLTS = 48, RATE = 9, BOLT_V = 72;
 const DRAFT = 0.25;                        // in one of the crew's wake, this much faster than cruising (ghosts.js)
 const MINE = 5;                            // a hand on the controls within this (s): the plane's line is the player's (portals)
-const BAND = ['.fl-compass'];              // the HUD's pieces along the top the crew keep clear of (ghosts.js)
+const BAND = ['.fl-compass', '.fl-cmp-sub.on'];   // the HUD's pieces along the top the crew keep clear of (ghosts.js)
+const SOLO_RACE = typeof location !== 'undefined' && new URLSearchParams(location.search).get('race') === '1';   // race: ?race=1
 const BAND_PAGE = ['.slash-menu.on .slash-btn'];   // (and the page's own slash in the corner, over the flight)
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
@@ -116,6 +118,7 @@ function makeKit(S) {
   K.plane = plane(K);
   K.chute = chute(K);                                                                                  // chute
   K.rings = rings(K);
+  K.ringKit = ringKit(K);                                                                              // race
   // One pool of light for all of it (blaze.js): 1200 at most on a phone, 3000 otherwise; and the marks shots leave.
   K.fire = new Blaze(K.root, { touch: matchMedia('(pointer: coarse)').matches, reduced: S.reduced });   // blaze
   K.scorch = new Scorch(K.root, 28);                                                                   // blaze
@@ -402,23 +405,53 @@ function rings(K) {
   fine.customProgramCacheKey = () => 'flight-ring-hair';
   const body = new THREE.InstancedMesh(geo, mat, RINGS), hairs = new THREE.InstancedMesh(hair, fine, RINGS);
   const list = [];
+  list.mesh = { em, op, fine, body, hairs };                        // (sky party tints the hairlines: fine)
   for (let i = 0; i < RINGS; i++) {
     const a = (i / RINGS) * TAU;
-    const c = course(a), t = course(a + 0.02).sub(course(a - 0.02, v1)).normalize();
-    const up = v2.copy(UP).addScaledVector(t, -UP.dot(t)).normalize(), x = v3.crossVectors(up, t);
-    const q = new THREE.Quaternion().setFromRotationMatrix(m1.makeBasis(x, up, t)).multiply(q1.setFromAxisAngle(AZ, SLANT));
     const g = new THREE.Object3D();                 // (its frame only: the map's root stands at the origin in flight)
-    g.position.copy(c); g.quaternion.copy(q); g.scale.set(1, RING_Y, 1);
-    g.updateMatrixWorld(true);
-    body.setMatrixAt(i, g.matrixWorld);
-    hairs.setMatrixAt(i, g.matrixWorld);
-    list.push({ i, g, a, c, inv: g.matrixWorld.clone().invert(), lit: false, t: 0, z: 0, em: 0, ec: new THREE.Color(0xe3e9f6), ei: 0.06, fo: 0.22 });
+    const R = { i, g, a, c: new THREE.Vector3(), inv: new THREE.Matrix4(), lit: false, t: 0, z: 0, em: 0, ec: new THREE.Color(0xe3e9f6), ei: 0.06, fo: 0.22 };
+    list.push(R);
+    stand(list, R, course(a, v4), course(a + 0.02, v1).sub(course(a - 0.02, v2)).normalize());
   }
   body.computeBoundingSphere(); hairs.computeBoundingSphere();
   K.root.add(body, hairs);
-  list.mesh = { em, op, fine };                                     // (sky party tints the hairlines: fine)
   ringLook(list);
   return list;
+}
+
+/** Ring R stood at `c`, facing along `t` (a unit vector), at `s` of its size (0: put away). */
+function stand(list, R, c, t, s = 1) {
+  const up = v2.copy(UP).addScaledVector(t, -UP.dot(t)).normalize(), x = v3.crossVectors(up, t);
+  const g = R.g;
+  g.quaternion.setFromRotationMatrix(m1.makeBasis(x, up, t)).multiply(q1.setFromAxisAngle(AZ, SLANT));
+  g.position.copy(c); g.scale.set(s, RING_Y * s, s);
+  g.updateMatrixWorld(true);
+  R.c.copy(c);
+  if (s > 0) R.inv.copy(g.matrixWorld).invert();                 // (a ring put away keeps the frame it had)
+  const { body, hairs } = list.mesh;
+  body.setMatrixAt(R.i, g.matrixWorld); hairs.setMatrixAt(R.i, g.matrixWorld);
+  body.instanceMatrix.needsUpdate = hairs.instanceMatrix.needsUpdate = true;
+}
+
+/**
+ * The rings, for a race (race.js) while it runs: `place(i, c, t, s)` stands ring i at c facing along t (at s of its
+ * size), `home()` stands all ten back on the loop, `light(S, F, R)` sets one alight as flying through it does, without
+ * counting it (a lit ring then burns on as any other), `look()` writes their glows. What is lit, and how each one
+ * glows, is the race's to set while it runs (R.lit, R.t, R.ec, R.ei, R.fo).                                    (race)
+ */
+function ringKit(K) {
+  const list = K.rings;
+  return {
+    list, R: RING_R, Y: RING_Y, count: RINGS, cruise: CRUISE, floor: FLOOR, ceil: CEIL, bound: BOUND,
+    ground: (x, z) => floorAt(K, x, z),
+    place: (i, c, t, s = 1) => { stand(list, list[i], c, t, s); list.mesh.body.computeBoundingSphere(); list.mesh.hairs.computeBoundingSphere(); },
+    home: (s = 1) => {
+      for (const R of list) stand(list, R, course(R.a, v4), course(R.a + 0.02, v1).sub(course(R.a - 0.02, v2)).normalize(), s);
+      list.mesh.body.computeBoundingSphere(); list.mesh.hairs.computeBoundingSphere();
+    },
+    light: (S, F, R) => light(S, F, R, false),
+    look: () => ringLook(list),
+  };
 }
 
 /** Each ring's glow and hairline, as the update left them, onto the two meshes. */
@@ -741,6 +774,7 @@ SHOTS.flight = {
     F.ap = 0; F.lockSeen = false; F.lockRef = { x: 0, y: 0 };            // ghosts: flying with one of them
     F.handT = 99; F.autoT = 99; F.mine = false;                          // portals: nobody's line until a hand is on it
     K.smoke.clear();                                                     // smoke
+    F.race = null; K.ringKit.home();                                     // race: (none yet, and the rings on the loop)
     for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.ei = 0.06; R.ec.setHex(0xe3e9f6); R.fo = 0.22; }
     ringLook(K.rings);
     // A fresh map each time: no fire in the air, no marks on the ground, every tree whole.                (blaze)
@@ -770,6 +804,9 @@ SHOTS.flight = {
     dt = Math.min(dt, 0.05);
     F.t += dt;
     const t = S.time;
+    // A race (race.js) while one runs: its rings stand where the free ones were, no portal opens and nothing draws the
+    // plane in, the crew stand down, nobody has the throttle up, and race.js takes the plane through the start.  (race)
+    const race = F.race || null;
 
     // ---- the stick, eased; for the first moments the plane flies itself, so a hand already off-centre does not yank it
     F.sx = lerp(F.sx, clamp(I.x, -1, 1), damp(7, dt));
@@ -821,10 +858,11 @@ SHOTS.flight = {
       F.handT = hand ? 0 : F.handT + dt;
       F.autoT += dt;
       F.mine = F.handT < Math.min(F.autoT, MINE);
+      if (race) F.mine = false;                                          // (race: no portal or rift fires)
     }
     // ---- lined up on a portal, the plane is drawn through the middle of it (not while flying with one of the crew,
     //      nor once it is through and on its way out)                                                   (portals)
-    const pull = F.apH || (H.passing && H.passing()) ? null : pullOf(K.portals, F) || (H.party && H.party.on ? H.party.pullOf(F) : null);   // (sky party: a rift too)
+    const pull = race || F.apH || (H.passing && H.passing()) ? null : pullOf(K.portals, F) || (H.party && H.party.on ? H.party.pullOf(F) : null);   // (sky party: a rift too)
     if (pull) {
       tx = lerp(tx, clamp(-wrap(pull.psi - F.psi) * 2.6 / 1.15, -1, 1), pull.w);
       ty = lerp(ty, clamp((pull.th - F.th) * 2.6 / 0.95, -1, 1), pull.w);
@@ -851,16 +889,18 @@ SHOTS.flight = {
     F.th = clamp(F.th, -0.8, 0.8);
     F.phV += ((-tx * 0.9 - F.ph) * 32 - F.phV * 9.5) * dt;             // it banks into the turn and settles there
     F.ph += F.phV * dt;
-    const base = (I.boost ? BOOST : CRUISE) - Math.sin(F.th) * 3;
+    const boost = I.boost && !race;                                      // (race: everyone at the same pace; a phone has no throttle)
+    const base = (boost ? BOOST : CRUISE) - Math.sin(F.th) * 3;
     // In one of the crew's wake (ghosts.js): drawn along a little faster, but never up into them.
     let want = base + Math.min(CRUISE * DRAFT * (F.draft || 0), Math.max(0, (F.draftCap ?? Infinity) - base));
     if (fly) want = lerp(want, flyV, fly);
     // (Flying with one of the crew the throttle answers quicker: with the gap fed back that way the plane settles into
     // its place without passing it, eL'' + 4 eL' + 2.4 eL = 0.)
-    F.speed = lerp(F.speed, want, damp(lerp(I.boost ? 2.2 : 1.3, 4, fly), dt));
+    F.speed = lerp(F.speed, want, damp(lerp(boost ? 2.2 : 1.3, 4, fly), dt));
     const fw = F.fw.set(-Math.sin(F.psi) * Math.cos(F.th), Math.sin(F.th), -Math.cos(F.psi) * Math.cos(F.th));
     F.p.addScaledVector(fw, F.speed * dt);
     F.p.y = clamp(F.p.y, floorAt(K, F.p.x, F.p.z) + 1.1, CEIL + 2);
+    if (race && race.pin(F, dt)) fw.set(-Math.sin(F.psi) * Math.cos(F.th), Math.sin(F.th), -Math.cos(F.psi) * Math.cos(F.th));   // race: on the start line
 
     // ---- the plane
     const PL = K.plane;
@@ -979,7 +1019,7 @@ SHOTS.flight = {
     let next = null, best = 1e9;
     for (const R of K.rings) {
       const l = v1.copy(F.p).applyMatrix4(R.inv);
-      if (!R.lit && Math.sign(l.z) !== Math.sign(R.z) && Math.abs(l.z) < 3 && l.x * l.x + l.y * l.y < RING_R * RING_R * 0.97) light(S, F, R);
+      if (!race && !R.lit && Math.sign(l.z) !== Math.sign(R.z) && Math.abs(l.z) < 3 && l.x * l.x + l.y * l.y < RING_R * RING_R * 0.97) light(S, F, R);
       R.z = l.z || 1e-6;
       if (R.lit) {
         R.t += dt;
@@ -987,7 +1027,7 @@ SHOTS.flight = {
         R.fo = 0.22 + 0.5 * Math.exp(-1.2 * R.t);
         R.em += dt * (R.t < 1.4 ? 240 : 125) * (K.fire.n / 3000);           // (fewer licks on a phone: its pool is smaller)
         for (; R.em >= 1; R.em--) emitOnRing(K, R, t, R.t < 1.6);
-      } else {
+      } else if (!race) {                                                // (race: the dark ones are race.js's to light up)
         // (the one to fly to next: the nearest still dark, one abeam counted twice as far as one ahead and one behind
         // three times, so one just behind the plane does not call it round. The compass shows it.)
         v2.subVectors(R.c, F.p);
@@ -997,6 +1037,7 @@ SHOTS.flight = {
       }
     }
     if (next) next.ei = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 4.2));   // the next one still dark breathes
+    if (race) race.step(S, F, dt);                                       // race: the course, the passes, the others
     ringLook(K.rings);
     F.flash = Math.max(0, F.flash - dt * 2.2);
     S.spark.intensity = 60 * F.flash * F.flash;
@@ -1011,17 +1052,19 @@ SHOTS.flight = {
     v2.copy(F.p).addScaledVector(v1, -2.9);       // (it trails a little further than this at speed: the ease lags)
     v2.y += 1.0;
     v3.copy(F.p).addScaledVector(fw, 5);
+    if (race && race.lens) race.lens(S, F, v2, v3);                      // race: the whole line, from behind it, before Go
     if (F.snap) { S.camPos.copy(v2); F.look.copy(v3); F.snap = false; }
     else { S.camPos.lerp(v2, damp(6, dt)); F.look.lerp(v3, damp(9, dt)); }
     S.camPos.y = Math.max(S.camPos.y, floorAt(K, S.camPos.x, S.camPos.z) + 0.6);
     S.camLook.copy(F.look);
     S.camRoll = deg(F.ph * 0.35);
     S.camDist = S.camFocus = S.camPos.distanceTo(F.p);
-    const fov = 62 + (I.boost ? 8 : 0);
+    const fov = 62 + (boost ? 8 : 0);
     if (Math.abs(S.camera.fov - fov) > 0.01) { S.camera.fov = lerp(S.camera.fov, fov, damp(3, dt)); S.camera.updateProjectionMatrix(); }
     S.applyCam();                                   // (now, not next frame: the plane has already moved this one)
     }
-    stepGhosts(K.ghosts, S, F, dt);                                      // ghosts (after the lens: their tags face it)
+    if (!race) stepGhosts(K.ghosts, S, F, dt);                           // ghosts (after the lens: their tags face it; race: stood down)
+    else if (race.late) race.late(S, F, dt);                             // race: the others' names (after the lens)
     stepPortals(K.portals, S, F, dt);                                    // portals (after the crew: clear of the plane)
     if (H.party && H.party.on) H.party.step(S, F, K, dt);               // sky party (after both: its names give way to theirs)
     K.smoke.step(t);                                                     // smoke (after the crew have puffed theirs)
@@ -1068,6 +1111,7 @@ SHOTS.flight = {
     S.camRoll = 0;
     if (F.hud) F.hud.ret(0, 0, false);
     hidePortals(K && K.portals);                                         // portals
+    if (F.race) { const r = F.race; F.race = null; r.exit(S, F); }       // race: down mid-race, it is left
   },
 };
 
@@ -1096,19 +1140,21 @@ function hit(S, F, c, dir) {
   if (F.down === CARDS && !F.done.cards) { F.done.cards = true; F.hud.say('Every card down', 2.6); F.hud.sound('win'); done(F); }
 }
 
-/** A ring flown through: it catches, all the way round, and the light of it washes over the plane. */
-function light(S, F, R) {
+/** A ring flown through: it catches, all the way round, and the light of it washes over the plane. (`count`: false
+ *  for a race's ring, race.js, which keeps its own count.) */
+function light(S, F, R, count = true) {
   R.lit = true; R.t = 0; R.em = 0;
   // It catches: the ring itself glows like metal in a fire, a ring of light races out along it, embers fly.  (blaze)
   R.ec.setRGB(FLAME.hot[0], FLAME.hot[1] * 0.85, FLAME.hot[2] * 0.7);
   v4.set(0, 0, 1).transformDirection(R.g.matrixWorld);
   F.K.fire.shock(R.c.x, R.c.y, R.c.z, FLAME.tip, RING_R * 2.2, 0.75, v4);
   F.K.fire.burst(R.c.x, R.c.y, R.c.z, 30, 5, 1, 0.22);
-  F.lit++;
   F.flash = 1;
   S.spark.position.copy(R.c);
-  F.hud.score(F.lit, F.down);
   F.hud.sound('ring');
+  if (!count) return;
+  F.lit++;
+  F.hud.score(F.lit, F.down);
   if (F.lit === RINGS && !F.done.rings) { F.done.rings = true; F.hud.say('All ten rings alight', 2.8); F.hud.sound('win'); done(F); }
   else if (F.lit < RINGS) F.hud.say(`${F.lit} of ${RINGS}`, 1.1);
 }
@@ -1205,12 +1251,15 @@ function drawCompass(c, F, next, hud) {
       if (!p.side || !next) { g.globalAlpha = next ? 0.6 : 1; g.lineWidth = 1.2; g.strokeRect(p.x - 4, C_ROW - 2.75, 8, 5.5); }
     }
   }
-  if (hud.blips) for (const b of hud.blips) {
-    if (!b || !b.on) continue;
-    const p = onRibbon(c, F, b.x, b.z);
-    g.globalAlpha = p.side ? 0.5 : 0.95; g.fillStyle = b.css || SILVER;   // (people waiting at an end show there: in ink)
-    g.beginPath(); g.arc(p.side ? p.x + p.side * 4 : p.x, C_ROW, 2.6, 0, TAU); g.fill();
-    if (p.side < 0) endL = Math.max(endL, 0.5); else if (p.side > 0) endR = Math.max(endR, 0.5);
+  for (let k = 0; k < 2; k++) {
+    const list = k ? goal && goal.blips : hud.blips;                    // (race: the racers are the goal's)
+    if (list) for (const b of list) {
+      if (!b || !b.on) continue;
+      const p = onRibbon(c, F, b.x, b.z);
+      g.globalAlpha = p.side ? 0.5 : 0.95; g.fillStyle = b.css || SILVER;   // (people waiting at an end show there: in ink)
+      g.beginPath(); g.arc(p.side ? p.x + p.side * 4 : p.x, C_ROW, 2.6, 0, TAU); g.fill();
+      if (p.side < 0) endL = Math.max(endL, 0.5); else if (p.side > 0) endR = Math.max(endR, 0.5);
+    }
   }
   g.fillStyle = SILVER;
   const tgt = goal || (next ? next.c : null);
@@ -1273,6 +1322,7 @@ export class Flight {
     this.cmp = { cv: $('.fl-compass canvas'), g: null, w: 0, dpr: 0, fBig: '', fSmall: '', fDist: '' };
     window.addEventListener('resize', () => { if (this.on) this.sizeCompass(); });
     this.lit = 0; this.down = 0;                                         // (the count, for the menu)
+    this.race = null;                                                    // race: the race being flown (race.js), if any
 
     // Nothing on the screen to press: a mouse steers by where it is (off the middle is the stick) and fires while
     // pressed; a finger steers by how far it has been dragged from where it went down, a quick tap fires a short burst,
@@ -1369,7 +1419,8 @@ export class Flight {
       // The compass along the top (drawCompass), each frame. What else it shows, others write here:  (compass)
       //   blips  [{ x, z, css, on }]   whoever flies with you, a point each in their ink (sky party, a race); kept and
       //                                written in place, read every frame
-      //   goal   { on, x, y, z }       a race's next ring: shown instead of the rings, the cards and the portals
+      //   goal   { on, x, y, z, blips }   a race's next ring: shown instead of the rings, the cards and the portals
+      //                                (and its racers, `blips` as above: race.js)
       //   race(text)                   a line under the ribbon ("3/8"), or '' for none
       compass: (F, next) => {
         this.withId = F.lockH && F.lockH.agent ? F.lockH.agent.id : null;    // (ghosts: whom the plane flies with, for the menu)
@@ -1524,6 +1575,12 @@ export class Flight {
    * names), in one frame drawn with all of it showing, so that nothing is made the first time it is drawn mid-flight.
    */
   warm(S) {
+    this.stage = S;                                                      // race: the stage a race flies on
+    // ?race=1: a race against bots, a moment after take-off (race.js `solo`; the way to try one alone).       (race)
+    if (SOLO_RACE && !this.soloAsked) {
+      this.soloAsked = true;
+      setTimeout(() => { if (this.on && !this.race) import('./race.js').then((m) => m.solo(this, S)).catch((err) => console.warn('[slashed] no race:', err)); }, 1400);
+    }
     const root = S.flightKit && S.flightKit.root, r = S.renderer;
     if (!root) return;
     const shown = [], culled = [];
@@ -1582,6 +1639,13 @@ export class Flight {
    */
   menuModel() {
     const free = () => this.on && !this.passing && !this.bailing;
+    // In a race (race.js): leaving it, landing (which leaves it too) and where everyone stands; nothing else.   (race)
+    if (this.race) {
+      const r = this.race.menu();
+      r.actions.push({ label: 'Land', hint: 'Leaves the race', fn: () => { if (free()) this.onLand(); } });
+      r.links = this.soundLinks(); r.pause = (on) => this.pause(on);
+      return r;
+    }
     const actions = [{ label: 'Land', hint: `Rings ${this.lit}/${RINGS} · Cards ${this.down}/${CARDS}`, gold: true, fn: () => { if (free()) this.onLand(); } }];
     if (this.onBail) actions.push({ label: 'Bail out', hint: this.el.classList.contains('touch') ? 'Into Story' : 'Into Story · B', fn: () => this.bail() });  // chute
     const M = this.M, Y = this.Y, m = { actions, links: [], pause: (on) => this.pause(on) };
@@ -1601,9 +1665,13 @@ export class Flight {
       }
       if (items.length) m.list = { kicker: 'Your agents', items };
     }
-    const sfx = this.sfx;
-    if (sfx && typeof sfx.toggle === 'function') m.links.push({ label: sfx.on ? 'Sound off' : 'Sound on', fn: () => sfx.toggle() });
+    m.links = this.soundLinks();
     return m;
+  }
+
+  soundLinks() {
+    const sfx = this.sfx;
+    return sfx && typeof sfx.toggle === 'function' ? [{ label: sfx.on ? 'Sound off' : 'Sound on', fn: () => sfx.toggle() }] : [];
   }
 
   /**
@@ -1632,7 +1700,7 @@ export class Flight {
 
   /** Out: the guns and the stick go quiet, and the shot takes the pilot out of the plane (or says it is too low). */
   bail() {
-    if (!this.on || this.passing || this.bailing || !this.onBail) return;
+    if (!this.on || this.passing || this.bailing || !this.onBail || this.race) return;   // (race: leave it first)
     this.bailing = true;
     const I = this.input;
     I.fire = false; I.burst = 0; I.boost = false; I.bail = true;
@@ -1711,7 +1779,7 @@ export class Flight {
   /** "Add an agent" (the slash menu): what it should know about; once it is up, its talk opens by it. */
   addAgent() {
     const M = this.M;
-    if (!M || !this.on || !this.Y || !M.openAgentAdd) return;
+    if (!M || !this.on || !this.Y || !M.openAgentAdd || this.race) return;     // (race: the agents wait)
     if (this.chatClose) { const c = this.chatClose; this.chatClose = null; c(); }
     const close = M.openAgentAdd({ Y: this.Y, root: this.el, onAdded: (a) => { if (this.addClose === close) this.addClose = null; this.talk(a); } });
     this.addClose = close;
@@ -1729,7 +1797,7 @@ export class Flight {
   /** Talk to `agent`, its panel by its name (`anchor`, or wherever its name is now); the plane flies with it meanwhile. */
   talk(agent, anchor = null) {
     const M = this.M;
-    if (!M || !this.on || !agent) return;
+    if (!M || !this.on || !agent || this.race) return;                   // (race: the agents wait)
     const q = (this.hud.tags || []).find((t) => t.agent.id === agent.id);
     this.hud.chat = agent.id;
     const close = M.openAgentChat(agent, {
