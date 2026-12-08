@@ -431,8 +431,8 @@ export class Journey {
         <button class="link quiet jy-again" data-act="again">Ride again</button>
         <div class="jy-ctl">
           <button class="jy-go" data-act="go" aria-label="Get out">
-            <svg class="g-out" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 3.8h4.6v4.6h-4.6z"/><path d="M12.5 8.4v5.8M12.5 14.2l-3.4 5.6M12.5 14.2l3.1 2.6v3M8.6 12.6l3.9-2.6 3.6 1.9"/></g></svg>
-            <svg class="g-in" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 16V5.5h6.5V16M10 10.5h7a3 3 0 0 1 3 3V16H2.5"/><path d="M15.5 10.5V7.2h2.6v3.3M5.8 8h2v2.2h-2z"/><circle cx="7" cy="18.6" r="1.6"/><circle cx="16" cy="18.6" r="1.6"/></g></svg>
+            <svg class="g-out" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13.8" cy="4.6" r="2" fill="currentColor"/><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M13.1 8.4 11.8 14M12.9 9.6l2.8 2.8M12.7 9.8l-2.8 2.7M11.8 14l2.4 2.9.5 3.6M11.8 14l-2.6 6.4"/></g></svg>
+            <svg class="g-in" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="3.6" width="12" height="12.8" rx="3.4"/><path d="M6 9.9h12M9 16.4l-1.8 3.6M15 16.4l1.8 3.6"/></g><circle cx="9.4" cy="13.2" r="1" fill="currentColor"/><circle cx="14.6" cy="13.2" r="1" fill="currentColor"/></svg>
           </button>
         </div>
         <button class="jy-jump" data-act="jump" aria-label="Jump"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 14.5 12 8.5l6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
