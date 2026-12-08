@@ -54,13 +54,15 @@ const COARSE = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)
 /** How many times one is the other, as people say it: 2×, 2.4×. */
 const times = (a, b) => { const r = a / Math.max(1e-9, b); return `${r >= 10 ? Math.round(r) : r.toFixed(1).replace(/\.0$/, '')}×`; };
 
-/** Each stop's headline: the number on its first page. */
-export const headlines = (stops) => Object.fromEntries(stops.map((s) => [s.id, s.pages ? s.pages[0].value : s.value]));
+/** Each stop's headline: the number on its first page. A stop of the visitor's own (ownstops.js, `own`) is never
+ *  among them: what they wrote stays on their device, even if one were ever handed in here by mistake. */
+export const headlines = (stops) => Object.fromEntries(stops.filter((s) => !s.own).map((s) => [s.id, s.pages ? s.pages[0].value : s.value]));
 
-/** A made-up year's headlines, the same for the same seed every time. */
+/** A made-up year's headlines, the same for the same seed every time. (Never a stop of their own: see above.) */
 export function vary(stops, seed) {
   const out = {};
   for (const s of stops) {
+    if (s.own) continue;
     const v = s.pages ? s.pages[0].value : s.value, u = unit(`${seed}:${s.id}`);
     if (s.id === 'clock') { out[s.id] = (((Math.round(v) + Math.round((u - 0.5) * 11)) % 24) + 24) % 24; continue; }
     const [lo, hi] = SPREAD[s.id] || [0.4, 2.5];
