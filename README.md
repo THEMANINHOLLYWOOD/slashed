@@ -111,9 +111,20 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   along it, a flick goes four cases at most, a tap on a side case brings it to
   the middle, and a tap on the middle one (or on its big words) brings it
   forward out of the arc and opens it: the chapter, or the reel told as that
-  type. Arrow keys and Enter do the same. Left alone a shelf moves on a case
-  every 4.2 s (waiting 8 s after a hand was on it, and while a cursor rests on
-  it); the chapters go round, the types go there and back. A finger moving
+  type. Arrow keys and Enter do the same. Both shelves are endless rounds that
+  never stop turning: left alone they drift along, easing as each case passes
+  the middle (`caseDrift` in `cases.js`, `SPIN` in `hubring.js`), slower under
+  a cursor and starting again 2.4 s after a hand lets go. A short shelf is
+  repeated round the arc so it can go round.
+- **Type cards.** In the types' shelf each case holds that type's own card, an
+  original design: a foil mosaic (a globe of tiles for the Globetrotter, a
+  crescent and a lit skyline for Night Shift, and so on) set in dark metal, the
+  tiles catching the light in shifting colour as the card turns (thin-film
+  iridescence, `typecards.js`). A tap on a type holds its card: the case comes
+  forward, leans with the cursor or finger, "Turn it over" shows the back
+  (how far your year got toward that type's bar), "Watch as …" plays the reel
+  as that type, and × or Escape puts it back. The reel's type chapter stands
+  the same card on end and turns it over on its beat. A finger moving
   sideways turns a shelf, one moving up or down scrolls the page. Without a 3D
   stage they are the engraved metal cards and the list of types they were
   (`.flat-3d`). Code: `shelfData` and the shelf methods in `hub.js`, the
@@ -138,7 +149,9 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   overview's actions, the share sheet's buttons) are glass: frosted and lit in
   every browser, and in Chromium the page behind bends at the rim through a
   displacement map made for each control's size. It all lives in `glass.css`
-  and `src/glass.js`; delete the line `import './glass.js';` in `src/main.js`
+  and `src/glass.js`. The overview's dock is one capsule of it, a heavier
+  frost that squashes a hair when the page is flung and springs back when it
+  stops (`dockTick` in `hub.js`). Delete the line `import './glass.js';` in `src/main.js`
   and the controls are plain type again. (It is also its own commit, so
   `git revert` takes it out alone.)
 - **Spatial preview on a phone** follows the phone: hold it up and turn, and the
@@ -350,9 +363,13 @@ finger already on its way to something else does not land on "Join". Remove the 
 
 **Games are kept.** A finished game is saved on the device (`slashed.parties`,
 the newest twelve): who played, their figures, what you picked each round. The
-overview shows them under "Parties", one engraved card a party (the date, how
-many you called, who was there, where you placed): four at first, "All 11"
-for the rest. A card opens that game on its Final (`open(Y, { watch, final })`
+overview shows them under "Parties" as a deck of their engraved cards (the
+date, how many you called, who was there, where you placed), squared up with a
+strip of each card behind showing. Every 3.6 s the deck deals itself: the top
+card lifts toward the lens and leaves focus, and the ones behind step up in
+turn. A swipe deals at once, a tap on a card behind brings it forward, arrow
+keys deal, and the words under the deck follow the game on top (`deck.js`;
+remove it and its lines in `hub.js` and the parties are a grid again). A card opens that game on its Final (`open(Y, { watch, final })`
 in `party.js`): the ranking, the points, the chat that was kept. "Watch" there
 plays the whole game back on the same stage; Next skips ahead.
 
@@ -1061,12 +1078,14 @@ slashed/
     plastic.js      clear film and hard plastic, crinkle map, slab, sparks
     sealed.js       the vacuum-sealed pouch and its symbols
     cases.js        cards in clear cases on an arc: the reel's last screen, the overview's shelves
+    typecards.js    the six type cards: foil mosaics on dark metal, front and back
+    deck.js         the overview's parties as a deck that deals itself
     journey.js      Story: where the train is, and what each stop says
     rails.js        Story: the viaduct, the train and the pop-up stops
     menu.js         the one control: the slash in the corner and its panel
     ask.js          Ask about your year: the panel, and the year written out for it
     dive.js         the deep dive: every figure behind the chapter on screen
-    glass.js        liquid glass, applied to the controls by selector
+    glass.js        liquid glass, applied to the controls by selector (and the overview's dock)
     globe.js        the globe
     types.js        the type chapter: the type engraved on the card
     kit.js          the card geometry and small 3D helpers

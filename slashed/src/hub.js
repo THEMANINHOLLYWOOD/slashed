@@ -21,9 +21,11 @@ import { chapters, chapterCards, tiltCards, typeLine, typeCard, caseItems } from
 import { savedGames, partyCard, partySpec } from './party.js';
 import { CHAPTER_MARK, TYPE_MARK } from './marks.js';
 import { Dunes } from './dunes.js';
+import { Deck } from './deck.js';
 
 // Games played on this device: the latest few stand on the page as cards, the rest come up when asked for.
 const PARTY_ROW = 4;
+const DECK_MAX = 12;   // games dealt in the deck (deck.js); any more come up as a grid under it
 // Where the lamp is over a card nobody is touching (the mint's own: mint.js).
 const REST = { x: -0.3, y: 0.45 };
 const CARD_W = 85.6 / 53.98;
@@ -161,10 +163,16 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
     <div class="hub-cards flat-3d">${chapterCards(list, { holder: account.owner, year: Y.year })}</div>
     ${parties.length ? `
     ${sec('Parties', String(parties.length).padStart(2, '0'))}
-    <div class="hub-cards hub-parties">
-      <div class="cc-grid">${parties.slice(0, PARTY_ROW).map(partyCard).join('')}</div>
-      ${parties.length > PARTY_ROW ? `<button class="more" data-act="parties-all"><span>All ${parties.length}</span></button>` : ''}
-    </div>` : ''}
+    <div class="deck${parties.length > 1 ? ' many' : ''}" data-rv tabindex="0" role="group" aria-roledescription="carousel" aria-label="Parties played. Left and right arrows deal the next one.">
+      <div class="deck-stage">${parties.slice(0, DECK_MAX).map((g, i) => `<div class="deck-card" data-i="${i}">${partyCard(g, i)}</div>`).join('')}</div>
+      <div class="deck-cap" aria-live="polite">
+        <p class="deck-k"></p>
+        <p class="deck-big"></p>
+        <p class="deck-line"></p>
+        ${parties.length > 1 ? `<nav class="shelf-ticks deck-ticks" aria-hidden="true">${parties.slice(0, DECK_MAX).map((_, i) => `<i data-i="${i}"></i>`).join('')}</nav>` : ''}
+      </div>
+    </div>
+    ${parties.length > DECK_MAX ? `<div class="hub-cards hub-parties"><div class="cc-grid"></div><button class="more" data-act="parties-all"><span>All ${parties.length}</span></button></div>` : ''}` : ''}
 
     ${sec('Month by month')}
     <div class="chart year" role="group" aria-label="Monthly spend" data-rv>
@@ -951,6 +959,27 @@ export class Hub {
     this.mark();
     this.watch();
     this.dress();
+    // The parties, dealt (deck.js): the words under the deck follow the game on top.
+    if (this.deck) this.deck.drop();
+    const deckEl = this.body.querySelector('.deck');
+    this.deck = deckEl ? new Deck(deckEl, { reduced: this.reduced, onTop: (i, first) => this.deckTop(i, first) }) : null;
+  }
+
+  /** The game on top of the deck: its day, what you called, who you played and where you came. */
+  deckTop(i, first) {
+    const box = this.body.querySelector('.deck'), g = savedGames()[i];
+    if (!box || !g) return;
+    const s = partySpec(g), who = g.players.filter((p) => !p.you).map((p) => p.name);
+    const line = `With ${who.length > 2 ? `${who.slice(0, 2).join(', ')} and ${who.length - 2} more` : who.join(' and ')}${s.right ? `. You came ${s.right}.` : '.'}`;
+    let beat = 0;
+    for (const [sel, text] of [['.deck-k', `${s.n} · Party`], ['.deck-big', `${s.big} called`], ['.deck-line', line]]) {
+      const n = box.querySelector(sel);
+      if (!n || n.dataset.now === text) continue;
+      const fresh = n.dataset.now == null || first && !n.textContent;
+      n.dataset.now = text;
+      if (fresh) n.textContent = text; else this.swapText(n, text, 45 * beat++);
+    }
+    box.querySelectorAll('.deck-ticks i').forEach((t) => t.classList.toggle('on', Number(t.dataset.i) === i));
   }
 
   /**
@@ -1094,7 +1123,7 @@ export class Hub {
   allParties(btn) {
     const grid = btn.parentNode.querySelector('.cc-grid');
     if (!grid) return;
-    const rest = savedGames().slice(PARTY_ROW);
+    const rest = savedGames().slice(DECK_MAX);
     grid.insertAdjacentHTML('beforeend', rest.map((g, i) => partyCard(g, i)).join(''));
     btn.remove();
     this.dress();
@@ -1144,6 +1173,7 @@ export class Hub {
   tick(t, dt) {
     if (this.heroVisible) this.heroDunes.render(t * 1.5 + 40, dt);
     this.dockTick(dt);
+    if (this.deck) this.deck.tick(dt);
     this.strikeTick();
     if (this.counts.size) this.countTick(dt);
   }
