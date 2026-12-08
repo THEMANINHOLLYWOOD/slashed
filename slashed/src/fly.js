@@ -42,7 +42,7 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
     busy = true;
     await dim(true);
     try {
-      if (!F) { const { Flight } = await import('./flight.js'); F = new Flight({ onLand: () => land(), onPortal: (d) => through(d), sfx }); }
+      if (!F) { const { Flight } = await import('./flight.js'); F = new Flight({ onLand: () => land(), onPortal: (d) => through(d), onBail: go && go.journey ? () => bailOut() : null, sfx }); }
       // The reel holds where it is while the plane is out (and its keys and taps are not its own).
       was = { frozen: story.frozen, overlay: story.overlay };
       story.frozen = true; story.overlay = true;
@@ -108,6 +108,19 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
     const way = d.id === 'journey' ? go && go.journey : go && go.hub;
     if (way) await way();                         // (it lands the plane on its way out: land(true))
     if (on && F) F.resume();                      // (Spatial could not be left just then: back to the stick)
+  }
+
+  // ---- bailing out                                                                                      (chute)
+
+  /**
+   * The pilot has jumped and drifted a while under the canopy: down into Story, which takes them from the sky
+   * (main.js: journey.open(Y, { arrive: true, type, from: 'sky' }), if journey.open is there at all). Should Spatial
+   * not let go just then, the plane simply lands.
+   */
+  async function bailOut() {
+    if (!on || busy) return;
+    await go.journey({ from: 'sky' });
+    if (on) land();
   }
 
   const api = { enter, land, get on() { return on; }, get ctl() { return F; } };

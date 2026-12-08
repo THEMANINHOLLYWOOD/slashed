@@ -46,7 +46,8 @@ body.flying #app { opacity: 0; pointer-events: none; }
   25% { transform: translateY(-3px) scale(1.3); color: #fff; text-shadow: 0 0 14px rgba(230, 236, 250, .9); }
   100% { transform: none; }
 }
-.fl-land {
+.fl-acts { display: flex; gap: 8px; pointer-events: none; }
+.fl-land, .fl-bail {
   pointer-events: auto; height: 40px; padding: 0 18px; border: 0; cursor: pointer;
   font: 500 11px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--ink);
 }
@@ -110,6 +111,15 @@ body.flying #app { opacity: 0; pointer-events: none; }
 .fl-fire.down { --lg-s: 1.08; }
 .fl-fire.down i { background: rgba(240, 244, 255, .9); transform: scale(.86); }
 .flight.touch .fl-hint { bottom: calc(var(--sab) + 112px); }
+
+/* ---- chute: out of the plane; its control has a canopy drawn in one line */
+.fl-bail { display: inline-flex; align-items: center; gap: 8px; padding: 0 16px 0 13px; }
+.fl-bail[hidden] { display: none; }
+.fl-bail svg { width: 16px; height: 16px; flex: none; opacity: .85; }
+.flight.touch .fl-bail { padding: 0 13px; }
+.flight.touch .fl-bail span { display: none; }
+.flight.bailing { cursor: default; }
+.flight.bailing > * { opacity: 0 !important; pointer-events: none !important; transition: opacity .5s var(--ease) !important; }
 
 /* ---- portals: through one, the layer clears and its passage plays over the screen (portals.js) */
 .fl-pass { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 50; pointer-events: none; display: none; }

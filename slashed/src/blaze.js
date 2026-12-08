@@ -56,6 +56,7 @@ void main() {
   vDir = len > 1e-6 ? d / len : vec2(1.0, 0.0);
   gl_PointSize = aSize > 0.0 ? clamp(px * (1.0 + vLen), 1.0, 200.0) : 0.0;
   vCol = color * (1.0 - smoothstep(uFar * 0.6, uFar, -mv.z)); // (the far ones go into the haze)
+  vCol *= smoothstep(0.4, 1.8, -mv.z);                       // (and one the lens is about to pass through, out of it)
 }`;
 const FRAG = /* glsl */ `
 varying vec3 vCol;

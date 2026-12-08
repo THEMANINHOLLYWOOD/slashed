@@ -14,7 +14,7 @@
 // and talking to them from agentchat.js, both fetched with the flight and both optional); the smoke trails are
 // smoke.js ("smoke"); fire, and what a shot does to the world it hits, blaze.js ("blaze"); the rivers, their falls
 // and their tarns, water.js ("water"); the portals out of the sky to Story, three chapters and the overview,
-// portals.js ("portals").
+// portals.js ("portals"); bailing out under a paper parachute, down into Story ("chute").
 // Nothing else knows it is here (scene.js only skips its Spatial seat while `S.flying` is set).
 
 import * as THREE from 'three';
@@ -23,7 +23,7 @@ import { SHOTS } from './shots.js';
 import { SEATS } from './scene.js';
 import { PAPER as C, paperTex, fibre } from './rails.js';
 import { figure, posed } from './walker.js';
-import { LEAN, SQ, HY, HZ, HIP, KNEE, ANK, SW, OUT, ELB, WIND, NP } from './cast.js';
+import { LEAN, SQ, HY, HZ, HIP, SPREAD, KNEE, ANK, SW, OUT, ELB, WIND, NP } from './cast.js';
 import { makeGhosts, resetGhosts, stepGhosts, crewOnLine, CREW_SIZE } from './ghosts.js';   // ghosts: the agents flying along
 import { getYear } from './data.js';                                 // ghosts: whose agents fly
 import { Smoke } from './smoke.js';                                   // smoke: the trails off the plane and the crew
@@ -107,6 +107,7 @@ function makeKit(S) {
   K.sky = sky();
   K.root.add(K.sky);
   K.plane = plane(K);
+  K.chute = chute(K);                                                                                  // chute
   K.rings = rings(K);
   // One pool of light for all of it (blaze.js): 1200 at most on a phone, 3000 otherwise; and the marks shots leave.
   K.fire = new Blaze(K.root, { touch: matchMedia('(pointer: coarse)').matches, reduced: S.reduced });   // blaze
@@ -340,6 +341,144 @@ function rings(K) {
   return list;
 }
 
+// ---------------------------------------------------------------- bailing out                              (chute)
+
+const CH_R = 0.8, CH_H = 0.44, CH_L = 1.1, CH_N = 10;   // the canopy (radius, rise), its lines, its gores
+const CH_OPEN = 0.55;                                    // seconds of falling before it opens
+const CH_HAND = 3.9;                                     // seconds after the jump that Story takes over
+const CH_LOW = 7;                                        // under this much air the jump is refused
+
+/**
+ * The pilot's parachute: a dome of paper gores, white and charcoal in turn, creased down each seam, and its lines
+ * gathered to the harness. The rig hangs from the canopy, so it swings about it; the pilot rides in `hang`.
+ */
+function chute(K) {
+  const rig = new THREE.Group();
+  rig.name = 'chute';
+  rig.visible = false;
+  const canopy = new THREE.Group();
+  const prof = [];
+  for (let i = 0; i <= 6; i++) { const u = (i / 6) * (Math.PI / 2); prof.push(new THREE.Vector2(Math.max(0.002, CH_R * Math.sin(u)), CH_H * Math.cos(u))); }
+  const dome = new THREE.LatheGeometry(prof, CH_N);
+  const per = 6 * (prof.length - 1);                     // (the lathe's indices, a gore at a time)
+  for (let i = 0; i < CH_N; i++) dome.addGroup(i * per, per, i % 2);
+  const cream = K.std({ map: paperTex(C.cream), side: THREE.DoubleSide }), coal = K.std({ map: paperTex(C.coal), side: THREE.DoubleSide });
+  const mesh = new THREE.Mesh(dome, [cream, coal]);
+  mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(dome, 15), K.crease));
+  canopy.add(mesh);
+  // The lines: from each seam at the hem down to the harness, a hand's width apart at the shoulders.
+  const pts = [];
+  for (let i = 0; i < CH_N; i++) {
+    const a = (i / CH_N) * TAU, x = Math.cos(a) * CH_R, z = Math.sin(a) * CH_R;
+    pts.push(x, 0, z, Math.sign(z || 1) * 0.05, -1, 0);
+  }
+  const lg = new THREE.BufferGeometry();
+  lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const fan = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xaab2c0, transparent: true, opacity: 0.75 }));
+  const hang = new THREE.Group();
+  hang.rotation.y = Math.PI / 2;                         // (the figure is built facing +x: this turns it to the heading)
+  hang.scale.setScalar(FIG);
+  rig.add(canopy, fan, hang);
+  K.root.add(rig);
+  return { rig, canopy, fan, hang, mats: [cream, coal] };
+}
+
+/** The pilot back in the seat (a fresh flight), and the parachute packed away. */
+function homeFigure(K) {
+  const CH = K.chute, home = K.figHome;
+  if (!CH) return;
+  CH.rig.visible = false;
+  if (!K.fig || !home || K.fig.root.parent === K.plane.mount) return;
+  K.plane.mount.add(K.fig.root);
+  K.fig.root.position.copy(home.p); K.fig.root.quaternion.copy(home.q); K.fig.root.scale.copy(home.s);
+}
+
+/** Out of the cockpit: the pilot leaps up and to the side, clear of the tail, with the plane's way on. */
+function startBail(F, K) {
+  const B = F.bail = F.bailS || (F.bailS = { X: new THREE.Vector3(), V: new THREE.Vector3(), cam: new THREE.Vector3(), side: 1 });
+  const fig = K.fig.root;
+  if (!K.figHome) K.figHome = { p: fig.position.clone(), q: fig.quaternion.clone(), s: fig.scale.clone() };
+  fig.getWorldPosition(B.X);
+  B.side = F.ph > 0 ? -1 : 1;                            // (out of the high side of a bank)
+  B.V.copy(F.fw).multiplyScalar(F.speed * 0.9);
+  B.V.y += 3.6;
+  B.V.x += Math.cos(F.psi) * B.side * 1.1; B.V.z += -Math.sin(F.psi) * B.side * 1.1;
+  B.t = 0; B.open = 0; B.handed = false; B.psi = F.psi; B.orbit = 0; B.tip = 0;
+  const CH = K.chute;
+  CH.hang.add(fig);
+  fig.position.set(0, -0.3, 0); fig.quaternion.identity(); fig.scale.setScalar(1);
+  CH.rig.visible = true;
+  B.cam.copy(F.p);
+}
+
+/**
+ * Each frame of the jump: falling with the plane's way on until the canopy opens, then drifting down under it, swinging;
+ * the lens comes off the plane and round onto the pilot. At CH_HAND, Story takes over (the flight layer, fly.js).
+ */
+function stepBail(S, F, K, dt, t) {
+  const B = F.bail, CH = K.chute, H = F.hud;
+  B.t += dt;
+  const open = B.t > CH_OPEN;
+  if (!open) {
+    B.V.y -= 9.8 * dt;
+    B.V.multiplyScalar(Math.exp(-0.7 * dt));
+  } else {
+    B.V.y = lerp(B.V.y, -2.1, damp(3.2, dt));
+    B.V.x = lerp(B.V.x, -Math.sin(B.psi) * 1.2, damp(1.4, dt));
+    B.V.z = lerp(B.V.z, -Math.cos(B.psi) * 1.2, damp(1.4, dt));
+  }
+  B.X.addScaledVector(B.V, dt);
+  B.X.y = Math.max(B.X.y, floorAt(K, B.X.x, B.X.z) + CH_L + 0.8);
+  // The canopy: a streamer first, then it blooms open with a little overshoot, and breathes.
+  const u = (B.t - CH_OPEN) / 0.7;
+  const k = u <= 0 ? 0.02 : 1 + Math.exp(-4.5 * u) * (Math.sin(u * 9 - Math.PI / 2) * 0.35) - Math.exp(-6 * u) * 0.65;
+  const s = clamp(k, 0.02, 1.4) * (1 + 0.025 * Math.sin(t * 3.1));
+  const sy = lerp(2.2, 1, smooth(0, 0.6, u)) * (u <= 0 ? 0.3 : 1);
+  const lineY = lerp(0.35, 1, smooth(0, 0.35, u));
+  CH.canopy.scale.set(s, s * sy, s);
+  CH.canopy.position.y = 0;
+  CH.fan.scale.set(s, CH_L * lineY, s);
+  CH.hang.position.y = -CH_L * lineY;
+  // The rig hangs from the canopy: the pilot below it swings, and settles.
+  B.tip = lerp(B.tip, open ? 0 : -0.5, damp(open ? 2 : 6, dt));
+  const sw = open ? Math.exp(-0.45 * (B.t - CH_OPEN)) : 0;
+  CH.rig.position.set(B.X.x, B.X.y + CH_L * lineY + 0.3, B.X.z);
+  CH.rig.rotation.set(B.tip + 0.16 * sw * Math.sin((B.t - CH_OPEN) * 2.3), B.psi, 0.22 * sw * Math.sin((B.t - CH_OPEN) * 1.9 + 0.6) + 0.03 * Math.sin(t * 0.8), 'YXZ');
+  // The pilot: spread out as it falls, then hanging on to the risers, legs swinging a little.
+  const P = F.pose;
+  P.fill(0);
+  P[SQ] = 1;
+  const g = smooth(CH_OPEN, CH_OPEN + 0.5, B.t);
+  P[SW] = P[SW + 1] = lerp(1.3, 2.75, g);
+  P[OUT] = lerp(0.7, 0.2, g); P[OUT + 1] = -P[OUT];
+  P[ELB] = P[ELB + 1] = lerp(0.2, 0.55, g);
+  P[HIP] = 0.15 + 0.12 * Math.sin(t * 1.7); P[HIP + 1] = 0.15 - 0.12 * Math.sin(t * 1.7);
+  P[SPREAD] = P[SPREAD + 1] = lerp(0.35, 0.05, g);
+  P[KNEE] = P[KNEE + 1] = lerp(0.5, 0.28, g); P[ANK] = P[ANK + 1] = 0.2;
+  P[HY] = 0.3 * Math.sin(t * 0.6); P[HZ] = lerp(-0.1, 0.25, g);   // (looking down at where it will come down)
+  posed(K.fig, P, t);
+
+  // ---- the lens: off the plane and round onto the pilot, coming slowly round them as they drift down
+  B.orbit += dt * smooth(0.3, 1.5, B.t) * 0.32;
+  const a = B.psi + Math.PI + B.side * (0.5 + B.orbit);       // (from behind, round to their side)
+  // (far enough off for the whole canopy across the frame, swinging, and pilot and canopy both up and down it: an
+  // upright phone sees little to either side)
+  const tv = Math.tan(THREE.MathUtils.degToRad(S.camera.fov) / 2), th = tv * (S.camera.aspect || 1.6);
+  const r = Math.max(lerp(4.2, 3.4, g), Math.max((1.5 * CH_R) / th, 1.3 / tv) + 0.6), lift = lerp(1.2, -0.25, g);
+  v2.set(B.X.x - Math.sin(a) * r, B.X.y + lift, B.X.z - Math.cos(a) * r);
+  v3.set(B.X.x, B.X.y + 0.8 * g, B.X.z);
+  B.cam.lerp(v2, damp(lerp(2, 3.5, g), dt));
+  S.camPos.lerp(B.cam, damp(5, dt));
+  S.camPos.y = Math.max(S.camPos.y, floorAt(K, S.camPos.x, S.camPos.z) + 0.6);
+  F.look.lerp(v3, damp(4, dt));
+  S.camLook.copy(F.look);
+  S.camRoll = lerp(S.camRoll, 0, damp(3, dt));
+  S.camDist = S.camFocus = S.camPos.distanceTo(B.X);
+  if (Math.abs(S.camera.fov - 54) > 0.01) { S.camera.fov = lerp(S.camera.fov, 54, damp(1.5, dt)); S.camera.updateProjectionMatrix(); }
+  S.applyCam();
+  if (!B.handed && B.t >= CH_HAND) { B.handed = true; if (H.bailDone) H.bailDone(); }
+}
+
 /** The guns' tracer: one bar of light per shot in flight. */
 function bolts(K) {
   const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.03, 1.1), glowMat(0xe8eeff, 2.2), BOLTS);
@@ -450,6 +589,8 @@ SHOTS.flight = {
     F.K = K;
     F.input = p.input || { x: 0, y: 0, fire: false, boost: false, burst: 0 };
     F.hud = p.hud || NOHUD;
+    homeFigure(K);                                                       // chute: back in the seat
+    F.bail = null;
     // The pilot is whoever the year says the business is: the same figure as in Story.
     const type = p.type || '';
     if (!K.fig || K.figType !== type) {
@@ -611,15 +752,23 @@ SHOTS.flight = {
     PL.disc.material.opacity = 0.022 + 0.018 * (F.speed / BOOST);
     PL.elevator.rotation.x = lerp(PL.elevator.rotation.x, -stY * 0.45, damp(10, dt));
     PL.rudder.rotation.y = lerp(PL.rudder.rotation.y, -stX * 0.4, damp(10, dt));
-    const P = F.pose;
-    P.fill(0);
-    P[SQ] = 1 + 0.01 * Math.sin(t * 2.4);
-    P[HIP] = P[HIP + 1] = 1.42; P[KNEE] = P[KNEE + 1] = 1.5; P[ANK] = P[ANK + 1] = 0.15;
-    P[SW] = P[SW + 1] = 0.75; P[ELB] = P[ELB + 1] = 0.9; P[OUT] = -0.12; P[OUT + 1] = 0.12;
-    P[LEAN] = -0.06 - stY * 0.05;
-    P[HY] = -stX * 0.38; P[HZ] = stY * 0.16;                           // looks into the turn, and up into a climb
-    P[WIND] = 1;
-    posed(K.fig, P, t);
+    // ---- bailing out (the layer's control, or B): only with the air for the canopy to open in          (chute)
+    if (I.bail) {
+      I.bail = false;
+      if (!F.bail && low >= CH_LOW) { startBail(F, K); if (H.bailed) H.bailed(); }
+      else if (!F.bail) { H.say('Too low to bail out', 1.6); if (H.bailed) H.bailed(false); }
+    }
+    if (!F.bail) {
+      const P = F.pose;
+      P.fill(0);
+      P[SQ] = 1 + 0.01 * Math.sin(t * 2.4);
+      P[HIP] = P[HIP + 1] = 1.42; P[KNEE] = P[KNEE + 1] = 1.5; P[ANK] = P[ANK + 1] = 0.15;
+      P[SW] = P[SW + 1] = 0.75; P[ELB] = P[ELB + 1] = 0.9; P[OUT] = -0.12; P[OUT + 1] = 0.12;
+      P[LEAN] = -0.06 - stY * 0.05;
+      P[HY] = -stX * 0.38; P[HZ] = stY * 0.16;                           // looks into the turn, and up into a climb
+      P[WIND] = 1;
+      posed(K.fig, P, t);
+    }
 
     // ---- guns: from the roots of the lower wing, left and right in turn
     const BL = K.bolts;
@@ -727,7 +876,10 @@ SHOTS.flight = {
     S.spark.intensity = 60 * F.flash * F.flash;
     stepTrees(K, dt, t);                                                 // blaze
 
-    // ---- the lens: behind and a little above, easing after the plane, leaning a little with its bank
+    // ---- the lens: behind and a little above, easing after the plane, leaning a little with its bank (or, out of
+    //      the plane, on the pilot under the canopy: stepBail)
+    if (F.bail) stepBail(S, F, K, dt, t);                                // chute
+    else {
     const ch = F.th * 0.5;
     v1.set(-Math.sin(F.psi) * Math.cos(ch), Math.sin(ch), -Math.cos(F.psi) * Math.cos(ch));
     v2.copy(F.p).addScaledVector(v1, -2.9);       // (it trails a little further than this at speed: the ease lags)
@@ -742,6 +894,7 @@ SHOTS.flight = {
     const fov = 62 + (I.boost ? 8 : 0);
     if (Math.abs(S.camera.fov - fov) > 0.01) { S.camera.fov = lerp(S.camera.fov, fov, damp(3, dt)); S.camera.updateProjectionMatrix(); }
     S.applyCam();                                   // (now, not next frame: the plane has already moved this one)
+    }
     stepGhosts(K.ghosts, S, F, dt);                                      // ghosts (after the lens: their tags face it)
     stepPortals(K.portals, S, F, dt);                                    // portals (after the crew: clear of the plane)
     K.smoke.step(t);                                                     // smoke (after the crew have puffed theirs)
@@ -866,12 +1019,14 @@ function emitOnRing(K, R, t, burst) {
 export class Flight {
   /**
    * `onLand`: what Land (or Esc) does. `onPortal(dest)`: where a portal flown through leads (called once its passage
-   * has all but covered the screen; fly.js). `sfx`: the page's sound, or null.
+   * has all but covered the screen; fly.js). `onBail()`: down into Story, once the pilot has drifted a while under the
+   * canopy (fly.js; without it there is no bailing out). `sfx`: the page's sound, or null.
    */
-  constructor({ onLand, onPortal = null, sfx = null }) {
-    this.onLand = onLand; this.onPortal = onPortal; this.sfx = sfx;
+  constructor({ onLand, onPortal = null, onBail = null, sfx = null }) {
+    this.onLand = onLand; this.onPortal = onPortal; this.onBail = onBail; this.sfx = sfx;
     this.passing = null;                                 // portals: the way out being taken
-    this.input = { x: 0, y: 0, fire: false, boost: false, burst: 0 };
+    this.bailing = false;                                // chute: out of the plane
+    this.input = { x: 0, y: 0, fire: false, boost: false, burst: 0, bail: false };
     this.on = false;
     this.keys = new Set();
     this.mouse = { x: 0, y: 0, on: false };
@@ -882,7 +1037,7 @@ export class Flight {
     el.innerHTML = `
       <div class="fl-top">
         <div class="fl-head"><div class="fl-kicker">Flight</div><div class="fl-score"><span class="fl-rings">Rings <b>0</b>/${RINGS}</span><span class="fl-cards">Cards <b>0</b>/${CARDS}</span></div></div>
-        <button class="fl-land lg" type="button">Land</button>
+        <div class="fl-acts"><button class="fl-bail lg" type="button" aria-label="Bail out (B)" title="Bail out (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 7 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4 11h16M4 11l7.4 8M20 11l-7.4 8M12 11v8" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg><span>Bail out</span></button><button class="fl-land lg" type="button">Land</button></div>
       </div>
       <div class="fl-msg" aria-live="polite"></div>
       <div class="fl-ret"><i></i></div>
@@ -894,9 +1049,12 @@ export class Flight {
       <canvas class="fl-pass" aria-hidden="true"></canvas>`;
     document.body.appendChild(el);
     const $ = (s) => el.querySelector(s);
-    this.$ = { kicker: $('.fl-kicker'), rings: $('.fl-rings b'), cards: $('.fl-cards b'), msg: $('.fl-msg'), ret: $('.fl-ret'), hold: $('.fl-hold'), holdSvg: $('.fl-hold svg'), holdPg: $('.fl-hold .pg'), chev: $('.fl-chev'), stick: $('.fl-stick'), knob: $('.fl-stick i'), hint: $('.fl-hint'), fire: $('.fl-fire'), land: $('.fl-land'), pass: $('.fl-pass') };
-    this.$.land.addEventListener('click', (e) => { e.stopPropagation(); if (this.on && !this.passing) this.onLand(); });
+    this.$ = { kicker: $('.fl-kicker'), rings: $('.fl-rings b'), cards: $('.fl-cards b'), msg: $('.fl-msg'), ret: $('.fl-ret'), hold: $('.fl-hold'), holdSvg: $('.fl-hold svg'), holdPg: $('.fl-hold .pg'), chev: $('.fl-chev'), stick: $('.fl-stick'), knob: $('.fl-stick i'), hint: $('.fl-hint'), fire: $('.fl-fire'), land: $('.fl-land'), pass: $('.fl-pass'), bail: $('.fl-bail') };
+    this.$.land.addEventListener('click', (e) => { e.stopPropagation(); if (this.on && !this.passing && !this.bailing) this.onLand(); });
     this.$.land.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.$.bail.addEventListener('click', (e) => { e.stopPropagation(); this.bail(); });                  // chute
+    this.$.bail.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.$.bail.hidden = !onBail;
 
     // The fire button (on a phone): held, the guns keep going.
     const F = this.$.fire;
@@ -907,7 +1065,7 @@ export class Flight {
     // Anywhere else: a mouse steers by where it is (off the middle is the stick) and fires while pressed; a finger
     // steers by how far it has been dragged from where it went down, and a quick tap fires a short burst.
     el.addEventListener('pointerdown', (e) => {
-      if (!this.on || this.passing) return;
+      if (!this.on || this.passing || this.bailing) return;
       this.heard();
       // A name over one of the agents: that one talks (and nothing fires or steers).                    (ghosts)
       const q = this.tagAt(e.clientX, e.clientY);
@@ -953,12 +1111,13 @@ export class Flight {
 
     const KEYS = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
     window.addEventListener('keydown', (e) => {
-      if (!this.on || this.passing || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!this.on || this.passing || this.bailing || e.metaKey || e.ctrlKey || e.altKey) return;
       // (Keys typed to an agent are the talk's own, Esc included: it closes the talk first.)              (ghosts)
       if (e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (e.code === 'Escape' && this.el.classList.contains('ag-talking')) return;
       if (e.code === 'Escape') { e.preventDefault(); this.onLand(); return; }
       if (e.code === 'Space') { e.preventDefault(); this.input.fire = true; this.heard(); return; }
+      if (e.code === 'KeyB' && this.onBail) { e.preventDefault(); this.bail(); return; }                // chute
       if (e.key === 'Shift') { this.input.boost = true; return; }
       if (KEYS[e.code]) { e.preventDefault(); this.keys.add(KEYS[e.code]); this.heard(); this.mix(); }
     });
@@ -1018,7 +1177,16 @@ export class Flight {
       chev: (x, y, a, on) => { this.$.chev.style.transform = `translate(${x}px, ${y}px) rotate(${a}rad)`; this.$.chev.classList.toggle('on', on && this.on); },
       // Through a portal (portals.js): its passage over the screen, then wherever it leads.               (portals)
       portal: (dest) => this.pass(dest),
-      passing: () => !!this.passing,
+      passing: () => !!(this.passing || this.bailing),                // (chute: nor once the pilot is out)
+      // Out of the plane (chute): the layer clears; refused (too low), the control is back; drifted, down into Story.
+      bailed: (ok = true) => {
+        if (!ok) { this.bailing = false; this.input.bail = false; this.mix(); return; }
+        this.el.classList.add('bailing');
+        if (this.chatClose) { const c = this.chatClose; this.chatClose = null; c(); }
+        this.$.msg.classList.remove('on');
+        if (this.sfx) { try { this.sfx.ui('open'); } catch (_) { /* a sound is never worth a frame */ } }
+      },
+      bailDone: () => { if (this.bailing && this.on && this.onBail) this.onBail(); },
       sound: (kind) => {
         const s = this.sfx;
         if (!s) return;
@@ -1036,7 +1204,7 @@ export class Flight {
 
   mix() {
     const I = this.input, K = this.keys, dz = (v, d = 0.07) => Math.sign(v) * clamp((Math.abs(v) - d) / (1 - d));
-    if (this.passing) { I.x = 0; I.y = 0; }                             // (portals: on its way out, it holds its line)
+    if (this.passing || this.bailing) { I.x = 0; I.y = 0; }            // (portals, chute: on its way out, no hands on it)
     else if (K.size) { I.x = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0); I.y = (K.has('u') ? 1 : 0) - (K.has('d') ? 1 : 0); }
     else if (this.steer) { I.x = clamp(this.steer.dx / 70, -1, 1); I.y = clamp(-this.steer.dy / 70, -1, 1); }
     // (While one of the agents' panels is open the pointer is the panel's: the plane holds its line.)     (ghosts)
@@ -1067,7 +1235,7 @@ export class Flight {
     const touch = matchMedia('(pointer: coarse)').matches;
     this.el.classList.toggle('touch', touch);
     this.$.hint.textContent = touch ? 'Drag to steer · Tap or hold the button to fire · Hold an agent in the sight to fly with it · Tap its name to talk'
-      : 'Steer with the pointer · Click or Space to fire · Shift for speed · Hold an agent in the sight to fly with it · Click its name to talk';
+      : `Steer with the pointer · Click or Space to fire · Shift for speed · Hold an agent in the sight to fly with it · Click its name to talk${this.onBail ? ' · B to bail out' : ''}`;
     this.Y = year ? getYear(year) : null;                                // ghosts
     this.wireAgents();
     this.on = true;
@@ -1091,6 +1259,18 @@ export class Flight {
     this.$.hold.style.opacity = '0'; this.holdA = 0;
     clearTimeout(this.hintT); this.hintT = 0;
     this.unwireAgents();                                                 // ghosts
+  }
+
+  // ---- bailing out                                                                                      (chute)
+
+  /** Out: the guns and the stick go quiet, and the shot takes the pilot out of the plane (or says it is too low). */
+  bail() {
+    if (!this.on || this.passing || this.bailing || !this.onBail) return;
+    this.bailing = true;
+    const I = this.input;
+    I.fire = false; I.burst = 0; I.boost = false; I.bail = true;
+    this.keys.clear(); this.steer = null; this.$.stick.classList.remove('on');
+    this.mix();
   }
 
   // ---- the portals (portals.js)                                                                       (portals)
@@ -1125,6 +1305,8 @@ export class Flight {
     this.passing = null;
     if (this.passFx) { this.passFx.stop(); this.passFx = null; }
     this.el.classList.remove('passing');
+    this.bailing = false; this.input.bail = false;                       // chute
+    this.el.classList.remove('bailing');
   }
 
   // ---- the agents (ghosts.js flies them; agents.js says who they are; agentchat.js talks)                 (ghosts)

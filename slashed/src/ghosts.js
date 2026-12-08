@@ -405,6 +405,10 @@ export function stepGhosts(G, S, F, dt) {
       const d = Math.hypot(B.x - R.c.x, B.z - R.c.z), w = smooth(10, 4.8, d);
       if (w > 0) lift = Math.max(lift, (R.c.y + RING_R * RING_Y + 1.5 - B.y) * w);
     }
+    if (F.bail && K.chute) {                                            // (chute: over the pilot's canopy, well clear)
+      const c = K.chute.rig.position, d = Math.hypot(B.x - c.x, B.z - c.z), w = smooth(9, 4, d);
+      if (w > 0) lift = Math.max(lift, (c.y + 2.5 - B.y) * w);
+    }
     if (K.portals) for (const P of K.portals.list) {                    // (portals: over the top of one, well clear)
       if (!P.dest) continue;
       const d = Math.hypot(B.x - P.c.x, B.z - P.c.z), w = smooth(15, 7.5, d);
