@@ -877,6 +877,7 @@ export class Flight {
       if (KEYS[e.code]) { this.keys.delete(KEYS[e.code]); this.mix(); }
     });
     window.addEventListener('blur', () => { this.keys.clear(); this.input.fire = false; this.input.boost = false; this.mix(); });
+    for (const ev of ['agentchat:open', 'agentchat:close']) el.addEventListener(ev, () => { this.input.fire = false; this.mix(); });   // ghosts
 
     // The agents (agents.js, agentchat.js): who flies along, and talking to them. Fetched with the flight; without them
     // (or should they not load) nobody flies along and nothing else changes.                               (ghosts)
@@ -943,7 +944,8 @@ export class Flight {
     const I = this.input, K = this.keys, dz = (v, d = 0.07) => Math.sign(v) * clamp((Math.abs(v) - d) / (1 - d));
     if (K.size) { I.x = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0); I.y = (K.has('u') ? 1 : 0) - (K.has('d') ? 1 : 0); }
     else if (this.steer) { I.x = clamp(this.steer.dx / 70, -1, 1); I.y = clamp(-this.steer.dy / 70, -1, 1); }
-    else if (this.mouse.on) { I.x = dz(this.mouse.x * 1.25); I.y = dz(this.mouse.y * 1.4); }
+    // (While one of the agents' panels is open the pointer is the panel's: the plane holds its line.)     (ghosts)
+    else if (this.mouse.on && !this.el.classList.contains('ag-talking')) { I.x = dz(this.mouse.x * 1.25); I.y = dz(this.mouse.y * 1.4); }
     else { I.x = 0; I.y = 0; }
   }
 
