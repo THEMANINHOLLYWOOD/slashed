@@ -1,13 +1,15 @@
 // Slashed — Story: stops of your own.
 //
 // Out of the train at a stop (journey.js, `getOut`), the visitor can add a stop of their own to the ride, after the
-// one they are standing at: one of three that stop suggests, or one typed in. What is typed is read the way Ask
-// reads a question: a vendor, a country or a city, a month, a day of the week, a kind of spend or one of the year's
-// own figures, named outright; failing that, the model on the server is asked what it is about (ask.js,
-// `askServer`, which answers with what it would show), and where there is no model to reach, the device reads it
-// (asklocal.js, `answerLocal`). Either way the stop takes its figure from the year itself, never from what was
-// typed or said back, so it is always right. Typed as a sentence ("We opened in Sydney in June"), it keeps the
-// visitor's own words as its line.
+// one they are standing at: one of three that stop suggests, or one typed in. What is typed becomes a stop straight
+// away only where it names something the year records: a vendor, a country or a city, a kind of spend, a month (or a
+// holiday in one), a day of the week, or one of the year's own figures by its name ("biggest charge", "the month we
+// spent the most"). A word for a kind of thing on its own ("month", "day", "vendor") names nothing. What the year does
+// not record (hiring, an office, a launch, clients, a person) is said to be so, and the visitor places it themselves:
+// on a month, beside what is nearest (the model on the server, ask.js `askServer`, told it is not in the year; on
+// the device, asklocal.js `answerLocal`), or as their words alone with no figure. A figure on a stop is always the
+// year's own for the very thing it is about, never one picked for something the year does not know. Typed as a
+// sentence ("We opened in Sydney in June"), a stop keeps the visitor's own words as its line.
 //
 // A stop of one's own is a real station (rails.js, `own`): a name board with its name and what it is, a shelter,
 // a lamp and a signal, and three things on it that answer a touch (`facts`). It is kept on this device only, per
@@ -18,7 +20,8 @@
 //   ownStop(record, Y) → a stop, as `stopsFor` makes them (journey.js), or null
 //   rideFor(stops, Y, records) → the ride: the year's stops with the visitor's own after the one each was made at
 //   suggest(stop, Y, records) → three { tag, label, rec } to offer at a stop
-//   draft(text, Y, { signal, offline }) → { rec, stop, ways } or { none: true, ways }
+//   draft(text, Y, { signal, ask }) → { rec, stop, ways }, or { away, words, mine, ways } (not in the year: placed by
+//     hand), or { none: true, words, mine, ways }
 
 import { MONTHS_LONG, DAYS_LONG } from './data.js';
 import { usd, usdCompact, num, pct, hourShort } from './util.js';
@@ -45,7 +48,8 @@ function readAll() {
     return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
   } catch (_) { return {}; }
 }
-const valid = (r) => !!r && typeof r === 'object' && typeof r.uid === 'string' && typeof r.after === 'string' && typeof r.kind === 'string' && !!KINDS[r.kind];
+const valid = (r) => !!r && typeof r === 'object' && typeof r.uid === 'string' && typeof r.after === 'string' && typeof r.kind === 'string' && !!KINDS[r.kind]
+  && (r.kind !== 'words' || (typeof r.words === 'string' && !!r.words.trim()));
 
 /** This year's stops of one's own, in the order they stand on the line. */
 export function loadOwn(year) {
@@ -156,6 +160,15 @@ const KINDS = {
     };
   },
   topic(Y, id) { const f = TOPIC[id]; return f ? f(Y) : null; },
+  // The visitor's words on their own, about something the year does not record: no figure. Its name is their words
+  // when they are short, or else what they are about (`ref`, one of AWAY's).
+  words(Y, ref, rec) {
+    const w = rec && typeof rec.words === 'string' ? rec.words.trim() : '';
+    if (!w) return null;
+    const bare = w.replace(/[.!…]+$/, ''), a = AWAY.find((x) => x[1] === ref);
+    const name = bare.length <= 14 ? bare : a ? a[2] : 'Your stop';
+    return { tag: 'Yours', kicker: 'In your words', value: 0, fmt: () => name, line: w, sign: name, sub: `In your words · ${Y.year}`, facts: {} };
+  },
 };
 
 // The year's own figures, each one a stop.
@@ -266,7 +279,7 @@ const TOPIC = {
 /** A stop of one's own, as the ride has its stops (journey.js, `stopsFor`). Null if this year has nothing by its name. */
 export function ownStop(rec, Y) {
   if (!valid(rec)) return null;
-  const P = KINDS[rec.kind](Y, rec.ref);
+  const P = KINDS[rec.kind](Y, rec.ref, rec);
   if (!P) return null;
   const line = rec.words || P.line;
   const page = { kicker: P.kicker, value: P.value, from: P.from, fmt: P.fmt, line, facts: P.facts, priv: true };
@@ -360,7 +373,7 @@ function nextTo(rec, Y) {
 
 /** An offer: what kind of thing it is, its name, and the record it makes. */
 function offer(rec, Y) {
-  const P = KINDS[rec.kind] && KINDS[rec.kind](Y, rec.ref);
+  const P = rec.kind !== 'words' && KINDS[rec.kind] && KINDS[rec.kind](Y, rec.ref);
   return P ? { tag: P.tag, label: rec.kind === 'topic' ? P.kicker : P.sign, rec: { kind: rec.kind, ref: rec.ref } } : null;
 }
 /** The first `n` offers out of `list` that are not on the ride already, nor in `skip`. */
@@ -385,24 +398,60 @@ export function suggest(s, Y, have = []) {
 
 const QUESTION = /^(how|what|which|when|where|who|why|did|do|does|was|were|is|are|can|could|show|tell|give|list|compare|find)\b/i;
 
-/** What was named outright, if anything: a vendor, a place, a kind of spend, a month, a day or one of the year's figures. */
-function named(text, Y) {
-  const q = ` ${text.toLowerCase().replace(/[’']/g, '\'')} `;
-  const has = (w) => !!w && w.length > 2 && new RegExp(`[^a-z0-9]${rx(w.toLowerCase())}(?:'?s)?[^a-z0-9]`).test(q);
+// What a year on Slash does not record, by the words for it: [pattern, what to call it ("Your year doesn't record
+// hiring"), the name of a stop of words about it, and whether it is money coming in]. Money coming in is never read
+// as the place or the vendor it is about: what the year has for those is money that went out to them.
+const AWAY = [
+  [/\bhir(?:e|ed|es|ing)\b|recruit|headcount|new joiners?|\bonboard(?:ed|ing)\b/, 'hiring', 'Hiring'],
+  [/\bemployees?\b|\bstaff\b|\bcolleagues?\b|\bco-?founders?\b|\bfounders?\b|\bceo\b|\bcto\b|\binterns?\b|\bjoined\b(?! slash)/, 'people', 'The team'],
+  [/\boffices?\b|\bheadquarters\b|\bhq\b/, 'offices', 'The office'],
+  [/\bopen(?:ed|ing)\b/, 'openings', 'The opening'],
+  [/\blaunch(?:ed|es|ing)?\b|\bwent live\b|\bship(?:ped|ping)\b|\breleas(?:e|ed|ing)\b/, 'launches', 'The launch'],
+  [/\bproducts?\b|\bfeatures?\b/, 'products', 'The product'],
+  [/fundrais|\braised?\b|\bfunding\b|\bseries [a-e]\b|\bseed round\b|\binvestors?\b|\bipo\b|\bvaluation\b/, 'fundraising', 'The raise'],
+  [/\bacqui(?:red|sition)/, 'acquisitions', 'The deal'],
+  [/\bdeals?\b|\bcontracts?\b|\bsigned\b(?! in\b)/, 'deals', 'The deal'],
+  [/\bclients?\b/, 'clients', 'Clients', true],
+  [/\bcustomers?\b/, 'customers', 'Customers', true],
+  [/\busers?\b|\bsubscribers?\b|\bsign-?ups?\b/, 'users', 'Users', true],
+  [/\brevenue\b|\bincome\b|\bprofits?\b|\bmargins?\b|\bmrr\b|\barr\b|\bbookings\b/, 'revenue', 'Revenue', true],
+  [/\bsales\b|\bsold\b|\bsell(?:s|ing)?\b/, 'sales', 'Sales', true],
+  [/\bbirthdays?\b/, 'birthdays', 'A birthday'],
+  [/\bweddings?\b|\bmarried\b/, 'weddings', 'A wedding'],
+  [/\bbab(?:y|ies)\b|\bborn\b/, 'births', 'A new arrival'],
+  [/\banniversar/, 'anniversaries', 'Anniversary'],
+  [/\bawards?\b|\bprizes?\b|\bwon\b/, 'awards', 'The award'],
+  [/\bpress\b|\bpodcast\b|\bfeatured\b|\binterview/, 'press', 'In the press'],
+  [/\boffsites?\b/, 'offsites', 'The offsite'],
+  [/\bmilestones?\b/, 'milestones', 'A milestone'],
+];
+// Days that fall in one month. (Black Friday and Cyber Monday are the year's biggest day only if it was that day.)
+const HOLIDAY = [
+  [/christmas|\bxmas\b|new year'?s eve|holiday season/, 11], [/thanksgiving|black friday|cyber monday/, 10], [/halloween/, 9],
+  [/labou?r day/, 8], [/independence day|fourth of july|4th of july/, 6], [/memorial day/, 4], [/valentine/, 1], [/new year'?s day/, 0],
+];
+// Words written with a capital in the middle of a sentence that are not the name of someone or something.
+const PLAIN = new Set(['the', 'our', 'we', 'my', 'it', 'this', 'that', 'and', 'a', 'an', 'in', 'on', 'of', 'for', 'to', 'at', 'by', 'slash', 'i', 'im', 'ive', 'us', 'q1', 'q2', 'q3', 'q4', 'today', 'last', 'next', 'everyone', 'nobody']);
+
+const lower = (text) => ` ${String(text).toLowerCase().replace(/[’']/g, '\'')} `;
+const hasIn = (q) => (w) => !!w && w.length > 2 && new RegExp(`[^a-z0-9]${rx(w.toLowerCase())}(?:'?s)?[^a-z0-9]`).test(q);
+
+/** Black Friday's day of November in `year` (the day after the fourth Thursday). */
+const blackFriday = (year) => 1 + ((4 - new Date(year, 10, 1).getDay() + 7) % 7) + 21 + 1;
+
+/** A thing the year records, named outright: a vendor, a place, a kind of spend, a month (or a holiday in one), a day of
+ *  the week. Never a word for a kind of thing on its own. */
+function specific(text, Y) {
+  const q = lower(text), has = hasIn(q);
+  if (/black friday|cyber monday/.test(q) && Y.spike && Y.spike.month === 10 && Y.spike.day === blackFriday(Y.year) + (/cyber/.test(q) ? 3 : 0)) return { kind: 'topic', ref: 'spike' };
+  const h = HOLIDAY.find(([re]) => re.test(q));
+  if (h) return { kind: 'month', ref: h[1] };
   const m = (Y.merchants || []).find((x) => has(x.name) || has(x.short) || (x.name.split(' ')[0].length >= 4 && has(x.name.split(' ')[0])));
   if (m) return { kind: 'vendor', ref: m.id };
   const c = (Y.countries || []).find((x) => has(x.name) || has(x.city));
   if (c) return { kind: 'country', ref: c.id };
   const k = (Y.mix || []).find((x) => x.id !== 'other' && (has(x.label) || has(x.id) || (x.id === 'saas' && has('software'))));
   if (k) return { kind: 'cat', ref: k.id };
-  // Abroad without a place named: the farthest, if that is what was asked; otherwise where most of it went.
-  if ((Y.countries || []).length && /countr|abroad|overseas|internationa|foreign|furthest|farthest/.test(q)) {
-    const cs = [...Y.countries].sort(/furthest|farthest|far away/.test(q) ? (a, b) => b.miles - a.miles : (a, b) => b.amount - a.amount);
-    return { kind: 'country', ref: cs[0].id };
-  }
-  if (/wires?\b|wired/.test(q)) return { kind: 'topic', ref: 'wires' };
-  if (/biggest (charge|purchase|payment|swipe|transaction)|largest (charge|purchase|payment|swipe)|one swipe/.test(q)) return { kind: 'topic', ref: 'charge' };
-  if (/biggest day|busiest day|best day|black friday|single day|\bspike\b/.test(q)) return { kind: 'topic', ref: 'spike' };
   // A month by its name, or the short form of one that is not also a word. (May is a word as well as a month: it
   // is the month only where it is written as one, or said as one.)
   const mo = MONTHS_LONG.findIndex((M, i) => (i === 4
@@ -411,14 +460,65 @@ function named(text, Y) {
   if (mo >= 0) return { kind: 'month', ref: mo };
   const d = DAYS_LONG.findIndex((D) => has(D));
   if (d >= 0) return { kind: 'weekday', ref: d };
-  if (/streak|in a row/.test(q)) return { kind: 'topic', ref: 'streak' };
-  if (/on slash since|joined|how long have we|years on slash|since we started/.test(q)) return { kind: 'topic', ref: 'since' };
-  if (/cash ?back|yield|came back|rewards?\b|returned/.test(q)) return { kind: 'topic', ref: 'returned' };
-  if (/agents?\b|\bapi\b|\bmcp\b|automat/.test(q)) return { kind: 'topic', ref: 'agents' };
-  if (/time (on|in) slash|hours in|logged in|sessions?\b/.test(q)) return { kind: 'topic', ref: 'weeks' };
-  if (/peak hour|time of day|what time|late at night|\bo'?clock\b|\bhours?\b/.test(q)) return { kind: 'topic', ref: 'hours' };
-  if (/\bcards?\b|issued/.test(q)) return { kind: 'topic', ref: 'cards' };
-  if (/last year|year before|growth|grew|\byoy\b|compar/.test(q)) return { kind: 'topic', ref: 'yoy' };
+  return null;
+}
+
+/** One of the year's own figures by its name ("biggest charge", "cashback"), or a kind of thing with how much of the
+ *  year's money it took ("the month we spent the most", "which country did we pay the most"): never the kind alone. */
+function figure(text, Y) {
+  const q = lower(text), T = (ref) => ({ kind: 'topic', ref });
+  if (/\bwires?\b|\bwired\b/.test(q)) return T('wires');
+  if (/(biggest|largest) (charge|purchase|payment|swipe|transaction)|one swipe/.test(q)) return T('charge');
+  if (/(biggest|busiest) day\b(?! of the week)|\bspike\b/.test(q)) return T('spike');
+  if (/\bstreak\b|in a row/.test(q)) return T('streak');
+  if (/on slash since|joined slash|years on slash|how long (have|had) we been on slash/.test(q)) return T('since');
+  if (/cash ?back|\byield\b|came back|\brewards?\b/.test(q)) return T('returned');
+  if (/agent calls|\bagents?\b|\bapi\b|\bmcp\b|automat/.test(q)) return T('agents');
+  if (/time (on|in) slash|hours in slash|logged in|signed in/.test(q)) return T('weeks');
+  if (/(peak|busiest) hour|time of day|what time|late at night|\bo'?clock\b/.test(q)) return T('hours');
+  if (/cards? (we )?issued|\bissued\b|how many cards|new cards/.test(q)) return T('cards');
+  if (/last year|year before|year over year|\byoy\b|compar|\bspen(d|ding|t)\b.*\bgr(ew|ow|owth)\b/.test(q)) return T('yoy');
+  if (/all told|in total|total spend|whole year/.test(q)) return T('year');
+  const most = /\b(most|biggest|largest|busiest|highest|top|heaviest)\b/.test(q), least = /\b(least|smallest|lowest|quietest|slowest|lightest)\b/.test(q);
+  const money = /\bspen(d|ding|t)\b|\bpa(y|id|ying)\b|\bpayments?\b|\bcost\b|\bmoney\b|\bmoved\b|\bbusiest\b|\bquietest\b/.test(q);
+  const cs = Y.countries || [];
+  if (cs.length && /countr|abroad|overseas|internationa|foreign/.test(q)) {
+    if (/furthest|farthest|far away/.test(q)) return { kind: 'country', ref: [...cs].sort((a, b) => b.miles - a.miles)[0].id };
+    if (money && (most || least)) return { kind: 'country', ref: [...cs].sort((a, b) => (least ? a.amount - b.amount : b.amount - a.amount))[0].id };
+    return null;
+  }
+  // (A vendor, or a kind of spend, is only ever as big as what was paid to it: "our biggest vendor" says enough.)
+  if (most && /\bvendors?\b|\bmerchants?\b|\bsuppliers?\b/.test(q) && (Y.merchants || [])[0]) return { kind: 'vendor', ref: Y.merchants[0].id };
+  if (most && /\bcategor|kind of spend/.test(q)) { const c = [...(Y.mix || [])].filter((x) => x.id !== 'other').sort((a, b) => b.share - a.share)[0]; return c ? { kind: 'cat', ref: c.id } : null; }
+  if (!money || !(most || least)) return null;
+  if (/day of the week|\bweekdays?\b/.test(q) && Y.daily && Y.daily.length) { const t = weekdays(Y).t; return { kind: 'weekday', ref: t.indexOf((least ? Math.min : Math.max)(...t)) }; }
+  if (/\bmonths?\b/.test(q) && Y.spendM) return { kind: 'month', ref: least ? Y.spendM.indexOf(Math.min(...Y.spendM)) : Y.peakMonth };
+  if (!most) return null;
+  if (/\bday\b/.test(q)) return T('spike');
+  if (/\bhour\b/.test(q)) return T('hours');
+  return null;
+}
+
+/** What the words are about, if it is something the year does not record: { id, label, inflow }. A name the year does
+ *  not know (someone's, a client's) counts too, with no label. Null when nothing of the kind is in them. */
+function awayFrom(text, Y) {
+  const q = lower(text);
+  const a = AWAY.find(([re]) => re.test(q));
+  if (a) return { id: a[1], label: a[1], inflow: !!a[3] };
+  const known = new Set(PLAIN);
+  const add = (s) => String(s || '').toLowerCase().split(/[^a-z0-9]+/).forEach((w) => w && known.add(w));
+  [...MONTHS_LONG, ...DAYS_LONG, 'black', 'friday', 'cyber', 'christmas', 'xmas', 'thanksgiving', 'halloween', 'valentine', 'easter', 'new', 'year', 'eve'].forEach(add);
+  (Y.merchants || []).forEach((m) => { add(m.name); add(m.short); });
+  (Y.countries || []).forEach((c) => { add(c.name); add(c.city); });
+  (Y.mix || []).forEach((c) => add(c.label));
+  // (A sentence starts with a capital, so its first word is a name only when it is someone's: "Sarah's".)
+  const toks = String(text).split(/\s+/);
+  for (let i = 0; i < toks.length; i++) {
+    const own = /[’']s\W*$/.test(toks[i]);
+    if (i === 0 ? !own : /[.!?:;]$/.test(toks[i - 1])) continue;
+    const w = toks[i].replace(/[’']s\W*$/, '').replace(/[^A-Za-z]/g, '');
+    if (/^[A-Z][a-z]+$/.test(w) && !known.has(w.toLowerCase())) return { id: '', label: '', inflow: false };
+  }
   return null;
 }
 
@@ -447,25 +547,43 @@ function tidyWords(text) {
 let offline = false;            // no model to reach here: everything is read on the device from now on
 
 /**
- * Read what was typed as a stop of one's own. Resolves { rec, stop, ways } (the record to keep, the stop it makes and
- * what else to offer), or { none: true, ways } when the year has nothing by that name. `have`: the records on the
- * ride already. `ask`: { askServer, contextOf, answerLocal } (ask.js and asklocal.js, handed in so this file does
- * not pull them in on its own).
+ * Read what was typed as a stop of one's own. Resolves one of:
+ *   { rec, stop, ways }: it names something the year records; the record to keep (with the visitor's words, typed
+ *     as a sentence), the stop it makes, and two others like it;
+ *   { away, words, mine, ways }: it is about something the year does not record (`away`: { id, label }, no label for
+ *     a name it does not know): nothing is made of it here; the visitor places it (on a month, beside one of `ways`)
+ *     with their `words`, or keeps it as `mine`, their words with no figure;
+ *   { none: true, near, words, mine, ways }: nothing by that name; `near` when `ways` are what it is nearest to.
+ * Null if it was called off. `have`: the records on the ride already. `ask`: { askServer, contextOf, answerLocal }
+ * (ask.js and asklocal.js, handed in so this file does not pull them in on its own).
  */
 export async function draft(text, Y, { have = [], signal, ask = null, server = true } = {}) {
   const raw = String(text || '').replace(/\s+/g, ' ').trim().slice(0, WORDS);
-  const words = !QUESTION.test(raw) && !/\?\s*$/.test(raw) && raw.split(' ').length >= 4 ? tidyWords(raw) : '';
-  let rec = named(raw, Y), more = [];
-  // Nothing named outright: the model on the server says what it would show for it; failing that, the device does.
-  if (!rec && ask && server && !offline) {
+  const said = !!raw && !QUESTION.test(raw) && !/\?\s*$/.test(raw);
+  const words = said && raw.split(' ').length >= 4 ? tidyWords(raw) : '';
+  const mine = said && /[a-z]/i.test(raw) ? tidyWords(raw) : '';
+  const sp = specific(raw, Y), away = awayFrom(raw, Y);
+  // Named outright, and the year has it: its own figure, under their words. (Money coming in, from a place or a
+  // vendor the year paid, is not what the year has for them: that is placed by hand.)
+  const hit = sp && !(away && away.inflow) ? sp : !away && figure(raw, Y);
+  if (hit) {
+    const full = { ...hit, ...(words ? { words } : {}) };
+    const stop = ownStop({ uid: 'draft', after: 'depart', ...full }, Y);
+    if (stop) return { rec: full, stop, ways: pick([...nextTo(hit, Y), ...leadsFrom(null, Y)], Y, have, [hit], 2) };
+  }
+  // Nothing the year records was named. What it is nearest to is offered, never put under their words for them: the
+  // model on the server says (told, if so, that the year does not record it); failing that, the device.
+  const near = sp ? [sp] : [];
+  if (ask && server && !offline) {
     const ac = new AbortController(), stop = () => ac.abort();
     const t = setTimeout(stop, PATIENCE);
     if (signal) signal.addEventListener('abort', stop, { once: true });
+    const note = away ? `\n\n(A stop of my own for the ride through ${Y.year}. The year's data does not record ${away.label || 'this'}: say so, and show only something it does record that this could sit beside.)` : '';
     try {
-      const r = await ask.askServer({ context: ask.contextOf(Y), messages: [{ role: 'user', content: raw }], signal: ac.signal });
+      const r = await ask.askServer({ context: ask.contextOf(Y), messages: [{ role: 'user', content: raw + note }], signal: ac.signal });
       for (const n of r.notes || []) {
-        if (n.t === 'show' && !rec) rec = fromShow(n.show, Y);
-        if (n.t === 'paths') more = n.items.map((p) => named(`${p.label} ${p.ask}`, Y)).filter(Boolean);
+        if (n.t === 'show') { const s = fromShow(n.show, Y); if (s) near.push(s); }
+        if (n.t === 'paths') for (const p of n.items || []) { const s = specific(`${p.label} ${p.ask}`, Y) || figure(`${p.label} ${p.ask}`, Y); if (s) near.push(s); }
       }
     } catch (err) {
       if (err && err.gone) offline = true;
@@ -475,20 +593,22 @@ export async function draft(text, Y, { have = [], signal, ask = null, server = t
     }
     if (signal && signal.aborted) return null;
   }
-  if (!rec && ask && ask.answerLocal) {
+  // (The device reads words, not what they are about: where the year does not record it, it is not asked.)
+  if (!away && near.length < 2 && ask && ask.answerLocal) {
     const A = ask.answerLocal(raw, Y);
     // (Its answer to anything it has no words for is the year in one picture: that is not a reading of the question.)
-    if (A && A.show && !A.act && !/^I can only speak/.test(A.text || '')) rec = fromShow(A.show, Y);
+    if (A && A.show && !A.act && !/^I can only speak/.test(A.text || '')) { const s = fromShow(A.show, Y); if (s) near.push(s); }
   }
-  if (!rec) return { none: true, ways: pick(leadsFrom(null, Y), Y, have) };
-  const full = { ...rec, ...(words ? { words } : {}) };
-  const stop = ownStop({ uid: 'draft', after: 'depart', ...full }, Y);
-  if (!stop) return { none: true, ways: pick(leadsFrom(null, Y), Y, have) };
-  return { rec: full, stop, ways: pick([...more, ...nextTo(rec, Y), ...leadsFrom(null, Y)], Y, have, [rec], 2) };
+  if (away) return { away, words, mine, ways: pick(near.filter((r) => r.kind !== 'month'), Y, have, [], 2) };
+  const ways = pick(near, Y, have);
+  return { none: true, near: ways.length > 0, words, mine, ways: ways.length ? ways : pick(leadsFrom(null, Y), Y, have) };
 }
 
-/** A record offered (a suggestion, a way on) as a draft, at once. */
+/** A record offered (a suggestion, a way on, a month to put something on, one's words alone) as a draft, at once. */
 export function draftOf(rec, Y, have = []) {
-  const stop = ownStop({ uid: 'draft', after: 'depart', ...rec }, Y);
-  return stop ? { rec: { kind: rec.kind, ref: rec.ref }, stop, ways: pick([...nextTo(rec, Y), ...leadsFrom(null, Y)], Y, have, [rec], 2) } : null;
+  const full = { kind: rec.kind, ref: rec.ref, ...(rec.words ? { words: rec.words } : {}) };
+  const stop = ownStop({ uid: 'draft', after: 'depart', ...full }, Y);
+  if (!stop) return null;
+  const ways = rec.kind === 'words' ? pick(leadsFrom(null, Y), Y, have, [], 2) : pick([...nextTo(rec, Y), ...leadsFrom(null, Y)], Y, have, [rec], 2);
+  return { rec: full, stop, ways };
 }

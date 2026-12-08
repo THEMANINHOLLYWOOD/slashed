@@ -404,6 +404,9 @@ export const rideOf = (Y) => {
   return new URLSearchParams(location.search).has('room') ? stops : rideFor(stops, Y, loadOwn(Y.year));
 };
 
+/** What a stop is called: its kicker, or for one of the visitor's own words, the name on its board. */
+const named = (s) => (s.kind === 'words' && s.sign ? s.sign : s.kicker);
+
 export class Journey {
   constructor(root, cb = {}) {
     this.root = root;
@@ -433,9 +436,10 @@ export class Journey {
     this.out = false;               // off the train at this stop: the lens is the visitor's and the train waits (rails.js, `foot`)
     this.idle = 0;                  // …and how long they have stood there without touching anything
     this.tweens = [];
-    // A stop of one's own, being made: what the surface is showing ('pick', 'busy', 'answer', 'none', 'mine',
-    // 'full'), the draft it shows, what it offers, the question in flight.
-    this.own = { on: false, mode: '', at: -1, draft: null, offers: [], ac: null };
+    // A stop of one's own, being made: what the surface is showing ('pick', 'busy', 'answer', 'away', 'none', 'mine',
+    // 'full'), the draft it shows, what it offers, the question in flight, and what was typed, read as nothing the
+    // year records by that name (`read`: ownstops.js `draft`, placed by hand from here).
+    this.own = { on: false, mode: '', at: -1, draft: null, offers: [], ac: null, read: null, back: null };
     root.innerHTML = `
       <div class="jy">
         <div class="ticks jy-ticks" role="tablist" aria-label="Stops"></div>
@@ -663,7 +667,7 @@ export class Journey {
   /** The row of slashes: one a stop. (A stop of one's own has a shorter one.) */
   drawTicks() {
     this.$.ticks.innerHTML = this.line.map((s, i) =>
-      `<button class="tick${s.own ? ' own' : ''}" data-act="tick" data-i="${i}" data-n="${i + 1}" role="tab" aria-label="${esc(s.own ? `Your stop: ${s.kicker}` : s.kicker)}"><i><b></b></i></button>`).join('');
+      `<button class="tick${s.own ? ' own' : ''}" data-act="tick" data-i="${i}" data-n="${i + 1}" role="tab" aria-label="${esc(s.own ? `Your stop: ${named(s)}` : s.kicker)}"><i><b></b></i></button>`).join('');
     this.fills = [...this.$.ticks.querySelectorAll('b')];
     this.mark();
   }
@@ -689,12 +693,13 @@ export class Journey {
   /**
    * The surface for a stop of one's own, at the foot of the screen while the visitor is out at a stop (riding
    * alone): what this stop suggests, and the glass to type into. It changes in place: a question goes in, the stop
-   * it would make comes up there (its name, its figure, its line) with Add, two others like it and Not this; at a
-   * stop of one's own it offers to take it off the line.
+   * it would make comes up there (its name, its figure, its line) with Add, two others like it and Not this. What
+   * the year does not record is said to be so, and placed by hand: on a month, beside what it is nearest to, or as
+   * the visitor's words alone. At a stop of one's own it offers to take it off the line.
    */
   ownOpen() {
     const O = this.own;
-    O.on = true; O.at = this.at; O.draft = null;
+    O.on = true; O.at = this.at; O.draft = null; O.read = null;
     this.$.ownIn.value = ''; this.$.ownSend.disabled = true;
     this.root.classList.add('own');
     this.ownDraw(this.line[this.at] && this.line[this.at].own ? 'mine' : 'pick');
@@ -703,31 +708,44 @@ export class Journey {
     const O = this.own;
     if (O.ac) { O.ac.abort(); O.ac = null; }
     if (!O.on && !O.mode) return;
-    O.on = false; O.draft = null; O.mode = '';
+    O.on = false; O.draft = null; O.read = null; O.mode = '';
     this.root.classList.remove('own', 'owntyping', 'ownask');
     if (document.activeElement === this.$.ownIn) this.$.ownIn.blur();
   }
   ownDraw(mode) {
     const O = this.own, $ = this.$, Y = this.Y, here = this.line[this.at];
     if (!here || !Y) return;
-    const have = this.ownHave(), full = have.length >= MAX_OWN;
-    if (full && (mode === 'pick' || mode === 'none')) mode = 'full';
+    const have = this.ownHave(), full = have.length >= MAX_OWN, R = O.read;
+    if (full && (mode === 'pick' || mode === 'none' || mode === 'away')) mode = 'full';
     O.mode = mode;
     if (mode === 'pick' || mode === 'mine') O.offers = full ? [] : suggest(here, Y, have).slice(0, mode === 'mine' ? 2 : 3);
     const opt = (o, i) => `<button type="button" class="jo-o" data-act="own-pick" data-i="${i}"><small>${esc(o.tag)}</small><span>${esc(o.label)}</span></button>`;
     const offers = () => O.offers.map(opt).join('');
+    const not = '<button type="button" class="jo-o jo-not" data-act="own-not"><span>Not this</span></button>';
+    // (What was typed, kept as it is with no figure: offered wherever the year has nothing by its name.)
+    const alone = () => (R && R.mine ? '<button type="button" class="jo-o" data-act="own-words"><small>No figure</small><span>Just your words</span></button>' : '');
     // (With all of one's own on the line, what is offered is a way to each of the others.)
-    const others = () => this.line.map((s, i) => (s.own && i !== this.at ? `<button type="button" class="jo-o" data-act="own-go" data-i="${i}"><small>Go to</small><span>${esc(s.kicker)}</span></button>` : '')).join('');
+    const others = () => this.line.map((s, i) => (s.own && i !== this.at ? `<button type="button" class="jo-o" data-act="own-go" data-i="${i}"><small>Go to</small><span>${esc(named(s))}</span></button>` : '')).join('');
     let h = '';
     if (mode === 'pick') h = `<p class="eyebrow jo-k">A stop of your own</p><div class="jo-opts">${offers()}</div>`;
     else if (mode === 'mine') {
       h = `<p class="eyebrow jo-k">Your stop</p><div class="jo-opts"><button type="button" class="jo-o jo-x" data-act="own-remove"><small>Yours</small><span>Take it off</span></button>${full ? others() : offers()}</div>`;
     } else if (mode === 'busy') h = `<p class="eyebrow jo-k">Looking through ${Y.year}</p><p class="jo-dots" role="status" aria-label="Looking"><i></i><i></i><i></i></p>`;
-    else if (mode === 'none') h = `<p class="eyebrow jo-k">Nothing in ${Y.year} by that name</p><p class="jo-line">Try a vendor, a place, a month or a day of the week.</p><div class="jo-opts">${offers()}</div>`;
-    else if (mode === 'full') h = `<p class="eyebrow jo-k">${MAX_OWN} stops of your own</p><p class="jo-line">All on the line. Take one off to add another.</p><div class="jo-opts">${others()}</div>`; else if (mode === 'answer') {
+    else if (mode === 'none') {
+      h = `<p class="eyebrow jo-k">Nothing in ${Y.year} by that name</p><p class="jo-line">${R && R.near ? 'Nearest in your year:' : 'Try a vendor, a place, a month or a day of the week.'}</p>`
+        + `<div class="jo-opts">${offers()}${alone()}</div>`;
+    } else if (mode === 'away') {
+      // Not something the year records: nothing is made of it here. They put it on a month (that month's own
+      // figure, under their words), beside what it is nearest to, or keep their words alone.
+      const label = R.away && R.away.label;
+      h = `<p class="eyebrow jo-k">${label ? `Your year doesn’t record ${esc(label)}` : `Nothing in ${Y.year} by that name`}</p><p class="jo-line">Put it on a month:</p>`
+        + `<div class="jo-months">${MONTHS.map((m, k) => `<button type="button" class="jo-mo" data-act="own-month" data-i="${k}" aria-label="${MONTHS_LONG[k]}">${esc(m)}</button>`).join('')}</div>`
+        + `<div class="jo-opts">${offers()}${alone()}${not}</div>`;
+    } else if (mode === 'full') h = `<p class="eyebrow jo-k">${MAX_OWN} stops of your own</p><p class="jo-line">All on the line. Take one off to add another.</p><div class="jo-opts">${others()}</div>`;
+    else if (mode === 'answer') {
       const st = O.draft.stop;
-      h = `<p class="eyebrow jo-k">${esc(st.kicker)}<i class="jo-after">After ${esc(here.kicker)}</i></p><p class="jo-fig">${esc(st.fmt(st.value))}</p><p class="jo-line">${esc(st.line)}</p>`
-        + `<div class="jo-opts"><button type="button" class="jo-add lg lg-pill" data-act="own-add">Add this stop</button>${offers()}<button type="button" class="jo-o jo-not" data-act="own-not"><span>Not this</span></button></div>`;
+      h = `<p class="eyebrow jo-k">${esc(st.kicker)}<i class="jo-after">After ${esc(named(here))}</i></p><p class="jo-fig">${esc(st.fmt(st.value))}</p><p class="jo-line">${esc(st.line)}</p>`
+        + `<div class="jo-opts"><button type="button" class="jo-add lg lg-pill" data-act="own-add">Add this stop</button>${offers()}${not}</div>`;
     }
     $.ownBody.innerHTML = h;
     $.ownBody.dataset.mode = mode;
@@ -738,26 +756,41 @@ export class Journey {
     // (The hint at the foot stands clear of it.)
     this.root.style.setProperty('--own-h', `${$.own.offsetHeight}px`);
   }
-  /** A press on the surface: one of what it offers, Add, Not this, Take it off, or Go to one of one's own. */
+  /**
+   * A press on the surface: one of what it offers, a month to put something on, Just your words, Add, Not this, Take
+   * it off, or Go to one of one's own. (Placed by hand, what was typed goes with it: their words, as its line.)
+   */
   ownAct(a, i) {
-    const O = this.own;
+    const O = this.own, R = O.read, Y = this.Y;
     this.idle = 0;
     if (!O.on) return;
-    if (a === 'pick') {
-      const o = O.offers[i], d = o && draftOf(o.rec, this.Y, this.ownHave());
+    const placing = (O.mode === 'away' || O.mode === 'none') && R;
+    let rec = null;
+    if (a === 'pick' && O.offers[i]) rec = { ...O.offers[i].rec, words: placing ? R.words : '' };
+    else if (a === 'month' && placing && i >= 0 && i < 12) rec = { kind: 'month', ref: i, words: R.words };
+    else if (a === 'words' && placing && R.mine) rec = { kind: 'words', ref: (R.away && R.away.id) || '', words: R.mine };
+    if (rec) {
+      const d = draftOf(rec, Y, this.ownHave());
       if (!d) return;
       if (O.ac) { O.ac.abort(); O.ac = null; }
       this.$.ownIn.value = '';
+      // (Not this, from here, goes back to the choices it was made from.)
+      O.back = placing ? O.mode : null;
       O.draft = d; O.offers = d.ways;
       this.ownDraw('answer');
     } else if (a === 'add') this.ownAdd();
-    else if (a === 'not') { O.draft = null; this.$.ownIn.value = ''; this.ownDraw(this.line[this.at].own ? 'mine' : 'pick'); }
-    else if (a === 'remove') this.ownRemove();
+    else if (a === 'not') {
+      O.draft = null; this.$.ownIn.value = '';
+      if (O.mode === 'answer' && O.back && R) { O.offers = R.ways; this.ownDraw(O.back); O.back = null; return; }
+      O.read = null; O.back = null;
+      this.ownDraw(this.line[this.at].own ? 'mine' : 'pick');
+    } else if (a === 'remove') this.ownRemove();
     else if (a === 'go' && this.line[i]) this.go(i);
   }
   /** Something typed: read as a stop (ownstops.js, `draft`; through Ask's own reading of a question). */
   async ownAsk(text) {
     const O = this.own, Y = this.Y;
+    if (!O.on) return;
     if (O.ac) O.ac.abort();
     const ac = (O.ac = new AbortController());
     if (matchMedia('(pointer: coarse)').matches) this.$.ownIn.blur();    // (the keyboard goes down: the answer is read over the picture)
@@ -769,9 +802,10 @@ export class Journey {
     } catch (_) { /* read on the device, from the names alone */ }
     const d = await draft(text, Y, { have: this.ownHave(), signal: ac.signal, ask });
     if (ac.signal.aborted || O.ac !== ac || !O.on) return;
-    O.ac = null;
-    if (!d || d.none) { O.offers = d ? d.ways : []; this.ownDraw('none'); return; }
-    O.draft = d; O.offers = d.ways;
+    O.ac = null; O.back = null;
+    if (!d) { O.read = null; O.offers = []; this.ownDraw('none'); return; }
+    if (d.away || d.none) { O.read = d; O.offers = d.ways; this.ownDraw(d.away ? 'away' : 'none'); return; }
+    O.read = null; O.draft = d; O.offers = d.ways;
     this.ownDraw('answer');
   }
   /**

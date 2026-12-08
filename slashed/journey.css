@@ -162,6 +162,16 @@
 .jo-o:active { opacity: .5; }
 @media (hover: hover) { .jo-o:hover span { color: var(--gold-hi); } }
 .jo-not span { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+/* The twelve months to put something on that the year does not record: words in a grid, six to a row (all twelve
+   in one where there is room and a pointer to aim with). */
+.jo-months { display: grid; grid-template-columns: repeat(6, auto); justify-content: start; margin: 2px 0 0 -8px; }
+.jo-mo {
+  min-width: 44px; min-height: 44px; padding: 0 8px; text-align: left; pointer-events: auto; color: var(--ink);
+  font: 400 18px/1 var(--display); letter-spacing: -.008em; transition: opacity .2s, color .2s;
+}
+.jo-mo:active { opacity: .5; }
+@media (hover: hover) { .jo-mo:hover { color: var(--gold-hi); } }
+@media (min-aspect-ratio: 9/10) and (pointer: fine) { .jo-months { grid-template-columns: repeat(12, auto); } .jo-mo { min-width: 0; min-height: 38px; padding: 0 8px; font-size: 16px; } }
 .jo-add { pointer-events: auto; color: var(--gold-hi); }
 /* Being read: three points breathing. */
 .jo-dots { display: inline-flex; gap: 5px; margin: 0; padding: 14px 0 6px; }
