@@ -34,7 +34,8 @@ const plural = (n, one, many) => `${num(n)} ${n === 1 ? one : many}`;
 // ------------------------------------------------------------------ the books, chapter by chapter
 //
 // Each returns { pill, kicker, title, sum: [{ k, v, s }], rows: [{ id, name, sub, value, bar, tag, facts, spark,
-// focus, cue }] }. `focus` is what the chapter's own words are told (as a hand on the stage would tell them);
+// focus, cue }] }. A `spark` is a row's bars: { values, label, tip(i, value) (what bar i is, said when it is
+// touched), tick(i) ({ t, major }: its letter or number under it, shown always when major) }. `focus` is what the chapter's own words are told (as a hand on the stage would tell them);
 // `cue` is what the stage is told to point at (the same values the reel's beats use).
 
 const BOOKS = {
@@ -61,7 +62,11 @@ const BOOKS = {
             { k: 'Cards issued', v: num(M.cards) },
             { k: 'Share of the year', v: pct(v / Y.spend, 1) },
           ],
-          spark: { values: M.daily, label: `Day by day, ${M.days} days` },
+          spark: {
+            values: M.daily, label: `Day by day, ${M.days} days`,
+            tip: (i, x) => `${MONTHS_LONG[m].slice(0, 3)} ${i + 1} · ${weekday(Y, Y.monthStart[m] + i)} · ${x > 0 ? usdShort(x) : 'Nothing'}`,
+            tick: (i) => ({ t: String(i + 1), major: i % 7 === 0 }),
+          },
           focus: { month: m }, cue: m,
         };
       }),
@@ -197,7 +202,11 @@ const BOOKS = {
           { k: 'Vendors there', v: num(p.vendors) },
           { k: 'Of the money abroad', v: pct(p.share) },
         ],
-        spark: { values: p.monthly, label: `Paid in ${p.months} of 12 months` },
+        spark: {
+          values: p.monthly, label: `Paid in ${p.months} of 12 months`,
+          tip: (m, x) => (x > 0 ? `${MONTHS_LONG[m]} · ${usdShort(x)} · ${pct(x / Math.max(1, p.amount))} of the year` : `${MONTHS_LONG[m]} · Nothing paid`),
+          tick: (m) => ({ t: MONTHS_LONG[m][0], major: true }),
+        },
         focus: { place: p, dive: true }, cue: p.id,
         pin: { k: p.city, v: usdShort(p.amount) },
       })),
@@ -324,6 +333,109 @@ export class Dive {
       }
     });
     window.addEventListener('resize', () => { if (this.open) this.makeRoom(); }, { passive: true });
+    this.bindSparks();
+  }
+
+  /**
+   * A row's bars, to look through: a cursor over them or a finger drawn across lights the bar under it (the others
+   * dim) and the line above says what it is ("March · $9.4K · 9% of the year"); let go and it goes back to the
+   * whole. A tap (or a click) holds a bar; a tap on the one held, or anywhere else, lets go. With the bars focused
+   * the arrow keys walk them (Home, End; Esc lets go). Up and down stay the page's: a finger moving up the sheet
+   * still scrolls it (touch-action in dive.css), and only a sideways one scrubs.
+   */
+  bindSparks() {
+    const R = this.$.rows;
+    const at = (sp, x) => {
+      const b = sp.getBoundingClientRect(), n = sp.children.length;
+      return Math.max(0, Math.min(n - 1, Math.floor(((x - b.left) / Math.max(1, b.width)) * n)));
+    };
+    const rest = (sp) => this.lit(sp, sp._pin != null ? sp._pin : -1);
+    let drag = null;
+    R.addEventListener('pointerdown', (e) => {
+      const sp = e.target.closest('.spark');
+      if (!sp || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      drag = { sp, id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+      this.lit(sp, at(sp, e.clientX));
+    });
+    R.addEventListener('pointermove', (e) => {
+      if (drag && e.pointerId === drag.id) {
+        if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 8) drag.moved = true;
+        this.lit(drag.sp, at(drag.sp, e.clientX));
+        return;
+      }
+      const sp = e.pointerType === 'mouse' && e.target.closest('.spark');
+      if (sp) this.lit(sp, at(sp, e.clientX));
+    }, { passive: true });
+    const up = (e, cancel) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const { sp, moved, t } = drag;
+      drag = null;
+      if (!cancel && !moved && performance.now() - t < 500) {
+        const i = at(sp, e.clientX);
+        this.hold(sp, sp._pin === i ? null : i);
+        // A cursor still over the bars keeps showing the one under it once the hold is let go.
+        if (sp._pin == null && e.pointerType === 'mouse') this.lit(sp, i);
+      } else if (e.pointerType !== 'mouse' || cancel) rest(sp);
+    };
+    R.addEventListener('pointerup', (e) => up(e, false));
+    R.addEventListener('pointercancel', (e) => up(e, true));
+    R.addEventListener('pointerout', (e) => {
+      const sp = e.pointerType === 'mouse' && e.target.closest('.spark');
+      if (sp && !sp.contains(e.relatedTarget) && !(drag && drag.sp === sp)) rest(sp);
+    });
+    // A tap anywhere else lets go of a held bar.
+    document.addEventListener('pointerdown', (e) => {
+      if (!this.open) return;
+      R.querySelectorAll('.dr-spark.held .spark').forEach((sp) => { if (!sp.contains(e.target)) this.hold(sp, null); });
+    }, true);
+    R.addEventListener('keydown', (e) => {
+      const sp = e.target.closest && e.target.closest('.spark');
+      if (!sp || e.metaKey || e.ctrlKey || e.altKey) return;
+      const n = sp.children.length, cur = sp._i >= 0 ? sp._i : -1;
+      let i = null;
+      if (e.key === 'ArrowRight') i = cur < 0 ? 0 : Math.min(n - 1, cur + 1);
+      else if (e.key === 'ArrowLeft') i = cur < 0 ? n - 1 : Math.max(0, cur - 1);
+      else if (e.key === 'Home') i = 0;
+      else if (e.key === 'End') i = n - 1;
+      else if (e.key === 'Escape' && sp._pin != null) { e.preventDefault(); e.stopPropagation(); this.hold(sp, null); return; }
+      if (i == null) return;
+      e.preventDefault();
+      e.stopPropagation();
+      this.hold(sp, i);
+    });
+    R.addEventListener('focusout', (e) => {
+      const sp = e.target.closest && e.target.closest('.spark');
+      if (sp && sp._pin != null && !sp.contains(e.relatedTarget)) this.hold(sp, null);
+    });
+  }
+
+  /** Hold bar `i` of a row's bars lit (null: let go, back to the whole). */
+  hold(sp, i) {
+    sp._pin = i;
+    sp.parentElement.classList.toggle('held', i != null);
+    this.lit(sp, i != null ? i : -1);
+  }
+
+  /** Light bar `i` (-1: none) and say what it is in the line above the bars, in place of what they are of. */
+  lit(sp, i) {
+    const was = sp._i != null ? sp._i : -1;
+    if (was === i) return;
+    const box = sp.parentElement, bars = sp.children, ticks = box.querySelector('.spark-x').children;
+    if (was >= 0) { bars[was].classList.remove('on'); ticks[was].classList.remove('on'); }
+    sp._i = i;
+    box.classList.toggle('live', i >= 0);
+    if (i < 0) { sp.removeAttribute('aria-valuenow'); sp.removeAttribute('aria-valuetext'); return; }   // (the words stay as they fade)
+    bars[i].classList.add('on');
+    ticks[i].classList.add('on');
+    const s = this.sparkOf(sp), text = s && s.tip ? s.tip(i, s.values[i]) : '';
+    box.querySelector('.sk-m').textContent = text;
+    sp.setAttribute('aria-valuenow', String(i + 1));
+    sp.setAttribute('aria-valuetext', text);
+  }
+
+  sparkOf(sp) {
+    const li = sp.closest('.dive-row'), r = this.books && li && this.books.rows[Number(li.dataset.k)];
+    return r ? r.spark : null;
   }
 
   /** A new chapter is up (or the index, `c` null): find its books (the menu names them), and shut what was open. */
@@ -384,8 +496,13 @@ export class Dive {
       ? `<dl class="dr-facts">${r.facts.map((f) => `<div><dt>${esc(f.k)}</dt><dd>${esc(f.v)}${f.s ? `<small>${esc(f.s)}</small>` : ''}</dd></div>`).join('')}</dl>` : '';
     let spark = '';
     if (r.spark) {
-      const mx = Math.max(...r.spark.values) || 1;
-      spark = `<div class="dr-spark"><p class="dr-spark-k">${esc(r.spark.label)}</p><div class="spark">${r.spark.values.map((v) => `<i style="--h:${(v / mx).toFixed(3)}"></i>`).join('')}</div></div>`;
+      // The bars answer a finger, a cursor and the arrow keys (bindSparks); under them, what each one is.
+      const V = r.spark.values, mx = Math.max(...V) || 1, n = V.length, tick = r.spark.tick || (() => ({ t: '', major: false }));
+      spark = `<div class="dr-spark${n > 16 ? ' dense' : ''}" style="--n:${n};--st:${n > 16 ? 12 : 32}ms;--gap:${n > 16 ? 2 : 4}px">
+        <p class="dr-spark-k"><span class="sk-y">${esc(r.spark.label)}</span><span class="sk-m" aria-hidden="true"></span></p>
+        <div class="spark" tabindex="-1" role="slider" aria-label="${esc(r.spark.label)}" aria-valuemin="1" aria-valuemax="${n}">${V.map((v, i) => `<i style="--h:${(v / mx).toFixed(3)};--j:${i}"></i>`).join('')}</div>
+        <div class="spark-x" aria-hidden="true">${V.map((_, i) => { const t = tick(i); return `<span${t.major ? ' class="mj"' : ''}>${esc(t.t)}</span>`; }).join('')}</div>
+      </div>`;
     }
     const more = facts || spark ? `<div class="dr-more"><div>${spark}${facts}</div></div>` : '';
     return `<li class="dive-row${more ? ' has-more' : ''}" data-k="${k}" style="--i:${Math.min(k, 14)}">
@@ -408,6 +525,10 @@ export class Dive {
     this.$.rows.querySelectorAll('.dive-row').forEach((li, i) => {
       li.classList.toggle('on', i === this.k);
       li.firstElementChild.setAttribute('aria-expanded', String(i === this.k));
+      const sp = li.querySelector('.spark');
+      if (!sp) return;
+      sp.tabIndex = i === this.k ? 0 : -1;
+      if (i !== this.k) this.hold(sp, null);
     });
     if (off) {
       const b = S.beats && S.beats[S.beatK];

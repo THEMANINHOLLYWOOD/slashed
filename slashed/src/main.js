@@ -23,6 +23,7 @@ import { Ask } from './ask.js';
 // Flight: the plane in the flat Spatial preview (fly.js, flight.js, flight.css). Remove the lines marked "flight".
 import { wireFlight } from './fly.js';
 import { Lens } from './lens.js';
+import { keepViewport } from './viewport.js';
 // Liquid glass on the controls. Delete this one line to go back to plain type (see glass.css).
 import './glass.js';
 
@@ -143,6 +144,10 @@ const journey = new Journey($('#journey'), {
 // Party and Story reach the rest of the year from the slash menu too.
 party.cb.onReel = () => startReel();
 party.cb.onStory = () => showJourney();
+
+// After a phone's keyboard (the party chat, Ask, a name) the page is put back where it belongs, and the canvases take
+// the size of the screen again (src/viewport.js): otherwise Safari can leave the bottom of the screen black.
+keepViewport({ onSize: () => { if (stage) stage.resize(); blade.resize(); party.fx.size(); } });
 
 // The one control on the reel, Story and the party: a slash in the top-right corner (src/menu.js).
 const menu = new Menu($('#app'));

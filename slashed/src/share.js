@@ -26,6 +26,10 @@ export const GOLD = '#dde2ea';   // the accent: silver now (the name is kept so 
 // The shared links that have a page of their own (written by dev/pages.py, pictures by dev/og.js): what such a
 // link shows when it is pasted is that page's picture, the party's, the type's or the chapter's. Anything not
 // listed here goes out as the site itself, so a new chapter never sends anyone to a page that is not there.
+// What a party says when it is shared: the night it was, then how you did. (The poster's headline and the words
+// that go with it.)
+const SLASHED = 'Yeah, we slashed last night.';
+
 const PAGES = {
   t: ['globetrotter', 'admachine', 'saas', 'nightshift', 'rocket', 'operator'],
   c: ['volume', 'spike', 'issued', 'vendors', 'mix', 'clock', 'map', 'agents', 'hours', 'field', 'twin', 'thanks', 'returned'],
@@ -412,16 +416,23 @@ export function renderPartyPoster(f, fmt, env = {}) {
   const foot = tall ? H - 84 : H - 48;
   footer(g, W, H, M, f, tall ? 22 : 18, foot);
 
-  // From the bottom up: the titles, the score over them, and the cards take what is left.
+  // From the bottom up: the titles, how you did over them, the night it was over that, and the cards take what is
+  // left. "Yeah, we slashed / last night." takes two lines on the tall poster and one across the square.
   const top = tall ? partyList(g, f.rows, M, foot - 86, inner) : partyGrid(g, f.rows, M, foot - 58, inner);
-  const hs = fit(g, f.head, inner, tall ? 150 : 104, 400, SERIF, 'italic');
-  const headTop = top - (tall ? 60 : 38) - hs;
+  const ss = tall ? 34 : 26, subTop = top - (tall ? 56 : 34) - ss;
+  g.textAlign = 'left'; g.textBaseline = 'top';
+  font(g, 400, ss, SANS);
+  g.fillStyle = INK2;
+  g.fillText(f.head, M, subTop);
+  const lines = tall ? ['Yeah, we slashed', 'last night.'] : [SLASHED];
+  const hs = Math.min(...lines.map((l) => fit(g, l, inner, tall ? 132 : 84, 400, SERIF, 'italic'))), lh = hs * 1.02;
+  const headTop = subTop - (tall ? 26 : 18) - lh * lines.length;
   g.save();
   g.textAlign = 'left'; g.textBaseline = 'top';
   font(g, 400, hs, SERIF, 'italic');
   g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = hs * 0.16; g.shadowOffsetY = hs * 0.03;
   g.fillStyle = GOLD;
-  g.fillText(f.head, M - hs * 0.02, headTop);
+  lines.forEach((l, i) => g.fillText(l, M - hs * 0.02, headTop + i * lh));
   g.restore();
   const ks = tall ? 25 : 21, kTop = headTop - (tall ? 28 : 20) - ks;
   g.textAlign = 'left'; g.textBaseline = 'top';
@@ -460,7 +471,7 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
   const rg = !ch && !party && ring && ring.stage ? { L: null } : null;
   const formats = loop || ch || rg ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
   const stem = `slashed-${facts.year}-${party ? 'party' : ch ? ch.spec.id : facts.type}`;
-  const caption = party ? party.caption : ch
+  const caption = party ? `${SLASHED} ${party.head} #Slashed${facts.year}` : ch
     ? ch.spec.caption || `${ch.spec.kicker}: ${ch.spec.big}. My ${facts.year} on Slash. #Slashed${facts.year}`
     : `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}`;
   const site = shareLink({ party: !!party, chapter: ch ? ch.spec.link || ch.spec.id : null, type: facts.type });

@@ -66,6 +66,8 @@ svg { flex: none; }
 /* ------------------------------------------------------------------ layers */
 
 #dunes, #stage { position: fixed; inset: 0; width: 100%; height: 100%; }
+/* Safari kept the short height it had while a keyboard was up (src/viewport.js): the layers take what can be seen. */
+html.vp-fix body, html.vp-fix #dunes, html.vp-fix #stage, html.vp-fix #blade, html.vp-fix #app { bottom: auto; height: var(--app-h, 100%); }
 #dunes { z-index: 0; }
 #dunes.no-gl {
   background:
