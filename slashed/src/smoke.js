@@ -59,11 +59,17 @@ void main() {
   gl_FragColor = vec4(uCol, a);
 }`;
 
+/** A trail's i-th point, oldest first, and past its points the head (where its emitter is this frame). */
+const nth = (T, i) => (i < T.n ? T.pts[(T.s + i) % CAP] : T.head);
+
 export class Smoke {
   constructor(parent, trails, { reduced = false } = {}) {
     this.n = trails;
     this.reduced = reduced;
-    this.trails = Array.from({ length: trails }, () => ({ pts: [], on: false, head: null }));
+    // Each trail's points are a ring of CAP kept in place (`s` the oldest, `n` how many), and `head` is where its
+    // emitter is this frame: nothing is made after this, frame to frame.
+    const pt = () => ({ x: 0, y: 0, z: 0, t: 0, k: 0 });
+    this.trails = Array.from({ length: trails }, () => ({ pts: Array.from({ length: CAP }, pt), s: 0, n: 0, on: false, head: pt(), has: false }));
     const V = trails * (CAP + 1) * 2;
     this.pos = new Float32Array(V * 3); this.dir = new Float32Array(V * 3);
     this.t = new Float32Array(V).fill(-1e4); this.k = new Float32Array(V);
@@ -86,7 +92,8 @@ export class Smoke {
         uW0: { value: 0.05 }, uW1: { value: reduced ? 0.07 : 0.42 },
       },
       vertexShader: VERT, fragmentShader: FRAG,
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      // (one pass, both faces: a flat ribbon has no back to draw first)
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
     });
     this.mesh = new THREE.Mesh(g, this.mat);
     this.mesh.frustumCulled = false;
@@ -97,16 +104,18 @@ export class Smoke {
   }
 
   puff(i, x, y, z, k = 0.5) {
-    const T = this.trails[i], P = T.pts, last = P[P.length - 1];
-    T.on = true;
-    T.head = { x, y, z, t: this.now, k };
+    const T = this.trails[i], P = T.pts, last = T.n ? P[(T.s + T.n - 1) % CAP] : null, h = T.head;
+    T.on = T.has = true;
+    h.x = x; h.y = y; h.z = z; h.t = this.now; h.k = k;
     if (!last || this.now - last.t >= EVERY || (x - last.x) ** 2 + (y - last.y) ** 2 + (z - last.z) ** 2 >= SPACE * SPACE) {
-      P.push({ x, y, z, t: this.now, k });
-      if (P.length > CAP) P.shift();
+      if (T.n === CAP) { T.s = (T.s + 1) % CAP; T.n--; }
+      const q = P[(T.s + T.n) % CAP];
+      q.x = x; q.y = y; q.z = z; q.t = this.now; q.k = k;
+      T.n++;
     }
   }
 
-  stop(i) { const T = this.trails[i]; T.on = false; T.head = null; }
+  stop(i) { const T = this.trails[i]; T.on = false; T.has = false; }
 
   step(t) {
     this.now = t;
@@ -115,18 +124,18 @@ export class Smoke {
     for (let j = 0; j < this.n; j++) {
       const T = this.trails[j];
       // What is still to be seen: the points younger than a trail's life, and where the emitter is now.
-      while (T.pts.length && t - T.pts[0].t > life) T.pts.shift();
-      const list = T.head ? [...T.pts, T.head] : T.pts;
+      while (T.n && t - T.pts[T.s].t > life) { T.s = (T.s + 1) % CAP; T.n--; }
+      // (The points in order, oldest first, then the head: the i-th of them.)
       const base = j * (CAP + 1) * 2;
-      const n = Math.min(list.length, CAP + 1);
+      const n = Math.min(T.n + (T.has ? 1 : 0), CAP + 1);
       for (let i = 0; i < CAP + 1; i++) {
-        const q = list[Math.min(i, n - 1)];
+        const q = n ? nth(T, Math.min(i, n - 1)) : null;
         for (let s = 0; s < 2; s++) {
           const v = base + i * 2 + s, o = v * 3;
           if (!q) { this.t[v] = -1e4; continue; }
           pos[o] = q.x; pos[o + 1] = q.y; pos[o + 2] = q.z;
           // Along the trail here: from the point before to the point after.
-          const a = list[Math.max(0, Math.min(i, n - 1) - 1)], b = list[Math.min(n - 1, i + 1)];
+          const a = nth(T, Math.max(0, Math.min(i, n - 1) - 1)), b = nth(T, Math.min(n - 1, i + 1));
           dir[o] = b.x - a.x; dir[o + 1] = b.y - a.y; dir[o + 2] = b.z - a.z;
           // (Past the last real point the strip folds onto it, unseen.)
           this.t[v] = i < n ? q.t : -1e4;
@@ -139,7 +148,7 @@ export class Smoke {
   }
 
   clear() {
-    for (const T of this.trails) { T.pts.length = 0; T.on = false; T.head = null; }
+    for (const T of this.trails) { T.s = T.n = 0; T.on = T.has = false; }
     this.t.fill(-1e4);
     this.mesh.geometry.attributes.aT.needsUpdate = true;
   }

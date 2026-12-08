@@ -373,7 +373,7 @@ export class Water {
     fg.setIndex(fi);
     fg.computeBoundingSphere();
     this.fu = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: { value: 0 }, uFlow: { value: flow } }]);
-    this.fmat = new THREE.ShaderMaterial({ uniforms: this.fu, vertexShader: F_VERT, fragmentShader: F_FRAG, fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    this.fmat = new THREE.ShaderMaterial({ uniforms: this.fu, vertexShader: F_VERT, fragmentShader: F_FRAG, fog: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
     this.falls = new THREE.Mesh(fg, this.fmat);
     this.falls.renderOrder = 3;
     parent.add(this.falls);

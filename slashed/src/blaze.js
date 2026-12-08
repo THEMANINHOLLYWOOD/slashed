@@ -285,19 +285,21 @@ export class Scorch {
     this.age[i] = 0; this.seed[i] = Math.random();
     this.mesh.geometry.attributes.aSeed.needsUpdate = true;
     this.mesh.count = Math.max(this.mesh.count, i + 1);
+    this.mesh.visible = true;
   }
 
   step(dt) {
-    let any = false;
+    let any = false, live = false;
     for (let i = 0; i < this.mesh.count; i++) {
       if (this.age[i] >= this.life) { if (this.a[i] !== 0) { this.a[i] = 0; any = true; } continue; }
       this.age[i] += dt;
       this.a[i] = Math.pow(Math.max(0, 1 - this.age[i] / this.life), 0.7);
-      any = true;
+      any = live = true;
     }
     if (any) this.mesh.geometry.attributes.aA.needsUpdate = true;
+    this.mesh.visible = live;                                              // (no mark left: nothing drawn)
   }
 
-  clear() { this.age.fill(99); this.a.fill(0); this.mesh.count = 0; this.next = 0; this.mesh.geometry.attributes.aA.needsUpdate = true; }
+  clear() { this.age.fill(99); this.a.fill(0); this.mesh.count = 0; this.next = 0; this.mesh.visible = false; this.mesh.geometry.attributes.aA.needsUpdate = true; }
 }
 const Q2 = new THREE.Quaternion();

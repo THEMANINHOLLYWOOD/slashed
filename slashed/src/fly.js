@@ -50,6 +50,7 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
       on = true;
       F.show(year());
       try { await stage.renderer.compileAsync(stage.scene, stage.camera); } catch (_) { /* it compiles as it draws instead */ }
+      if (F.warm) F.warm(stage);                  // (and what is hidden for now sent to the GPU too, in the dark)
       await frames(3);
     } catch (err) {
       console.warn('[slashed] could not take off:', err);

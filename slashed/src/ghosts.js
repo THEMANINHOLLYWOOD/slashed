@@ -99,8 +99,11 @@ function localBox(obj) {
   return out;
 }
 
-/** Where box `b` (in the space of matrix `m`) lands on screen, in CSS pixels [x0, y0, x1, y1]; null if behind the lens. */
-function rectOf(b, m, cam, W, H) {
+/**
+ * Where box `b` (in the space of matrix `m`) lands on screen, in CSS pixels [x0, y0, x1, y1], written into `out`;
+ * null if behind the lens.
+ */
+function rectOf(b, m, cam, W, H, out) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (let k = 0; k < 8; k++) {
     v1.set(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z).applyMatrix4(m).project(cam);
@@ -108,7 +111,14 @@ function rectOf(b, m, cam, W, H) {
     const x = (v1.x * 0.5 + 0.5) * W, y = (-v1.y * 0.5 + 0.5) * H;
     x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
   }
-  return [x0, y0, x1, y1];
+  out[0] = x0; out[1] = y0; out[2] = x1; out[3] = y1;
+  return out;
+}
+const byDist = (p, q) => p.dist - q.dist;
+
+/** A flyer appearing or folding away: a spark where it is. */
+function sparkAt(K, p, n) {
+  for (let k = 0; k < n; k++) K.fire.spark(p.x, p.y, p.z, (Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 2, (Math.random() - 0.5) * 2.4, 0.7 + Math.random() * 0.5, 0.16);
 }
 /** How far apart two screen rects are, in margins (`px` across, `py` up and down): 1 = by the margin, ≤ 0 = touching. */
 const apart = (r, b, px, py) => Math.max((b[0] - r[2]) / px, (r[0] - b[2]) / px, (b[1] - r[3]) / py, (r[1] - b[3]) / py);
@@ -201,7 +211,7 @@ function tag(name, lines) {
   const said = new THREE.Sprite(mk(tLine)), named = new THREE.Sprite(mk(tName)), along = new THREE.Sprite(mk(tWith));
   for (const s of [said, named, along]) { s.renderOrder = 990; s.center.set(0.5, 0); s.frustumCulled = false; }
   const T = {
-    line: said, name: named, with: along, w: W / SCALE, h: H / SCALE, nw: nw / SCALE + 8, maps: [tLine, tName, tWith],
+    line: said, name: named, with: along, sprites: [said, named, along], w: W / SCALE, h: H / SCALE, nw: nw / SCALE + 8, maps: [tLine, tName, tWith],
     lines, k: 0, lw: 0, ww: ww / SCALE + 8,
     /** Line `k` of theirs on the line's sheet, for their next turn. */
     say(k) { T.k = k; tLine.paint(words(lines[k] || '')); T.lw = Math.max(widths[k] || 0, ww) / SCALE + 8; },
@@ -227,15 +237,20 @@ export function makeGhosts(K, S) {
     g.visible = false;
     root.add(g);
     const box = localBox(g).expandByScalar(0.04);
-    return {
+    const H = {
       ...slot, i, g, w, prop, mat, box, mid: box.getCenter(new THREE.Vector3()),
       p: new THREE.Vector3(), c: new THREE.Vector3(), base: new THREE.Vector3(), av: new THREE.Vector3(), avV: new THREE.Vector3(),
       up: 0, say: 0, show: 0, agent: null, T: null, on: false,
+      // (where it and its words are on screen, written in place each frame: nothing made new as it flies)
+      rFigA: [0, 0, 0, 0], rName: [0, 0, 0, 0], rLine: [0, 0, 0, 0], placed: false, tag: { agent: null, x: 0, y: 0, r: [0, 0, 0, 0] },
     };
+    H.wName = { H, r: H.rName }; H.wLine = { H, r: H.rLine };
+    return H;
   });
   K.root.add(root);
   return {
     root, pool, list: [], ph: 0, th: 0, t: 0, k: 1, planeBox: null, agentsV: -1, tags: [],
+    order: [], words: [], planeA: [0, 0, 0, 0], ringRA: [0, 0, 0, 0],
     A: { p: new THREE.Vector3(), v: new THREE.Vector3(), psi: 0, lead: 0, turn: 0 },
     slot: new THREE.Vector3(), slotVel: new THREE.Vector3(), slotFor: null, holdH: null, holdP: 0, ring: { H: null, p: 0, a: 0 },
   };
@@ -245,7 +260,7 @@ export function makeGhosts(K, S) {
 function fresh(H, t0) {
   H.up = 0; H.say = 0; H.show = 0; H.clear = 1; H.lineClear = 0; H.ls = 0; H.held = 0; H.withA = 0; H.lift = 0; H.o = 0;
   H.sparked = false; H.folded = false; H.leaving = false; H.t0 = t0; H.g.visible = false; H.av.set(0, 0, 0); H.avV.set(0, 0, 0);
-  H.rFig = null; H.rName = H.rLine = null; H.wake = 0;
+  H.rFig = null; H.placed = false; H.wake = 0;
 }
 
 /** Take-off: the formation stands round the plane where it starts, and each flyer gathers out of a spark. */
@@ -428,19 +443,18 @@ export function stepGhosts(G, S, F, dt) {
     // and from the guns' line while they fire, moving off to its own side.
     const mx = B.x + fA.x * -H.mid.z, my = B.y + H.mid.y, mz = B.z + fA.z * -H.mid.z;
     const want = v2.set(0, 0, 0);
-    const push = (p1, room) => {
+    for (let k = 0, n = firing ? 2 : 1; k < n; k++) {
+      const p1 = k ? gun1 : near1, room = k ? 1.5 : CLEAR;
       const q = nearestOn(v3.set(mx, my, mz), near0, p1, v4);
       const d = v3.sub(q);                                         // from the line to the flyer
       d.addScaledVector(fw, -d.dot(fw));
       const dist = d.length(), need = room - dist;
-      if (need <= 0) return;
+      if (need <= 0) continue;
       // (Right on the line: off to its own side of the formation, and a little up.)
       const side = Math.sign(a[0]) || 1;
       const dir = dist > 0.25 ? d.multiplyScalar(1 / dist) : d.set(c * side, 0.4, -s * side).normalize();
       if (need * 1.1 > want.length()) want.copy(dir).multiplyScalar(need * 1.1);
-    };
-    push(near1, CLEAR);
-    if (firing) push(gun1, 1.5);
+    }
     // (A critically damped spring: it moves off smoothly, and comes back once the plane has gone by.)
     H.avV.addScaledVector(v3.copy(want).sub(H.av).multiplyScalar(SPRING * SPRING).addScaledVector(H.avV, -2 * SPRING), dt);
     H.av.addScaledVector(H.avV, dt);
@@ -500,9 +514,8 @@ export function stepGhosts(G, S, F, dt) {
     // Appear: a spark where its place is, then the plane in lines grows out of it; put away, it folds back into one.
     if (H.leaving) H.up = Math.max(0, H.up - dt / FOLD);
     else H.up = Math.min(1, H.up + dt / GROW * (G.t > H.t0 ? 1 : 0));
-    const spark = (n) => { for (let k = 0; k < n; k++) K.fire.spark(H.p.x, H.p.y, H.p.z, (Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 2, (Math.random() - 0.5) * 2.4, 0.7 + Math.random() * 0.5, 0.16); };
-    if (!H.sparked && H.up > 0) { H.sparked = true; spark(18); }
-    if (H.leaving && !H.folded && H.up < 0.12) { H.folded = true; spark(14); }
+    if (!H.sparked && H.up > 0) { H.sparked = true; sparkAt(K, H.p, 18); }
+    if (H.leaving && !H.folded && H.up < 0.12) { H.folded = true; sparkAt(K, H.p, 14); }
     const u = smooth(0, 1, H.up);
     H.u = u;
     H.g.visible = u > 0.002;
@@ -515,7 +528,7 @@ export function stepGhosts(G, S, F, dt) {
     // Where the figure itself is on screen (what the others' words keep off). Swung out to the frame's edge (in a hard
     // turn, or with the plane beside one of them at the far side), a flyer fades there instead of being cut by the edge,
     // and comes back into the picture the same way.
-    H.rFig = u > 0.05 ? rectOf(H.box, H.g.matrixWorld, S.camera, W, Hh) : null;
+    H.rFig = u > 0.05 ? rectOf(H.box, H.g.matrixWorld, S.camera, W, Hh, H.rFigA) : null;
     const rc = H.rFig;
     H.edge = rc ? smooth(-6, 30, Math.min(rc[0], W - rc[2], rc[1], Hh - rc[3])) : 0;
     H.mat.opacity = 0.85 * u * H.edge;
@@ -561,7 +574,8 @@ export function stepGhosts(G, S, F, dt) {
   if (R.H && R.H.rFig) {
     const q = R.H.rFig, rx = (q[0] + q[2]) / 2, ry = (q[1] + q[3]) / 2;
     const rad = Math.max(16, 0.5 * Math.hypot(q[2] - q[0], q[3] - q[1]) + 6);
-    ringR = [rx - rad, ry - rad, rx + rad, ry + rad];
+    ringR = G.ringRA;
+    ringR[0] = rx - rad; ringR[1] = ry - rad; ringR[2] = rx + rad; ringR[3] = ry + rad;
     if (F.hud && F.hud.hold) F.hud.hold(rx, ry, rad, R.p, R.a);
   } else if (F.hud && F.hud.hold) F.hud.hold(0, 0, 0, 0, 0);
 
@@ -581,11 +595,13 @@ export function stepGhosts(G, S, F, dt) {
     const sx = (v1.x * 0.5 + 0.5) * W, sy = (-v1.y * 0.5 + 0.5) * Hh, behind = v1.z > 1;
     // (A line near a side of the frame slides in to stay on it, still over its name.)
     const lx = clamp(sx, T.lw / 2 + 18, W - T.lw / 2 - 18);
-    H.rName = [sx - T.nw / 2, sy - 13, sx + T.nw / 2, sy];
-    H.rLine = [lx - T.lw / 2, sy - TAG_H, lx + T.lw / 2, sy - 15];
+    const rn = H.rName, rl = H.rLine;
+    rn[0] = sx - T.nw / 2; rn[1] = sy - 13; rn[2] = sx + T.nw / 2; rn[3] = sy;
+    rl[0] = lx - T.lw / 2; rl[1] = sy - TAG_H; rl[2] = lx + T.lw / 2; rl[3] = sy - 15;
+    H.placed = true;
     H.roomName = behind ? 0 : roomFor(H.rName);
     H.roomLine = behind ? 0 : roomFor(H.rLine);
-    for (const sprite of [T.line, T.name, T.with]) sprite.scale.set(T.w * per, T.h * per, 1);
+    for (const sprite of T.sprites) sprite.scale.set(T.w * per, T.h * per, 1);
     T.name.position.copy(v2);
     T.line.position.copy(v2).addScaledVector(right, (lx - sx) * per);
     T.with.position.copy(T.line.position);
@@ -596,7 +612,10 @@ export function stepGhosts(G, S, F, dt) {
   // placed, and gives way (softly, with room to fade before they meet) where it would not. Names first, nearest
   // first; a line only where it is clear of all of that.
   if (!G.planeBox) G.planeBox = localBox(K.plane.g);
-  const plane = rectOf(G.planeBox, K.plane.g.matrixWorld, S.camera, W, Hh);
+  // (Out of the plane, what the lens is on is the pilot under the canopy: words keep off that instead.     chute)
+  const CH = F.bail && K.chute && K.chute.box ? K.chute : null;
+  if (CH) CH.rig.updateMatrix();                                           // (the map's root stands at the origin)
+  const plane = CH ? rectOf(CH.box, CH.rig.matrix, S.camera, W, Hh, G.planeA) : rectOf(G.planeBox, K.plane.g.matrixWorld, S.camera, W, Hh, G.planeA);
   G.planeRect = plane;                                                     // (portals.js keeps its names off it too)
   // How clear words at `r` are of all that: 1 or more, by the whole margin (24 × 10 px from other words, 14 × 9 from a
   // flyer or the plane); 0 or less, touching. What has given way waits for more than the margin to come back (no
@@ -609,20 +628,24 @@ export function stepGhosts(G, S, F, dt) {
     for (const o of G.list) if (o !== H && o.rFig) k = Math.min(k, apart(rc, o.rFig, 14, 9));
     return k;
   };
-  const words = [];
+  const words = G.words, order = G.order;
+  words.length = 0;
   // (A portal's name has the say over theirs: theirs give way to it, last frame's place for it is near enough.) (portals)
   if (F.portalWords) for (const w of F.portalWords) words.push(w);
-  for (const H of G.list.slice().sort((p, q) => p.dist - q.dist)) {
+  order.length = 0;
+  for (const H of G.list) order.push(H);
+  order.sort(byDist);
+  for (const H of order) {
     const k = roomAmong(H, H.rName, words), hit = k < (H.clear < 0.5 ? 2 : 1.3);
     H.clear = lerp(H.clear ?? 1, hit ? 0 : 1, damp(hit ? 16 : 6, dt));
     H.show = lerp(H.show, H.roomName * H.u * (busy ? 0 : 1), damp(6, dt));
     H.o = H.show * H.clear * H.roomName * smooth(0.1, 0.9, k) * H.edge; // (room as it is now: never past an edge; nor its flyer)
     H.named = !hit && H.o > 0.6;
-    if (H.o > 0.02) words.push({ H, r: H.rName });
+    if (H.o > 0.02) words.push(H.wName);
   }
   // A line may be said where its name is up and the line has the frame to itself (the line still going out from
   // whoever spoke last counts as in the way).
-  for (const H of G.list) if (H.ls > 0.01) words.push({ H, r: H.rLine });
+  for (const H of G.list) if (H.ls > 0.01) words.push(H.wLine);
   for (const H of G.list) {
     H.cLine = roomAmong(H, H.rLine, words);
     H.free = H.named && H.roomLine >= 0.99 && H.cLine >= ((H.lineClear ?? 0) < 0.5 ? 2 : 1.3);
@@ -660,6 +683,7 @@ export function stepGhosts(G, S, F, dt) {
     H.T.name.material.opacity = H.o;
     H.T.line.material.opacity = H.o * H.ls * (1 - H.withA);
     H.T.with.material.opacity = H.o * H.ls * H.withA;
+    for (const sp of H.T.sprites) sp.visible = sp.material.opacity > 0.003;   // (a sheet not showing is not drawn)
   }
 
   // Put away and folded: its place is free again.
@@ -681,9 +705,12 @@ export function stepGhosts(G, S, F, dt) {
   const tags = G.tags;
   tags.length = 0;
   for (const H of G.list) {
-    if (H.leaving || !(H.o > 0.3) || !H.rName) continue;
-    const r = H.rName, l = H.ls > 0.3 ? H.rLine : null;
-    tags.push({ agent: H.agent, x: (r[0] + r[2]) / 2, y: r[1], r: l ? [Math.min(r[0], l[0]), l[1], Math.max(r[2], l[2]), r[3]] : r });
+    if (H.leaving || !(H.o > 0.3) || !H.placed) continue;
+    const r = H.rName, l = H.ls > 0.3 ? H.rLine : null, q = H.tag, qr = q.r;
+    q.agent = H.agent; q.x = (r[0] + r[2]) / 2; q.y = r[1];
+    if (l) { qr[0] = Math.min(r[0], l[0]); qr[1] = l[1]; qr[2] = Math.max(r[2], l[2]); qr[3] = r[3]; }
+    else { qr[0] = r[0]; qr[1] = r[1]; qr[2] = r[2]; qr[3] = r[3]; }
+    tags.push(q);
   }
   if (F.hud) F.hud.tags = tags;
 }

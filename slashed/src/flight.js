@@ -46,7 +46,9 @@ const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.E
 const m1 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), SC = new THREE.Vector3(1, 1, 1);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const deg = THREE.MathUtils.radToDeg;
-const TINT = new THREE.Color(), HIT = { T: null, u: 1 };
+const TINT = new THREE.Color(), HIT = { T: null, u: 1 }, PA = { x: 0, y: 0, behind: false }, PB = { x: 0, y: 0, behind: false };
+// The moon's light over the plane's shoulder, moved with it each frame (one spec, written in place).
+const LIGHT = { from: [0, 0, 0], at: [0, 0, 0], angle: 34, power: 300, haze: 0, rim: 1.05, rimFrom: [MOON.x * 60, MOON.y * 60, MOON.z * 60], fill: 0.16 };
 
 /** The ground as it was folded: low hills, and mountains standing round the edge of the map. */
 function baseAt(x, z) {
@@ -116,6 +118,7 @@ function makeKit(S) {
   K.portals = makePortals(K, hAt);                                                                     // portals
   K.bolts = bolts(K);
   K.ghosts = makeGhosts(K, S);                                         // ghosts
+  bakePlane(K);                                                        // (after the crew have traced its parts)
   K.smoke = new Smoke(K.root, 1 + CREW_SIZE, { reduced: S.reduced });  // smoke: the plane's, then one for each of the crew
   return K;
 }
@@ -246,7 +249,7 @@ function plane(K) {
   const prop = new THREE.Group();
   prop.position.set(0, 0, -0.565);
   add(new THREE.BoxGeometry(0.036, 0.84, 0.012), cream, prop);
-  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.42, 40), new THREE.MeshBasicMaterial({ color: 0xdfe6f2, transparent: true, opacity: 0.03, depthWrite: false, side: THREE.DoubleSide }));
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.42, 40), new THREE.MeshBasicMaterial({ color: 0xdfe6f2, transparent: true, opacity: 0.03, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }));
   disc.position.z = -0.003;
   prop.add(disc);
   P.add(prop);
@@ -305,7 +308,7 @@ function plane(K) {
 
   // The cockpit: a charcoal coaming round it and a small windscreen ahead of the pilot.
   add(new THREE.TorusGeometry(0.072, 0.014, 5, 14).rotateX(Math.PI / 2), coal, P, 0, 0.092, 0.12, false);
-  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.065), new THREE.MeshStandardMaterial({ color: 0xdfe8ff, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.065), new THREE.MeshStandardMaterial({ color: 0xdfe8ff, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.22, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }));
   screen.position.set(0, 0.125, 0.035); screen.rotation.x = -0.55;
   P.add(screen);
 
@@ -319,26 +322,108 @@ function plane(K) {
   return { g: P, prop, disc, elevator, rudder, mount };
 }
 
-/** Ten slash rings on the loop, each facing along it: silver foil that lights from within once flown through. */
+/**
+ * The plane's fixed parts drawn as one mesh a material, and all their creases as one set of lines (54 draws down to
+ * 16). It is built part by part above so the crew can trace their wire copies from the parts (ghosts.js `wireOf`, in
+ * makeGhosts), and baked after that. What moves (the propeller, elevator and rudder), what is see-through (the
+ * windscreen) and the pilot's seat stay as they are.
+ */
+function bakePlane(K) {
+  const PL = K.plane, P = PL.g, keep = new Set([PL.prop, PL.elevator, PL.rudder, PL.mount]);
+  const by = new Map(), folds = [], nm = new THREE.Matrix3(), gone = [];
+  for (const o of [...P.children]) {
+    if (keep.has(o) || !o.isMesh || (!Array.isArray(o.material) && o.material.transparent)) continue;
+    o.updateMatrix();
+    nm.getNormalMatrix(o.matrix);
+    const g = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry;
+    const pos = g.attributes.position, nor = g.attributes.normal, uv = g.attributes.uv;
+    const runs = Array.isArray(o.material) ? g.groups.map((r) => [r.start, r.start + r.count, o.material[r.materialIndex]]) : [[0, pos.count, o.material]];
+    for (const [a, b, m] of runs) {
+      if (!by.has(m)) by.set(m, { p: [], n: [], u: [] });
+      const B = by.get(m);
+      for (let i = a; i < b; i++) {
+        v1.fromBufferAttribute(pos, i).applyMatrix4(o.matrix); B.p.push(v1.x, v1.y, v1.z);
+        v1.fromBufferAttribute(nor, i).applyMatrix3(nm).normalize(); B.n.push(v1.x, v1.y, v1.z);
+        B.u.push(uv ? uv.getX(i) : 0, uv ? uv.getY(i) : 0);
+      }
+    }
+    for (const c of o.children) if (c.isLineSegments) {
+      const e = c.geometry.attributes.position;
+      for (let i = 0; i < e.count; i++) { v1.fromBufferAttribute(e, i).applyMatrix4(o.matrix); folds.push(v1.x, v1.y, v1.z); }
+      gone.push(c.geometry);
+    }
+    if (g !== o.geometry) g.dispose();
+    gone.push(o.geometry);
+    P.remove(o);
+  }
+  for (const [m, B] of by) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(B.p, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(B.n, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(B.u, 2));
+    P.add(new THREE.Mesh(g, m));
+  }
+  const fg = new THREE.BufferGeometry();
+  fg.setAttribute('position', new THREE.Float32BufferAttribute(folds, 3));
+  P.add(new THREE.LineSegments(fg, K.crease));
+  for (const g of gone) g.dispose();
+}
+
+/**
+ * Ten slash rings on the loop, each facing along it: silver foil that lights from within once flown through. All ten
+ * are one draw, and their fine inner hairlines another: how each one glows (its `ec` × `ei`) and how bright its hair
+ * (`fo`) are per ring, written to the two meshes by `ringLook`. Each ring keeps its own frame (`g`, `inv`) for the
+ * plane and the fire to find it by.
+ */
 function rings(K) {
   const geo = new THREE.TorusGeometry(RING_R, 0.08, 8, 80), hair = new THREE.TorusGeometry(RING_R * 0.9, 0.012, 4, 80);
+  const em = new THREE.InstancedBufferAttribute(new Float32Array(RINGS * 3), 3), op = new THREE.InstancedBufferAttribute(new Float32Array(RINGS), 1);
+  em.setUsage(THREE.DynamicDrawUsage); op.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('aEm', em);
+  hair.setAttribute('aOp', op);
+  const mat = K.std({ color: C.gold, roughness: 0.28, metalness: 0.78, flatShading: false, envMapIntensity: 1.1, emissive: 0xe3e9f6, emissiveIntensity: 1 });
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute vec3 aEm;\nvarying vec3 vEm;\nvoid main() {\n  vEm = aEm;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying vec3 vEm;\nvoid main() {')
+      .replace('vec3 totalEmissiveRadiance = emissive;', 'vec3 totalEmissiveRadiance = vEm;');
+  };
+  mat.customProgramCacheKey = () => 'flight-rings';
+  const fine = new THREE.MeshBasicMaterial({ color: 0xd2dbec, transparent: true, opacity: 1, depthWrite: false });
+  fine.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute float aOp;\nvarying float vOp;\nvoid main() {\n  vOp = aOp;');
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying float vOp;\nvoid main() {')
+      .replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse, opacity * vOp );');
+  };
+  fine.customProgramCacheKey = () => 'flight-ring-hair';
+  const body = new THREE.InstancedMesh(geo, mat, RINGS), hairs = new THREE.InstancedMesh(hair, fine, RINGS);
   const list = [];
   for (let i = 0; i < RINGS; i++) {
     const a = (i / RINGS) * TAU;
     const c = course(a), t = course(a + 0.02).sub(course(a - 0.02, v1)).normalize();
     const up = v2.copy(UP).addScaledVector(t, -UP.dot(t)).normalize(), x = v3.crossVectors(up, t);
     const q = new THREE.Quaternion().setFromRotationMatrix(m1.makeBasis(x, up, t)).multiply(q1.setFromAxisAngle(AZ, SLANT));
-    const mat = K.std({ color: C.gold, roughness: 0.28, metalness: 0.78, flatShading: false, envMapIntensity: 1.1, emissive: 0xe3e9f6, emissiveIntensity: 0.06 });
-    const fine = new THREE.MeshBasicMaterial({ color: 0xd2dbec, transparent: true, opacity: 0.22, depthWrite: false });
-    const g = new THREE.Group();
+    const g = new THREE.Object3D();                 // (its frame only: the map's root stands at the origin in flight)
     g.position.copy(c); g.quaternion.copy(q); g.scale.set(1, RING_Y, 1);
-    const ring = new THREE.Mesh(geo, mat);
-    g.add(ring, new THREE.Mesh(hair, fine));
-    K.root.add(g);
     g.updateMatrixWorld(true);
-    list.push({ g, mat, fine, a, c, inv: g.matrixWorld.clone().invert(), lit: false, t: 0, z: 0, em: 0 });
+    body.setMatrixAt(i, g.matrixWorld);
+    hairs.setMatrixAt(i, g.matrixWorld);
+    list.push({ i, g, a, c, inv: g.matrixWorld.clone().invert(), lit: false, t: 0, z: 0, em: 0, ec: new THREE.Color(0xe3e9f6), ei: 0.06, fo: 0.22 });
   }
+  body.computeBoundingSphere(); hairs.computeBoundingSphere();
+  K.root.add(body, hairs);
+  list.mesh = { em, op };
+  ringLook(list);
   return list;
+}
+
+/** Each ring's glow and hairline, as the update left them, onto the two meshes. */
+function ringLook(list) {
+  const { em, op } = list.mesh;
+  for (const R of list) {
+    em.setXYZ(R.i, R.ec.r * R.ei, R.ec.g * R.ei, R.ec.b * R.ei);
+    op.setX(R.i, R.fo);
+  }
+  em.needsUpdate = op.needsUpdate = true;
 }
 
 // ---------------------------------------------------------------- bailing out                              (chute)
@@ -380,7 +465,10 @@ function chute(K) {
   hang.scale.setScalar(FIG);
   rig.add(canopy, fan, hang);
   K.root.add(rig);
-  return { rig, canopy, fan, hang, mats: [cream, coal] };
+  // (What it fills, open, in the rig's own terms: the canopy, its lines and the pilot under them, for the words over
+  // the screen to keep off, ghosts.js and portals.js.)
+  const box = new THREE.Box3(new THREE.Vector3(-0.9, -1.55, -0.9), new THREE.Vector3(0.9, 0.5, 0.9));
+  return { rig, canopy, fan, hang, mats: [cream, coal], box };
 }
 
 /** The pilot back in the seat (a fresh flight), and the parachute packed away. */
@@ -391,6 +479,14 @@ function homeFigure(K) {
   if (!K.fig || !home || K.fig.root.parent === K.plane.mount) return;
   K.plane.mount.add(K.fig.root);
   K.fig.root.position.copy(home.p); K.fig.root.quaternion.copy(home.q); K.fig.root.scale.copy(home.s);
+}
+
+/**
+ * In the seat only the pilot's top half shows: the legs are inside the hull, where nothing sees them but the odd knee
+ * through its side (and they are ten draws). Out of it, all of them.
+ */
+function seated(K, on) {
+  if (K.fig) for (const L of K.fig.legs) L.hip.visible = !on;
 }
 
 /** Out of the cockpit: the pilot leaps up and to the side, clear of the tail, with the plane's way on. */
@@ -407,6 +503,7 @@ function startBail(F, K) {
   const CH = K.chute;
   CH.hang.add(fig);
   fig.position.set(0, -0.3, 0); fig.quaternion.identity(); fig.scale.setScalar(1);
+  seated(K, false);
   CH.rig.visible = true;
   B.cam.copy(F.p);
 }
@@ -603,6 +700,7 @@ SHOTS.flight = {
       K.figType = type;
       K.plane.mount.add(K.fig.root);
     }
+    seated(K, true);
     F.pose = new Float32Array(NP);
 
     // Take the stage over from Spatial's seat (exit gives it back).
@@ -635,7 +733,8 @@ SHOTS.flight = {
     setPortals(K.portals, p.portals, F);                                 // portals: where they lead this time
     F.ap = 0; F.lockSeen = false; F.lockRef = { x: 0, y: 0 };            // ghosts: flying with one of them
     K.smoke.clear();                                                     // smoke
-    for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.mat.emissiveIntensity = 0.06; R.mat.emissive.setHex(0xe3e9f6); R.fine.opacity = 0.22; }
+    for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.ei = 0.06; R.ec.setHex(0xe3e9f6); R.fo = 0.22; }
+    ringLook(K.rings);
     // A fresh map each time: no fire in the air, no marks on the ground, every tree whole.                (blaze)
     K.scorch.clear();
     for (const T of K.trees.list) if (T.char || T.shake) {
@@ -673,7 +772,7 @@ SHOTS.flight = {
     //      heading, height and speed. Any real move of the stick (well off where it rested when they locked on, or,
     //      once it has come back toward the middle, off that) breaks formation, and the stick comes back to the hand
     //      over half a second.                                                                          (ghosts)
-    let fly = null;
+    let fly = 0, flyV = 0;                                             // (how far the crew's place has the throttle, and at what)
     {
       const ix = clamp(I.x, -1, 1), iy = clamp(I.y, -1, 1), R = F.lockRef;
       if (F.lockH && !F.lockSeen) { F.lockSeen = true; R.x = ix; R.y = iy; }
@@ -700,7 +799,7 @@ SHOTS.flight = {
         // (plus the place's own turn, fed forward: the plane turns with it rather than trailing out of it)
         tx = lerp(tx, clamp(-(wrap(psiDes - F.psi) * 2.6 + (G.slotW || 0)) / 1.15, -1, 1), w);
         ty = lerp(ty, clamp((thDes - F.th) * 2.6 / 0.95, -1, 1), w);
-        fly = [G.slotV + clamp(eL * 0.6, -2.5, 2.5), w];
+        flyV = G.slotV + clamp(eL * 0.6, -2.5, 2.5); fly = w;
       }
     }
     // ---- lined up on a portal, the plane is drawn through the middle of it (not while flying with one of the crew,
@@ -732,10 +831,10 @@ SHOTS.flight = {
     const base = (I.boost ? BOOST : CRUISE) - Math.sin(F.th) * 3;
     // In one of the crew's wake (ghosts.js): drawn along a little faster, but never up into them.
     let want = base + Math.min(CRUISE * DRAFT * (F.draft || 0), Math.max(0, (F.draftCap ?? Infinity) - base));
-    if (fly) want = lerp(want, fly[0], fly[1]);
+    if (fly) want = lerp(want, flyV, fly);
     // (Flying with one of the crew the throttle answers quicker: with the gap fed back that way the plane settles into
     // its place without passing it, eL'' + 4 eL' + 2.4 eL = 0.)
-    F.speed = lerp(F.speed, want, damp(lerp(I.boost ? 2.2 : 1.3, 4, fly ? fly[1] : 0), dt));
+    F.speed = lerp(F.speed, want, damp(lerp(I.boost ? 2.2 : 1.3, 4, fly), dt));
     const fw = F.fw.set(-Math.sin(F.psi) * Math.cos(F.th), Math.sin(F.th), -Math.cos(F.psi) * Math.cos(F.th));
     F.p.addScaledVector(fw, F.speed * dt);
     F.p.y = clamp(F.p.y, floorAt(K, F.p.x, F.p.z) + 1.1, CEIL + 2);
@@ -861,17 +960,18 @@ SHOTS.flight = {
       R.z = l.z || 1e-6;
       if (R.lit) {
         R.t += dt;
-        R.mat.emissiveIntensity = 2.4 * Math.exp(-1.5 * R.t) + 0.55 + 0.08 * Math.sin(t * 9 + R.a * 5);
-        R.fine.opacity = 0.22 + 0.5 * Math.exp(-1.2 * R.t);
+        R.ei = 2.4 * Math.exp(-1.5 * R.t) + 0.55 + 0.08 * Math.sin(t * 9 + R.a * 5);
+        R.fo = 0.22 + 0.5 * Math.exp(-1.2 * R.t);
         R.em += dt * (R.t < 1.4 ? 240 : 125) * (K.fire.n / 3000);           // (fewer licks on a phone: its pool is smaller)
         for (; R.em >= 1; R.em--) emitOnRing(K, R, t, R.t < 1.6);
       } else {
         const d = R.c.distanceToSquared(F.p);
         if (d < best) { best = d; next = R; }
-        R.mat.emissiveIntensity = 0.06;
+        R.ei = 0.06;
       }
     }
-    if (next) next.mat.emissiveIntensity = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 4.2));   // the nearest one still dark breathes
+    if (next) next.ei = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 4.2));   // the nearest one still dark breathes
+    ringLook(K.rings);
     F.flash = Math.max(0, F.flash - dt * 2.2);
     S.spark.intensity = 60 * F.flash * F.flash;
     stepTrees(K, dt, t);                                                 // blaze
@@ -905,14 +1005,17 @@ SHOTS.flight = {
 
     // ---- the light: a moon over the plane's shoulder, so it carries its own pool of light over the map (no shadows:
     //      Spatial draws none, scene.js enterSpatial)
-    S.light({ from: [F.p.x - 6, F.p.y + 22, F.p.z + 8], at: [F.p.x, F.p.y - 2, F.p.z], angle: 34, power: 300, haze: 0, rim: 1.05, rimFrom: [MOON.x * 60, MOON.y * 60, MOON.z * 60], fill: 0.16 });
+    const L = LIGHT, lp = F.bail ? F.bail.X : F.p;                       // (out of the plane, the light goes with the pilot)
+    L.from[0] = lp.x - 6; L.from[1] = lp.y + 22; L.from[2] = lp.z + 8;
+    L.at[0] = lp.x; L.at[1] = lp.y - 2; L.at[2] = lp.z;
+    S.light(L);
 
     // ---- the layer over the screen: where the guns point, and which way the next dark ring lies when it is out of view
     v3.copy(F.p).addScaledVector(fw, 32);
-    const a = S.project(v3.x, v3.y, v3.z);
+    const a = S.project(v3.x, v3.y, v3.z, PA);
     H.ret(a.x, a.y, !a.behind, F.draft || 0);                           // (it tightens a little in someone's wake)
     if (next) {
-      const b = S.project(next.c.x, next.c.y, next.c.z);
+      const b = S.project(next.c.x, next.c.y, next.c.z, PB);
       const W = S.w_, Hh = S.h_, m = 58;
       const off = b.behind || b.x < m || b.x > W - m || b.y < m || b.y > Hh - m;
       if (off) {
@@ -979,7 +1082,7 @@ function hit(S, F, c, dir) {
 function light(S, F, R) {
   R.lit = true; R.t = 0; R.em = 0;
   // It catches: the ring itself glows like metal in a fire, a ring of light races out along it, embers fly.  (blaze)
-  R.mat.emissive.setRGB(FLAME.hot[0], FLAME.hot[1] * 0.85, FLAME.hot[2] * 0.7);
+  R.ec.setRGB(FLAME.hot[0], FLAME.hot[1] * 0.85, FLAME.hot[2] * 0.7);
   v4.set(0, 0, 1).transformDirection(R.g.matrixWorld);
   F.K.fire.shock(R.c.x, R.c.y, R.c.z, FLAME.tip, RING_R * 2.2, 0.75, v4);
   F.K.fire.burst(R.c.x, R.c.y, R.c.z, 30, 5, 1, 0.22);
@@ -1246,6 +1349,30 @@ export class Flight {
     clearTimeout(this.hintT);
     this.hintT = setTimeout(() => this.$.hint.classList.remove('on'), 7000);
     this.hud.say('Fly through the rings', 2.4);
+  }
+
+  /**
+   * Behind the dark at take-off, once the programs are compiled (fly.js): every picture and every mesh the flight can
+   * show goes to the GPU now, the hidden ones too (the parachute, the pilot's legs, the rings of light, the portals'
+   * names), in one frame drawn with all of it showing, so that nothing is made the first time it is drawn mid-flight.
+   */
+  warm(S) {
+    const root = S.flightKit && S.flightKit.root, r = S.renderer;
+    if (!root) return;
+    const shown = [], culled = [];
+    const pic = (v) => { if (v && v.isTexture && v.image && !v.isRenderTargetTexture) r.initTexture(v); };
+    root.traverse((o) => {
+      for (const m of [].concat(o.material || [])) {
+        for (const k in m) pic(m[k]);
+        if (m.uniforms) for (const k in m.uniforms) pic(m.uniforms[k] && m.uniforms[k].value);
+      }
+      if (!o.visible) { o.visible = true; shown.push(o); }
+      if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); }
+    });
+    try { S.draw(); } finally {
+      for (const o of shown) o.visible = false;
+      for (const o of culled) o.frustumCulled = true;
+    }
   }
 
   hide() {

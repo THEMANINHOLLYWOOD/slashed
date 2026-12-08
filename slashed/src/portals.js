@@ -236,7 +236,7 @@ export function makePortals(K, groundAt) {
   const mem = new THREE.Mesh(geo, new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uFog: { value: 0.0042 }, uGain: { value: gain } },
     vertexShader: MEM_V, fragmentShader: MEM_F,
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, toneMapped: false,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false,
   }));
   mem.renderOrder = 3;
   root.add(mem);
@@ -334,13 +334,12 @@ export function stepPortals(PT, S, F, dt) {
   // ---- the names: a steady size on screen (a little larger near), over the top of the opening, never under the plane
   const W_ = S.w_ || 1280, H_ = S.h_ || 800, f = H_ / 2 / Math.tan(THREE.MathUtils.degToRad(S.camera.fov) / 2);
   const G = F.K && F.K.ghosts, plane = G && G.planeRect ? G.planeRect : null;   // (ghosts.js: the plane on screen)
-  const msg = Hd && Hd.busy && Hd.busy() ? [0, H_ * 0.23 - 6, W_, H_ * 0.23 + 46] : null;
-  const roomFor = (r) => Math.min(smooth(8, 24, r[0]), smooth(8, 24, W_ - r[2]), smooth(62, 82, r[1]), smooth(88, 108, H_ - r[3]));
-  const apart = (r, b, px, py) => Math.max((b[0] - r[2]) / px, (r[0] - b[2]) / px, (b[1] - r[3]) / py, (r[1] - b[3]) / py);
+  const msg = Hd && Hd.busy && Hd.busy() ? MSG : null;
+  if (msg) { MSG[0] = 0; MSG[1] = H_ * 0.23 - 6; MSG[2] = W_; MSG[3] = H_ * 0.23 + 46; }
   PT.order.sort(PT.byDist);
   PT.words.length = 0;
   for (const P of PT.order) {
-    if (!P.dest) { P.o = 0; P.label.material.opacity = 0; continue; }
+    if (!P.dest) { P.o = 0; P.label.material.opacity = 0; P.label.visible = false; continue; }
     v1.copy(P.top).project(S.camera);
     const behind = v1.z > 1;
     const sx = (v1.x * 0.5 + 0.5) * W_, sy = (-v1.y * 0.5 + 0.5) * H_;
@@ -354,12 +353,14 @@ export function stepPortals(PT, S, F, dt) {
     if (plane && !behind && r[0] < plane[2] + 12 && r[2] > plane[0] - 12 && r[3] > plane[1] - 10 && r[1] < plane[3] + 10) want = Math.min(160, r[3] - (plane[1] - 10));
     P.lift = lerp(P.lift, want, damp(want > P.lift ? 14 : 4, dt));
     r[3] = sy + 10 - P.lift; r[1] = r[3] - h;
-    let room = behind ? 0 : roomFor(r) * smooth(175, 125, dist);
+    let room = behind ? 0 : roomFor(r, W_, H_) * smooth(175, 125, dist);
     if (msg) room *= smooth(0.2, 1, apart(r, msg, 24, 10));
+    if (plane && !behind) room *= smooth(0.2, 1, apart(r, plane, 14, 9));   // (lifted as far as it goes and still on it)
     for (const w2 of PT.words) room *= smooth(0.1, 1, apart(r, w2.r, 24, 10));   // (a nearer name has the say)
     if (passing) room = 0;
     P.o = lerp(P.o, room, damp(room > P.o ? 5 : 9, dt));
     P.label.material.opacity = P.o;
+    P.label.visible = P.o > 0.003;                                     // (a name not showing is not drawn)
     P.label.scale.set(w * per, h * per, 1);
     // (where on screen it is, back in the air: straight up from the top of the opening, by the lift)
     P.label.position.copy(P.top);
@@ -368,6 +369,12 @@ export function stepPortals(PT, S, F, dt) {
   }
   F.portalWords = PT.words;
 }
+
+// (The message band, while there is a message; how far in a name stands from the screen's edges and the bands of the
+// layer over it, 0 … 1; how far apart two rects are, in steps of px across or py down.)
+const MSG = [0, 0, 0, 0];
+const roomFor = (r, W_, H_) => Math.min(smooth(8, 24, r[0]), smooth(8, 24, W_ - r[2]), smooth(62, 82, r[1]), smooth(88, 108, H_ - r[3]));
+const apart = (r, b, px, py) => Math.max((b[0] - r[2]) / px, (r[0] - b[2]) / px, (b[1] - r[3]) / py, (r[1] - b[3]) / py);
 
 /** Off: the names go when the flight does. */
 export function hidePortals(PT) {
