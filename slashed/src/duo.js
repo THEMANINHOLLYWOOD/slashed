@@ -183,13 +183,21 @@ export class Duo {
 
   /** The figure on each stop's first page, as given (a made-up year's, or the year's own again). */
   mine(vals) {
-    for (const s of this.J.stops || []) {
+    // The words up ('<stop>:<page>'): a stop's first page is the one whose figure changes.
+    const J = this.J, c = J.cap, [a, b, f] = c && c.shown ? c.shown.split(':') : [];
+    const up = b === '0' && f == null && J.line ? J.line[Number(a)] : null, P0 = up && up.pages && up.pages[0];
+    const was = P0 ? P0.value : null;
+    for (const s of J.stops || []) {
       const v = vals[s.id];
       if (v == null || s.own) continue;
       s.value = v;
       if (s.pages && s.pages[0]) s.pages[0].value = v;
     }
-    this.J.capY = null;
+    J.capY = null;
+    // They still carry the figure they were said with. Let them go, and a breath later they come back with the new
+    // one (journey.js says a page again when what is up is not what should be; a page already said lands at its
+    // figure rather than counting up again). A fact being read is left: the page comes back after it anyway.
+    if (P0 && P0.value !== was && !(c.out > 0)) c.shown = `~${c.shown}`;
   }
 
   /** The name you go by changed (it is the party's to say: you are "You" here). */
