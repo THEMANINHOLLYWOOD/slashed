@@ -1,21 +1,21 @@
 // Slashed — the overview's chart: one figure along the year, changed where it stands.
 //
-// Under its section line the overview draws the year in strokes (timechart.js), and it can be changed right there,
+// Under its section line the overview draws the year in bars (timechart.js), and it can be changed right there,
 // with nothing to ask:
 //   · the section's line is the figures to pick from: spend, cards issued, hours in Slash, the biggest and the average
 //     day, spend abroad, and each country paid into. The one picked stands after the slash, in the light;
-//   · under the strokes (at the right end of the section's line, on a wide screen) are its timescales, the day, the
+//   · under the bars (at the right end of the section's line, on a wide screen) are its timescales, the day, the
 //     week, the month and the quarter, and the year before. A timescale the figure is not kept at stays dim, and says
 //     so if it is tapped (track.js has what each figure is kept by; nothing is estimated);
-//   · a pointer along it reads any stroke out over it (when, how much, the year before), a finger drawn across it does
+//   · a pointer along it reads any bar out over it (when, how much, the year before), a finger drawn across it does
 //     the same, and so do the arrow keys (to a screen reader it is a slider);
 //   · by the month, a tap opens that month under the chart, as the page's months always have (hub.js pick), and the
-//     same tap folds it away. At the other timescales a tap keeps that stroke read out, and the line under the chart
+//     same tap folds it away. At the other timescales a tap keeps that bar read out, and the line under the chart
 //     follows it: how much, against the step before, and the same step a year earlier.
 //
 // The page's ask (lens.js) borrows it. An answer that follows a figure through the year is drawn here in the page's
 // place (`answer`), picks made on it go to the ask while the answer stands (`claim`), and when the answer goes, the
-// page's own pick comes back, stroke by stroke. An answer that is another picture puts it away (`away`).
+// page's own pick comes back, bar by bar. An answer that is another picture puts it away (`away`).
 //
 //   const chart = new YearChart(hub)          // once; hub.fill calls chart.mount(part, caption, still) on every draw
 //
@@ -53,6 +53,44 @@ export const full = (unit, v) => (unit === 'usd' ? usd(Math.round(v)) : unit ===
 /** A figure in a sentence, with what it counts: "155 cards", "$1.1M abroad", "312 hours in Slash". */
 export const phrase = (S, v) => `${S.unit === 'hours' ? `${num(v)} hours` : fig(S.unit, v)}${S.noun ? ` ${S.noun}` : ''}`;
 const argmax = (a) => a.reduce((b, v, i) => (v > a[b] ? i : b), 0);
+
+/**
+ * Round figures for the scale up the side: three to five lines a round step apart (1, 2, 2.5 or 5 of a power of ten;
+ * counts and hours in whole steps), the top one at or over the highest bar, and as low as that allows.
+ */
+function scaleOf(max, unit) {
+  if (!(max > 0)) return { top: 1, ticks: [] };
+  const mag = 10 ** Math.floor(Math.log10(max));
+  let best = null;
+  for (const e of [mag / 10, mag, mag * 10]) {
+    for (const m of [1, 2, 2.5, 5]) {
+      const step = m * e;
+      if (unit !== 'usd' && (step < 1 || (m === 2.5 && step < 10))) continue;
+      const n = Math.ceil(max / step - 1e-9);
+      if (n < 3 || n > 5) continue;
+      if (!best || n * step < best.top || (n * step === best.top && n < best.n)) best = { step, n, top: n * step };
+    }
+  }
+  if (!best) return { top: max, ticks: [max] };
+  return { top: best.top, ticks: Array.from({ length: best.n }, (_, k) => +((k + 1) * best.step).toFixed(6)) };
+}
+/**
+ * How high the scale has to reach: the highest bar, unless (more than twelve of them: by the week, by the day, a
+ * month's days) one to three stand far over all the rest, when it reaches the rest and lets those few run off the
+ * top, so one huge day does not flatten the year. The month's days and the answers' columns go by it as well.
+ */
+export function reach(all, n) {
+  const max = Math.max(...all);
+  if (n <= 12 || all.length < 8) return max;
+  const rest = all.slice().sort((a, b) => b - a)[3] * 1.15;
+  return max > 1.8 * rest ? rest : max;
+}
+/** A round figure on the scale: "$250K", "$1.5M", "40", "6h". */
+function tick(unit, v) {
+  const t = (x) => String(+x.toFixed(2));
+  if (unit === 'usd') return v >= 1e6 ? `$${t(v / 1e6)}M` : v >= 1e3 ? `$${t(v / 1e3)}K` : `$${t(v)}`;
+  return unit === 'hours' ? `${t(v)}h` : num(v);
+}
 const sum = (a) => a.reduce((s, v) => s + v, 0);
 const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -74,9 +112,9 @@ export class YearChart {
     this.el = null;        // the page's elements, as last drawn
     this.plot = null;
     this.S = null;         // the series on it now
-    this.st = null;        // …as the strokes draw it
-    this.capWant = '';     // what the line under it says when no stroke is kept read out
-    this.capAt = -1;       // the stroke it is following instead
+    this.st = null;        // …as the bars draw it
+    this.capWant = '';     // what the line under it says when no bar is kept read out
+    this.capAt = -1;       // the bar it is following instead
   }
 
   /** The page was drawn again (hub.fill): the chart in it, as it stood. `cap`: the line under it (it can be off the page). */
@@ -125,7 +163,7 @@ export class YearChart {
       const ro = this.ro = new ResizeObserver(() => { if (this.el === E) this.mark(false); });
       [E.nav, E.when, ...E.nav.querySelectorAll('button'), ...E.when.querySelectorAll('button')].forEach((el) => ro.observe(el));
     }
-    // Further down the page it comes up the first time it is scrolled to (hub.js watch), and its strokes grow as it
+    // Further down the page it comes up the first time it is scrolled to (hub.js watch), and its bars grow as it
     // does, left to right. (It is drawn whole until then: before the page knows what is in sight, nothing waits.)
     if (!still && !this.reduced && window.MutationObserver) {
       const mo = this.mo = new MutationObserver(() => {
@@ -162,7 +200,7 @@ export class YearChart {
     this.tools(S, against, live);
     this.line('nav', live);
     this.capWant = o ? o.cap : this.capOf(S, against, Y);
-    // A stroke kept read out through the change goes on being followed (an answer's own month is the answer's to say).
+    // A bar kept read out through the change goes on being followed (an answer's own month is the answer's to say).
     this.capAt = this.plot.pinned && !(o && o.focus != null) ? this.plot.sel : -1;
     this.say(this.capAt >= 0 ? this.strokeCap(this.capAt) : this.capWant, live);
   }
@@ -194,7 +232,7 @@ export class YearChart {
     if (!o) E.box.style.height = '';
     const came = E.wrap.hidden;
     if (came) {
-      // Back from another picture: the strokes grow from nothing.
+      // Back from another picture: the bars grow from nothing.
       E.wrap.hidden = false;
       this.plot.measure();
       const S = o ? o.S : this.own(this.hub.Y);
@@ -205,26 +243,31 @@ export class YearChart {
     return came;
   }
 
-  /** Another picture takes its place for a while (lens.js): the strokes and their timescales are put away. */
+  /** Another picture takes its place for a while (lens.js): the bars and their timescales are put away. */
   away() {
     if (!this.el) return;
     this.el.wrap.hidden = true;
     this.plot.done = null;
   }
 
-  /** Every stroke of a state at nothing, to grow from. */
+  /** Every bar of a state at nothing, to grow from. */
   flat(st) { return { ...st, h: st.h.map(() => 0), g: st.g && st.g.map(() => 0), pk: -1, focus: -1 }; }
 
-  /** A series as the strokes draw it: where each stands in the year, its height, the year before, and what it reads. */
+  /**
+   * A series as the bars draw it: where each stands in the year, its height against a scale of round figures, the
+   * scale's lines, the average, the year before, and what each bar reads out.
+   */
   state(S, against, focus, Y) {
     const D = Y.daily.length, vals = S.values, prev = against ? S.prev : null;
-    const max = Math.max(1e-9, ...vals, ...(prev || []));
-    const say = (v) => (S.unit === 'hours' ? `${Math.round(v * 10) / 10} hours` : full(S.unit, v));
+    const { top, ticks } = scaleOf(reach(prev ? vals.concat(prev) : vals, vals.length), S.unit), pk = argmax(vals);
+    const say = (v) => (S.unit === 'hours' ? `${Math.round(v * 10) / 10} hours` : full(S.unit, v)), mean = sum(vals) / vals.length;
     return {
       key: S.scale, spans: S.periods.map((p) => [p.t0 / D, p.t1 / D]),
-      h: vals.map((v) => v / max), g: prev ? prev.map((v) => v / max) : null,
-      pk: argmax(vals), focus: focus != null && S.scale === 'month' ? focus : -1,
+      h: vals.map((v) => v / top), g: prev ? prev.map((v) => v / top) : null,
+      pk, over: vals[pk] > top ? fig(S.unit, vals[pk]) : '', focus: focus != null && S.scale === 'month' ? focus : -1,
       labels: this.axisOf(Y, S.scale), head: 30, name: `${S.title}, ${BY[S.scale]}`,
+      unit: S.unit, ticks: ticks.map((v) => ({ v, f: v / top, text: tick(S.unit, v) })),
+      avg: mean > 0 ? { f: mean / top, text: fig(S.unit, mean) } : null, was: prev ? String(Y.year - 1) : '',
       read: (i) => ({ when: S.periods[i].short, value: say(vals[i]), was: prev ? `${Y.year - 1}: ${fig(S.unit, prev[i])}` : '' }),
     };
   }
@@ -312,34 +355,34 @@ export class YearChart {
     this.say(`There are no ${scale}-by-${scale} figures for ${S.id === 'country' ? `spend in ${S.name}` : S.title.toLowerCase()}, only ${BY[S.scales[0]]}.`, true);
   }
 
-  // ------------------------------------------------------------------ a stroke, picked
+  // ------------------------------------------------------------------ a bar, picked
 
-  /** A tap on a stroke. By the month it opens that month under the chart (or folds it); otherwise it is read out. */
+  /** A tap on a bar. By the month it opens that month under the chart (or folds it); otherwise it is read out. */
   tap(i) {
     if (!this.S || this.S.scale !== 'month' || i < 0) return false;
     this.hub.pick('chart', i);
     return true;
   }
 
-  /** The month open under the chart (hub.js mark): its stroke lit, the others stepping back for it. */
+  /** The month open under the chart (hub.js mark): its bar lit, the others stepping back for it. */
   opened(m, live = true) {
     if (!this.plot) return;
     this.plot.open(m != null && this.S && this.S.scale === 'month' ? m : -1, live && !this.reduced);
   }
 
-  /** The keys come back to the chart from a month that has just folded away, on the stroke it was. */
+  /** The keys come back to the chart from a month that has just folded away, on the bar it was. */
   focus(m) {
     if (!this.el) return;
     this.el.box.focus({ preventScroll: true });
     if (m != null && this.S && this.S.scale === 'month') this.plot.select(m);
   }
 
-  /** The line under the chart follows the stroke kept read out, and goes back to its own words when none is. */
+  /** The line under the chart follows the bar kept read out, and goes back to its own words when none is. */
   follow(i) {
     if (!this.S) return;
     const was = this.capAt;
     this.capAt = i;
-    // From one stroke to the next it simply changes (a finger drawn along it); to or from its own words, they cross.
+    // From one bar to the next it simply changes (a finger drawn along it); to or from its own words, they cross.
     this.say(i >= 0 ? this.strokeCap(i) : this.capWant, true, was >= 0 && i >= 0);
   }
 

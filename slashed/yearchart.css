@@ -21,19 +21,19 @@
 .yc-what .yc-slash { position: absolute; left: 0; top: 14px; font-weight: inherit; color: var(--ink); opacity: .6; pointer-events: none; transition: translate .62s var(--ease-io); }
 
 .yc { position: relative; }
-/* The strokes, on a canvas: its height, its padding and its type are what the strokes and their labels are drawn by. */
+/* The bars, on a canvas: its height, its padding and its type are what the bars, the scale and the labels are drawn by. */
 .yc-plot {
-  position: relative; height: 168px; padding: 0 var(--pad); font: 500 9.5px/1 var(--mono);
+  position: relative; height: 190px; padding: 0 var(--pad); font: 500 9.5px/1 var(--mono);
   touch-action: pan-y; outline: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
   cursor: pointer; transition: height .7s var(--ease-io);
 }
 .yc-plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .yc-plot:focus-visible { outline: 1px solid rgba(245, 239, 226, .22); outline-offset: 10px; border-radius: 2px; }
-/* A stroke read out: when, how much, and the year before, over it. */
+/* A bar read out: when, how much, and the year before, over it. It glides from one bar to the next. */
 .yc-read {
   position: absolute; left: 0; top: 0; margin: 0; white-space: nowrap; pointer-events: none;
   font: 500 10px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink);
-  opacity: 0; transition: opacity .25s var(--ease);
+  opacity: 0; transition: opacity .25s var(--ease), translate .22s var(--ease);
 }
 .yc-read.on { opacity: 1; }
 .yc-read b { font-weight: inherit; color: var(--ink-2); margin-right: .9em; }
@@ -54,9 +54,9 @@
 /* What is put away is away (the line sets its own display, which the hidden attribute alone does not beat). */
 #hub .yc[hidden], #hub .yc-what[hidden], #hub .yc-vs[hidden] { display: none !important; }
 
-@media (min-width: 700px) { .yc-plot { height: 200px; } }
+@media (min-width: 700px) { .yc-plot { height: 220px; } }
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
-  .yc-plot { height: 260px; font-size: 11px; }
+  .yc-plot { height: 280px; font-size: 11px; }
   .yc-when button, .yc-read { font-size: 11px; }
   /* A wide screen has room on the section's line: the timescales stand at its right end, the figures run up to them. */
   .yc-when { position: absolute; right: 0; top: -56px; }
@@ -68,5 +68,5 @@
   .yc-what button:not(.on):hover, .yc-when button:not(.on):not([aria-disabled="true"]):hover { color: var(--ink-2); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .yc-what .yc-slash, .yc-when .yc-line, .yc-plot { transition: none !important; }
+  .yc-what .yc-slash, .yc-when .yc-line, .yc-plot, .yc-read { transition: none !important; }
 }

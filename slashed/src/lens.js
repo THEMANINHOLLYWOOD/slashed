@@ -40,7 +40,7 @@ import { contextOf, askServer } from './ask.js';
 import { answerLocal, CHAPTERS } from './asklocal.js';
 import { VIEWS, FIGURES, tidy } from './viz.js';
 import { series, seriesFor, SERIES_ASKS, SCALES, BY } from './track.js';
-import { fig, full, phrase } from './yearchart.js';
+import { fig, full, phrase, reach } from './yearchart.js';
 
 const sheet = document.createElement('link');
 sheet.rel = 'stylesheet';
@@ -893,10 +893,11 @@ export class Lens {
     const D = P.D, items = D.items, unit = D.unit;
     const best = argmax(items.map((x) => x.value)), on = P.focus != null ? P.focus : best;
     if (D.kind === 'columns') {
-      const max = Math.max(1e-9, ...items.map((x) => x.value));
+      // The year chart's scale: a column far over all the rest runs off the top rather than flatten the others.
+      const max = Math.max(1e-9, reach(items.map((x) => x.value), items.length));
       const every = items.length > 14 ? (D.every || Math.ceil(items.length / 6)) : 1;
       return `<div class="lz-cols" style="--n:${items.length}" role="group" aria-label="${esc(D.title)}">${items.map((x, k) => `
-        <button type="button" data-k="${k}" class="${k === best ? 'pk' : ''}${k === on && k !== best ? ' lit' : ''}" style="--h:${(x.value / max).toFixed(4)};--k:${k}" aria-label="${esc(x.long)}: ${esc(full(unit, x.value))}"><i></i><span>${k % every === 0 ? esc(x.label) : ''}</span></button>`).join('')}
+        <button type="button" data-k="${k}" class="${k === best ? 'pk' : ''}${k === on && k !== best ? ' lit' : ''}${x.value > max ? ' over' : ''}" style="--h:${Math.min(1, x.value / max).toFixed(4)};--k:${k}" aria-label="${esc(x.long)}: ${esc(full(unit, x.value))}"><i></i><span>${k % every === 0 ? esc(x.label) : ''}</span></button>`).join('')}
       </div><p class="caption lz-cap">${esc(items[on].long)}: ${esc(full(unit, items[on].value))}.</p>`;
     }
     if (D.kind === 'pairs') {

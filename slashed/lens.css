@@ -164,17 +164,26 @@
 .lens-pic { padding: 0 var(--pad); }
 .lens-pic .caption { margin-left: 0; margin-right: 0; }
 
-/* Columns: strokes, as the year's bars are. */
+/* Columns: bars, as the year's are (a faint body under a brighter top edge; the highest in the light, the one read
+   out in the ink; one far over the rest stops at the top with a break under it). */
 .lz-cols { display: flex; align-items: flex-end; gap: 0; height: 168px; }
 .lz-cols button {
   flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px;
   font: 500 9.5px/1 var(--mono); color: var(--ink-3); transition: color .4s var(--ease);
 }
-.lz-cols i { display: block; width: min(3px, 60%); min-height: 2px; height: calc(var(--h) * (100% - 22px)); border-radius: 1.5px; background: rgba(245, 239, 226, .22); transform-origin: 50% 100%; transition: background .4s var(--ease); }
+.lz-cols i {
+  display: block; width: min(62%, 40px); min-height: 2px; height: calc(var(--h) * (100% - 22px)); border-radius: 2px 2px 0 0;
+  background: rgba(245, 239, 226, .12); box-shadow: inset 0 1.5px rgba(245, 239, 226, .5); transform-origin: 50% 100%;
+  transition: background .4s var(--ease), box-shadow .4s var(--ease);
+}
 .lz-cols span { height: 10px; white-space: nowrap; }
 .lz-cols .pk, .lz-cols .lit { color: var(--ink); }
-.lz-cols .pk i { background: var(--gold); box-shadow: 0 0 12px rgba(var(--glow), .35); }
-.lz-cols .lit i { background: var(--ink); }
+.lz-cols .pk i { background: rgba(211, 216, 224, .3); box-shadow: inset 0 1.5px var(--gold); }
+.lz-cols .lit i { background: rgba(245, 239, 226, .3); box-shadow: inset 0 1.5px var(--ink); }
+.lz-cols .over i {
+  -webkit-mask-image: linear-gradient(#000 6px, transparent 6px 9px, #000 9px);
+          mask-image: linear-gradient(#000 6px, transparent 6px 9px, #000 9px);
+}
 
 /* Ranked things: names in the display face, figures in mono, a hairline under each as long as its share. */
 .lz-rows { display: flex; flex-direction: column; }
@@ -228,8 +237,8 @@
 }
 @media (hover: hover) {
   .lz-cols button:hover { color: var(--ink); }
-  .lz-cols button:hover i { background: rgba(245, 239, 226, .5); }
-  .lz-cols button.pk:hover i { background: var(--gold-hi); }
+  .lz-cols button:hover i { background: rgba(245, 239, 226, .22); }
+  .lz-cols button.pk:hover i { background: rgba(211, 216, 224, .42); }
   .lz-row:hover .lz-l { color: var(--ink); }
 }
 

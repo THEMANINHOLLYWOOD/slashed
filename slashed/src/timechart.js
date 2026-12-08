@@ -1,30 +1,41 @@
-// Slashed — the answer's chart: one figure along the year, in strokes, at any timescale.
+// Slashed — the year's chart: one figure along the year, in bars, at any timescale.
 //
-// The overview's own month chart (hub.js) is twelve buttons. An answer can follow a figure by the day (365 strokes),
-// the week (52), the month or the quarter, with the year before behind it, so the answer's chart is drawn here, on a
-// canvas, along one axis of the year: each stroke stands at the middle of the days it covers, in the page's colours
-// and type (read from the CSS), at the size and place of the page's own bars, so the one can turn into the other.
+// The overview's chart (yearchart.js) follows a figure by the day (365 bars), the week (52), the month or the quarter,
+// with the year before as a line over it, and the page's ask borrows it for its answers. It is drawn here, on a
+// canvas, along one axis of the year: each bar stands at the middle of the days it covers, as wide as there is room
+// for (wide by the month and the quarter, close together by the week, touching by the day), in the page's colours
+// and type (read from the CSS). A scale runs up its left side, faint lines across it at round figures, and the
+// average lies across it as a dashed line with its figure, so a bar's height means something at a glance. Where one
+// to three bars stand far over all the rest (one huge day), the scale is set by the rest and those few run off the
+// top with a break under it, the highest with its figure over it, so they do not flatten the year. The average's
+// figure and the year before's name stand at opposite ends of their lines, wherever the bars leave room.
 //
 // Nothing pops between two pictures:
-//   · the same timescale, another figure: every stroke travels to its new height, left to right, as the page's bars do;
-//   · finer: each new stroke starts at the height of the one it was part of and settles to its own (a month breaks
-//     into its weeks); coarser: the strokes flatten into the one they become, which then rises to its own height.
-//     The strokes leaving fade as they go, and the labels under them cross over when they change (months, quarters).
+//   · the same timescale, another figure: every bar grows or shrinks to its new height, left to right;
+//   · finer: each new bar starts at the height of the one it was part of and settles to its own (a month breaks
+//     into its weeks); coarser: the bars flatten into the one they become, which then rises to its own height.
+//     The bars leaving fade as they go, and the labels under them cross over when they change (months, quarters);
+//   · the scale slides to its new round figures with them (lines it no longer has fade on their way, new ones come
+//     in on theirs), the average line travels to its new height (its old figure lifting away as the new one rises
+//     in), and the year before rises out of the baseline; what is written on the bars leaving fades with them;
 //   · interrupted, it carries on from wherever everything stands at that instant.
 //
-// A pointer along it reads any stroke out above it (when, how much, the year before), a finger drawn across it does
-// the same, a tap keeps one read out, and so do the arrow keys (it is a slider to a screen reader). One stroke can
+// A pointer along it reads any bar out above it (when, how much, the year before), a finger drawn across it does
+// the same, a tap keeps one read out, and so do the arrow keys (it is a slider to a screen reader). One bar can
 // stand open (a month opened under the chart): it is lit and the others step back for it.
 //
 //   const c = new TimeChart(box)
 //   c.show(state, { live, done })
 //      state: { key, spans[[from, to]] (fractions of the year), h[] (0–1), g[] | null (the year before, 0–1), pk,
-//               focus (a stroke to read out, or -1), labels[{ c, a, b, text }], head (room kept over the tallest, px),
-//               name, read(i) → { when, value, was } }
+//               focus (a bar to read out, or -1), labels[{ c, a, b, text }], head (room kept over the tallest, px),
+//               unit (its kind of figure: the scale slides between two of a kind, and crosses over between kinds),
+//               ticks[{ v, f, text }] (the scale's round figures; f, as a share of the full height),
+//               avg { f, text } | null, was (what the year before's line is called), over (the highest bar's figure
+//               when it runs over the top, else ''), name, read(i) → { when, value, was } }
 //      `done` runs once it has settled.
-//   c.open(i, live)      the stroke that stands open (-1: none)
-//   c.onTap = (i) => …   a tap or a click on stroke i, or Enter on it: true if it was answered (else it is kept read out)
-//   c.onPin = (i) => …   the stroke kept read out has changed (-1: none)
+//   c.open(i, live)      the bar that stands open (-1: none)
+//   c.onTap = (i) => …   a tap or a click on bar i, or Enter on it: true if it was answered (else it is kept read out)
+//   c.onPin = (i) => …   the bar kept read out has changed (-1: none)
 //   c.destroy()          it is off the page for good
 //
 // Used by the overview's chart (yearchart.js), which the page's ask borrows (lens.js).
@@ -95,13 +106,13 @@ export class TimeChart {
     this.tip.setAttribute('aria-hidden', 'true');
     box.append(this.cv, this.tip);
     this.ctx = this.cv.getContext('2d');
-    this.main = null;        // the strokes standing now, and where each set out from
-    this.ghosts = [];        // strokes on their way out
+    this.main = null;        // the bars standing now, and where each set out from
+    this.ghosts = [];        // bars on their way out
     this.axis = null;        // the labels under them…
     this.axisWas = null;     // …and the ones they replaced, fading
-    this.sel = -1;           // the stroke read out
+    this.sel = -1;           // the bar read out
     this.pinned = false;     // kept read out (a tap, a click, the keys), not just under the pointer
-    this.op = { a: -1, b: -1, t0: -1e5, d0: 0 };   // the stroke standing open, and the one that was, as it changes
+    this.op = { a: -1, b: -1, t0: -1e5, d0: 0 };   // the bar standing open, and the one that was, as it changes
     this.onTap = null;
     this.onPin = null;
     this.touch = null;
@@ -132,10 +143,19 @@ export class TimeChart {
     this.padR = parseFloat(cs.paddingRight) || 0;
     this.fs = parseFloat(cs.fontSize) || 9.5;
     this.font = `${cs.fontWeight || 500} ${this.fs}px ${cs.fontFamily || 'monospace'}`;
+    const gold = rgb(v('--gold', '#e8e2d4')), ink = rgb(v('--ink', '#f5efe2'));
+    const a = (c, k) => [c[0], c[1], c[2], k];
     this.col = {
-      bar: rgb('rgba(245, 239, 226, .22)'), was: rgb('rgba(245, 239, 226, .13)'), line: rgb('rgba(245, 239, 226, .3)'),
-      gold: rgb(v('--gold', '#e8e2d4')), ink: rgb(v('--ink', '#f5efe2')), ink3: rgb(v('--ink-3', 'rgba(245, 239, 226, .4)')),
+      // A bar: a faint body under a brighter top edge (by the day, where they touch, the body alone, a little brighter).
+      body: rgb('rgba(245, 239, 226, .12)'), edge: rgb('rgba(245, 239, 226, .5)'), dense: rgb('rgba(245, 239, 226, .26)'),
+      // …the highest in the light; the one read out, or open, in the ink.
+      goldBody: a(gold, 0.3), goldEdge: gold, inkBody: a(ink, 0.3), inkEdge: ink,
+      grid: rgb('rgba(245, 239, 226, .07)'), floor: rgb('rgba(245, 239, 226, .16)'), was: rgb('rgba(245, 239, 226, .7)'),
+      gold, ink, ink2: rgb(v('--ink-2', 'rgba(245, 239, 226, .62)')), ink3: rgb(v('--ink-3', 'rgba(245, 239, 226, .4)')),
     };
+    // The scale's figures stand in a margin of their own, as wide as the widest of them.
+    this.ctx.font = this.font;
+    this.gut = Math.ceil(this.ctx.measureText('$000K').width) + 10;
     const W = B.clientWidth, H = B.clientHeight;
     if (!W || !H) { this.W = 0; return; }
     const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -150,7 +170,7 @@ export class TimeChart {
 
   // ------------------------------------------------------------------ what it shows
 
-  /** A set of strokes setting out from `from` (heights, the year before, the peak's light, alpha, room overhead). */
+  /** A set of bars setting out from `from` (heights, the year before, the peak's light, alpha, room overhead). */
   layer(st, t0, from = {}) {
     const n = st.h.length;
     return {
@@ -163,7 +183,7 @@ export class TimeChart {
     };
   }
 
-  /** Where every stroke of a set stands at time `t`. */
+  /** Where every bar of a set stands at time `t`. */
   at(L, t) {
     const n = L.n, h = new Array(n), g = new Array(n), p = new Array(n), S = L.st;
     for (let i = 0; i < n; i++) {
@@ -192,11 +212,12 @@ export class TimeChart {
         const h0 = resample(was.spans, cur.h, st.spans), g0 = resample(was.spans, cur.g, st.spans);
         // What goes flattens into what replaces it, and fades.
         const hTo = L.c.map((c) => h0[first(st.spans, c)]);
-        this.ghosts.push({ c: L.c, h: cur.h, hTo, g: cur.g, ga: cur.ga, p: cur.p, t0: t, a0: cur.a });
+        this.ghosts.push({ c: L.c, h: cur.h, hTo, g: cur.g, ga: cur.ga, p: cur.p, t0: t, a0: cur.a, st: was, end: !!this.avgSide });
         this.main = this.layer(st, t, { h: h0, g: g0, p: new Array(st.h.length).fill(0), ga: cur.ga, a: 0, head: cur.head, wait: 160, stag: 260 });
       }
     }
     this.axisTo(st, t, live && !!L && !!this.W);
+    this.gridTo(st, t, live && !!L && !!this.W);
     if (!same) { this.sel = -1; this.pinned = false; }
     if (st.focus != null && st.focus >= 0) { this.sel = st.focus; this.pinned = true; }
     this.aria();
@@ -204,7 +225,7 @@ export class TimeChart {
     this.kick();
   }
 
-  /** The stroke standing open (-1: none): it lights, and the others step back for it; or, `live` false, at once. */
+  /** The bar standing open (-1: none): it lights, and the others step back for it; or, `live` false, at once. */
   open(i, live = true) {
     const O = this.op;
     if (i === O.b) return;
@@ -212,13 +233,57 @@ export class TimeChart {
     this.op = { a: O.b, b: i, t0: live && this.main ? t : t - 1e5, d0: this.openAt(t).dim };
     this.kick();
   }
-  /** How far the open stroke has lit, the one before it gone out, and the rest stepped back, at time `t`. */
+  /** How far the open bar has lit, the one before it gone out, and the rest stepped back, at time `t`. */
   openAt(t) {
     const O = this.op, k = EASE(clamp01((t - O.t0) / 520));
     return { a: O.a, b: O.b, wa: O.a >= 0 && O.a !== O.b ? 1 - k : 0, wb: O.b >= 0 ? k : 0, dim: lerp(O.d0, O.b >= 0 ? 1 : 0, k) };
   }
 
-  /** The labels under the strokes: the same ones relight; others cross over. */
+  /**
+   * The scale up the side and the average across: from where they stand to `st`'s. Between two figures of a kind the
+   * lines slide to where their figures now fall (the ones it no longer has go on sliding as they fade; new ones arrive
+   * from where they would have stood); between kinds the old set fades where it is and the new comes in.
+   */
+  gridTo(st, t, live) {
+    const G = this.grid, ticks = st.ticks || [], avg = st.avg || null;
+    if (!G || !live) {
+      this.grid = { unit: st.unit, t0: t - 1e5, ticks: ticks.map((x) => ({ text: x.text, v: x.v, f0: x.f, f1: x.f, a0: 1, a1: 1 })),
+        avg: avg ? { f0: avg.f, f1: avg.f, a0: 1, a1: 1, text: avg.text, was: '' } : null };
+      return;
+    }
+    const cur = this.gridAt(t), kind = G.unit === st.unit;
+    // The figure the full height stands for, before and after: how far up a line of the one would stand in the other.
+    const topOf = (list) => { const x = list.find((y) => y.f > 0 && y.a1 !== 0); return x ? x.v / x.f : 0; };
+    const top0 = topOf(cur.ticks), top1 = topOf(ticks);
+    const next = ticks.map((x) => {
+      const o = kind && cur.ticks.find((y) => y.text === x.text && y.a1 > 0);
+      return o ? { text: x.text, v: x.v, f0: o.f, f1: x.f, a0: o.a, a1: 1 } : { text: x.text, v: x.v, f0: kind && top0 ? x.v / top0 : x.f, f1: x.f, a0: 0, a1: 1 };
+    });
+    for (const y of cur.ticks) {
+      if (y.a < 0.01 || next.some((x) => x.text === y.text)) continue;
+      next.push({ text: y.text, v: y.v, f0: y.f, f1: kind && top1 ? y.v / top1 : y.f, a0: y.a, a1: 0 });
+    }
+    const A = cur.avg;
+    this.grid = {
+      unit: st.unit, t0: t, ticks: next,
+      avg: avg || A ? {
+        f0: A ? A.f : avg.f, f1: avg ? avg.f : A.f, a0: A ? A.a : 0, a1: avg ? 1 : 0,
+        text: avg ? avg.text : A.text, was: A && avg && A.text !== avg.text ? A.text : '', l0: !!this.avgSide,
+      } : null,
+    };
+  }
+  /** Where the scale's lines and the average stand at time `t`, and how far in they are. */
+  gridAt(t) {
+    const G = this.grid;
+    if (!G) return { ticks: [], avg: null };
+    const k = EASE(clamp01((t - G.t0) / DUR)), kin = clamp01((t - G.t0 - 120) / (FADE * 1.6)), kout = clamp01((t - G.t0) / FADE);
+    const fade = (a0, a1) => (a1 > a0 ? lerp(a0, a1, kin) : lerp(a0, a1, kout));
+    const ticks = G.ticks.map((x) => ({ text: x.text, v: x.v, f: lerp(x.f0, x.f1, k), a: fade(x.a0, x.a1), a1: x.a1 }));
+    const V = G.avg;
+    return { ticks, avg: V ? { f: lerp(V.f0, V.f1, k), a: fade(V.a0, V.a1), text: V.text, was: V.was, l0: V.l0, kt: kin } : null };
+  }
+
+  /** The labels under the bars: the same ones relight; others cross over. */
   axisTo(st, t, live) {
     const L = st.labels, lit = this.litOf(st), A = this.axis;
     const same = !!A && A.L.map((x) => x.text).join() === L.map((x) => x.text).join();
@@ -238,7 +303,7 @@ export class TimeChart {
     const k = EASE(clamp01((t - A.t0) / DUR));
     return { w: A.L.map((_, i) => lerp(A.w0[i], i === A.lit ? 1 : 0, k)), a: lerp(A.a0, 1, clamp01((t - A.t0) / (FADE * 1.4))) };
   }
-  /** The label under the highest stroke. */
+  /** The label under the highest bar. */
   litOf(st) {
     if (!(st.pk >= 0)) return -1;
     const [a, b] = st.spans[st.pk], c = (a + b) / 2;
@@ -254,6 +319,7 @@ export class TimeChart {
     const t = performance.now();
     this.ghosts = this.ghosts.filter((G) => t - G.t0 < FADE);
     if (this.axisWas && t - this.axisWas.t0 >= FADE) this.axisWas = null;
+    if (this.grid && t - this.grid.t0 >= DUR) this.grid.ticks = this.grid.ticks.filter((x) => x.a1 > 0);
     this.draw(t);
     if (this.busy(t)) this.kick();
     else { const d = this.done; this.done = null; if (d) d(); }
@@ -262,7 +328,13 @@ export class TimeChart {
   busy(t) {
     const L = this.main;
     if (!L) return false;
-    return this.ghosts.length > 0 || !!this.axisWas || t < L.t0 + L.wait + L.stag + DUR || (!!this.axis && t < this.axis.t0 + DUR) || t < this.op.t0 + 520;
+    return this.ghosts.length > 0 || !!this.axisWas || t < L.t0 + L.wait + L.stag + DUR || (!!this.axis && t < this.axis.t0 + DUR) || t < this.op.t0 + 520 || (!!this.grid && t < this.grid.t0 + DUR + 120);
+  }
+
+  /** Where the bars stand: after the scale's margin, on a line 12px over their labels, the full height less `head`. */
+  geo(head) {
+    const x0 = this.padL + this.gut;
+    return { x0, iw: Math.max(1, this.W - x0 - this.padR), base: this.H - this.fs - 12, full: this.H - 22 - head };
   }
 
   draw(t = performance.now()) {
@@ -271,18 +343,26 @@ export class TimeChart {
     const { ctx, W, H, dpr } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const cur = this.at(L, t), op = this.openAt(t);
-    // The page's bars: they stand on a line 12px over their labels, and the tallest reaches the top less `head`.
-    const geo = { x0: this.padL, iw: W - this.padL - this.padR, base: H - this.fs - 12, full: H - 22 - cur.head };
+    const cur = this.at(L, t), op = this.openAt(t), geo = this.geo(cur.head), grid = this.gridAt(t);
+    const back = 1 - 0.45 * op.dim;
+    this.paintGrid(grid, geo, back);
     for (const G of this.ghosts) {
       const k = clamp01((t - G.t0) / FADE), e = EASE(k);
-      this.paint(G.c, G.h.map((v, i) => lerp(v, G.hTo[i], e)), G.g, G.p, G.ga, G.a0 * (1 - e), geo, -1, null);
+      const h = G.h.map((v, i) => lerp(v, G.hTo[i], e));
+      this.paint(G.c, h, G.p, G.a0 * (1 - e), geo, -1, null);
+      this.paintWas(G.c, G.g, G.ga * G.a0 * (1 - e) * back, geo, G.st.was || '', G.end);
+      this.paintOver(G.c, h, G.st, G.a0 * (1 - e) * back, geo);
     }
-    this.paint(L.c, cur.h, cur.g, cur.p, cur.ga, cur.a, geo, this.sel, op);
+    this.paint(L.c, cur.h, cur.p, cur.a, geo, this.sel, op);
+    // The average's figure and the year before's name stand at opposite ends, so they never sit on each other.
+    const avgLeft = (this.avgSide = this.avgLeft(grid.avg, geo, L));
+    this.paintAvg(grid.avg, geo, back, avgLeft);
+    this.paintWas(L.c, cur.g, cur.ga * cur.a * back, geo, L.st.was || '', avgLeft);
+    if (this.sel < 0) this.paintOver(L.c, cur.h, L.st, cur.a * back, geo);
     this.paintAxis(t, geo, op);
-    // The stroke read out: a hairline from its top up to the words over it.
+    // The bar read out: a hairline from its top up to the words over it.
     if (this.sel >= 0 && this.sel < L.n && this.tip.classList.contains('on')) {
-      const x = Math.round(geo.x0 + L.c[this.sel] * geo.iw) + 0.5, top = geo.base - Math.max(2, cur.h[this.sel] * geo.full) - 6;
+      const x = Math.round(geo.x0 + L.c[this.sel] * geo.iw) + 0.5, top = geo.base - Math.max(2, Math.min(1, cur.h[this.sel]) * geo.full) - 6;
       const from = this.tip.offsetTop + this.tip.offsetHeight + 6;
       if (top > from) {
         ctx.strokeStyle = css(this.col.ink, 0.28);
@@ -295,55 +375,170 @@ export class TimeChart {
     }
   }
 
-  /** One set of strokes, with the year before behind them; `op`, the one standing open, lit, and the rest stepped back. */
-  paint(c, h, g, p, ga, alpha, geo, sel, op) {
-    if (alpha <= 0.002) return;
-    const { ctx } = this, n = c.length, { x0, iw, base, full } = geo;
-    const ow = (i) => (!op ? 0 : i === op.b ? op.wb : i === op.a ? op.wa : 0), back = op ? 1 - 0.45 * op.dim : 1;
-    const sp = iw / n;
-    const w = n <= 12 ? 3 : n <= 60 ? Math.max(1.5, Math.min(3, sp * 0.42)) : Math.max(0.8, Math.min(2, sp * 0.62));
-    const r = Math.min(w / 2, 1.5);
-    const bar = (x, y, bw, bh) => { if (ctx.roundRect) ctx.roundRect(x, y, bw, bh, r); else ctx.rect(x, y, bw, bh); };
-    // The year before: a fainter stroke just behind each where there is room, else a faint line through its tops.
-    if (g && ga > 0.002) {
-      if (sp >= 12) {
-        ctx.fillStyle = css(this.col.was, alpha * ga * back);
-        ctx.beginPath();
-        for (let i = 0; i < n; i++) { const hp = Math.max(2, g[i] * full); bar(x0 + c[i] * iw - 5.5 - w / 2, base - hp, w, hp); }
-        ctx.fill();
-      } else {
-        ctx.strokeStyle = css(this.col.line, alpha * ga * back);
-        ctx.lineWidth = 1;
-        ctx.lineJoin = 'round';
-        ctx.beginPath();
-        for (let i = 0; i < n; i++) { const x = x0 + c[i] * iw, y = base - Math.max(1, g[i] * full); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
-        ctx.stroke();
-      }
-    }
-    // Plain strokes together; the lit ones (the highest, the one read out) one by one over them.
-    ctx.fillStyle = css(this.col.bar, alpha * back);
+  /** Words on the canvas in the page's small type: mono, spaced out a little (where the canvas can space letters). */
+  type(align, base = 'middle') {
+    const { ctx } = this;
+    ctx.font = this.font;
+    ctx.textAlign = align;
+    ctx.textBaseline = base;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${(this.fs * 0.08).toFixed(2)}px`;
+  }
+
+  /** The scale: the floor the bars stand on, faint lines at round figures, and the figures in the margin. */
+  paintGrid(grid, geo, back) {
+    const { ctx } = this, { x0, iw, base, full } = geo, right = x0 + iw;
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = css(this.col.floor, back);
     ctx.beginPath();
-    const lit = [];
-    for (let i = 0; i < n; i++) {
-      if (p[i] > 0.002 || i === sel || ow(i) > 0.002) { lit.push(i); continue; }
-      const hp = Math.max(2, h[i] * full);
-      bar(x0 + c[i] * iw - w / 2, base - hp, w, hp);
-    }
-    ctx.fill();
-    for (const i of lit) {
-      const hp = Math.max(2, h[i] * full), o = i === sel ? 1 : ow(i);
-      ctx.fillStyle = css(mix(mix(this.col.bar, this.col.gold, p[i]), this.col.ink, o), alpha * lerp(back, 1, o));
+    ctx.moveTo(x0 - 4, Math.round(base) + 0.5);
+    ctx.lineTo(right, Math.round(base) + 0.5);
+    ctx.stroke();
+    this.type('left');
+    for (const x of grid.ticks) {
+      if (x.a <= 0.01 || x.f <= 0.02 || x.f > 1.06) continue;
+      const y = Math.round(base - x.f * full) + 0.5, edge = clamp01((1.06 - x.f) / 0.06);
+      ctx.strokeStyle = css(this.col.grid, x.a * edge * back);
       ctx.beginPath();
-      bar(x0 + c[i] * iw - w / 2, base - hp, w, hp);
+      ctx.moveTo(x0 - 4, y);
+      ctx.lineTo(right, y);
+      ctx.stroke();
+      ctx.fillStyle = css(this.col.ink3, x.a * edge * back);
+      ctx.fillText(x.text, this.padL, y);
+    }
+  }
+
+  /**
+   * Which end of the average's line its figure stands at: the right, unless the bars there reach it and those at the
+   * left do not (judged by where the bars are going, so it does not change ends on the way).
+   */
+  avgLeft(A, geo, L) {
+    if (!A) return false;
+    const { ctx } = this, { x0, iw } = geo;
+    this.type('left', 'alphabetic');
+    const lw = ctx.measureText(`AVG ${A.text}`).width + 8, sp = iw / L.n;
+    const under = (a, b) => L.c.reduce((m, c, i) => { const x = x0 + c * iw; return x + sp / 2 > a && x - sp / 2 < b ? Math.max(m, L.st.h[i]) : m; }, 0);
+    const left = under(x0, x0 + lw), right = under(x0 + iw - lw, x0 + iw);
+    return right > A.f - 0.03 && left < right;
+  }
+
+  /**
+   * The average, a dashed line across the bars, with its figure at the end `avgLeft` picked; when the figure or its
+   * end changes, the old one fades where it stood as the new one comes in.
+   */
+  paintAvg(A, geo, alpha, atLeft) {
+    if (!A || A.a * alpha <= 0.01) return;
+    const { ctx } = this, { x0, iw, base, full } = geo, y = Math.round(base - A.f * full) + 0.5;
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = css(this.col.gold, 0.7 * A.a * alpha);
+    ctx.beginPath();
+    ctx.moveTo(x0, y);
+    ctx.lineTo(x0 + iw, y);
+    ctx.stroke();
+    ctx.restore();
+    // The figure going lifts a little as it fades, and the one coming rises into its place, so the two never overlap.
+    const say = (text, k, left, dy) => {
+      if (k <= 0.01) return;
+      this.type(left ? 'left' : 'right', 'alphabetic');
+      ctx.fillStyle = css(this.col.gold, 0.95 * k * k * A.a * alpha);
+      ctx.fillText(`AVG ${text}`, left ? x0 + 2 : x0 + iw, y - 5 + dy);
+    };
+    if (A.was || A.l0 !== atLeft) {
+      const k = EASE(A.kt);
+      say(A.was || A.text, 1 - k, A.l0, -5 * k);
+      say(A.text, k, atLeft, 5 * (1 - k));
+    } else say(A.text, 1, atLeft, 0);
+  }
+
+  /**
+   * The year before: a line through where each of its steps came to, a point on each where there is room, and its
+   * name over the start of it (over the end, when the average's figure is at the start).
+   */
+  paintWas(c, g, alpha, geo, name, atEnd) {
+    if (!g || alpha <= 0.01) return;
+    const { ctx } = this, n = c.length, { x0, iw, base, full } = geo, X = (i) => x0 + c[i] * iw, Y = (i) => base - Math.max(1, Math.min(1, g[i]) * full);
+    ctx.strokeStyle = css(this.col.was, alpha);
+    ctx.lineWidth = n > 60 ? 1 : 1.25;
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < n; i++) { if (i) ctx.lineTo(X(i), Y(i)); else ctx.moveTo(X(i), Y(i)); }
+    ctx.stroke();
+    if (n <= 60) {
+      const r = n <= 12 ? 2.25 : 1.5;
+      ctx.fillStyle = css(this.col.ink, alpha);
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) { ctx.moveTo(X(i) + r, Y(i)); ctx.arc(X(i), Y(i), r, 0, Math.PI * 2); }
+      ctx.fill();
+    }
+    // Named only where its points stand apart; by the week and the day the line is too close for a name to sit clear.
+    if (name && n <= 12) {
+      this.type(atEnd ? 'right' : 'left', 'alphabetic');
+      ctx.fillStyle = css(this.col.ink2, alpha);
+      // Over the higher of the end point and its neighbour, so the name sits clear of both.
+      if (atEnd) ctx.fillText(name, Math.min(x0 + iw, X(n - 1) + 4), Math.min(Y(n - 1), Y(Math.max(0, n - 2))) - 8);
+      else ctx.fillText(name, Math.max(x0, X(0) - 4), Math.min(Y(0), Y(Math.min(n - 1, 1))) - 8);
+    }
+  }
+
+  /** One set of bars; `op`, the one standing open, lit, and the rest stepped back. */
+  paint(c, h, p, alpha, geo, sel, op) {
+    if (alpha <= 0.002) return;
+    const { ctx } = this, n = c.length, { x0, iw, base, full } = geo, C = this.col;
+    const ow = (i) => (!op ? 0 : i === op.b ? op.wb : i === op.a ? op.wa : 0), back = op ? 1 - 0.45 * op.dim : 1;
+    // As wide as there is room for: well apart by the month and the quarter, close by the week, touching by the day.
+    const sp = iw / n, dense = n > 60;
+    const w = dense ? Math.max(0.6, sp * 0.86) : Math.max(1.5, Math.min(n <= 4 ? 72 : n <= 12 ? 56 : 44, sp * (n <= 12 ? 0.6 : 0.66)));
+    const r = w >= 6 ? 2 : 0, cap = w >= 3 ? 1.5 : 0;
+    // A bar over the top of the scale stops at the top with a break opening just under it, wider as it runs further over.
+    const shape = (i, hp) => {
+      const x = x0 + c[i] * iw - w / 2, y = base - hp, gap = 3 * clamp01((h[i] - 1) / 0.3);
+      if (gap > 0.2) { ctx.rect(x, y + 6 + gap, w, hp - 6 - gap); hp = 6; }
+      if (r && ctx.roundRect) ctx.roundRect(x, y, w, hp, [r, r, 0, 0]); else ctx.rect(x, y, w, hp);
+    };
+    const edge = (i, hp) => ctx.rect(x0 + c[i] * iw - w / 2 + (r ? 0.5 : 0), base - hp, w - (r ? 1 : 0), Math.min(cap, hp));
+    const hOf = (i) => Math.max(dense ? 1 : 2, Math.min(1, h[i]) * full);
+    // The plain ones together, their bodies and then their edges; the lit ones (the highest, the one read out, the one
+    // open) one by one over them.
+    const lit = [], plain = [];
+    for (let i = 0; i < n; i++) (p[i] > 0.002 || i === sel || ow(i) > 0.002 ? lit : plain).push(i);
+    ctx.fillStyle = css(dense ? C.dense : C.body, alpha * back);
+    ctx.beginPath();
+    for (const i of plain) shape(i, hOf(i));
+    ctx.fill();
+    if (cap) {
+      ctx.fillStyle = css(C.edge, alpha * back);
+      ctx.beginPath();
+      for (const i of plain) edge(i, hOf(i));
+      ctx.fill();
+    }
+    for (const i of lit) {
+      const hp = hOf(i), o = i === sel ? 1 : ow(i), k = alpha * lerp(back, 1, o);
+      ctx.fillStyle = css(mix(mix(dense ? C.dense : C.body, C.goldBody, p[i]), C.inkBody, o), k);
+      ctx.beginPath();
+      shape(i, hp);
+      ctx.fill();
+      ctx.fillStyle = css(mix(mix(C.edge, C.goldEdge, p[i]), C.inkEdge, o), k);
+      ctx.beginPath();
+      if (cap) edge(i, hp); else shape(i, hp);
       ctx.fill();
     }
   }
 
+  /** The highest bar, when it runs over the top of the scale, has its figure over it (put away while a bar is read out). */
+  paintOver(c, h, st, alpha, geo) {
+    const i = st.pk, text = st.over, k = text ? clamp01((h[i] - 1) / 0.3) * alpha : 0;
+    if (k <= 0.01) return;
+    const { ctx } = this, { x0, iw, base, full } = geo;
+    this.type('center', 'alphabetic');
+    const half = ctx.measureText(text).width / 2 + 1, x = Math.min(x0 + iw - half, Math.max(x0 + half, x0 + c[i] * iw));
+    ctx.fillStyle = css(this.col.gold, 0.95 * k);
+    ctx.fillText(text, x, base - full - 7);
+  }
+
   paintAxis(t, geo, op) {
     const { ctx } = this;
-    ctx.font = this.font;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    this.type('center');
     const y = this.H - this.fs / 2;
     const L = this.main, at = (i) => (i >= 0 && L && i < L.n ? L.c[i] : -1), selC = at(this.sel), oa = at(op.a), ob = at(op.b);
     const back = 1 - 0.45 * op.dim;
@@ -358,12 +553,12 @@ export class TimeChart {
 
   // ------------------------------------------------------------------ reading it
 
-  /** The stroke under `x` (client px). */
+  /** The bar under `x` (client px). */
   under(clientX) {
     const L = this.main;
     if (!L || !this.W) return -1;
-    const r = this.box.getBoundingClientRect();
-    const f = (clientX - r.left - this.padL) / Math.max(1, this.W - this.padL - this.padR);
+    const r = this.box.getBoundingClientRect(), G = this.geo(0);
+    const f = (clientX - r.left - G.x0) / G.iw;
     return first(L.st.spans, Math.max(0, Math.min(0.999999, f)));
   }
 
@@ -375,28 +570,28 @@ export class TimeChart {
     this.kick();
   }
 
-  /** Keep stroke `i` read out (-1: let it go), and say so to whoever is following. */
+  /** Keep bar `i` read out (-1: let it go), and say so to whoever is following. */
   pin(i) {
     const was = this.pinned ? this.sel : -1;
     this.pinned = i >= 0;
     this.select(i);
     if (i !== was && this.onPin) this.onPin(i);
   }
-  /** A tap on a stroke: whoever holds the chart may answer it; if not, the stroke is kept read out, or let go. */
+  /** A tap on a bar: whoever holds the chart may answer it; if not, the bar is kept read out, or let go. */
   tapped(i, touch) {
     if (i < 0) return;
     if (this.onTap && this.onTap(i)) return;
     if (this.pinned && this.sel === i) { this.pinned = false; if (touch) this.select(-1); if (this.onPin) this.onPin(-1); } else this.pin(i);
   }
 
-  /** The words over the stroke read out, centred on it and kept on the page. */
+  /** The words over the bar read out, centred on it and kept on the page. */
   place() {
     const T = this.tip, L = this.main;
     if (this.sel < 0 || !L || this.sel >= L.n || !this.W) { T.classList.remove('on'); return; }
     const r = L.st.read(this.sel);
     T.innerHTML = `<b>${esc(r.when)}</b>${esc(r.value)}${r.was ? `<em>${esc(r.was)}</em>` : ''}`;
     T.classList.add('on');
-    const x = this.padL + L.c[this.sel] * (this.W - this.padL - this.padR), w = T.offsetWidth;
+    const G = this.geo(0), x = G.x0 + L.c[this.sel] * G.iw, w = T.offsetWidth;
     T.style.translate = `${Math.round(Math.max(6, Math.min(this.W - w - 6, x - w / 2)))}px 0`;
   }
 

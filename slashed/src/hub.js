@@ -24,7 +24,7 @@ import { chapters, chapterCards, tiltCards, typeLine, typeCard, caseItems } from
 import { savedGames, partyCard, partySpec } from './party.js';
 import { CHAPTER_MARK, TYPE_MARK } from './marks.js';
 import { Dunes } from './dunes.js';
-import { YearChart, yearChartHtml } from './yearchart.js';
+import { YearChart, yearChartHtml, reach } from './yearchart.js';
 
 // Games played on this device: on a 3D stage they are a shelf of cased cards like the chapters (every game kept, 12
 // at most: party.js); without one, the latest few stand on the page as cards and the rest come up when asked for.
@@ -719,14 +719,18 @@ export class Hub {
     });
   }
 
-  /** Its days. All thirty-one stand there always: a shorter month closes the last ones up, a longer one opens them. */
+  /**
+   * Its days. All thirty-one stand there always: a shorter month closes the last ones up, a longer one opens them. A
+   * day far over all the rest runs off the top, as on the year's chart, so it does not flatten the month.
+   */
   bars(P, M) {
-    const max = Math.max(1, ...M.daily);
+    const top = Math.max(1, reach(M.daily, M.daily.length));
     P._.days.forEach((el, d) => {
       const has = d < M.daily.length;
       el.classList.toggle('off', !has);
       el.classList.toggle('pk', has && d + 1 === M.biggestDay.day);
-      el.style.setProperty('--h', has ? (M.daily[d] / max).toFixed(3) : '0');
+      el.classList.toggle('over', has && M.daily[d] > top);
+      el.style.setProperty('--h', has ? Math.min(1, M.daily[d] / top).toFixed(3) : '0');
     });
   }
 

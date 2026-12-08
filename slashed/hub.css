@@ -154,13 +154,14 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
 .more span::before { content: "/"; margin-right: .65em; opacity: .6; }
 .more:active { opacity: .5; }
 
-/* Charts are strokes, not blocks. (The year's own chart is drawn by yearchart.js, with its own stylesheet.) */
+/* Charts are bars, as the year's own chart is (drawn by yearchart.js, with its own stylesheet). */
 .chart { display: flex; align-items: flex-end; height: 168px; padding: 0 var(--pad); }
 .chart i { display: block; width: 3px; border-radius: 1.5px; min-height: 2px; background: rgba(245, 239, 226, .22); transform-origin: 50% 100%; transition: background .4s var(--ease); }
 
-/* A month's days. Each day keeps a place across the chart and stands its stroke in the middle of it; all
+/* A month's days. Each day keeps a place across the chart and stands its bar in the middle of it; all
    thirty-one are always there, so a month of twenty-eight closes the last three up and the rest move over,
-   and going from one month to another every stroke simply travels to its new height. */
+   and going from one month to another every bar simply travels to its new height. A bar is the year chart's:
+   a faint body under a brighter top edge, the biggest day's in the light. */
 .chart.days { height: 128px; }
 .chart.days i {
   flex: 1 1 0; min-width: 0; width: auto; height: 100%; min-height: 0; border-radius: 0; background: none;
@@ -168,11 +169,16 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
   transition: flex-grow .6s var(--ease-io), opacity .4s var(--ease-io);
 }
 .chart.days i::after {
-  content: ""; width: 2px; height: calc(var(--h, 0) * 100%); min-height: 2px; border-radius: 1px;
-  background: rgba(245, 239, 226, .22); transform-origin: 50% 100%;
-  transition: height .7s var(--ease-io) calc(var(--d, 0) * 9ms), background .5s var(--ease);
+  content: ""; width: min(62%, 12px); height: calc(var(--h, 0) * 100%); min-height: 2px; border-radius: 2px 2px 0 0;
+  background: rgba(245, 239, 226, .12); box-shadow: inset 0 1.5px rgba(245, 239, 226, .5); transform-origin: 50% 100%;
+  transition: height .7s var(--ease-io) calc(var(--d, 0) * 9ms), background .5s var(--ease), box-shadow .5s var(--ease);
 }
-.chart.days i.pk::after { background: var(--gold); }
+.chart.days i.pk::after { background: rgba(211, 216, 224, .3); box-shadow: inset 0 1.5px var(--gold); }
+/* A day far over the rest stops at the top with a break just under it (the caption under the chart gives its figure). */
+.chart.days i.over::after {
+  -webkit-mask-image: linear-gradient(#000 6px, transparent 6px 9px, #000 9px);
+          mask-image: linear-gradient(#000 6px, transparent 6px 9px, #000 9px);
+}
 .chart.days i.off { flex-grow: 0; opacity: 0; }
 /* As the month arrives its days stand up one after another, behind its figure. */
 .mo.grow .days i::after { animation: bar-in .9s var(--ease) backwards; animation-delay: calc(600ms + var(--d, 0) * 12ms); }
