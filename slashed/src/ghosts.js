@@ -418,14 +418,17 @@ export function stepGhosts(G, S, F, dt) {
   A.v.lerp(vKeep.lerp(vOwn, A.lead), damp(2.2, dt));
   A.p.addScaledVector(A.v, dt);
   // (and keeping company, the plane is never further from its middle than OFF_MAX, across it or out ahead of it: eased
-  // the same way. Shift still takes the plane in among them, as far as between the rows. On its own line, further.)
+  // the same way. Shift still takes the plane in among them, as far as between the rows. On its own line, further.
+  // Not while the plane flies with one of them: its place is set from their middle, and their middle drawn along after
+  // a plane that is holding that place had the two chase each other ever faster, out past the edge of the map.)
   {
     const ex = F.p.x - A.p.x, ez = F.p.z - A.p.z, cs = Math.cos(A.psi), sn = Math.sin(A.psi);
     const al = -ex * sn - ez * cs, ac = ex * cs - ez * sn;
     const al2 = al > 0 ? soft(al, lerp(OFF_MAX[1], 9, A.lead)) : al, ac2 = soft(ac, lerp(OFF_MAX[0], 8, A.lead));
+    const free = F.apH ? 1 - smooth(0, 1, F.ap || 0) : 1;
     // (e - e', in the world: e' is al2 along the heading (-sn, -cs) and ac2 across it (cs, -sn))
-    A.p.x += (al - al2) * -sn + (ac - ac2) * cs;
-    A.p.z += (al - al2) * -cs + (ac - ac2) * -sn;
+    A.p.x += ((al - al2) * -sn + (ac - ac2) * cs) * free;
+    A.p.z += ((al - al2) * -cs + (ac - ac2) * -sn) * free;
   }
   // (Flying their own line, they also draw in a little across: the plane is among them or beside one, and from there
   // a formation as wide as it keeps in company is wider than the frame.)
