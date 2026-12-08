@@ -731,6 +731,9 @@ export class Story {
       // on its own clock: the hand was on the case, not on it.
       const was = this.i;
       if (this.stage && this.stage.tapAt(e.clientX, e.clientY)) { if (this.i === was) this.touched(3.2); return; }
+      // In Spatial a hand on the room is someone looking about, not asking for the next chapter: nothing is skipped
+      // (the year still goes on by itself, and the slashes along the top or the keys move it on).
+      if (document.body.classList.contains('spatial')) { this.touched(1.6); return; }
       if (this.atIndex) { if (e.clientX < r.clientWidth * 0.28) this.go(this.list.length - 1); return; }
       if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.next();
     });
@@ -1297,6 +1300,8 @@ export class Story {
           kicker: 'Seat',
           items: [
             ...S.seats.map(([id, label]) => ({ label, on: (S.seatName || 'front') === id, fn: () => S.setSeat(id) })),
+            // flight (fly.js): the plane, from the flat preview (a headset stays in its seat).
+            ...(cb.onFly && !document.body.classList.contains('in-xr') ? [{ label: 'Fly the plane', sep: true, fn: () => cb.onFly() }] : []),
             { label: 'Leave Spatial', sep: true, fn: () => cb.onClose() },
           ],
         }

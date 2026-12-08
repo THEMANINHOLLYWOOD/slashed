@@ -936,34 +936,40 @@ class Walker {
     m.quaternion.copy(QI).multiply(cam.quaternion);
   }
 
-  apply(P, t) {
-    const F = this.fig;
-    let depth = 0;
-    for (let j = 0; j < 2; j++) {
-      const h = P[HIP + j], k = P[KNEE + j], s = P[SPREAD + j];
-      // The body stands on whichever foot reaches lower (so a stride lowers it, a crouch sits it down).
-      depth = Math.max(depth, (PELVIS + THIGH * Math.cos(h) + SHIN * Math.cos(h - k)) * Math.cos(s));
-      const L = F.legs[j];
-      L.hip.rotation.set(s, 0, h);
-      L.knee.rotation.z = -k;
-      L.ankle.rotation.z = -(h - k) + P[ANK + j];
-      const A = F.arms[j];
-      A.sh.rotation.set(P[OUT + j], 0, P[SW + j]);
-      A.el.rotation.z = P[ELB + j];
-    }
-    F.body.position.set(P[FWD], FOOT + depth + P[BY], 0);
-    F.body.rotation.set(P[ROLL], -P[TWIST] * 0.5, 0);
-    F.chest.rotation.set(0, P[TWIST] * 1.5, P[LEAN]);
-    const sq = P[SQ], w = 1 / Math.sqrt(sq);
-    F.chest.scale.set(w, sq, w);
-    F.head.rotation.set(0, P[HY], P[HZ]);
-    // The scarf's end streams back on the wind and flutters; still, it hangs and sways a little.
-    const wnd = clamp(P[WIND]), fr = lerp(2.2, 17, wnd), amp = lerp(0.07, 0.3, wnd);
-    F.tail.forEach((g, k) => {
-      g.rotation.z = (k ? -lerp(0.05, 0.22, wnd) : -lerp(0.12, 1.4, wnd)) + Math.sin(t * fr - k * 1.3) * amp;
-      g.rotation.x = Math.sin(t * fr * 0.7 + k) * amp * 0.6;
-    });
+  apply(P, t) { posed(this.fig, P, t); }
+}
+
+/** The visitor on its own, for somewhere other than the ride (the plane in Spatial, flight.js): who the year says
+ *  the business is (cast.js), folded from the same card. `owned` collects what it made, to be let go of later. */
+export function figure(C, type, owned) { return buildFigure(C, CAST[type] || null, owned); }
+
+/** Set a figure's joints to a pose (one number per joint, cast.js) at time `t`. */
+export function posed(F, P, t) {
+  let depth = 0;
+  for (let j = 0; j < 2; j++) {
+    const h = P[HIP + j], k = P[KNEE + j], s = P[SPREAD + j];
+    // The body stands on whichever foot reaches lower (so a stride lowers it, a crouch sits it down).
+    depth = Math.max(depth, (PELVIS + THIGH * Math.cos(h) + SHIN * Math.cos(h - k)) * Math.cos(s));
+    const L = F.legs[j];
+    L.hip.rotation.set(s, 0, h);
+    L.knee.rotation.z = -k;
+    L.ankle.rotation.z = -(h - k) + P[ANK + j];
+    const A = F.arms[j];
+    A.sh.rotation.set(P[OUT + j], 0, P[SW + j]);
+    A.el.rotation.z = P[ELB + j];
   }
+  F.body.position.set(P[FWD], FOOT + depth + P[BY], 0);
+  F.body.rotation.set(P[ROLL], -P[TWIST] * 0.5, 0);
+  F.chest.rotation.set(0, P[TWIST] * 1.5, P[LEAN]);
+  const sq = P[SQ], w = 1 / Math.sqrt(sq);
+  F.chest.scale.set(w, sq, w);
+  F.head.rotation.set(0, P[HY], P[HZ]);
+  // The scarf's end streams back on the wind and flutters; still, it hangs and sways a little.
+  const wnd = clamp(P[WIND]), fr = lerp(2.2, 17, wnd), amp = lerp(0.07, 0.3, wnd);
+  F.tail.forEach((g, k) => {
+    g.rotation.z = (k ? -lerp(0.05, 0.22, wnd) : -lerp(0.12, 1.4, wnd)) + Math.sin(t * fr - k * 1.3) * amp;
+    g.rotation.x = Math.sin(t * fr * 0.7 + k) * amp * 0.6;
+  });
 }
 
 /**

@@ -67,6 +67,19 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   dark, the stage changes over under it, and the picture comes back up on the
   same chapter. A second press while it changes is ignored. On the overview,
   Spatial is one of the glass buttons under the hero.
+- **Flying, in Spatial.** In the flat preview, Fly (a glass pill at the foot of
+  the screen, or "Fly the plane" among the seats) puts you in the plane: the
+  figure from Story, dressed as the year's type, in the open cockpit of a paper
+  biplane cut from the train's stock. Ten slash rings stand on a loop round the
+  map and catch silver fire when flown through; the year's cards circle in six
+  flights of four and can be shot down (or flown into: nothing passes through
+  them). Steer with the pointer or the arrows, click or Space to fire, Shift for
+  speed, Esc or Land to come down; on a phone, drag to steer and tap or hold the
+  button to fire. Landing, or leaving Spatial, puts the map back, so every flight
+  starts fresh. Not in a headset. It lives in `src/fly.js` (the button, small,
+  loaded with the page), `src/flight.js` (the shot and the controls, fetched on
+  the first take-off) and `flight.css`; the lines marked "flight" in `main.js`
+  and `story.js` are all that call it.
 - **Ask about your year.** From the slash menu: a question in, the answer
   written in as it comes (`src/ask.js`, `ask.css`, and the server side in
   `api/ask.py`). It answers only from the year on screen, which the page sends
@@ -163,7 +176,10 @@ The server listens on all interfaces, so a phone on the same Wi-Fi can open
   and a tap on the design itself (the globe, the tower, a card) is the design's.
   The shot answers as it can, the globe turns a little under the finger, and the
   chapter waits. Only a tap on the empty room moves the reel on; the floor, the
-  shaft of light, dust, glow and the agents' code wall count as room. A card that is being touched is asked for by where
+  shaft of light, dust, glow and the agents' code wall count as room. In Spatial
+  not even that: a hand on the room is someone looking about, so nothing is
+  skipped there (the pointer's ray is carried into the set's own scale, so what
+  is touched is what is under the finger). A card that is being touched is asked for by where
   it rests, not where it has moved to (`overStream`, `overSheets` in
   `shots.js`), so it stays held instead of flickering as it turns or slides.
 - **The last screen** is a shelf: one Slash card per chapter, each sealed in a
@@ -1126,6 +1142,8 @@ slashed/
     sound.js        the app's own sound: the music, and when each made sound plays
     sfx.js          loads the made sounds, trims and tunes them, plays them
     spatial.js      360° sky + floating captions for spatial mode
+    fly.js          the Fly button in Spatial, and handing the stage to the plane and back
+    flight.js       flying in Spatial: the plane, the slash rings and their silver fire, the cards to shoot down
     util.js         formatting, easing, fonts, icons
 ```
 

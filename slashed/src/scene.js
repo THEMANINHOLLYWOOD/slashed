@@ -308,8 +308,9 @@ export class CardScene {
 
     // Pointer, in normalised device coordinates.
     this.ptr = { x: 0, y: 0, vx: 0, vy: 0, down: false, on: false, touch: false, t: 0, px: 0, py: 0 };
-    this.ray = new THREE.Ray();
-    this.caster = new THREE.Raycaster();
+    this.ray = new THREE.Ray();                      // in the set's own space (inside `world`), as the shots think
+    this.caster = new THREE.Raycaster();             // …and in the room's, for anything that walks the scene graph
+    this.worldInv = new THREE.Matrix4();             // the room → the set (identity unless Spatial has moved the set)
     this.inputOn = true;
 
     // Spatial state
@@ -342,7 +343,7 @@ export class CardScene {
       if (p.on) { p.vx = lerp(p.vx, dx / dt, 0.5); p.vy = lerp(p.vy, dy / dt, 0.5); }
       p.x = x; p.y = y; p.px = e.clientX; p.py = e.clientY; p.t = now; p.on = true;
       p.touch = e.pointerType === 'touch';
-      if (this.spatial) {
+      if (this.spatial && !this.flying) {
         // In the flat spatial preview, dragging looks around.
         if (p.down) { this.yawT += dx * 1.2; this.pitchT = clamp(this.pitchT - dy * 0.8, -1.2, 1.2); }
         return;
@@ -379,7 +380,8 @@ export class CardScene {
 
   /** A tap at client coordinates. Returns true when something on stage took it. */
   tapAt(cx, cy) {
-    if (this.spatial || !this.shot || !this.shot.tap || this.pending) return false;
+    // (In Spatial too: there a drag looks round, and a tap is for the things in front of you.)
+    if (this.flying || !this.shot || !this.shot.tap || this.pending) return false;
     this.rayAt(cx, cy);
     this.shot.update(this, 0, this.el);          // let the shot see where the tap landed before it answers
     if (this.shot.tap(this)) return true;
@@ -418,8 +420,19 @@ export class CardScene {
   updateRay() {
     this.caster.setFromCamera(this.ptr, this.camera);
     this.ray.copy(this.caster.ray);
+    // In Spatial the set is smaller and stands away from the eye (SEATS): the shots place everything in the set's own
+    // units, so the ray is carried into them. (Anything that finds itself through its world matrix takes this back
+    // out with `local`.) Outside Spatial the set is where the room is, and nothing changes.
+    if (this.spatial) {
+      this.world.updateMatrixWorld();
+      this.worldInv.copy(this.world.matrixWorld).invert();
+      this.ray.applyMatrix4(this.worldInv);
+    } else this.worldInv.identity();
     this.hotCard = undefined;
   }
+
+  /** A world matrix (`m`, changed in place) as it stands inside the set, the space `ray` is in. */
+  local(m) { return m.premultiply(this.worldInv); }
 
   /** Index of the card under the pointer, or -1. Worked out once per frame. */
   pickCard() {
@@ -449,7 +462,7 @@ export class CardScene {
   pickHero(out = v3) {
     if (!this.heroRig.visible || !this.ptr.on) return null;
     this.hero.updateWorldMatrix(true, false);
-    m1.copy(this.hero.matrixWorld).invert();
+    m1.copy(this.hero.matrixWorld).premultiply(this.worldInv).invert();
     v1.copy(this.ray.origin).applyMatrix4(m1);
     v2.copy(this.ray.direction).transformDirection(m1);
     if (Math.abs(v2.z) < 1e-5) return null;
@@ -989,7 +1002,7 @@ export class CardScene {
     this.par.x += (px - this.par.x) * kp;
     this.par.y += (py - this.par.y) * kp;
 
-    if (this.spatial) {
+    if (this.spatial && !this.flying) {
       // The set glides to wherever the seat puts it.
       const seat = SEATS[this.seatName] || SEATS.front, ks = damp(2.6, dt);
       this.world.scale.setScalar(lerp(this.world.scale.x, seat.scale, ks));
@@ -1023,6 +1036,7 @@ export class CardScene {
       if (this.sky.visible) this.sky.userData.bake(this.renderer, t);
       this.caption.update(dt);
     } else {
+      // (Flying in Spatial, flight.js: the shot flies the lens itself, under a sky of its own.)
       this.camStep(dt);
       this.applyCam();
     }
@@ -1096,7 +1110,7 @@ export class CardScene {
       // tabletop set is not burnt out and one you stand inside is not left in the dark.
       // (Measured against a set a little over half life size: the front row itself was hot, its pool of light on
       // the floor burnt white from any seat that looks down on it.)
-      const sk = this.spatial ? this.world.scale.x / 0.55 : 1;
+      const sk = this.spatial && !this.flying ? this.world.scale.x / 0.55 : 1;
       const k0 = this.key.intensity, s0 = this.spark.intensity;
       if (sk !== 1) { this.key.intensity = k0 * Math.pow(sk, this.key.decay); this.spark.intensity = s0 * Math.pow(sk, this.spark.decay); }
       this.renderer.render(this.scene, this.camera);

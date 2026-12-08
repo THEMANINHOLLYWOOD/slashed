@@ -1251,7 +1251,7 @@ const agents = {
     let hover = 0;
     if (S.ptr.on) {
       S.wall.updateWorldMatrix(true, false);
-      ma.copy(S.wall.matrixWorld).invert();
+      ma.copy(S.wall.matrixWorld).premultiply(S.worldInv).invert();
       va.copy(S.ray.origin).applyMatrix4(ma);
       vb.copy(S.ray.direction).transformDirection(ma);
       if (Math.abs(vb.z) > 1e-4) {

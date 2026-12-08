@@ -20,6 +20,8 @@ import { fontsReady } from './util.js';
 import { Sound } from './sound.js';
 import { Menu } from './menu.js';
 import { Ask } from './ask.js';
+// Flight: the plane in the flat Spatial preview (fly.js, flight.js, flight.css). Remove the lines marked "flight".
+import { wireFlight } from './fly.js';
 // Liquid glass on the controls. Delete this one line to go back to plain type (see glass.css).
 import './glass.js';
 
@@ -404,6 +406,7 @@ const dim = (on) => new Promise((r) => {
   setTimeout(r, on && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 480 : 0);
 });
 let swapping = false;
+let flight = null;                                   // flight (fly.js)
 
 function enterSpace() {
   if (!stage || state.spatial || swapping) return;
@@ -454,6 +457,7 @@ async function leaveSpace(ended = false) {
     if (!ended) session.end().catch(() => {});
   }
   await dim(true);
+  if (flight) flight.land(true);                     // flight: down first, while the stage is still Spatial's
   stage.exitSpatial();
   document.body.classList.remove('spatial', 'in-xr');
   if (state.spaceFrom === 'story' && state.view === 'story') story.replay(); else showHub();
@@ -545,6 +549,9 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     story.attach(stage);
     party.attach(stage);
     journey.attach(stage);
+    // flight: the Fly button in Spatial, and "Fly the plane" among the seats in the reel's menu.
+    flight = wireFlight({ stage, story, dim, frames, sfx, year: () => state.year, type: () => state.type || getYear(state.year).type });
+    story.cb.onFly = () => flight.enter();
     stageEl.classList.toggle('on', state.view !== 'hub');
     hubRing = new HubRing(stage, { reduced, shelves: () => hub.shelves() });
     hub.ring = hubRing;                               // the overview's shelves are turned and opened through it

@@ -1,0 +1,895 @@
+// Slashed — flying, in Spatial.
+//
+// From the flat Spatial preview the visitor can take the plane: the paper figure who drives the train in Story
+// (walker.js, dressed as the year's type), in the open cockpit of a biplane cut from the train's own stock: charcoal
+// and white card, silver foil, a crease along every fold. Ten slash rings stand on a loop round the map, and each one
+// catches silver fire when the plane goes through it; the year's cards circle in six flights of four, and they can be
+// shot out of the air. Landing (or leaving Spatial) puts everything back: the next flight starts on a fresh map.
+//
+//   SHOTS.flight   the stage shot (scene.js drives it like any other): the map, the plane, the rings, the cards, the fire
+//   Flight         the layer over the screen (the count, Land, the hint, the sight) and the hand on the stick
+//
+// Removable: delete this file, fly.js and flight.css, and the lines in main.js and story.js marked "flight".
+// Nothing else knows it is here (scene.js only skips its Spatial seat while `S.flying` is set).
+
+import * as THREE from 'three';
+import { TAU, AZ, clamp, lerp, damp, smooth, rnd, canvas2d, glowMat } from './kit.js';
+import { SHOTS } from './shots.js';
+import { SEATS } from './scene.js';
+import { PAPER as C, paperTex, fibre } from './rails.js';
+import { figure, posed } from './walker.js';
+import { LEAN, SQ, HY, HZ, HIP, KNEE, ANK, SW, OUT, ELB, WIND, NP } from './cast.js';
+
+const RINGS = 10, FLOCKS = 6, PER = 4, CARDS = FLOCKS * PER;
+const CRUISE = 8.5, BOOST = 14;            // units a second
+const FLOOR = 2.2, CEIL = 52, BOUND = 88;  // how low it may fly over the ground, how high, how far out before it turns back
+const RING_R = 2.5, RING_Y = 1.32, SLANT = -0.42;   // a ring is an upright oval leaning like the slash
+const FIG = 1.3;                           // the pilot, against the figure that rides the train
+const FOG = 0x1a1d24;                      // the haze along the horizon: the far ground fades into the sky's own colour
+const MOON = new THREE.Vector3(-0.55, 0.3, -0.78).normalize();
+const BOLTS = 48, RATE = 9, BOLT_V = 72;
+
+const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
+const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ');
+const m1 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), SC = new THREE.Vector3(1, 1, 1);
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const deg = THREE.MathUtils.radToDeg;
+
+/** The ground: low folded hills, and mountains standing round the edge of the map. */
+function hAt(x, z) {
+  const r = Math.hypot(x, z);
+  return Math.max(0.2, 2.2 + 2.4 * Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.04 - 0.7) + 1.3 * Math.sin(x * 0.11 + z * 0.07) + 0.8 * Math.cos(z * 0.13 - x * 0.05)
+    + 1.1 * Math.sin(x * 0.23 + 0.4) * Math.cos(z * 0.21 - 1.2))
+    + 17 * smooth(84, 150, r) * (0.62 + 0.38 * Math.sin(Math.atan2(z, x) * 5 + r * 0.05));
+}
+
+/** The loop the rings stand on: round the middle of the map, swelling in and out and rising and falling. */
+function course(a, out = new THREE.Vector3()) {
+  const r = 44 + 12 * Math.sin(2 * a + 0.7);
+  return out.set(Math.sin(a) * r, 17 + 6 * Math.sin(3 * a + 1.1), -Math.cos(a) * r);
+}
+
+/** A "/" for printing on a sheet: `len` long, `w` thick, leaning like the slash; `along` lays it along the x axis. */
+function slash(g, cx, cy, len, w, col, along = false) {
+  const a = len / 2, b = a * 0.42;
+  g.fillStyle = col;
+  g.beginPath();
+  if (along) {
+    // (On the hull the sheet is wrapped round: its x runs round the body and its y along it, see `plane`.)
+    g.moveTo(cx - a, cy - b - w / 2); g.lineTo(cx - a, cy - b + w / 2); g.lineTo(cx + a, cy + b + w / 2); g.lineTo(cx + a, cy + b - w / 2);
+  } else {
+    g.moveTo(cx - b - w / 2, cy + a); g.lineTo(cx - b + w / 2, cy + a); g.lineTo(cx + b + w / 2, cy - a); g.lineTo(cx + b - w / 2, cy - a);
+  }
+  g.closePath(); g.fill();
+}
+
+// ---------------------------------------------------------------- the kit (made once, kept on the stage)
+
+function makeKit(S) {
+  const K = { root: new THREE.Group(), owned: [] };
+  K.root.name = 'flight';
+  K.std = (o) => new THREE.MeshStandardMaterial({ roughness: 0.88, metalness: 0, flatShading: true, envMapIntensity: 0.35, ...o });
+  K.crease = new THREE.LineBasicMaterial({ color: 0x3b404a, transparent: true, opacity: 0.6 });
+  K.add = (geo, m, parent, x = 0, y = 0, z = 0, fold = true) => {
+    const mesh = new THREE.Mesh(geo, m);
+    mesh.position.set(x, y, z);
+    mesh.castShadow = mesh.receiveShadow = true;
+    if (fold) mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 15), K.crease));
+    parent.add(mesh);
+    return mesh;
+  };
+  K.print = (w, h, draw, grain = 0.7) => {
+    const [c, g] = canvas2d(w, h);
+    draw(g, w, h);
+    if (grain) fibre(g, w, h, grain);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = Math.min(8, S.renderer.capabilities.getMaxAnisotropy());
+    return t;
+  };
+  ground(K);
+  K.sky = sky();
+  K.root.add(K.sky);
+  K.plane = plane(K);
+  K.rings = rings(K);
+  K.fire = new Fire(K, 2600);
+  K.bolts = bolts(K);
+  return K;
+}
+
+/** The map: one sheet of graphite card folded into hills, a scatter of paper pines, and a few far clouds. */
+function ground(K) {
+  const geo = new THREE.PlaneGeometry(340, 340, 85, 85).rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) pos.setY(i, hAt(pos.getX(i), pos.getZ(i)));
+  geo.computeVertexNormals();
+  const tex = K.print(256, 256, (g, w, h) => {
+    g.fillStyle = C.night; g.fillRect(0, 0, w, h);
+    g.strokeStyle = 'rgba(255,255,255,.035)'; g.lineWidth = 2;
+    for (let x = 0; x <= w; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, h); g.moveTo(0, x); g.lineTo(w, x); g.stroke(); }
+  }, 1);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(34, 34);
+  const land = K.add(geo, K.std({ map: tex, roughness: 0.96 }), K.root, 0, 0, 0, false);
+  land.castShadow = false;
+  // The folds show where the sheet turns sharply (the hill tops, the feet of the mountains), not on every facet.
+  const folds = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 11), new THREE.LineBasicMaterial({ color: 0x2c3038, transparent: true, opacity: 0.55 }));
+  K.root.add(folds);
+
+  // Pines, only down in the valleys (so none stands near a ring or a flight of cards: those all fly higher).
+  const pine = new THREE.ConeGeometry(0.55, 1.9, 5).translate(0, 0.95, 0);
+  const trees = new THREE.InstancedMesh(pine, K.std({ map: paperTex(C.slate) }), 220);
+  trees.castShadow = trees.receiveShadow = true;
+  let n = 0;
+  for (let i = 0; i < 900 && n < 220; i++) {
+    const a = rnd(i, 3) * TAU, r = 12 + rnd(i, 4) * 110, x = Math.sin(a) * r, z = Math.cos(a) * r, y = hAt(x, z);
+    if (y > 2.6) continue;
+    const s = 0.7 + rnd(i, 5) * 0.8;
+    m1.compose(v1.set(x, y - 0.05, z), q1.setFromAxisAngle(UP, rnd(i, 6) * TAU), v2.set(s, s * (0.8 + rnd(i, 7) * 0.5), s));
+    trees.setMatrixAt(n++, m1);
+  }
+  trees.count = n;
+  K.root.add(trees);
+
+  // Clouds: soft and faint, high over the loop.
+  const cloud = K.print(256, 128, (g, w, h) => {
+    for (let i = 0; i < 9; i++) {
+      const x = w * (0.2 + 0.6 * rnd(i, 21)), y = h * (0.45 + 0.2 * rnd(i, 22)), r = h * (0.2 + 0.18 * rnd(i, 23));
+      const gr = g.createRadialGradient(x, y, 0, x, y, r);
+      gr.addColorStop(0, 'rgba(255,255,255,.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    }
+  }, 0);
+  const cm = new THREE.SpriteMaterial({ map: cloud, color: 0xc4ccdb, transparent: true, opacity: 0.09, depthWrite: false });
+  for (let i = 0; i < 16; i++) {
+    const sp = new THREE.Sprite(cm), a = rnd(i, 31) * TAU, r = 25 + rnd(i, 32) * 95, s = 20 + rnd(i, 33) * 22;
+    sp.position.set(Math.sin(a) * r, 34 + rnd(i, 34) * 12, Math.cos(a) * r);
+    sp.scale.set(s, s * 0.42, 1);
+    K.root.add(sp);
+  }
+}
+
+/**
+ * The night over the map: graphite overhead, a silver haze along the horizon (the fog's own colour, through the same
+ * tone curve, so the far hills go into it without a seam), stars, and a low moon where the moonlight comes from.
+ */
+function sky() {
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(300, 48, 24), new THREE.ShaderMaterial({
+    uniforms: { uMoon: { value: MOON }, uTime: { value: 0 }, uHor: { value: new THREE.Color(FOG) }, uZen: { value: new THREE.Color(0x040507) }, uLow: { value: new THREE.Color(0x0b0c0f) } },
+    vertexShader: `
+      varying vec3 vD;
+      void main() { vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform vec3 uMoon; uniform float uTime; uniform vec3 uHor; uniform vec3 uZen; uniform vec3 uLow;
+      varying vec3 vD;
+      float h3(vec3 p) { p = fract(p * vec3(.1031, .1030, .0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+      void main() {
+        vec3 d = normalize(vD);
+        float up = d.y;
+        vec3 col = up >= 0.0 ? mix(uHor, uZen, pow(smoothstep(0.0, 0.8, up), 0.55)) : mix(uHor, uLow, smoothstep(0.0, -0.25, up));
+        col += uHor * 0.35 * exp(-abs(up) * 16.0);
+        vec3 p = d * 72.0, i = floor(p), f = fract(p);
+        float h = h3(i);
+        vec3 c = vec3(h3(i + 1.7), h3(i + 3.1), h3(i + 5.9)) * 0.8 + 0.1;
+        float s = step(0.935, h) * smoothstep(0.17, 0.03, length(f - c)) * (0.65 + 0.35 * sin(uTime * (0.8 + 2.4 * h3(i + 7.3)) + h * 40.0));
+        col += vec3(0.55, 0.6, 0.72) * s * smoothstep(0.04, 0.3, up) * (0.35 + 0.65 * h3(i + 9.1));
+        float md = dot(d, uMoon);
+        col += vec3(1.1, 1.13, 1.2) * smoothstep(0.99955, 0.99978, md);
+        col += vec3(0.12, 0.13, 0.16) * pow(max(md, 0.0), 260.0) + vec3(0.025, 0.028, 0.035) * pow(max(md, 0.0), 14.0);
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+  }));
+  mesh.renderOrder = -10;
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+/**
+ * The plane, nose to −z, in the train's stock: a six-sided charcoal hull with a silver pinstripe and the slash on
+ * each flank, a white cowl and a foil spinner, a white top wing printed with two slash roundels, a charcoal lower one,
+ * a white tail with a foil slash on the fin, and the train's own wheels. The pilot sits in the open cockpit.
+ */
+function plane(K) {
+  const { std, add } = K;
+  const P = new THREE.Group();
+  const cream = std({ map: paperTex(C.cream) }), coal = std({ map: paperTex(C.coal) }), slate = std({ map: paperTex(C.slate) });
+  const foil = std({ color: C.gold, roughness: 0.36, metalness: 0.62, envMapIntensity: 0.9 });
+
+  // The hull's sheet is wrapped round it: x round the body (0 on top, a quarter on the right flank, three quarters on
+  // the left), y along it (top of the sheet at the nose).
+  const hull = K.print(512, 512, (g, W, H) => {
+    g.fillStyle = C.coal; g.fillRect(0, 0, W, H);
+    g.fillStyle = C.gold;
+    g.fillRect(0, H * 0.03, W, H * 0.035);                                    // a band behind the cowl
+    for (const u of [0.25, 0.75]) {
+      g.fillRect(u * W - 0.04 * W - 2, H * 0.08, 4, H * 0.88);                // the pinstripe, high on the flank
+      slash(g, u * W, H * 0.76, W * 0.11, H * 0.03, C.cream, true);            // the slash, aft of the cockpit
+    }
+  });
+  const len = 1.2, fz = 0.08;
+  add(new THREE.CylinderGeometry(0.12, 0.06, len, 6, 1).rotateX(-Math.PI / 2).translate(0, 0, fz), std({ map: hull }), P);
+  // Cowl, spinner and propeller.
+  add(new THREE.CylinderGeometry(0.128, 0.124, 0.15, 6).rotateX(-Math.PI / 2), cream, P, 0, 0, -0.47);
+  add(new THREE.ConeGeometry(0.052, 0.12, 6).rotateX(-Math.PI / 2), foil, P, 0, 0, -0.6);
+  const prop = new THREE.Group();
+  prop.position.set(0, 0, -0.565);
+  add(new THREE.BoxGeometry(0.036, 0.84, 0.012), cream, prop);
+  const disc = new THREE.Mesh(new THREE.CircleGeometry(0.42, 40), new THREE.MeshBasicMaterial({ color: 0xdfe6f2, transparent: true, opacity: 0.03, depthWrite: false, side: THREE.DoubleSide }));
+  disc.position.z = -0.003;
+  prop.add(disc);
+  P.add(prop);
+
+  // Wings. The top one is printed: foil along its leading edge, ribs, and a slash roundel near each tip.
+  const wing = K.print(1024, 192, (g, W, H) => {
+    g.fillStyle = C.cream; g.fillRect(0, 0, W, H);
+    g.fillStyle = C.gold; g.fillRect(0, 0, W, H * 0.13);
+    g.strokeStyle = 'rgba(38,40,45,.16)'; g.lineWidth = 2;
+    for (let i = 1; i < 18; i++) { g.beginPath(); g.moveTo((i * W) / 18, H * 0.13); g.lineTo((i * W) / 18, H); g.stroke(); }
+    for (const u of [0.17, 0.83]) {
+      g.fillStyle = C.coal; g.beginPath(); g.arc(u * W, H * 0.56, H * 0.31, 0, TAU); g.fill();
+      slash(g, u * W, H * 0.56, H * 0.4, H * 0.1, C.gold);
+    }
+  });
+  const wingTop = std({ map: wing });
+  add(new THREE.BoxGeometry(1.7, 0.018, 0.3), [cream, cream, wingTop, cream, cream, cream], P, 0, 0.27, -0.22);
+  add(new THREE.BoxGeometry(1.5, 0.018, 0.27), coal, P, 0, -0.075, -0.19);
+  for (const s of [1, -1]) {
+    add(new THREE.BoxGeometry(0.016, 0.345, 0.03), slate, P, s * 0.56, 0.098, -0.2);            // between the wings
+    add(new THREE.BoxGeometry(0.012, 0.19, 0.014), slate, P, s * 0.085, 0.18, -0.27).rotation.z = s * 0.18;   // up to the top wing
+    add(new THREE.BoxGeometry(0.012, 0.19, 0.014), slate, P, s * 0.085, 0.18, -0.15).rotation.z = s * 0.18;
+  }
+
+  // Tail: the tailplane with its elevator, the fin with its rudder, and the slash in foil on both sides of the fin.
+  add(new THREE.BoxGeometry(0.62, 0.014, 0.17), cream, P, 0, 0.02, 0.58);
+  const elevator = new THREE.Group();
+  elevator.position.set(0, 0.02, 0.665);
+  add(new THREE.BoxGeometry(0.58, 0.01, 0.075), coal, elevator, 0, 0, 0.037);
+  P.add(elevator);
+  const fin = new THREE.Shape();
+  fin.moveTo(0, 0); fin.lineTo(0.22, 0); fin.lineTo(0.21, 0.23); fin.lineTo(0.13, 0.26); fin.lineTo(0.03, 0.07); fin.closePath();
+  add(new THREE.ExtrudeGeometry(fin, { depth: 0.014, bevelEnabled: false }).translate(0, 0, -0.007).rotateY(-Math.PI / 2), cream, P, 0, 0.04, 0.45);
+  const rudder = new THREE.Group();
+  rudder.position.set(0, 0.05, 0.672);
+  add(new THREE.BoxGeometry(0.01, 0.22, 0.06), coal, rudder, 0, 0.11, 0.03);
+  P.add(rudder);
+  for (const s of [1, -1]) {
+    const m = add(new THREE.BoxGeometry(0.004, 0.13, 0.028), foil, P, s * 0.0095, 0.16, 0.6, false);
+    m.rotation.x = -s * 0.42;                   // a "/" read from either side
+  }
+
+  // Undercarriage: the train's wheels on slate legs, and a skid under the tail.
+  const wheelTex = K.print(64, 64, (g) => {
+    g.fillStyle = C.coal; g.fillRect(0, 0, 64, 64);
+    g.strokeStyle = C.cream; g.lineWidth = 5; g.beginPath(); g.arc(32, 32, 24, 0, TAU); g.stroke();
+    g.lineWidth = 4; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(32 + Math.cos(i * 1.047) * 22, 32 + Math.sin(i * 1.047) * 22); g.lineTo(32 - Math.cos(i * 1.047) * 22, 32 - Math.sin(i * 1.047) * 22); g.stroke(); }
+    g.fillStyle = C.gold; g.beginPath(); g.arc(32, 32, 6, 0, TAU); g.fill();
+  }, 0);
+  const hub = std({ map: wheelTex });
+  for (const s of [1, -1]) {
+    add(new THREE.CylinderGeometry(0.075, 0.075, 0.032, 18).rotateZ(Math.PI / 2), [slate, hub, hub], P, s * 0.17, -0.235, -0.3, false);
+    add(new THREE.BoxGeometry(0.012, 0.16, 0.016), slate, P, s * 0.12, -0.16, -0.3).rotation.z = -s * 0.5;
+  }
+  add(new THREE.BoxGeometry(0.008, 0.07, 0.012), slate, P, 0, -0.07, 0.62).rotation.x = 0.5;
+
+  // The cockpit: a charcoal coaming round it and a small windscreen ahead of the pilot.
+  add(new THREE.TorusGeometry(0.072, 0.014, 5, 14).rotateX(Math.PI / 2), coal, P, 0, 0.092, 0.12, false);
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.13, 0.065), new THREE.MeshStandardMaterial({ color: 0xdfe8ff, roughness: 0.08, metalness: 0, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false }));
+  screen.position.set(0, 0.125, 0.035); screen.rotation.x = -0.55;
+  P.add(screen);
+
+  const mount = new THREE.Group();         // the pilot's seat: turned so the figure (built facing +x) faces the nose
+  mount.position.set(0, -0.07, 0.13);
+  mount.rotation.y = Math.PI / 2;
+  mount.scale.setScalar(FIG);
+  P.add(mount);
+
+  K.root.add(P);
+  return { g: P, prop, disc, elevator, rudder, mount };
+}
+
+/** Ten slash rings on the loop, each facing along it: silver foil that lights from within once flown through. */
+function rings(K) {
+  const geo = new THREE.TorusGeometry(RING_R, 0.08, 8, 80), hair = new THREE.TorusGeometry(RING_R * 0.9, 0.012, 4, 80);
+  const list = [];
+  for (let i = 0; i < RINGS; i++) {
+    const a = (i / RINGS) * TAU;
+    const c = course(a), t = course(a + 0.02).sub(course(a - 0.02, v1)).normalize();
+    const up = v2.copy(UP).addScaledVector(t, -UP.dot(t)).normalize(), x = v3.crossVectors(up, t);
+    const q = new THREE.Quaternion().setFromRotationMatrix(m1.makeBasis(x, up, t)).multiply(q1.setFromAxisAngle(AZ, SLANT));
+    const mat = K.std({ color: C.gold, roughness: 0.28, metalness: 0.78, flatShading: false, envMapIntensity: 1.1, emissive: 0xe3e9f6, emissiveIntensity: 0.06 });
+    const fine = new THREE.MeshBasicMaterial({ color: 0xd2dbec, transparent: true, opacity: 0.22, depthWrite: false });
+    const g = new THREE.Group();
+    g.position.copy(c); g.quaternion.copy(q); g.scale.set(1, RING_Y, 1);
+    const ring = new THREE.Mesh(geo, mat);
+    ring.castShadow = true;
+    g.add(ring, new THREE.Mesh(hair, fine));
+    K.root.add(g);
+    g.updateMatrixWorld(true);
+    list.push({ g, mat, fine, a, c, inv: g.matrixWorld.clone().invert(), lit: false, t: 0, z: 0, em: 0 });
+  }
+  return list;
+}
+
+/** The guns' tracer: one bar of light per shot in flight. */
+function bolts(K) {
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.03, 0.03, 1.1), glowMat(0xe8eeff, 2.2), BOLTS);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  K.root.add(mesh);
+  return { mesh, list: Array.from({ length: BOLTS }, () => ({ p: new THREE.Vector3(), o: new THREE.Vector3(), d: new THREE.Vector3(), t: 9 })), next: 0, side: 1 };
+}
+
+/**
+ * Silver fire: sparks that rise, flicker and burn from white to silver to nothing. One pool for all of it (the rings
+ * alight, a card going down, a shot landing), handed out round and round.
+ */
+class Fire {
+  constructor(K, n) {
+    this.n = n; this.next = 0;
+    this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3);
+    this.age = new Float32Array(n).fill(9); this.life = new Float32Array(n).fill(1);
+    this.s0 = new Float32Array(n); this.h0 = new Float32Array(n);
+    this.a = new Float32Array(n); this.s = new Float32Array(n); this.h = new Float32Array(n);
+    const g = new THREE.BufferGeometry();
+    const attr = (name, arr, k) => g.setAttribute(name, new THREE.BufferAttribute(arr, k).setUsage(THREE.DynamicDrawUsage));
+    attr('position', this.p, 3); attr('aA', this.a, 1); attr('aS', this.s, 1); attr('aH', this.h, 1);
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { uScale: { value: 500 } },
+      vertexShader: `
+        attribute float aA; attribute float aS; attribute float aH;
+        uniform float uScale;
+        varying float vA; varying float vH;
+        void main() {
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = aA > 0.0 ? aS * uScale / max(0.2, -mv.z) : 0.0;
+          vA = aA; vH = aH;
+        }`,
+      fragmentShader: `
+        varying float vA; varying float vH;
+        void main() {
+          float r = length(gl_PointCoord - 0.5) * 2.0;
+          float core = exp(-r * r * 6.0), halo = exp(-r * r * 1.8) * 0.3;
+          float a = (core + halo) * vA;
+          if (a < 0.004) discard;
+          vec3 c = mix(vec3(0.5, 0.58, 0.74), vec3(1.0, 1.0, 1.04), clamp(vH * 1.15 + core * 0.35, 0.0, 1.0));
+          gl_FragColor = vec4(c, a);
+        }`,
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    this.pts = new THREE.Points(g, this.mat);
+    this.pts.frustumCulled = false;
+    this.pts.renderOrder = 6;
+    K.root.add(this.pts);
+  }
+  emit(x, y, z, vx, vy, vz, life, size, heat = 1) {
+    const i = this.next, j = i * 3;
+    this.next = (i + 1) % this.n;
+    this.p[j] = x; this.p[j + 1] = y; this.p[j + 2] = z;
+    this.v[j] = vx; this.v[j + 1] = vy; this.v[j + 2] = vz;
+    this.age[i] = 0; this.life[i] = life; this.s0[i] = size; this.h0[i] = heat;
+  }
+  step(dt, t) {
+    const { p, v, age, life } = this, drag = Math.exp(-1.7 * dt);
+    for (let i = 0; i < this.n; i++) {
+      if (age[i] >= life[i]) { this.a[i] = 0; continue; }
+      age[i] += dt;
+      const k = Math.min(1, age[i] / life[i]), j = i * 3;
+      v[j] *= drag; v[j + 2] *= drag; v[j + 1] = v[j + 1] * drag + 2.4 * dt;      // fire rises
+      p[j] += v[j] * dt; p[j + 1] += v[j + 1] * dt; p[j + 2] += v[j + 2] * dt;
+      this.a[i] = Math.pow(1 - k, 1.4) * (0.72 + 0.28 * Math.sin(t * 29 + i * 1.7));
+      this.s[i] = this.s0[i] * (1 - 0.55 * k);
+      this.h[i] = this.h0[i] * (1 - k);
+    }
+    const at = this.pts.geometry.attributes;
+    at.position.needsUpdate = at.aA.needsUpdate = at.aS.needsUpdate = at.aH.needsUpdate = true;
+  }
+  clear() { this.age.fill(9); this.a.fill(0); this.pts.geometry.attributes.aA.needsUpdate = true; }
+}
+
+// ---------------------------------------------------------------- the shot
+
+const NOHUD = { score() {}, say() {}, ret() {}, chev() {}, sound() {} };
+
+SHOTS.flight = {
+  lens: { range: 60, near: 2.5, bloom: 0.9, streak: 0.5, threshold: 0.55, exposure: 0.95, fog: 0.0042, haze: 0, dust: 0, par: 0, env: 0.85, tilt: 0 },
+  fadeIn: 0.6,
+
+  setup(S, p) {
+    const K = S.flightKit || (S.flightKit = makeKit(S));
+    const F = S.state;
+    F.K = K;
+    F.input = p.input || { x: 0, y: 0, fire: false, boost: false, burst: 0 };
+    F.hud = p.hud || NOHUD;
+    // The pilot is whoever the year says the business is: the same figure as in Story.
+    const type = p.type || '';
+    if (!K.fig || K.figType !== type) {
+      if (K.fig) {
+        K.plane.mount.remove(K.fig.root);
+        for (const g of K.fig.geos) g.dispose();
+        for (const m of K.fig.mats) m.dispose();
+      }
+      K.fig = figure(C, type, K.owned);
+      K.figType = type;
+      K.fig.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      K.plane.mount.add(K.fig.root);
+    }
+    F.pose = new Float32Array(NP);
+
+    // Take the stage over from Spatial's seat (exit gives it back).
+    S.flying = true;
+    F.saved = {
+      fov: S.camera.fov, near: S.camera.near, far: S.camera.far,
+      sky: S.sky ? S.sky.visible : false, cap: S.caption ? S.caption.mesh.visible : false,
+    };
+    if (S.sky) S.sky.visible = false;                 // (the room's sky: flight has a night of its own)
+    S.world.scale.setScalar(1);
+    S.world.position.set(0, 0, 0);
+    if (S.caption) S.caption.mesh.visible = false;
+    S.camera.near = 0.1; S.camera.far = 420; S.camera.fov = 62;
+    S.camera.updateProjectionMatrix();
+    S.scene.fog.color.setHex(FOG);
+    S.spark.distance = 16; S.spark.intensity = 0;
+    S.world.add(K.root);
+    S.use(CARDS);
+
+    // A fresh map every time: the plane on the loop a little short of the first ring, level with it and pointed
+    // through it (so the first one is flown through even before a hand is on the stick), every ring dark, every card up.
+    const first = K.rings[0].c;
+    F.p = course(-0.5);
+    F.p.y = first.y;
+    F.psi = Math.atan2(-(first.x - F.p.x), -(first.z - F.p.z));
+    F.th = 0; F.ph = 0; F.phV = 0; F.speed = CRUISE; F.sx = 0; F.sy = 0;
+    F.t = 0; F.cool = 0; F.lit = 0; F.down = 0; F.done = { rings: false, cards: false, both: false }; F.backT = 0;
+    F.fw = new THREE.Vector3(); F.look = new THREE.Vector3(); F.snap = true; F.flash = 0;
+    for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.mat.emissiveIntensity = 0.06; R.fine.opacity = 0.22; }
+    F.cards = [];
+    for (let k = 0; k < FLOCKS; k++) {
+      const a = ((k + 0.5) / FLOCKS) * TAU + 0.2;
+      const c = course(a).addScaledVector(v1.set(Math.sin(a), 0, -Math.cos(a)), k % 2 ? 9 : -9);
+      c.y += 3;
+      for (let j = 0; j < PER; j++) F.cards.push({ k, j, c, w: (k % 2 ? 1 : -1) * 0.32, st: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), v: new THREE.Vector3(), spin: new THREE.Vector3(), t: 0, rest: new THREE.Quaternion(), em: 0 });
+    }
+    for (const B of K.bolts.list) B.t = 9;
+    K.fire.clear();
+    F.hud.score(0, 0);
+  },
+
+  update(S, dt, el) {
+    const F = S.state, K = F.K, I = F.input, H = F.hud;
+    dt = Math.min(dt, 0.05);
+    F.t += dt;
+    const t = S.time;
+
+    // ---- the stick, eased; for the first moments the plane flies itself, so a hand already off-centre does not yank it
+    F.sx = lerp(F.sx, clamp(I.x, -1, 1), damp(7, dt));
+    F.sy = lerp(F.sy, clamp(I.y, -1, 1), damp(7, dt));
+    const hands = smooth(0.5, 1.6, F.t);
+    let tx = F.sx * hands, ty = F.sy * hands;
+    // Past the edge of the map it turns itself back toward the middle.
+    const r = Math.hypot(F.p.x, F.p.z);
+    if (r > BOUND) {
+      const d = wrap(Math.atan2(F.p.x, F.p.z) - F.psi);
+      tx = lerp(tx, clamp(-d * 1.4, -1, 1), smooth(BOUND, BOUND + 10, r));
+      if (F.t - F.backT > 4) { F.backT = F.t; H.say('Turning back', 1.8); }
+    }
+    // It will not fly into the ground, nor out of the sky.
+    const gh = hAt(F.p.x, F.p.z), low = F.p.y - gh;
+    if (low < FLOOR + 2.5) ty = Math.max(ty, smooth(FLOOR + 2.5, FLOOR, low) * 0.95);
+    if (F.p.y > CEIL - 5) ty = Math.min(ty, -smooth(CEIL - 5, CEIL, F.p.y) * 0.95);
+
+    F.psi = wrap(F.psi - tx * 1.15 * dt);
+    F.th += ty * 0.95 * dt;
+    if (Math.abs(ty) < 0.05) F.th += -F.th * damp(0.9, dt);          // let go and it levels out
+    F.th = clamp(F.th, -0.8, 0.8);
+    F.phV += ((-tx * 0.9 - F.ph) * 32 - F.phV * 9.5) * dt;             // it banks into the turn and settles there
+    F.ph += F.phV * dt;
+    const want = (I.boost ? BOOST : CRUISE) - Math.sin(F.th) * 3;
+    F.speed = lerp(F.speed, want, damp(I.boost ? 2.2 : 1.3, dt));
+    const fw = F.fw.set(-Math.sin(F.psi) * Math.cos(F.th), Math.sin(F.th), -Math.cos(F.psi) * Math.cos(F.th));
+    F.p.addScaledVector(fw, F.speed * dt);
+    F.p.y = clamp(F.p.y, hAt(F.p.x, F.p.z) + 1.1, CEIL + 2);
+
+    // ---- the plane
+    const PL = K.plane;
+    PL.g.position.copy(F.p);
+    PL.g.rotation.set(F.th, F.psi, F.ph, 'YXZ');
+    PL.g.updateMatrixWorld(true);
+    PL.prop.rotation.z += dt * (38 + F.speed * 2.5);
+    PL.disc.material.opacity = 0.022 + 0.018 * (F.speed / BOOST);
+    PL.elevator.rotation.x = lerp(PL.elevator.rotation.x, -F.sy * 0.45, damp(10, dt));
+    PL.rudder.rotation.y = lerp(PL.rudder.rotation.y, -F.sx * 0.4, damp(10, dt));
+    const P = F.pose;
+    P.fill(0);
+    P[SQ] = 1 + 0.01 * Math.sin(t * 2.4);
+    P[HIP] = P[HIP + 1] = 1.42; P[KNEE] = P[KNEE + 1] = 1.5; P[ANK] = P[ANK + 1] = 0.15;
+    P[SW] = P[SW + 1] = 0.75; P[ELB] = P[ELB + 1] = 0.9; P[OUT] = -0.12; P[OUT + 1] = 0.12;
+    P[LEAN] = -0.06 - F.sy * 0.05;
+    P[HY] = -F.sx * 0.38; P[HZ] = F.sy * 0.16;                           // looks into the turn, and up into a climb
+    P[WIND] = 1;
+    posed(K.fig, P, t);
+
+    // ---- guns: from the roots of the lower wing, left and right in turn
+    const BL = K.bolts;
+    F.cool -= dt;
+    if ((I.fire || I.burst > 0) && F.cool <= 0 && F.t > 0.6) {
+      F.cool = 1 / RATE;
+      if (I.burst > 0) I.burst--;
+      const B = BL.list[BL.next];
+      BL.next = (BL.next + 1) % BOLTS;
+      BL.side = -BL.side;
+      B.p.set(BL.side * 0.32, -0.06, -0.5).applyMatrix4(PL.g.matrixWorld);
+      B.o.copy(B.p); B.d.copy(fw); B.t = 0;
+      K.fire.emit(B.p.x, B.p.y, B.p.z, fw.x * 2, fw.y * 2, fw.z * 2, 0.12, 0.14, 1);
+    }
+    let bi = 0;
+    for (const B of BL.list) {
+      if (B.t < 1) {
+        B.t += dt;
+        B.o.copy(B.p);
+        B.p.addScaledVector(B.d, (BOLT_V + F.speed) * dt);
+        if (B.p.y < hAt(B.p.x, B.p.z)) {
+          B.t = 9;
+          for (let k = 0; k < 6; k++) K.fire.emit(B.p.x, B.p.y + 0.1, B.p.z, (rnd(k, t) - 0.5) * 3, 1 + rnd(k, t + 1) * 2, (rnd(k, t + 2) - 0.5) * 3, 0.4, 0.22, 0.6);
+        } else {
+          for (const c of F.cards) if (c.st === 0 && segHit(c.p, B.o, B.p, 0.95)) { hit(S, F, c, B.d); B.t = 9; break; }
+        }
+      }
+      if (B.t < 1) m1.compose(B.p, q2.setFromUnitVectors(v4.set(0, 0, -1), B.d), SC);
+      else m1.makeScale(0, 0, 0);
+      BL.mesh.setMatrixAt(bi++, m1);
+    }
+    BL.mesh.instanceMatrix.needsUpdate = true;
+
+    // ---- the cards: four to a flight, each flight circling where it hangs; a card hit tumbles down burning
+    for (let i = 0; i < CARDS; i++) {
+      const c = F.cards[i];
+      S.G[i] = Math.max(0, S.G[i] - dt * 3);
+      if (c.st === 0) {
+        const th = c.w * t + (c.j * TAU) / PER + c.k;
+        c.p.set(c.c.x + Math.cos(th) * 2.4, c.c.y + 0.35 * Math.sin(t * 0.9 + c.j * 1.7), c.c.z + Math.sin(th) * 2.4);
+        c.q.setFromEuler(e1.set(0.15 * Math.sin(t * 0.8 + c.j), Math.PI / 2 - th + 0.35 * Math.sin(t * 0.6 + c.j * 2), 0));
+        if (c.p.distanceToSquared(F.p) < 1.2) hit(S, F, c, fw);           // flown into: it goes down too, nothing flies through it
+        S.put(i, c.p.x, c.p.y, c.p.z, c.q, 0.9);
+      } else if (c.st === 1) {
+        c.t += dt;
+        c.v.y -= 9.8 * dt;
+        c.v.multiplyScalar(Math.exp(-0.5 * dt));
+        c.p.addScaledVector(c.v, dt);
+        c.q.premultiply(q2.setFromAxisAngle(v4.copy(c.spin).normalize(), c.spin.length() * dt));
+        c.em += dt * 46;
+        for (; c.em >= 1; c.em--) K.fire.emit(c.p.x + (rnd(c.em, t) - 0.5) * 0.5, c.p.y, c.p.z + (rnd(c.em, t + 3) - 0.5) * 0.5, c.v.x * 0.15, 0.6, c.v.z * 0.15, 0.6 + 0.5 * rnd(c.em, t + 5), 0.42, 0.9);
+        const floor = hAt(c.p.x, c.p.z) + 0.02;
+        if (c.p.y <= floor) { c.p.y = floor; c.st = 2; c.t = 0; c.rest.setFromEuler(e1.set(-Math.PI / 2, rnd(i, 9) * TAU, 0)); }
+        S.put(i, c.p.x, c.p.y, c.p.z, c.q, 0.9);
+      } else if (c.st === 2) {
+        // Down: it settles flat, lies a moment, and folds away to nothing.
+        c.t += dt;
+        c.q.slerp(c.rest, damp(14, dt));
+        const s = 0.9 * (1 - smooth(0.5, 1.2, c.t));
+        if (s <= 0.001) c.st = 3;
+        S.put(i, c.p.x, c.p.y, c.p.z, c.q, s);
+      } else S.put(i, 0, -50, 0, c.q, 0);
+    }
+
+    // ---- the rings: through one and it catches; one alight keeps burning
+    let next = null, best = 1e9;
+    for (const R of K.rings) {
+      const l = v1.copy(F.p).applyMatrix4(R.inv);
+      if (!R.lit && Math.sign(l.z) !== Math.sign(R.z) && Math.abs(l.z) < 3 && l.x * l.x + l.y * l.y < RING_R * RING_R * 0.97) light(S, F, R);
+      R.z = l.z || 1e-6;
+      if (R.lit) {
+        R.t += dt;
+        R.mat.emissiveIntensity = 2.4 * Math.exp(-1.5 * R.t) + 0.55 + 0.08 * Math.sin(t * 9 + R.a * 5);
+        R.fine.opacity = 0.22 + 0.5 * Math.exp(-1.2 * R.t);
+        R.em += dt * (R.t < 1.4 ? 240 : 125);
+        for (; R.em >= 1; R.em--) emitOnRing(K, R, t, R.t < 1.6);
+      } else {
+        const d = R.c.distanceToSquared(F.p);
+        if (d < best) { best = d; next = R; }
+        R.mat.emissiveIntensity = 0.06;
+      }
+    }
+    if (next) next.mat.emissiveIntensity = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 4.2));   // the nearest one still dark breathes
+    F.flash = Math.max(0, F.flash - dt * 2.2);
+    S.spark.intensity = 60 * F.flash * F.flash;
+    K.fire.step(dt, t);
+
+    // ---- the lens: behind and a little above, easing after the plane, leaning a little with its bank
+    const ch = F.th * 0.5;
+    v1.set(-Math.sin(F.psi) * Math.cos(ch), Math.sin(ch), -Math.cos(F.psi) * Math.cos(ch));
+    v2.copy(F.p).addScaledVector(v1, -2.9);       // (it trails a little further than this at speed: the ease lags)
+    v2.y += 1.0;
+    v3.copy(F.p).addScaledVector(fw, 5);
+    if (F.snap) { S.camPos.copy(v2); F.look.copy(v3); F.snap = false; }
+    else { S.camPos.lerp(v2, damp(6, dt)); F.look.lerp(v3, damp(9, dt)); }
+    S.camPos.y = Math.max(S.camPos.y, hAt(S.camPos.x, S.camPos.z) + 0.6);
+    S.camLook.copy(F.look);
+    S.camRoll = deg(F.ph * 0.35);
+    S.camDist = S.camFocus = S.camPos.distanceTo(F.p);
+    const fov = 62 + (I.boost ? 8 : 0);
+    if (Math.abs(S.camera.fov - fov) > 0.01) { S.camera.fov = lerp(S.camera.fov, fov, damp(3, dt)); S.camera.updateProjectionMatrix(); }
+    S.applyCam();                                   // (now, not next frame: the plane has already moved this one)
+    K.sky.position.copy(S.camPos);
+    K.sky.material.uniforms.uTime.value = t;
+    K.fire.mat.uniforms.uScale.value = (S.h_ || 800) * S.dpr / (2 * Math.tan(THREE.MathUtils.degToRad(S.camera.fov) / 2));
+
+    // ---- the light: a moon over the plane's shoulder, so it carries its own pool of light (and shadow) over the map
+    S.light({ from: [F.p.x - 6, F.p.y + 22, F.p.z + 8], at: [F.p.x, F.p.y - 2, F.p.z], angle: 34, power: 300, haze: 0, rim: 1.05, rimFrom: [MOON.x * 60, MOON.y * 60, MOON.z * 60], fill: 0.16 });
+
+    // ---- the layer over the screen: where the guns point, and which way the next dark ring lies when it is out of view
+    v3.copy(F.p).addScaledVector(fw, 32);
+    const a = S.project(v3.x, v3.y, v3.z);
+    H.ret(a.x, a.y, !a.behind);
+    if (next) {
+      const b = S.project(next.c.x, next.c.y, next.c.z);
+      const W = S.w_, Hh = S.h_, m = 58;
+      const off = b.behind || b.x < m || b.x > W - m || b.y < m || b.y > Hh - m;
+      if (off) {
+        let dx = b.x - W / 2, dy = b.y - Hh / 2;
+        if (b.behind) { dx = -dx; dy = -dy; }
+        const k = Math.min((W / 2 - m) / Math.max(1e-3, Math.abs(dx)), (Hh / 2 - m) / Math.max(1e-3, Math.abs(dy)));
+        H.chev(W / 2 + dx * k, Hh / 2 + dy * k, Math.atan2(dy, dx), true);
+      } else H.chev(0, 0, 0, false);
+    } else H.chev(0, 0, 0, false);
+  },
+
+  exit(S) {
+    const F = S.state, K = F.K;
+    S.flying = false;
+    if (K) S.world.remove(K.root);
+    const sv = F.saved;
+    if (sv) {
+      // (Left for the flat page rather than for Spatial's seat, exitSpatial has already set the lens: leave it be.)
+      if (S.spatial) S.camera.fov = sv.fov;
+      S.camera.near = sv.near; S.camera.far = sv.far;
+      S.camera.updateProjectionMatrix();
+      if (S.sky) S.sky.visible = sv.sky;
+      if (S.caption) S.caption.mesh.visible = sv.cap;
+    }
+    if (S.spatial) {
+      const seat = SEATS[S.seatName] || SEATS.front;
+      S.world.scale.setScalar(seat.scale);
+      S.world.position.fromArray(seat.origin);
+    } else { S.world.scale.setScalar(1); S.world.position.set(0, 0, 0); }
+    S.scene.fog.color.setHex(0x030303);
+    S.spark.intensity = 0; S.spark.distance = 7;
+    S.camRoll = 0;
+    if (F.hud) { F.hud.chev(0, 0, 0, false); F.hud.ret(0, 0, false); }
+  },
+};
+
+/** Does the stretch a→b pass within `r` of `c`? */
+function segHit(c, a, b, r) {
+  v3.subVectors(b, a);
+  const L = v3.lengthSq();
+  const k = L > 0 ? clamp(v4.subVectors(c, a).dot(v3) / L) : 0;
+  return v4.copy(a).addScaledVector(v3, k).distanceToSquared(c) < r * r;
+}
+
+/** A card hit: a flash, a burst of sparks, and it goes over and down. */
+function hit(S, F, c, dir) {
+  const K = F.K, i = F.cards.indexOf(c);
+  c.st = 1; c.t = 0; c.em = 0;
+  c.v.copy(dir).multiplyScalar(3).add(v4.set(0, 3, 0));
+  c.spin.set(rnd(i, 1) - 0.5, rnd(i, 2) - 0.5, rnd(i, 3) - 0.5).normalize().multiplyScalar(4 + rnd(i, 4) * 3);
+  S.G[i] = 3;
+  for (let k = 0; k < 44; k++) {
+    const u = rnd(k, i + S.time), w = rnd(k + 7, i), h = rnd(k + 13, i);
+    K.fire.emit(c.p.x, c.p.y, c.p.z, (u - 0.5) * 7, (w - 0.2) * 6, (h - 0.5) * 7, 0.45 + 0.6 * w, 0.36, 1);
+  }
+  F.down++;
+  F.hud.score(F.lit, F.down);
+  F.hud.sound('tap');
+  if (F.down === CARDS && !F.done.cards) { F.done.cards = true; F.hud.say('Every card down', 2.6); F.hud.sound('win'); done(F); }
+}
+
+/** A ring flown through: it catches, all the way round, and the light of it washes over the plane. */
+function light(S, F, R) {
+  R.lit = true; R.t = 0; R.em = 0;
+  F.lit++;
+  F.flash = 1;
+  S.spark.position.copy(R.c);
+  F.hud.score(F.lit, F.down);
+  F.hud.sound('ring');
+  if (F.lit === RINGS && !F.done.rings) { F.done.rings = true; F.hud.say('All ten rings alight', 2.8); F.hud.sound('win'); done(F); }
+  else if (F.lit < RINGS) F.hud.say(`${F.lit} of ${RINGS}`, 1.1);
+}
+
+function done(F) {
+  if (F.done.rings && F.done.cards && !F.done.both) { F.done.both = true; setTimeout(() => F.hud.say('Clear skies. Land whenever you like', 3.4), 2900); }
+}
+
+/**
+ * One lick of a ring's fire, somewhere round it: mostly flame, which hugs the ring and rises off it, and now and then
+ * a spark thrown clear. While it has just caught (`burst`) it burns high and throws more.
+ */
+function emitOnRing(K, R, t, burst) {
+  const th = Math.random() * TAU, j = 0.08 * (Math.random() - 0.5);
+  v1.set(Math.cos(th) * (RING_R + j), Math.sin(th) * (RING_R + j), (Math.random() - 0.5) * 0.14).applyMatrix4(R.g.matrixWorld);
+  v2.set(Math.cos(th), Math.sin(th), 0).transformDirection(R.g.matrixWorld);
+  const u = Math.random();
+  if (u < (burst ? 0.22 : 0.06)) {
+    const out = 1.6 + Math.random() * 2.4;
+    K.fire.emit(v1.x, v1.y, v1.z, v2.x * out, v2.y * out + 1.4, v2.z * out, 0.7 + Math.random() * 0.6, 0.16, 1);
+  } else {
+    const out = 0.2 + Math.random() * 0.35, rise = (burst ? 1.4 : 0.8) + Math.random() * (burst ? 1.2 : 0.7);
+    K.fire.emit(v1.x, v1.y, v1.z, v2.x * out, v2.y * out + rise, v2.z * out, (burst ? 0.5 : 0.4) + Math.random() * 0.4, (burst ? 0.62 : 0.42) + Math.random() * 0.22, burst ? 1 : 0.8);
+  }
+}
+
+// ---------------------------------------------------------------- the layer over the screen, and the hand on the stick
+
+export class Flight {
+  /** `onLand`: what Land (or Esc) does. `sfx`: the page's sound, or null. */
+  constructor({ onLand, sfx = null }) {
+    this.onLand = onLand; this.sfx = sfx;
+    this.input = { x: 0, y: 0, fire: false, boost: false, burst: 0 };
+    this.on = false;
+    this.keys = new Set();
+    this.mouse = { x: 0, y: 0, on: false };
+    this.steer = null;                                   // a finger steering: where it went down
+    const el = (this.el = document.createElement('div'));
+    el.className = 'flight';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = `
+      <div class="fl-top">
+        <div class="fl-head"><div class="fl-kicker">Flight</div><div class="fl-score"><span class="fl-rings">Rings <b>0</b>/${RINGS}</span><span class="fl-cards">Cards <b>0</b>/${CARDS}</span></div></div>
+        <button class="fl-land lg" type="button">Land</button>
+      </div>
+      <div class="fl-msg" aria-live="polite"></div>
+      <div class="fl-ret"><i></i></div>
+      <div class="fl-chev"></div>
+      <div class="fl-stick"><i></i></div>
+      <div class="fl-hint"></div>
+      <button class="fl-fire lg" type="button" aria-label="Fire"><i></i></button>`;
+    document.body.appendChild(el);
+    const $ = (s) => el.querySelector(s);
+    this.$ = { kicker: $('.fl-kicker'), rings: $('.fl-rings b'), cards: $('.fl-cards b'), msg: $('.fl-msg'), ret: $('.fl-ret'), chev: $('.fl-chev'), stick: $('.fl-stick'), knob: $('.fl-stick i'), hint: $('.fl-hint'), fire: $('.fl-fire'), land: $('.fl-land') };
+    this.$.land.addEventListener('click', (e) => { e.stopPropagation(); if (this.on) this.onLand(); });
+    this.$.land.addEventListener('pointerdown', (e) => e.stopPropagation());
+
+    // The fire button (on a phone): held, the guns keep going.
+    const F = this.$.fire;
+    F.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); try { F.setPointerCapture(e.pointerId); } catch (_) {} this.input.fire = true; F.classList.add('down'); this.heard(); });
+    const lift = () => { this.input.fire = false; F.classList.remove('down'); };
+    F.addEventListener('pointerup', lift); F.addEventListener('pointercancel', lift); F.addEventListener('lostpointercapture', lift);
+
+    // Anywhere else: a mouse steers by where it is (off the middle is the stick) and fires while pressed; a finger
+    // steers by how far it has been dragged from where it went down, and a quick tap fires a short burst.
+    el.addEventListener('pointerdown', (e) => {
+      if (!this.on) return;
+      this.heard();
+      if (e.pointerType === 'mouse') { if (e.button === 0) this.input.fire = true; this.aim(e); return; }
+      if (this.steer) return;
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      this.steer = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), far: 0, dx: 0, dy: 0 };
+      const s = this.$.stick;
+      s.style.transform = `translate(${e.clientX}px, ${e.clientY}px)`;
+      this.$.knob.style.transform = 'translate(0px, 0px)';
+      s.classList.add('on');
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!this.on) return;
+      if (e.pointerType === 'mouse') { this.aim(e); return; }
+      const st = this.steer;
+      if (!st || e.pointerId !== st.id) return;
+      st.dx = e.clientX - st.x; st.dy = e.clientY - st.y;
+      st.far = Math.max(st.far, Math.hypot(st.dx, st.dy));
+      const R = 70, k = Math.min(1, R / Math.max(1, Math.hypot(st.dx, st.dy)));
+      this.$.knob.style.transform = `translate(${st.dx * k}px, ${st.dy * k}px)`;
+      this.mix();
+    });
+    const up = (e) => {
+      if (e.pointerType === 'mouse') { if (e.button === 0) this.input.fire = false; return; }
+      const st = this.steer;
+      if (!st || e.pointerId !== st.id) return;
+      if (e.type === 'pointerup' && st.far < 10 && performance.now() - st.t < 260) this.input.burst = Math.max(this.input.burst, 4);
+      this.steer = null;
+      this.$.stick.classList.remove('on');
+      this.mix();
+    };
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { this.mouse.on = false; this.input.fire = false; this.mix(); } });
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    const KEYS = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
+    window.addEventListener('keydown', (e) => {
+      if (!this.on || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === 'Escape') { e.preventDefault(); this.onLand(); return; }
+      if (e.code === 'Space') { e.preventDefault(); this.input.fire = true; this.heard(); return; }
+      if (e.key === 'Shift') { this.input.boost = true; return; }
+      if (KEYS[e.code]) { e.preventDefault(); this.keys.add(KEYS[e.code]); this.heard(); this.mix(); }
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') this.input.fire = false;
+      if (e.key === 'Shift') this.input.boost = false;
+      if (KEYS[e.code]) { this.keys.delete(KEYS[e.code]); this.mix(); }
+    });
+    window.addEventListener('blur', () => { this.keys.clear(); this.input.fire = false; this.input.boost = false; this.mix(); });
+
+    // What the shot tells the layer.
+    let sayT = 0;
+    this.hud = {
+      score: (r, c) => {
+        const R = this.$.rings, Cd = this.$.cards;
+        if (R.textContent !== String(r)) { R.textContent = r; if (r) this.bump(R); }
+        if (Cd.textContent !== String(c)) { Cd.textContent = c; if (c) this.bump(Cd); }
+      },
+      say: (text, sec = 1.6) => {
+        const m = this.$.msg;
+        m.textContent = text;
+        m.classList.remove('on'); void m.offsetWidth; m.classList.add('on');
+        clearTimeout(sayT); sayT = setTimeout(() => m.classList.remove('on'), sec * 1000);
+      },
+      ret: (x, y, on) => { this.$.ret.style.transform = `translate(${x}px, ${y}px)`; this.$.ret.classList.toggle('on', on && this.on); },
+      chev: (x, y, a, on) => { this.$.chev.style.transform = `translate(${x}px, ${y}px) rotate(${a}rad)`; this.$.chev.classList.toggle('on', on && this.on); },
+      sound: (kind) => {
+        const s = this.sfx;
+        if (!s) return;
+        try { if (kind === 'ring') s.cut(0.11); else s.ui(kind); } catch (_) { /* a sound is never worth a frame */ }
+      },
+    };
+  }
+
+  /** The mouse as the stick: how far off the middle of the screen it is, with a little dead ground in the middle. */
+  aim(e) {
+    const W = innerWidth, H = innerHeight, m = this.mouse;
+    m.x = (e.clientX - W / 2) / (W / 2); m.y = -(e.clientY - H / 2) / (H / 2); m.on = true;
+    this.mix();
+  }
+
+  mix() {
+    const I = this.input, K = this.keys, dz = (v, d = 0.07) => Math.sign(v) * clamp((Math.abs(v) - d) / (1 - d));
+    if (K.size) { I.x = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0); I.y = (K.has('u') ? 1 : 0) - (K.has('d') ? 1 : 0); }
+    else if (this.steer) { I.x = clamp(this.steer.dx / 70, -1, 1); I.y = clamp(-this.steer.dy / 70, -1, 1); }
+    else if (this.mouse.on) { I.x = dz(this.mouse.x * 1.25); I.y = dz(this.mouse.y * 1.4); }
+    else { I.x = 0; I.y = 0; }
+  }
+
+  bump(el) {
+    if (!el) return;
+    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  }
+
+  /** The hint goes once the stick has been touched (or after a while). */
+  heard() {
+    if (this.heardYet || !this.hintT) return;
+    this.heardYet = true;
+    clearTimeout(this.hintT);
+    this.hintT = setTimeout(() => this.$.hint.classList.remove('on'), 2400);
+  }
+
+  show(year) {
+    const I = this.input;
+    I.x = I.y = 0; I.fire = I.boost = false; I.burst = 0;
+    this.keys.clear(); this.steer = null; this.mouse.on = false; this.heardYet = false;
+    this.$.kicker.textContent = year ? `Flight · ${year}` : 'Flight';
+    this.$.rings.textContent = '0'; this.$.cards.textContent = '0';
+    const touch = matchMedia('(pointer: coarse)').matches;
+    this.el.classList.toggle('touch', touch);
+    this.$.hint.textContent = touch ? 'Drag to steer · Tap or hold the button to fire' : 'Steer with the pointer · Click or Space to fire · Shift for speed';
+    this.on = true;
+    this.el.classList.add('on');
+    this.el.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('flying');
+    this.$.hint.classList.add('on');
+    clearTimeout(this.hintT);
+    this.hintT = setTimeout(() => this.$.hint.classList.remove('on'), 7000);
+    this.hud.say('Fly through the rings', 2.4);
+  }
+
+  hide() {
+    this.on = false;
+    this.input.fire = false; this.input.x = this.input.y = 0;
+    this.el.classList.remove('on');
+    this.el.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('flying');
+    this.$.ret.classList.remove('on'); this.$.chev.classList.remove('on'); this.$.stick.classList.remove('on');
+    clearTimeout(this.hintT); this.hintT = 0;
+  }
+}

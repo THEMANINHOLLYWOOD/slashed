@@ -249,7 +249,7 @@ function pick(S) {
   const K = S.sealed;
   if (!K || !S.ptr.on) return false;
   K.rig.updateWorldMatrix(true, false);
-  m1.copy(K.rig.matrixWorld).invert();
+  m1.copy(K.rig.matrixWorld).premultiply(S.worldInv).invert();
   v1.copy(S.ray.origin).applyMatrix4(m1);
   v2.copy(S.ray.direction).transformDirection(m1);
   if (Math.abs(v2.z) < 1e-5) return false;

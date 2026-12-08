@@ -2535,6 +2535,9 @@ function dropKit(S, st) {
   K.owned.forEach((t) => t.dispose());
 }
 
+// The night paper and how a sheet of it is printed, for anything else folded in the same stock (flight.js).
+export { C as PAPER, paperTex, fibre };
+
 export const rails = {
   // A miniature: a narrow band of the frame is sharp, the rest falls away.
   lens: { tilt: 0.85, tiltY: 0.36, tiltBand: 0.13, range: 9, near: 6, bloom: 0.55, streak: 0.1, threshold: 0.62, exposure: 1.02, fog: 0.015, haze: 0.45, dust: 0.5, par: 1.0, env: 0.22 },

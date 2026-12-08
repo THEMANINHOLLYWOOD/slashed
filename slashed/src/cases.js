@@ -213,7 +213,7 @@ function pick(S) {
     const g = K.list[k];
     if (!g.visible) continue;
     g.updateWorldMatrix(true, false);
-    m1.copy(g.matrixWorld).invert();
+    m1.copy(g.matrixWorld).premultiply(S.worldInv).invert();
     v1.copy(S.ray.origin).applyMatrix4(m1);
     v2.copy(S.ray.direction).transformDirection(m1);
     if (Math.abs(v2.z) < 1e-5) continue;
