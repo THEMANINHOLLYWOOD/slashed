@@ -35,7 +35,9 @@
 .hub-nav {
   position: sticky; top: 0; z-index: 20; pointer-events: none;
   display: flex; justify-content: space-between;
-  padding: calc(var(--sat) + 8px) 12px 0;
+  /* The glass discs sit on the page's own margin (less their 2px of glass margin), so the share disc's right edge
+     is the year pill's, and the back disc's left edge is the title's. */
+  padding: calc(var(--sat) + 8px) calc(var(--pad) - 2px) 0;
 }
 .hub-nav .orb { pointer-events: auto; position: relative; }
 .hub-nav::before { /* once scrolled, content fades out under the floating glyphs */
@@ -360,7 +362,6 @@ body.no-3d .shelf { display: none; }
 /* A wide screen gets a wide page: the same pieces, set out across it instead of down it. */
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
   #hub { --hub-w: 1120px; --pad: 40px; }
-  .hub-nav { padding-left: 28px; padding-right: 28px; }
   .hub-title { padding-top: 6px; }
   .hub-title h1 { font-size: 104px; }
   .months { gap: 34px; -webkit-mask-image: none; mask-image: none; }
