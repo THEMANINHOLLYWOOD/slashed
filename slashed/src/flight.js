@@ -10,7 +10,9 @@
 //   Flight         the layer over the screen (the count, Land, the hint, the sight) and the hand on the stick
 //
 // Removable: delete this file, fly.js and flight.css, and the lines in main.js and story.js marked "flight".
-// The crew flying along are ghosts.js (its lines here are marked "ghosts"); the smoke trails are smoke.js ("smoke").
+// The person's agents flying along are ghosts.js (its lines here are marked "ghosts"; who they are comes from agents.js
+// and talking to them from agentchat.js, both fetched with the flight and both optional); the smoke trails are
+// smoke.js ("smoke").
 // Nothing else knows it is here (scene.js only skips its Spatial seat while `S.flying` is set).
 
 import * as THREE from 'three';
@@ -20,7 +22,8 @@ import { SEATS } from './scene.js';
 import { PAPER as C, paperTex, fibre } from './rails.js';
 import { figure, posed } from './walker.js';
 import { LEAN, SQ, HY, HZ, HIP, KNEE, ANK, SW, OUT, ELB, WIND, NP } from './cast.js';
-import { makeGhosts, resetGhosts, stepGhosts, crewOnLine, CREW_SIZE } from './ghosts.js';   // ghosts: the crew flying along
+import { makeGhosts, resetGhosts, stepGhosts, crewOnLine, CREW_SIZE } from './ghosts.js';   // ghosts: the agents flying along
+import { getYear } from './data.js';                                 // ghosts: whose agents fly
 import { Smoke } from './smoke.js';                                   // smoke: the trails off the plane and the crew
 
 const RINGS = 10, FLOCKS = 6, PER = 4, CARDS = FLOCKS * PER;
@@ -481,7 +484,10 @@ SHOTS.flight = {
     {
       const ix = clamp(I.x, -1, 1), iy = clamp(I.y, -1, 1), R = F.lockRef;
       if (F.lockH && !F.lockSeen) { F.lockSeen = true; R.x = ix; R.y = iy; }
-      if (F.lockH) {
+      // (While one of them is being talked to, the plane stays with it whatever the stick does; where the stick is
+      // when the talk closes is where it rests.)
+      if (F.hud && F.hud.chat) F.lockSeen = false;
+      else if (F.lockH) {
         if (Math.abs(ix) < Math.abs(R.x)) R.x = ix;
         if (Math.abs(iy) < Math.abs(R.y)) R.y = iy;
         if (Math.abs(ix - R.x) > 0.22 || Math.abs(iy - R.y) > 0.22) { F.lockH = null; F.lockSeen = false; }
@@ -812,6 +818,9 @@ export class Flight {
     el.addEventListener('pointerdown', (e) => {
       if (!this.on) return;
       this.heard();
+      // A name over one of the agents: that one talks (and nothing fires or steers).                    (ghosts)
+      const q = this.tagAt(e.clientX, e.clientY);
+      if (q) { e.preventDefault(); this.talk(q.agent, { x: q.x, y: q.y }); return; }
       if (e.pointerType === 'mouse') { if (e.button === 0) this.input.fire = true; this.aim(e); return; }
       if (this.steer) return;
       try { el.setPointerCapture(e.pointerId); } catch (_) {}
@@ -823,7 +832,12 @@ export class Flight {
     });
     el.addEventListener('pointermove', (e) => {
       if (!this.on) return;
-      if (e.pointerType === 'mouse') { this.aim(e); return; }
+      if (e.pointerType === 'mouse') {
+        this.aim(e);
+        const over = !!this.tagAt(e.clientX, e.clientY);                // (ghosts: a name can be clicked)
+        if (over !== this.overTag) { this.overTag = over; el.style.cursor = over ? 'pointer' : ''; }
+        return;
+      }
       const st = this.steer;
       if (!st || e.pointerId !== st.id) return;
       st.dx = e.clientX - st.x; st.dy = e.clientY - st.y;
@@ -849,6 +863,9 @@ export class Flight {
     const KEYS = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
     window.addEventListener('keydown', (e) => {
       if (!this.on || e.metaKey || e.ctrlKey || e.altKey) return;
+      // (Keys typed to an agent are the talk's own, Esc included: it closes the talk first.)              (ghosts)
+      if (e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (e.code === 'Escape' && this.el.classList.contains('ag-talking')) return;
       if (e.code === 'Escape') { e.preventDefault(); this.onLand(); return; }
       if (e.code === 'Space') { e.preventDefault(); this.input.fire = true; this.heard(); return; }
       if (e.key === 'Shift') { this.input.boost = true; return; }
@@ -861,9 +878,16 @@ export class Flight {
     });
     window.addEventListener('blur', () => { this.keys.clear(); this.input.fire = false; this.input.boost = false; this.mix(); });
 
+    // The agents (agents.js, agentchat.js): who flies along, and talking to them. Fetched with the flight; without them
+    // (or should they not load) nobody flies along and nothing else changes.                               (ghosts)
+    this.agentsMod = Promise.all([import('./agents.js'), import('./agentchat.js')])
+      .then(([a, c]) => ({ ...a, ...c }))
+      .catch((err) => { console.warn('[slashed] flying without agents:', err); return null; });
+
     // What the shot tells the layer.
     let sayT = 0;
     this.hud = {
+      agents: [], agentsV: 0, tags: [], chat: null,                   // ghosts: who flies, where their names are, who talks
       score: (r, c) => {
         const R = this.$.rings, Cd = this.$.cards;
         if (R.textContent !== String(r)) { R.textContent = r; if (r) this.bump(R); }
@@ -877,6 +901,7 @@ export class Flight {
       },
       busy: () => this.$.msg.classList.contains('on'),            // (a line of its own is up: the crew keep quiet)
       ret: (x, y, on, d = 0) => {
+        this.follow();                                                   // ghosts: the talk's panel by its agent
         this.$.ret.style.transform = `translate(${x}px, ${y}px)`; this.$.ret.classList.toggle('on', on && this.on);
         const dr = Math.round(d * 50) / 50;
         if (dr !== this.dr) { this.dr = dr; this.$.ret.style.setProperty('--dr', dr); }
@@ -943,8 +968,10 @@ export class Flight {
     this.$.rings.textContent = '0'; this.$.cards.textContent = '0';
     const touch = matchMedia('(pointer: coarse)').matches;
     this.el.classList.toggle('touch', touch);
-    this.$.hint.textContent = touch ? 'Drag to steer · Tap or hold the button to fire · Hold a flyer in the sight to fly together'
-      : 'Steer with the pointer · Click or Space to fire · Shift for speed · Hold a flyer in the sight to fly together';
+    this.$.hint.textContent = touch ? 'Drag to steer · Tap or hold the button to fire · Hold an agent in the sight to fly with it · Tap its name to talk'
+      : 'Steer with the pointer · Click or Space to fire · Shift for speed · Hold an agent in the sight to fly with it · Click its name to talk';
+    this.Y = year ? getYear(year) : null;                                // ghosts
+    this.wireAgents();
     this.on = true;
     this.el.classList.add('on');
     this.el.setAttribute('aria-hidden', 'false');
@@ -964,5 +991,66 @@ export class Flight {
     this.$.ret.classList.remove('on'); this.$.chev.classList.remove('on'); this.$.stick.classList.remove('on');
     this.$.hold.style.opacity = '0'; this.holdA = 0;
     clearTimeout(this.hintT); this.hintT = 0;
+    this.unwireAgents();                                                 // ghosts
+  }
+
+  // ---- the agents (ghosts.js flies them; agents.js says who they are; agentchat.js talks)                 (ghosts)
+
+  /** Who flies: the year's agents that are up (six at most), kept current while the flight is on. */
+  wireAgents() {
+    const Y = this.Y, token = (this.agentToken = {});
+    if (!Y) return;
+    this.agentsMod.then((M) => {
+      if (!M || !this.on || this.agentToken !== token) return;
+      this.M = M;
+      const put = (list) => { this.hud.agents = list.filter((a) => !a.hidden).slice(0, CREW_SIZE); this.hud.agentsV++; };
+      try {
+        put(M.agentsFor(Y));
+        this.offAgents = M.onAgents((list, y) => { if (y && y.year === Y.year) put(list); });
+        this.unbar = M.mountAgentBar(this.el, { Y, onOpen: (a) => this.talk(a) });
+      } catch (err) { console.warn('[slashed] the agents could not fly:', err); }
+    });
+  }
+
+  unwireAgents() {
+    this.agentToken = null;
+    if (this.chatClose) { const c = this.chatClose; this.chatClose = null; c(); }
+    this.hud.chat = null; this.hud.tags = [];
+    if (this.offAgents) { this.offAgents(); this.offAgents = null; }
+    if (this.unbar) { this.unbar(); this.unbar = null; }
+    this.overTag = false; this.el.style.cursor = '';
+  }
+
+  /** The name under a point on the screen (with a little room round it for a finger), or null. */
+  tagAt(x, y) {
+    for (const q of this.hud.tags || []) {
+      const r = q.r;
+      if (x >= r[0] - 10 && x <= r[2] + 10 && y >= r[1] - 10 && y <= r[3] + 10) return q;
+    }
+    return null;
+  }
+
+  /** Talk to `agent`, its panel by its name (`anchor`, or wherever its name is now); the plane flies with it meanwhile. */
+  talk(agent, anchor = null) {
+    const M = this.M;
+    if (!M || !this.on || !agent) return;
+    const q = (this.hud.tags || []).find((t) => t.agent.id === agent.id);
+    this.hud.chat = agent.id;
+    const close = M.openAgentChat(agent, {
+      Y: this.Y, root: this.el, anchor: anchor || (q ? { x: q.x, y: q.y } : null),
+      onClose: () => { if (this.hud.chat === agent.id) this.hud.chat = null; if (this.chatClose === close) this.chatClose = null; },
+    });
+    this.chatClose = close;
+  }
+
+  /** Each frame: the open talk's panel stays by its agent's name as the agent moves (it moves only when it must). */
+  follow() {
+    const c = this.chatClose, id = this.hud.chat;
+    if (!c || !c.move || !id) return;
+    const now = performance.now();
+    if (now - (this.followT || 0) < 250) return;
+    this.followT = now;
+    const q = (this.hud.tags || []).find((t) => t.agent.id === id);
+    if (q) c.move({ x: q.x, y: q.y });
   }
 }
