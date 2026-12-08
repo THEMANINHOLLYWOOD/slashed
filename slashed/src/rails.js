@@ -2441,36 +2441,52 @@ function follow(S, st, i, tall) {
   f.light = lamp3(o, clamp(w.x, -LEVEL, LEVEL));
   return f;
 }
-// In from the sky (journey.js `from: 'sky'`): the figure comes down onto the train under a paper canopy (walker.js
+// In from the sky (journey.js `from: 'sky'`): the figure flies down to the train under a paper wing (walker.js
 // `fromSky`) and the lens comes down with it. Three framings, each eased into the next to the second derivative so
-// the lens never lurches: with the figure as it falls, from a little above it and to one side, the line far below;
-// then the front of the train, as it lands there, folds the canopy away and gets down beside the line; then, once it
-// is on its way up into the cab, the first stop's own composed shot, which the ride goes on from as the descent's
-// does. Where the first looks is the figure's own place followed on a spring, so the lens trails it a little on the
-// way down and comes level with it as it slows. (Taken on elsewhere before it is in, the lens glides off from
-// wherever it is, as from the descent.)
-const SKY_IN = 2.4, SKY_OUT = 2.6;
+// the lens never lurches: with the figure as it flies, from a little above it and to one side, the line far below;
+// then, as it comes round low onto its last leg, the two of them, it and the cab's doorway it is flying at, a frame
+// that closes in as they close on each other (so by the time it lets go of the wing and swings in, the lens is in
+// on the doorway); then, once it is in, the first stop's own composed shot, which the ride goes on from as the
+// descent's does. Where the first two look is the figure's own place followed on a spring, so the lens trails it a
+// little on the way down and comes level with it as it slows. (Taken on elsewhere before it is in, the lens glides
+// off from wherever it is, as from the descent.)
+const SKY_IN = 2.2, SKY_OUT = 2.8;
 const smoother = (x) => x * x * x * (x * (x * 6 - 15) + 10);
 function sky(S, st, dt, tall) {
-  const o = st.site[0], F = st.fig, k = st.sky, fs = F.sky, tx = st.x;
+  const o = st.site[0], F = st.fig, k = st.sky, fs = F.sky, tx = st.x, fall = !!fs && fs.ph === 'fall';
   k.t += dt;
-  // (Low over the line it looks a little below the figure, at the train coming in under it.)
-  const low = fs && fs.ph === 'fall' ? smooth(2.8, 1.2, fs.h) : 1, tg = [F.x, F.y + lerp(0.45, -0.25, low), F.z];
-  if (!k.A) { k.A = tg.slice(); k.V = [0, 0, 0]; }
-  const w = 3.2, A = k.A, V = k.V;
-  for (let j = 0; j < 3; j++) { V[j] += (w * w * (tg[j] - A[j]) - 2 * w * V[j]) * dt; A[j] += V[j] * dt; }
+  // (It is the figure and its wing that are followed: the middle of the two, and lower as it comes in low.)
+  // (How far above its feet goes over gently when it lets go of the wing, so what follows it is never moved at once.)
+  const low = fall ? smooth(1.9, 0.7, fs.h) : 1, up = fall ? lerp(0.62, 0.42, low) : 0.3;
+  k.o = k.o == null ? up : k.o + (up - k.o) * damp(5, dt);
+  const tg = [F.x, F.y + k.o, F.z];
+  if (!k.A) { k.A = tg.slice(); k.V = [0, 0, 0]; k.P = tg.slice(); k.U = [0, 0, 0]; }
+  // (Something moving steadily leaves a spring behind it by a fixed length: the spring is sent most of that length
+  // ahead, along how the figure is going, so it trails by a little and never lets it out of the frame.)
+  const w = 3.2, A = k.A, V = k.V, P = k.P, U = k.U;
+  for (let j = 0; j < 3; j++) {
+    if (dt > 0) U[j] += ((tg[j] - P[j]) / dt - U[j]) * damp(6, dt);
+    P[j] = tg[j];
+    V[j] += (w * w * (tg[j] + U[j] * (1.4 / w) - A[j]) - 2 * w * V[j]) * dt; A[j] += V[j] * dt;
+  }
   // (From high over it, looking down past it at the mountain, round and down to nearly level with it as it comes in
-  // over the line, the train passing under it from the left.)
-  const u = fs && fs.ph === 'fall' ? smooth(4.2, 0.5, fs.h) : 1;
-  const a = { at: rel(o, A[0], A[1], A[2]), az: o.deg - 55 + 27 * u, el: lerp(34, 13, u), box: tall ? [1.4 + 0.5 * low, 2.5 + 0.9 * low] : [2.9 + 0.9 * low, 1.6 + 0.5 * low], shift: [0, 0], focus: 0, fov: 30, tilt: 0.5, band: 0.3, env: 0.3 };
+  // over the line, the train drawing up beyond it.)
+  const u = fall ? smooth(2.4, 0.4, fs.h) : 1;
+  const a = { at: rel(o, A[0], A[1], A[2]), az: o.deg - 55 + 27 * u, el: lerp(34, 15, u), box: tall ? [1.6 + 0.5 * low, 2.9 + 0.9 * low] : [3.3 + 0.9 * low, 1.85 + 0.5 * low], shift: [0, 0], focus: 0, fov: 30, tilt: 0.5, band: 0.3, env: 0.3 };
   a.aim = a.aim2 = rel(o, F.x, F.y + 0.3, F.z);
   const g = rel(o, A[0], A[1] - 0.5, A[2]);
   a.light = lamp3({ x: g[0], y: g[1], z: g[2], psi: o.psi }, 0);
-  const b = { at: rel(o, tx + 0.35, 0.5, -0.2), az: o.deg - 30 + 2 * Math.sin(k.t * 0.2), el: 17, box: tall ? [2.1, 3.7] : [4.2, 2.35], shift: [0, -0.04], focus: 0, fov: 30, tilt: 0.55, band: 0.24 };
-  b.aim = b.aim2 = rel(o, tx + 0.4, 0.4, -0.2);
+  // (The doorway at the back of the cab, on the lens's side; the frame is as wide as the two are apart, and a
+  // little more. Rounded off at both ends: the figure goes close by the doorway's point on its way in, and a frame
+  // sized straight off how far apart the two are would turn back on itself there, as it would where it stops
+  // growing.)
+  const door = [tx + 0.56, 0.5, 0.12], apart = Math.hypot(A[0] - door[0], A[1] - door[1], A[2] - door[2]), kk = 0.64 + 1.1 * Math.tanh(0.5 * (Math.hypot(apart, 0.3) - 0.3));
+  const b = { at: rel(o, (A[0] + door[0]) / 2, (A[1] + door[1]) / 2 + 0.1, (A[2] + door[2]) / 2), az: o.deg - 30 + 2 * Math.sin(k.t * 0.2), el: 17, box: tall ? [2.1 * kk, 3.7 * kk] : [4.2 * kk, 2.35 * kk], shift: [0, -0.04], focus: 0, fov: 30, tilt: 0.55, band: 0.24 };
+  b.aim = rel(o, F.x, F.y + 0.3, F.z);
+  b.aim2 = rel(o, door[0], door[1] - 0.1, door[2]);
   b.light = lamp3(o, tx + 0.4);
-  // (Each move starts when the figure gets that far: low over the train, and on its way into the cab.)
-  if (k.a == null && (!fs || fs.ph !== 'fall' || fs.h < 1.3)) k.a = 0;
+  // (Each move starts when the figure gets that far: low over the line on its way round, and in through the doorway.)
+  if (k.a == null && (!fall || fs.h < 1.25)) k.a = 0;
   if (k.c == null && (!fs || fs.inGap)) k.c = 0;
   if (k.a != null) k.a += dt;
   if (k.c != null) k.c += dt;
@@ -2642,7 +2658,9 @@ function direct(S, st, dt) {
     // …and then it goes in (see `close`), and stays in until the cut away, a page being turned, or a hand asking.
     // (Out of the train the lens goes in at once, and with reduced motion too: it was asked for. There it cuts. With
     // the figure it stays out until the figure is back at the controls, and stays on it while what it hit answers.)
-    const out = (!!st.out || away) && st.to === near, q = S.reduced ? 1e3 : 1;
+    // (…and on it still when the ride has been sent on with it out there: the train is held until it is back in
+    // (journey.js `tick`), and it is seen to run back and climb in.)
+    const out = (!!st.out && st.to === near) || away, q = S.reduced ? 1e3 : 1;
     const B = st.books[near], busy = !!B.turn || (st.pgAt === near && clamp(st.pg | 0, 0, B.n - 1) !== B.page) || (!!st.read && !(st.fig && out));
     st.bow = !busy && (out || (!S.reduced && st.act[near] > (B.page ? IN_AT2 : IN_AT) - BOW));
     st.bowT = st.bow ? st.bowT + dt : 0;                             // (the words have BOW to leave in, whenever it goes)

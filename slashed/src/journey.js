@@ -652,6 +652,7 @@ export class Journey {
     // Coming in from the overview the lens takes its time to come down, and the train takes as long to roll in.
     // (From the sky the train is in sooner: the figure comes down onto it once it has drawn up.)
     this.go(0, sky ? 4.4 : arrive ? 7.6 : 6.4);
+    this.move.first = true; this.move.rate = 1;   // (rolling in: the figure comes down onto the train as it does)
     this.arrive = arrive;
     this.root.classList.toggle('arriving', arrive);
     this.root.classList.toggle('sky', sky);
@@ -1037,8 +1038,10 @@ export class Journey {
     this.root.classList.remove('done');
     this.letGo();
     // One stop on is a leg with a travelling shot of its own (rails.js), so it is given the time to be one.
-    // (`rate` is how fast its clock runs: 1, more when hurried, down to nothing while a hand holds the train.)
-    this.move = { from: this.goal, to: i, t: 0, dur: dur || clamp(1.8 + Math.abs(i - this.goal) * 5.2, 1.2, 9), rate: 1, fast: 1 };
+    // (`rate` is how fast its clock runs: 1, more when hurried, down to nothing while a hand holds the train. With the
+    // visitor out of the train it starts at nothing: the train waits while it walks back and climbs in, `tick`.)
+    const fig = this.stage && this.stage.state && this.stage.state.fig;
+    this.move = { from: this.goal, to: i, t: 0, dur: dur || clamp(1.8 + Math.abs(i - this.goal) * 5.2, 1.2, 9), rate: fig && fig.afoot ? 0 : 1, fast: 1 };
     this.mark();
     if (this.cb.onGo) this.cb.onGo(i);            // (a shared ride, duo.js: the other train goes too)
   }
@@ -1249,10 +1252,13 @@ export class Journey {
 
     // Driving: the visitor's hand on the throttle.
     if (this.drive) this.driveOn(dt, S, live);
-    // Where the train is heading: the run in progress. It draws to a halt for a hand, and picks up again after.
+    // Where the train is heading: the run in progress. It draws to a halt for a hand, and picks up again after. (It
+    // waits for the visitor too: out at a stop on its feet, or swinging in through the doorway off its wing, it is
+    // back at the controls before the train moves, and is seen to get there: it runs back and climbs in, walker.js
+    // `board`. Not while it is still in the air: the train rolls in under that.)
     if (this.move) {
-      const m = this.move;
-      m.rate += ((held ? 0 : m.fast) - m.rate) * (1 - Math.exp(-(held ? 6 : 2.4) * dt));
+      const m = this.move, fig = live && S.state.fig, stand = held || (!!fig && fig.afoot && !m.first);
+      m.rate += ((stand ? 0 : m.fast) - m.rate) * (1 - Math.exp(-(stand ? 6 : 2.4) * dt));
       m.t += dt * m.rate;
       const p = Math.min(1, m.t / m.dur);
       this.goal = m.from + (m.to - m.from) * sine(p);
