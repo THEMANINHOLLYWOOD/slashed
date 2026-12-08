@@ -11,8 +11,8 @@
 //   skyparty.js    the sky: the others' planes beside yours, the rifts, positions at 8 a second.
 //   story.js       the reel: whoever drives it says where it is twice a second; the others ease to them.
 //   duogames.js    a stop's game for everyone on the ride (through duo.js `play`): a leg of the tour, or anyone's.
-//   race.js        the ring race in the sky, when it lands (another hand's: play({ root, kind, seed, players, send,
-//                  end, … })); until then a small stand-in at the foot of this file.
+//   race.js        the ring race in the sky (another hand's: play({ root, kind, id, seed, players, host, send, end,
+//                  flight, stage, … })); someone arriving mid-race watches. A small stand-in at the foot of this file.
 //   menu.js        the Party section at the head of every world's menu; a ring on the slash while a party is on.
 //   main.js        where() and travel(world): moving between worlds is one breath of dark (its veil).
 //   On screen, outside the menu, there are only two things: what is said, rising in a corner and fading, and the one
@@ -76,8 +76,7 @@ const BOTS = 0;                 // bots a party seats by itself: none (they come
 export const LEGS = [{ k: 'quiz', w: 'table', name: 'Quiz' }, { k: 'race', w: 'sky', name: 'Ring race' }, { k: 'stop', w: 'ride', name: 'Stop game' }, { k: 'final', w: 'table', name: 'Podium' }];
 const RANK = [1000, 750, 550, 400, 300, 200];
 const LEG_MAX = 80;             // seconds a leg waits for everyone's result
-// The ring race another hand is making (race.js). When it lands: race: () => import('./race.js').then((m) => m.play).
-// (The stop game is duogames.js, through the ride: duo.js `play`.)
+// The ring race (race.js, another hand's). (The stop game is duogames.js, through the ride: duo.js `play`.)
 const REAL = { race: () => import('./race.js').then((m) => m.play) };
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (_) { return d; } };
@@ -1056,9 +1055,10 @@ export class Together {
       const players = (Array.isArray(m.players) ? m.players : []).map(okId).filter(Boolean).slice(0, MAX);
       if (!kind || !players.length || (this.game && this.game.id === m.id)) return;
       const A = this.worlds[this.w];
-      // Not among the players (here after it began): watch, where the world's game can be watched.
+      // Not among the players (here after it began): watch (the ride's stop game, and the race, which catches up
+      // from its host's `state`).
       const watch = !players.includes(this.id);
-      if (watch && !(kind === 'stop' && A && A.play)) return;
+      if (watch && kind === 'stop' && !(A && A.play)) return;
       if (this.game && !watch) this.stopGame(); else if (this.game) return;
       this.runGame(kind, { players, seed: okId(m.seed) || 'x', id: okId(m.id) || 'x', stop: int(m.stop, -1, 99), watch, host: okId(m.host) || from });
       return;
@@ -1067,13 +1067,13 @@ export class Together {
     if (!G || m.id !== G.id) return;
     const msg = m.m && typeof m.m === 'object' ? m.m : {};
     if (G.ctl && G.ctl.hear) G.ctl.hear(msg, from);
-    else if (!G.ctl && G.q.length < 40) G.q.push([msg, from]);      // (heard before the game had loaded)
+    else if (!G.ctl && G.q.length < 40) G.q.push([msg, from, performance.now()]);   // (heard before the game had loaded)
   }
 
   /**
    * A game here: `players` ids (bots among them are played by `host`'s device, the world's driver); `watch`: this
    * device only watches (it came after it began). The ride's stop game is the ride's own (duo.js `play`, duogames.js);
-   * the others the stand-ins below until race.js lands.
+   * the race is race.js's, told which device is its host (the one that flies the bots and says how it ended).
    */
   async runGame(kind, { tour = null, players = [], seed = 'x', id = null, stop = -1, watch = false, host = null } = {}) {
     this.stopGame();
@@ -1089,10 +1089,12 @@ export class Together {
     if (kind === 'stop' && A && A.play) ctl = await A.play({ id: gid, seed, players: list, host: G.host, stop, send, end });
     else {
       const play = (REAL[kind] && (await REAL[kind]())) || (kind === 'race' ? stubRace : stubStop);
+      // The race needs a plane up: someone just arrived in the sky may still be taking off (a few seconds at most).
+      if (kind === 'race') for (let k = 0; k < 40 && this.game === G && !this.planeUp(); k++) await new Promise((r) => setTimeout(r, 200));
       if (this.game !== G) return;
       this.$.game.hidden = false;
       ctl = play({
-        root: this.$.game, kind, seed, players: list, reduced: this.reduced, sfx: this.cb.sfx || null,
+        root: this.$.game, kind, id: gid, seed, players: list, host: G.host, reduced: this.reduced, sfx: this.cb.sfx || null,
         flight: this.cb.flight ? this.cb.flight() : null, stage: this.cb.stage ? this.cb.stage() : null, tour: !!tour,
         send, end,
       }) || null;
@@ -1100,8 +1102,16 @@ export class Together {
     if (this.game !== G) { if (ctl && ctl.abort) ctl.abort(); return; }
     if (!ctl) { this.game = null; return; }
     G.ctl = ctl;
-    for (const [msg, from] of G.q) ctl.hear(msg, from);
+    // What was heard while it loaded; a race's clock (someone arriving mid-race) moved on meanwhile.
+    const now = performance.now();
+    for (const [msg, from, at] of G.q) ctl.hear(msg.k === 'state' && Number.isFinite(msg.t) ? { ...msg, t: msg.t + (now - at) / 1000 } : msg, from);
     G.q.length = 0;
+  }
+
+  /** Whether this device's plane is up (the race flies in it). */
+  planeUp() {
+    const f = this.cb.flight ? this.cb.flight() : null, c = f && (f.hud ? f : f.ctl);
+    return !!(c && c.on);
   }
 
   /** The game's host: someone came into its world while it runs. They are told about it, and watch. */
