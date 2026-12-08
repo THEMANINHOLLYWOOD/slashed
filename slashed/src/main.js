@@ -14,7 +14,7 @@ import { Story } from './story.js';
 import { Hub, shelfData, typePiece } from './hub.js';
 import { Party, myName, setMyName, NAME_MAX, savedGames, partyFacts } from './party.js';
 import { chapters } from './chapters.js';
-import { Journey, stopsFor } from './journey.js';
+import { Journey, rideOf } from './journey.js';
 // Story, ridden by two (duo.js, duorail.js, duogames.js, duo.css). Remove the lines marked "duo" and it rides alone.
 import { Duo } from './duo.js';
 import { openShare } from './share.js';
@@ -543,7 +543,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
       // first comes into sight.
       // (Dealt round as hubring.js deals them, `loop`, so the sheet printed now is the very one they ask for.)
       ...Object.values(shelfData(Y, savedGames())).map((d) => ['cases', { year: Y.year, items: d.items, at: 0, frame: {}, loop: true }]),
-      ['rails', { stops: stopsFor(Y), at: 0, type: state.type || Y.type }],
+      ['rails', { stops: rideOf(Y), at: 0, type: state.type || Y.type }],
     ], (k) => loader.to(0.44 + 0.5 * k));
     stage = S;
     dressType = types.dressType;

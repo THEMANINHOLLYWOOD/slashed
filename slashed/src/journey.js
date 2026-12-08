@@ -396,9 +396,13 @@ export function stopsFor(Y) {
   return out;
 }
 
-/** The ride a visitor riding alone takes through this year: its stops with their own among them (ownstops.js). The
- *  world made ahead for Story (main.js, `warm`) is kept only for the very stops it is opened with. */
-export const rideOf = (Y) => rideFor(stopsFor(Y), Y, loadOwn(Y.year));
+/** The ride this visit will take through this year: its stops with the visitor's own among them (ownstops.js), or
+ *  the year's stops alone when it came in to a shared ride (a room in the address). The world made ahead for Story
+ *  (main.js, `warm`) is kept only for the very stops it is opened with. */
+export const rideOf = (Y) => {
+  const stops = stopsFor(Y);
+  return new URLSearchParams(location.search).has('room') ? stops : rideFor(stops, Y, loadOwn(Y.year));
+};
 
 export class Journey {
   constructor(root, cb = {}) {
