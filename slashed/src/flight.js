@@ -10,6 +10,7 @@
 //   Flight         the layer over the screen (the count, Land, the hint, the sight) and the hand on the stick
 //
 // Removable: delete this file, fly.js and flight.css, and the lines in main.js and story.js marked "flight".
+// The crew flying along are ghosts.js (its lines here are marked "ghosts").
 // Nothing else knows it is here (scene.js only skips its Spatial seat while `S.flying` is set).
 
 import * as THREE from 'three';
@@ -19,6 +20,7 @@ import { SEATS } from './scene.js';
 import { PAPER as C, paperTex, fibre } from './rails.js';
 import { figure, posed } from './walker.js';
 import { LEAN, SQ, HY, HZ, HIP, KNEE, ANK, SW, OUT, ELB, WIND, NP } from './cast.js';
+import { makeGhosts, resetGhosts, stepGhosts } from './ghosts.js';   // ghosts: the crew flying along
 
 const RINGS = 10, FLOCKS = 6, PER = 4, CARDS = FLOCKS * PER;
 const CRUISE = 8.5, BOOST = 14;            // units a second
@@ -73,7 +75,6 @@ function makeKit(S) {
   K.add = (geo, m, parent, x = 0, y = 0, z = 0, fold = true) => {
     const mesh = new THREE.Mesh(geo, m);
     mesh.position.set(x, y, z);
-    mesh.castShadow = mesh.receiveShadow = true;
     if (fold) mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(geo, 15), K.crease));
     parent.add(mesh);
     return mesh;
@@ -94,6 +95,7 @@ function makeKit(S) {
   K.rings = rings(K);
   K.fire = new Fire(K, 2600);
   K.bolts = bolts(K);
+  K.ghosts = makeGhosts(K, S);                                         // ghosts
   return K;
 }
 
@@ -111,7 +113,6 @@ function ground(K) {
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(34, 34);
   const land = K.add(geo, K.std({ map: tex, roughness: 0.96 }), K.root, 0, 0, 0, false);
-  land.castShadow = false;
   // The folds show where the sheet turns sharply (the hill tops, the feet of the mountains), not on every facet.
   const folds = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 11), new THREE.LineBasicMaterial({ color: 0x2c3038, transparent: true, opacity: 0.55 }));
   K.root.add(folds);
@@ -119,7 +120,6 @@ function ground(K) {
   // Pines, only down in the valleys (so none stands near a ring or a flight of cards: those all fly higher).
   const pine = new THREE.ConeGeometry(0.55, 1.9, 5).translate(0, 0.95, 0);
   const trees = new THREE.InstancedMesh(pine, K.std({ map: paperTex(C.slate) }), 220);
-  trees.castShadow = trees.receiveShadow = true;
   let n = 0;
   for (let i = 0; i < 900 && n < 220; i++) {
     const a = rnd(i, 3) * TAU, r = 12 + rnd(i, 4) * 110, x = Math.sin(a) * r, z = Math.cos(a) * r, y = hAt(x, z);
@@ -304,7 +304,6 @@ function rings(K) {
     const g = new THREE.Group();
     g.position.copy(c); g.quaternion.copy(q); g.scale.set(1, RING_Y, 1);
     const ring = new THREE.Mesh(geo, mat);
-    ring.castShadow = true;
     g.add(ring, new THREE.Mesh(hair, fine));
     K.root.add(g);
     g.updateMatrixWorld(true);
@@ -392,7 +391,7 @@ class Fire {
 
 // ---------------------------------------------------------------- the shot
 
-const NOHUD = { score() {}, say() {}, ret() {}, chev() {}, sound() {} };
+const NOHUD = { score() {}, say() {}, ret() {}, chev() {}, sound() {}, busy() { return false; } };
 
 SHOTS.flight = {
   lens: { range: 60, near: 2.5, bloom: 0.9, streak: 0.5, threshold: 0.55, exposure: 0.95, fog: 0.0042, haze: 0, dust: 0, par: 0, env: 0.85, tilt: 0 },
@@ -414,7 +413,6 @@ SHOTS.flight = {
       }
       K.fig = figure(C, type, K.owned);
       K.figType = type;
-      K.fig.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       K.plane.mount.add(K.fig.root);
     }
     F.pose = new Float32Array(NP);
@@ -445,6 +443,7 @@ SHOTS.flight = {
     F.th = 0; F.ph = 0; F.phV = 0; F.speed = CRUISE; F.sx = 0; F.sy = 0;
     F.t = 0; F.cool = 0; F.lit = 0; F.down = 0; F.done = { rings: false, cards: false, both: false }; F.backT = 0;
     F.fw = new THREE.Vector3(); F.look = new THREE.Vector3(); F.snap = true; F.flash = 0;
+    F.ground = hAt; resetGhosts(K.ghosts, F);                            // ghosts
     for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.mat.emissiveIntensity = 0.06; R.fine.opacity = 0.22; }
     F.cards = [];
     for (let k = 0; k < FLOCKS; k++) {
@@ -613,11 +612,13 @@ SHOTS.flight = {
     const fov = 62 + (I.boost ? 8 : 0);
     if (Math.abs(S.camera.fov - fov) > 0.01) { S.camera.fov = lerp(S.camera.fov, fov, damp(3, dt)); S.camera.updateProjectionMatrix(); }
     S.applyCam();                                   // (now, not next frame: the plane has already moved this one)
+    stepGhosts(K.ghosts, S, F, dt);                                      // ghosts (after the lens: their tags face it)
     K.sky.position.copy(S.camPos);
     K.sky.material.uniforms.uTime.value = t;
     K.fire.mat.uniforms.uScale.value = (S.h_ || 800) * S.dpr / (2 * Math.tan(THREE.MathUtils.degToRad(S.camera.fov) / 2));
 
-    // ---- the light: a moon over the plane's shoulder, so it carries its own pool of light (and shadow) over the map
+    // ---- the light: a moon over the plane's shoulder, so it carries its own pool of light over the map (no shadows:
+    //      Spatial draws none, scene.js enterSpatial)
     S.light({ from: [F.p.x - 6, F.p.y + 22, F.p.z + 8], at: [F.p.x, F.p.y - 2, F.p.z], angle: 34, power: 300, haze: 0, rim: 1.05, rimFrom: [MOON.x * 60, MOON.y * 60, MOON.z * 60], fill: 0.16 });
 
     // ---- the layer over the screen: where the guns point, and which way the next dark ring lies when it is out of view
@@ -826,6 +827,7 @@ export class Flight {
         m.classList.remove('on'); void m.offsetWidth; m.classList.add('on');
         clearTimeout(sayT); sayT = setTimeout(() => m.classList.remove('on'), sec * 1000);
       },
+      busy: () => this.$.msg.classList.contains('on'),            // (a line of its own is up: the crew keep quiet)
       ret: (x, y, on) => { this.$.ret.style.transform = `translate(${x}px, ${y}px)`; this.$.ret.classList.toggle('on', on && this.on); },
       chev: (x, y, a, on) => { this.$.chev.style.transform = `translate(${x}px, ${y}px) rotate(${a}rad)`; this.$.chev.classList.toggle('on', on && this.on); },
       sound: (kind) => {
