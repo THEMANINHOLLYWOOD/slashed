@@ -102,7 +102,7 @@ export class ChapterLoop {
   /** Switch frame and working resolution. The stage starts again at the next draw. */
   format(fmt, scale) {
     this.fmt = FRAMES[fmt] ? fmt : 'story';
-    const own = OWN[this.spec && this.spec.id];
+    const own = (this.spec && this.spec.frames) || OWN[this.spec && this.spec.id];   // a piece may bring its own boxes
     this.F = own && own[this.fmt] ? { ...FRAMES[this.fmt], ...own[this.fmt] } : FRAMES[this.fmt];
     this.resize(scale);
   }
@@ -226,7 +226,10 @@ export class ChapterLoop {
       size -= 2;
     }
     L.figSize = size;
-    L.figBase = L.lineY - F.line * 0.62;
+    // A figure in words (a type's name) can hang a tail below its line, as figures in digits never do: it stands
+    // that much higher, so a "g" does not land on the words under it.
+    const tail = !c.count && /[gjpqy]/.test(full) ? size * 0.2 : 0;
+    L.figBase = L.lineY - F.line * 0.62 - tail;
     L.kickY = L.figBase - size * 0.76 - F.kick * 2.1;
     L.top = L.kickY;
     return (this.L = L);

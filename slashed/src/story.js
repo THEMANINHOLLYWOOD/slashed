@@ -1245,11 +1245,12 @@ export class Story {
   /**
    * What the share piece for the chapter on screen needs (chapterloop.js): its words, how its figure counts, and
    * its shot, told to play straight through. Null where the type poster is the thing to share instead: the type
-   * itself, and the chapters that name a merchant or a person, which are not for posting.
+   * itself, and the chapters that name a merchant or a person, which are not for posting. (The overview asks for
+   * any chapter of any year it shows: `Y` then is that year.)
    */
-  shareOf(c = this.chapter) {
-    if (!c || c.private || c.id === 'standing' || c.id === 'thanks') return null;
-    const [name, params] = VIEW[c.id].shot(c, this.Y);
+  shareOf(c = this.chapter, Y = this.Y) {
+    if (!c || c.private || c.id === 'standing' || c.id === 'thanks' || !VIEW[c.id]) return null;
+    const [name, params] = VIEW[c.id].shot(c, Y);
     const p = { ...params };
     if ('lead' in p) p.lead = 0;
     if ('auto' in p) p.auto = true;                        // nobody is there to say which fact is up: it steps through them

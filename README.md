@@ -813,6 +813,28 @@ ten-second loop with the score.
   instead.
 - **While the sheet is open** the reel waits (`story.frozen`); closing it gives
   the stage back and the chapter plays again from its start.
+
+### Sharing from the overview: what is in front of you
+
+The overview's share buttons (top right, and in the dock) share whatever is
+on screen (`sharePiece` in `hub.js`, `shareFrom` in `main.js`). Over the hero
+or the months it is the year, as before. With a shelf taking up most of the
+screen it is the case in its middle (or the card in the hand):
+
+- **Chapters:** that chapter's own piece, the same one the reel shares. The
+  type chapter shares the type's piece.
+- **Parties:** that game's poster (who called what, everyone's title).
+- **Types:** that type's piece (`typePiece` in `hub.js`). Its collector card
+  stands on end and turns, then the lens goes in on its mosaic (the reel's
+  type shot). It carries the type's name and its line about this year. Your
+  own type gets its rank; any other gets how far your year got toward its bar.
+  It comes as a 9:16, a 1:1 and the ten-second loop. The card stands taller
+  than a chapter's subject, so the piece brings its own picture boxes
+  (`frames`).
+
+While the sheet has the stage, the overview's box keeps the frame it was left
+on and the live canvas is hidden behind the sheet. Closing gives the stage
+back, and the shelf carries on from where it was.
 - **Post on X / Instagram**: on a phone both open the system share sheet with
   the file attached, which is the only way a web page can hand a picture or a
   video to another app. On a desktop, X gets the image on the clipboard (or

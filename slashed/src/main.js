@@ -11,8 +11,9 @@ import { YEARS, getYear, account, TYPES } from './data.js';
 import { Dunes } from './dunes.js';
 import { Blade } from './blade.js';
 import { Story } from './story.js';
-import { Hub, shelfData } from './hub.js';
-import { Party, decodePlayer, addJoined, myName, setMyName, NAME_MAX, savedGames } from './party.js';
+import { Hub, shelfData, typePiece } from './hub.js';
+import { Party, decodePlayer, addJoined, myName, setMyName, NAME_MAX, savedGames, partyFacts } from './party.js';
+import { chapters } from './chapters.js';
 import { Journey, stopsFor } from './journey.js';
 import { openShare } from './share.js';
 import { fontsReady } from './util.js';
@@ -123,11 +124,7 @@ const party = new Party($('#party'), {
   // The slash that opens the row: the pack's own blade and its sound, and a wave out through the dunes.
   blade,
   onCut: (d) => { sfx.cut(0.1); if (!reduced) dunes.pulse(d.x0 / innerWidth, d.y0 / innerHeight, d.x1 / innerWidth, d.y1 / innerHeight); },
-  // A finished game as a picture: each player's card, with their type cut in, leaning back far enough to catch the lamp and read as silver.
-  onShare: (facts) => openShare({
-    Y: getYear(state.year), party: facts,
-    card: stage && dressType ? (w, h, t) => stage.snapshot(w, h, { rx: -0.5, ry: 0.2, rz: 0, scale: 1.22, dress: dressType(stage, t) }) : null,
-  }),
+  onShare: (facts) => shareParty(facts),
 });
 
 // Story: the year as a ride down a paper line (src/journey.js, shot `rails`).
@@ -206,7 +203,7 @@ const hub = new Hub($('#hub'), {
   onPlay: () => startReel(),
   onChapter: (id, el) => enterChapter(id, el),
   onType: (id) => startReel({ at: 'standing', type: id }),
-  onShare: () => share(),
+  onShare: (what) => shareFrom(what),
   onParty: () => showParty(),
   onReplay: (id, el) => enterParty(id, el),
   onStory: () => showJourney(),
@@ -297,6 +294,46 @@ function showHub() {
   show('hub');
 }
 
+/**
+ * The overview's share: what is in front of them (hub.js sharePiece). The chapter in the middle of the chapters'
+ * shelf as that chapter's own piece (the type chapter as the type's), the game in the middle of the parties' as that
+ * game's, the type in the middle of the types' as that type's card turning; anywhere else, the year.
+ */
+function shareFrom(what) {
+  const Y = getYear(state.year);
+  if (what && what.kind === 'party') {
+    const g = savedGames().find((x) => x.id === what.id);
+    if (g) return shareParty(partyFacts(g, Y.year));
+  }
+  if (what && what.kind === 'chapter') {
+    if (what.id === 'standing') return share(Y.type, typePiece(Y, Y.type));
+    const c = chapters(Y).find((x) => x.id === what.id);
+    let spec = null;
+    try { spec = c ? story.shareOf(c, Y) : null; } catch (_) { spec = null; }
+    if (spec) return share(null, spec);
+  }
+  if (what && what.kind === 'type') return share(what.id, typePiece(Y, what.id));
+  return share();
+}
+
+/** The overview lends its stage to the sheet, and takes it back once, whichever way the sheet lets it go. */
+function lendHub() {
+  if (!(stage && hubRing && state.view === 'hub')) return null;
+  hubRing.hold();
+  let lent = true;
+  return () => { if (lent) { lent = false; hubRing.again(); } };
+}
+
+/** A finished game as a picture: each player's card, with their type cut in, leaning back far enough to catch the lamp and read as silver. */
+function shareParty(facts) {
+  const back = lendHub();
+  return openShare({
+    Y: getYear(state.year), party: facts,
+    card: stage && dressType ? (w, h, t) => stage.snapshot(w, h, { rx: -0.5, ry: 0.2, rz: 0, scale: 1.22, dress: dressType(stage, t) }) : null,
+    onClose: back ? () => setTimeout(back, 0) : null,
+  });
+}
+
 function share(type = null, spec = null) {
   const Y = getYear(state.year);
   const ride = state.view === 'journey';
@@ -304,22 +341,27 @@ function share(type = null, spec = null) {
   story.frozen = true;                             // the reel waits under the sheet
   if (ride) journey.lend(true);                    // …and so does the ride
   // The year itself is shared as the card in its wreath, drawn by the stage (ringloop.js): the overview's wreath
-  // lends it on, and every view takes it back when the sheet is done with it.
+  // lends it on, and every view takes it back when the sheet is done with it. A piece from the overview (a chapter,
+  // a type) borrows it the same way.
   const ringOn = !spec && !!stage;
-  if (ringOn && hubRing && state.view === 'hub') hubRing.hold();
+  const back = stage && (spec || ringOn) ? lendHub() : null;
   return openShare({
     Y, type: type || state.type,
-    onClose: () => { sfx.duck(false); story.frozen = false; if (ride && !(stage && (spec || ringOn))) journey.lend(false, false); },
+    onClose: () => {
+      sfx.duck(false); story.frozen = false;
+      if (ride && !(stage && (spec || ringOn))) journey.lend(false, false);
+      if (back) setTimeout(back, 0);               // (closed before the piece had borrowed the stage: give it back all the same)
+    },
     // From a chapter of the reel: that chapter, drawn from the stage itself, which then plays it again. From a stop
-    // of Story: that stop, the same way, and the ride picks up where it was.
-    chapter: spec && stage ? { spec, stage, onRelease: () => (ride ? journey.lend(false) : story.replay()) } : null,
+    // of Story: that stop, the same way, and the ride picks up where it was. From the overview: the shelf it was on.
+    chapter: spec && stage ? { spec, stage, onRelease: () => (ride ? journey.lend(false) : back ? back() : story.replay()) } : null,
     // The poster's card has the type cut into it, shown nearly face-on so the word reads.
     card: stage && dressType ? (w, h, t) => stage.snapshot(w, h, { rx: -0.3, ry: 0.42, rz: 0.08, scale: 1.2, dress: dressType(stage, t || Y.type) }) : null,
     // The ten-second video borrows the stage's card. Without a stage there is no video to offer.
     loop: stage && dressType ? { stage, dress: (t) => dressType(stage, t || Y.type) } : null,
     ring: ringOn ? {
       stage, dress: dressType ? (t) => dressType(stage, t || Y.type) : null,
-      onRelease: () => (ride ? journey.lend(false) : state.view === 'hub' ? hubRing && hubRing.again() : story.replay()),
+      onRelease: () => (ride ? journey.lend(false) : back ? back() : story.replay()),
     } : null,
   });
 }

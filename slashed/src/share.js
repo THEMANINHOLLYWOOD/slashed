@@ -461,7 +461,7 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
   const formats = loop || ch || rg ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
   const stem = `slashed-${facts.year}-${party ? 'party' : ch ? ch.spec.id : facts.type}`;
   const caption = party ? party.caption : ch
-    ? `${ch.spec.kicker}: ${ch.spec.big}. My ${facts.year} on Slash. #Slashed${facts.year}`
+    ? ch.spec.caption || `${ch.spec.kicker}: ${ch.spec.big}. My ${facts.year} on Slash. #Slashed${facts.year}`
     : `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}`;
   const site = shareLink({ party: !!party, chapter: ch ? ch.spec.link || ch.spec.id : null, type: facts.type });
   const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);

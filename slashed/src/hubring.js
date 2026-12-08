@@ -322,6 +322,9 @@ export class HubRing {
     if (!this.on || this.held) return;
     const b = this.cur;
     if (b && b.el.isConnected && this.S.lent && !this.S.pending) { this.S.update(0); this.freeze(b); }
+    // The box keeps the picture it was left on; the canvas itself, drawing the share's frames at the share's size
+    // now, is not to be seen in the page behind the sheet. (Waking a box shows it again: fit.)
+    this.S.canvas.style.visibility = 'hidden';
     this.held = true;
   }
 

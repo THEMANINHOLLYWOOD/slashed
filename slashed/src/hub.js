@@ -138,6 +138,26 @@ export function shelfData(Y, games = []) {
   };
 }
 
+/**
+ * A type as a piece to post (share.js → chapterloop.js, drawn from the live stage): its collector card standing on
+ * end and turning, the lens going in on its mosaic (the reel's type shot, types.js), its name, and what it says about
+ * this year. Your own type with its rank; any other with how far your year got toward its bar.
+ */
+export function typePiece(Y, id) {
+  const own = id === Y.type, T = TYPES[id], score = Math.round(((Y.scores && Y.scores[id]) || 0) * 100);
+  const standing = own ? chapters(Y).find((c) => c.id === 'standing') : null;
+  return {
+    id, kicker: own ? 'My Slashed type' : `Slashed type · ${TYPE_TAG[id]}`, big: T.name, unit: null,
+    line: typeLine(Y, id), count: null,
+    chip: own ? (standing && (standing.rank ? standing.rank.text : standing.chip)) || null : `${score}% of the bar`,
+    shot: ['type', { type: id, holo: typeCard(Y, id) }],
+    // The card stands taller than a chapter's subject: its picture gets a box that keeps all of it above the words.
+    frames: { story: { pic: { x: 0, y: 20, w: 1080, h: 1100 } }, square: { pic: { x: -10, y: -40, w: 1100, h: 760 } } },
+    what: `Share ${T.name}`,
+    caption: own ? `My ${Y.year} on Slash: ${T.name}. #Slashed${Y.year}` : `${T.name}: my ${Y.year} on Slash scored ${score}% of its bar. #Slashed${Y.year}`,
+  };
+}
+
 /** A shelf: the box the stage stands in, the words for the case in the middle, and a slash for each case. */
 function shelfHtml(key, label, d) {
   const c = d.caps[d.at];
@@ -370,7 +390,7 @@ export class Hub {
     if (a === 'play') this.cb.onPlay();
     else if (a === 'chapter') this.cb.onChapter(b.dataset.id, b);
     else if (a === 'type') this.cb.onType(b.dataset.id);
-    else if (a === 'share') this.cb.onShare();
+    else if (a === 'share') this.cb.onShare(this.sharePiece());
     else if (a === 'intro') this.cb.onIntro();
     else if (a === 'space') this.cb.onSpace();
     else if (a === 'party') this.cb.onParty && this.cb.onParty();
@@ -410,6 +430,31 @@ export class Hub {
         onFlip: (side) => this.flipped(key, side),
       };
     }).filter(Boolean);
+  }
+
+  /**
+   * What the share button shares: whatever is in front of them. The shelf taking up most of the screen shares the
+   * case in its middle (or the card in the hand): that chapter, that game, that type. Over the hero, the months or
+   * anything else, the year. Returns { kind, id } or null (the year).
+   */
+  sharePiece() {
+    if (!this.Y || !this.shelf || document.body.classList.contains('no-3d')) return null;
+    const vh = innerHeight;
+    let best = null, most = 0;
+    const seen = (el) => { const r = el.getBoundingClientRect(); return Math.max(0, Math.min(vh, r.bottom) - Math.max(0, r.top)); };
+    const hero = this.body.querySelector('.hero');
+    if (hero) most = seen(hero);
+    for (const key of ['chapters', 'parties', 'types']) {
+      const el = this.body.querySelector(`.shelf[data-shelf="${key}"]`), d = this.shelf[key];
+      if (!el || !d) continue;
+      const v = seen(el);
+      if (v > most) { most = v; best = key; }
+    }
+    // A shelf only counts once most of it is on screen: one just coming up from the bottom is not "this".
+    const el = best && this.body.querySelector(`.shelf[data-shelf="${best}"]`);
+    if (!el || most < Math.min(el.getBoundingClientRect().height, vh) * 0.5) return null;
+    const d = this.shelf[best], k = d.inspect ?? d.now ?? d.at, id = d.ids[k];
+    return id ? { kind: best === 'chapters' ? 'chapter' : best === 'parties' ? 'party' : 'type', id } : null;
   }
 
   /** The case in the middle of a shelf has changed: its words come up under it, and its slash lights. */
