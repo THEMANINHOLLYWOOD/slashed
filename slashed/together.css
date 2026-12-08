@@ -1,0 +1,107 @@
+/* Slashed — what a party lays over every world (src/together.js). Nothing stands on screen for it: what is said rises
+   quietly in the corner and fades; a move someone proposes is one line with a ring that runs out; the bar to talk comes
+   up only to talk. All of it stays lit through the dark between worlds (the veil is 85). */
+
+.tg { position: fixed; inset: 0; z-index: 86; pointer-events: none; --kb: 0px; --floor: 0px; }
+.tg-fx { position: fixed; inset: 0; z-index: 86; pointer-events: none; overflow: hidden; }
+
+/* The corner: low on the left, above whatever the world keeps at its foot there (measured: --floor). */
+.tg-col {
+  position: absolute; left: var(--pad); right: 96px; bottom: calc(max(var(--sab) + 18px, var(--floor)) + var(--kb));
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; transition: bottom .35s var(--ease), opacity .3s var(--ease);
+}
+.tg.talking .tg-col { bottom: calc(max(var(--sab) + 70px, var(--floor)) + var(--kb)); }
+.tg.typing .tg-col, .tg.typing .tg-bar { transition: none; }
+.tg-feed { display: flex; flex-direction: column; gap: 5px; max-width: 100%; }
+.tg-feed p {
+  margin: 0; max-width: 100%; font: 400 13.5px/1.3 var(--sans); color: var(--ink); text-shadow: 0 1px 14px rgba(0, 0, 0, .9);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  animation: tg-in .45s var(--ease) both, tg-out .7s var(--ease) 6.2s forwards;
+}
+.tg-feed b { margin-right: .55em; font: 500 9.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: rgb(var(--c, 214, 222, 234)); }
+.tg-feed .you b { color: var(--gold); }
+.tg-feed p.sys { color: var(--ink-2); font-style: italic; }
+@keyframes tg-in { from { opacity: 0; transform: translate3d(0, 10px, 0); filter: blur(4px); } }
+@keyframes tg-out { to { opacity: 0; transform: translate3d(0, -6px, 0); filter: blur(4px); } }
+
+/* The tour's running line, while one is on. */
+.tg-tour { margin: 0; font: 500 10px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); text-shadow: 0 1px 12px rgba(0, 0, 0, .9); animation: tg-in .5s var(--ease) both; }
+.tg-tour[hidden] { display: none; }
+
+/* A move proposed: who is taking everyone where, a ring that runs out in three seconds, and Stay. */
+.tg-trip {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 4px 0 12px; margin-left: -12px; border-radius: 22px;
+  pointer-events: auto; font: 400 14px/1.2 var(--sans); color: var(--ink); text-shadow: 0 1px 14px rgba(0, 0, 0, .9);
+  background: rgba(9, 10, 13, .42); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .16);
+  opacity: 0; transform: translate3d(0, 10px, 0); filter: blur(4px); transition: opacity .35s var(--ease), transform .5s var(--spring), filter .35s var(--ease);
+}
+.tg-trip[hidden] { display: none; }
+.tg-trip.on { opacity: 1; transform: none; filter: none; }
+.tg-trip b { font: 500 9.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: rgb(var(--c, 214, 222, 234)); }
+.tg-trip i { font-style: normal; color: var(--ink-3); margin: 0 1px; }
+.tg-ring { flex: none; width: 18px; height: 18px; transform: rotate(-90deg); }
+.tg-ring circle { fill: none; stroke: rgba(242, 246, 255, .16); stroke-width: 1.6; }
+.tg-ring circle.run { stroke: var(--gold); stroke-linecap: round; stroke-dasharray: 50.27; stroke-dashoffset: 0; }
+.tg-trip.run .tg-ring circle.run { animation: tg-ring 3s linear forwards; }
+@keyframes tg-ring { to { stroke-dashoffset: 50.27; } }
+.tg-stay { min-width: 44px; min-height: 44px; padding: 0 12px; font: 500 10.5px/1 var(--mono); letter-spacing: .15em; text-transform: uppercase; color: var(--gold-hi); transition: transform .5s var(--spring), letter-spacing .4s var(--ease); }
+@media (hover: hover) { .tg-stay:hover { letter-spacing: .2em; } }
+.tg-stay:active { transform: scale(.9); transition-duration: .1s; }
+
+/* The bar: only while talking. Enter (or Say something in the menu) brings it up; sent, it goes. */
+.tg-bar {
+  position: absolute; left: 12px; right: 12px; bottom: calc(var(--sab) + 12px + var(--kb)); max-width: 560px; margin: 0 auto; height: 44px;
+  display: flex; align-items: center; gap: 6px; pointer-events: auto;
+  opacity: 0; transform: translate3d(0, 14px, 0); filter: blur(4px); transition: opacity .25s var(--ease), transform .45s var(--spring), filter .25s var(--ease), bottom .25s var(--ease);
+}
+.tg-bar[hidden] { display: none; }
+.tg-bar.on { opacity: 1; transform: none; filter: none; }
+.tg-say {
+  flex: 1; min-width: 0; height: 44px; padding: 0 18px; border: 0; outline: 0; border-radius: 22px;
+  background: rgba(242, 246, 255, .075); box-shadow: inset 0 0 0 .5px rgba(var(--glow), .55), inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 4px rgba(var(--glow), .07);
+  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);
+  font: 400 16px/1.2 var(--sans); color: var(--ink); caret-color: var(--gold); -webkit-user-select: text; user-select: text; touch-action: manipulation;
+}
+.tg-say::placeholder { color: var(--ink-3); }
+.tg-emos { flex: none; order: 2; display: flex; }
+.tg-emo { width: 38px; height: 44px; display: grid; place-items: center; font: 400 21px/1 var(--sans); transition: transform .4s var(--spring); }
+.tg-emo:active { transform: scale(.8); }
+.tg-emo.pop { animation: tg-emo .45s var(--spring); }
+@keyframes tg-emo { 0% { transform: scale(1.5) translateY(-8px); } }
+@media (hover: hover) { .tg-emo:hover { transform: scale(1.2) translateY(-2px) rotate(-6deg); } }
+.tg-x { flex: none; order: 3; width: 44px; height: 44px; display: grid; place-items: center; color: var(--ink-3); transition: color .25s, transform .5s var(--spring); }
+.tg-x svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+@media (hover: hover) { .tg-x:hover { color: var(--ink); transform: rotate(90deg); } }
+/* A phone: the field has the width; the reactions sit in a row just over its right end. */
+@media (max-width: 520px) {
+  .tg-emos { position: absolute; right: 44px; bottom: 50px; }
+  .tg.talking .tg-col { bottom: calc(max(var(--sab) + 116px, var(--floor)) + var(--kb)); }
+}
+
+/* A leg's game, when it is a stand-in (together.js): one quiet line under the top row, or the number to stop. */
+.tg-game { position: absolute; left: 50%; top: calc(var(--sat) + 70px); transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; text-align: center; pointer-events: none; animation: tg-in .5s var(--ease) both; }
+.tg-game[hidden] { display: none; }
+.tg-game p { margin: 0; }
+.tg-g-k { font: 500 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); text-shadow: 0 1px 12px rgba(0, 0, 0, .9); }
+.tg-g-v { font: italic 400 22px/1 var(--display); color: var(--ink); text-shadow: 0 1px 16px rgba(0, 0, 0, .9); }
+.tg-g-s { font: 400 12.5px/1.2 var(--sans); color: var(--ink-2); text-shadow: 0 1px 12px rgba(0, 0, 0, .9); }
+.tg-game.stop { top: 34%; }
+.tg-game.stop .tg-g-v { pointer-events: auto; min-width: 140px; min-height: 120px; display: grid; place-items: center; font-size: 88px; color: var(--gold-hi); }
+
+/* Out of the way of a menu, a sheet, Ask and the deep dive (a move proposed still shows: it is only three seconds). */
+body:has(.slash-menu.open) .tg-feed, body:has(.slash-menu.open) .tg-tour, body:has(.slash-menu.open) .tg-game,
+body:has(.sheet-backdrop) .tg-col, body:has(.ask.on) .tg-col, body:has(.dive.on) .tg-col { opacity: 0; }
+body:has(.slash-menu.open) .tg-feed, body:has(.sheet-backdrop) .tg-col, body:has(.ask.on) .tg-col { transition: opacity .2s var(--ease); }
+
+/* In a party the worlds' own chat goes: the party's is the one. */
+#party.in-tg .pt-bar, #party.in-tg .pt-feed { display: none; }
+#party:not(.in-tg) [data-act="tour"] { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tg-feed p { animation: tg-fade 6.9s linear both; }
+  .tg-tour, .tg-game { animation: none; }
+  .tg-trip, .tg-bar { transition: opacity .2s; transform: none; filter: none; }
+  .tg-trip.run .tg-ring circle.run { animation: tg-ring 3s linear forwards; }
+}
+@keyframes tg-fade { 0% { opacity: 0; } 6% { opacity: 1; } 90% { opacity: 1; } 100% { opacity: 0; } }

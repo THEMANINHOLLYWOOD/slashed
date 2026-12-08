@@ -1,4 +1,4 @@
-// Slashed — a live party room: people at one table from their own devices.
+// Slashed — a live party room: people at one party from their own devices (together.js says what is sent).
 //
 // Whoever opens the party hosts a room; the Invite link carries its name (`?room=`), and whoever opens the link
 // joins it. The devices talk to each other directly (WebRTC data channels, through PeerJS). PeerJS's free public
@@ -13,9 +13,19 @@
 // is closed says goodbye first, so leaving shows at once. A guest whose line drops without a goodbye (a phone that
 // slept, a tunnel) knocks again a few times before giving up on the host.
 //
-//   const room = new Room({ message(msg, from), joined(conn, hello), left(id), lost(why) })
+// Old links. Story's shared ride and the sky party had rooms of their own kind (other prefixes, other names kept on
+// the device). Now there is one kind of room; a host that once gave out links of the old kinds also answers on
+// those old names (`alias`), so a link sent yesterday still reaches today's party, and a guest with an old link
+// knocks on the old name first (`join` with a list of prefixes).
+//
+// When the host goes, the party need not end: whoever is next in line opens the room again under the same name
+// (`host(name, { claim })`, retried while the old host's name is still held), and the others' knocks find it.
+//
+//   const room = new Room({ message(msg, from), joined(conn, hello), left(id), lost(why), dropped() })
 //   await room.host()            → the room's name (kept on this device, so a link sent yesterday still works)
-//   await room.join(name, hello) → true once the host has the hello
+//   await room.host(name, { claim: ms })  → host under that name, trying for up to `claim` ms while it is held
+//   room.alias(prefix, name)     host: answer on an old name too
+//   await room.join(name, hello, prefixes) → true once the host has the hello (each prefix tried in turn)
 //   room.send(msg)               host: to every guest; guest: to the host (who passes it on)
 //   room.to(id, msg)             host: to one guest
 //   room.close()
@@ -44,7 +54,10 @@ export class Room {
     this.cb = cb;
     this.prefix = opts.prefix || PREFIX;
     this.keepKey = opts.keep || KEEP;
+    this.knocks = opts.knocks || KNOCKS;
     this.peer = null;
+    this.aliases = [];                          // host: peers answering on old names (alias)
+    this.prefixes = [this.prefix];              // guest: the prefixes the room's name was found under, in turn
     this.conns = new Map();                     // host: guest id → connection
     this.hub = null;                            // guest: the connection to the host
     this.isHost = false;
@@ -85,26 +98,40 @@ export class Room {
     if (!e || !e.persisted) this.close();
   }
 
-  /** Open a room on this device. Resolves with its name. */
-  async host() {
+  /**
+   * Open a room on this device. Resolves with its name. `want`: a name to open it under (the party's own, taken
+   * over when its host has gone), tried for up to `claim` ms while the server still holds it for the old host.
+   */
+  async host(want = null, { claim = 0 } = {}) {
     const Peer = await load();
     this.isHost = true;
     let name = '';
-    try { name = localStorage.getItem(this.keepKey) || ''; } catch (_) { /* private mode */ }
-    if (!/^[a-z0-9]{6,12}$/.test(name)) { name = rand(); try { localStorage.setItem(this.keepKey, name); } catch (_) { /* fine */ } }
+    if (want && /^[a-z0-9]{6,12}$/.test(want)) name = want;
+    else {
+      try { name = localStorage.getItem(this.keepKey) || ''; } catch (_) { /* private mode */ }
+      if (!/^[a-z0-9]{6,12}$/.test(name)) { name = rand(); try { localStorage.setItem(this.keepKey, name); } catch (_) { /* fine */ } }
+    }
     const open = (id) => new Promise((resolve, reject) => {
       const peer = new Peer(this.prefix + id, { debug: 0 });
       const fail = (err) => { peer.destroy(); reject(err); };
       peer.once('open', () => { peer.off('error', fail); resolve(peer); });
       peer.once('error', fail);
     });
-    try { this.peer = await open(name); }
-    catch (err) {
-      // The name is in use (this room is already open in another tab, or the server still holds it): a fresh one.
-      if (!err || err.type !== 'unavailable-id') throw err;
-      name = rand();
-      try { localStorage.setItem(this.keepKey, name); } catch (_) { /* fine */ }
-      this.peer = await open(name);
+    const t0 = Date.now();
+    for (;;) {
+      try { this.peer = await open(name); break; }
+      catch (err) {
+        if (!err || err.type !== 'unavailable-id') throw err;
+        if (this.closed) throw new Error('closed');
+        // Taking over a party's name: the old host's hold on it lapses a little after it has gone.
+        if (want && Date.now() - t0 < claim) { await wait(1500); continue; }
+        if (want) throw err;
+        // The name is in use (this room is already open in another tab, or the server still holds it): a fresh one.
+        name = rand();
+        try { localStorage.setItem(this.keepKey, name); } catch (_) { /* fine */ }
+        this.peer = await open(name);
+        break;
+      }
     }
     if (this.closed) { this.peer.destroy(); throw new Error('closed'); }
     this.name = name;
@@ -113,6 +140,24 @@ export class Room {
     this.peer.on('error', (err) => { if (err && err.type === 'peer-unavailable') return; });
     this.start();
     return name;
+  }
+
+  /**
+   * Host: answer on an old name as well (`prefix` + `name`: a ride's or a sky's from before there was one kind of
+   * room), so a link that went out under it still arrives here. Quietly does nothing if the name is held elsewhere.
+   */
+  async alias(prefix, name) {
+    if (!this.isHost || this.closed || !/^[a-z0-9]{6,12}$/.test(name || '') || (prefix === this.prefix && name === this.name)) return;
+    if (this.aliases.some((p) => p.id === prefix + name)) return;
+    try {
+      const Peer = await load();
+      const peer = new Peer(prefix + name, { debug: 0 });
+      peer.on('error', () => { /* held elsewhere, or the line dropped: an old link simply finds nobody */ });
+      peer.on('connection', (conn) => this.greet(conn));
+      peer.on('disconnected', () => { if (!this.closed && !peer.destroyed) try { peer.reconnect(); } catch (_) { /* gone */ } });
+      if (this.closed) { peer.destroy(); return; }
+      this.aliases.push(peer);
+    } catch (_) { /* no alias: only today's links reach the room */ }
   }
 
   /** Host: a guest is knocking. Their first message is a hello; after that, everything is the game's. */
@@ -149,12 +194,16 @@ export class Room {
     conn.on('error', gone);
   }
 
-  /** Join the room called `name`, saying hello. Resolves once the host has it; rejects if there is nobody there. */
-  async join(name, hello) {
+  /**
+   * Join the room called `name`, saying hello. Resolves once the host has it; rejects if there is nobody there.
+   * `prefixes`: the kinds of room to knock on, in turn (an old link's own kind first, then today's).
+   */
+  async join(name, hello, prefixes = null) {
     const Peer = await load();
     this.isHost = false;
     this.name = name;
     this.hello = hello;
+    if (prefixes && prefixes.length) this.prefixes = prefixes;
     this.peer = await new Promise((resolve, reject) => {
       const peer = new Peer({ debug: 0 });
       const fail = (err) => { peer.destroy(); reject(err); };
@@ -163,7 +212,14 @@ export class Room {
     });
     if (this.closed) { this.peer.destroy(); throw new Error('closed'); }
     this.peer.on('error', () => { /* each knock listens for its own */ });
-    await this.dial();
+    // The first prefix the room answers on is the one knocked on from then on.
+    for (let k = 0; ; k++) {
+      try { await this.dial(); break; }
+      catch (err) {
+        if (k >= this.prefixes.length - 1 || !err || err.type !== 'peer-unavailable') throw err;
+        this.prefixes.push(this.prefixes.shift());
+      }
+    }
     this.start();
     return true;
   }
@@ -186,7 +242,7 @@ export class Room {
     await this.awake();
     if (this.closed) throw new Error('closed');
     return new Promise((resolve, reject) => {
-      const conn = this.peer.connect(this.prefix + this.name, { reliable: true, serialization: 'json' });
+      const conn = this.peer.connect(this.prefixes[0] + this.name, { reliable: true, serialization: 'json' });
       if (!conn) return reject(new Error('offline'));
       let settled = false;
       const fail = (err) => {
@@ -225,8 +281,11 @@ export class Room {
     if (this.hub !== conn || this.closed) return;
     this.hub = null;
     if (conn.open) conn.close();
-    if (!bye) {
-      for (let k = 0; k < KNOCKS && !this.closed && !this.hub; k++) {
+    // (Whoever is next in line may open the room again under its name now: together.js.)
+    const again = this.cb.dropped ? this.cb.dropped(bye) !== false : !bye;
+    if (again && !this.closed) {
+      for (let k = 0; k < this.knocks && !this.closed && !this.hub; k++) {
+        await wait(bye ? 1200 + 600 * k : 0);
         try { await this.dial(); return; } catch (_) { await wait(1500 * (k + 1)); }
       }
     }
@@ -247,6 +306,9 @@ export class Room {
     if (c && c.open) c.send(msg);
   }
 
+  /** Host: to some guests (ids), the same message. */
+  toMany(ids, msg) { for (const id of ids) this.to(id, msg); }
+
   close() {
     this.closed = true;
     clearInterval(this.timer);
@@ -258,5 +320,7 @@ export class Room {
     this.hub = null;
     if (this.peer && !this.peer.destroyed) this.peer.destroy();
     this.peer = null;
+    for (const p of this.aliases) if (!p.destroyed) p.destroy();
+    this.aliases = [];
   }
 }

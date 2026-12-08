@@ -1,0 +1,1296 @@
+// Slashed — one party, everywhere. People in a party are together in whichever of the year's worlds they are in: the
+// table (the game show), the ride (Story's train), the sky (flight) and the reel. Anyone can go anywhere; everyone can
+// see where everyone is; one tap takes you to someone, and anyone can take everyone somewhere ("Go together").
+//
+// PARTS
+//   room.js        one live room (PeerJS). The host's device is the hub; guests talk to it and it passes things on.
+//   together.js    this: who is here and where, who leads, the one chat, moving between worlds (trips), the reel
+//                  watched together, the tour, the bots, and the Party section of the slash menu.
+//   party.js       the table: the quiz rounds, played over `port('table')` (a room-shaped channel of this party).
+//   duo.js         the ride: every rider's coach on the line beside yours (duorail.js), a stop game for whoever is on.
+//   skyparty.js    the sky: the others' planes beside yours, the rifts, positions at 8 a second.
+//   story.js       the reel: whoever drives it says where it is twice a second; the others ease to them.
+//   duogames.js    a stop's game for everyone on the ride (through duo.js `play`): a leg of the tour, or anyone's.
+//   race.js        the ring race in the sky, when it lands (another hand's: play({ root, kind, seed, players, send,
+//                  end, … })); until then a small stand-in at the foot of this file.
+//   menu.js        the Party section at the head of every world's menu; a ring on the slash while a party is on.
+//   main.js        where() and travel(world): moving between worlds is one breath of dark (its veil).
+//   On screen, outside the menu, there are only two things: what is said, rising in a corner and fading, and the one
+//   line when someone proposes a move ("Mason → the sky", a ring that runs out in three seconds, Stay). The chat bar
+//   comes up only to talk (Enter on a computer; Say something in the menu on a phone) and goes once sent.
+//
+// PROTOCOL (every message is { t, … }; the host stamps `from` on what it passes on; everything received is cleaned)
+//   guest → host  hello { player: { id, name, yr }, w, at }   the first message (room.js); yr: the made-up year
+//                 me    { w, at, name }        where I am now (world, and stop / chapter index), my name
+//                 say   { text, as }           a line; `as`: one of the bots in my world speaking (its world only)
+//                 emo   { e, as }              a reaction (one of a fixed few)
+//                 w     { w, m, to }           a world's own message, to everyone in world w (or one person, `to`)
+//                 trip  { to } | { cancel }    propose that everyone goes to world `to` (or take it back)
+//                 bot   { op: add|drop, id }   bots in or out
+//                 tour  { k: start|stop|res|quiz, leg, score, scores }
+//   host → all    hi    { s, you }             welcome, with the whole state
+//                 s     { s }                  the state, whenever it changes (coalesced to one per 80 ms)
+//                 say / emo / w                as above, with `from`
+//                 full  {}                     six people is the most
+//   state s       { v, name, host, lead, people: [{ id, name, ink, w, at, bot, yr, n }], trip, tour }
+//                 trip { id, by, to, tour }    tour { id, leg, ph: move|play|done, pts: { id: n }, seed, got, in }
+//   Positions go as world messages ({ t: 'at', … }) only to the people in the same world, 5–8 a second.
+//   What goes to other people: a name, an ink, which world, where in it (an index), positions, what they say, and the
+//   made-up year (totals and a type). Never merchants, vendors, wire amounts or anyone's own Story stops.
+//
+// OLD LINKS. ?room=X (party/), ?view=story&room=X (ride/) and ?sky=X all join the same kind of party; an old ride or
+// sky link knocks on its old name first (slashed-ride-X, slashed-sky-X), and a host that once gave those out answers on
+// them too (room.alias). The world the link was for is where it lands (`w`, or the kind of the old link).
+//
+// THE HOST LEAVING. Whoever joined next opens the room again under the same name (room.host with a claim) and the
+// others knock until it answers; the party goes on with the same people, the chat and the tour where they were.
+
+import { Room, roomLink } from './room.js';
+import { crowd, persona, line as crowdLine } from './crowd.js';
+import { spoof, myName } from './party.js';
+import { TYPES } from './data.js';
+import { esc, num } from './util.js';
+import { Fx } from './partyfx.js';
+
+export const PREFIX = 'slashed-party-';
+const OLD = { ride: { prefix: 'slashed-ride-', keep: 'slashed.ride' }, sky: { prefix: 'slashed-sky-', keep: 'slashed.sky' } };
+export const OLD_PREFIX = { ride: OLD.ride.prefix, sky: OLD.sky.prefix };
+export const WORLDS = ['table', 'ride', 'sky', 'reel'];
+const G = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
+export const WORLD = {
+  table: { label: 'Table', to: 'the table', at: 'At the table', is: 'is at the table too', glyph: G('<rect x="3" y="7.5" width="5.2" height="9" rx="1.1"/><rect x="9.4" y="5.5" width="5.2" height="11" rx="1.1"/><rect x="15.8" y="7.5" width="5.2" height="9" rx="1.1"/><path d="M3 19.5h18"/>') },
+  ride: { label: 'Ride', to: 'the ride', at: 'On the ride', is: 'is on the ride too', glyph: G('<path d="M8.6 3.5 5 20.5M15.4 3.5 19 20.5M6.4 14h11.2M7.4 9.2h9.2M8.2 5.6h7.6"/>') },
+  sky: { label: 'Sky', to: 'the sky', at: 'In the sky', is: 'is in the sky too', glyph: G('<path d="M3 13.2 21 6l-5.4 13.4-3.4-4.6L3 13.2Z" stroke-linejoin="round"/><path d="m12.2 14.8 3.2-5.4"/>') },
+  reel: { label: 'Reel', to: 'the reel', at: 'Watching the reel', is: 'is watching too', glyph: G('<rect x="3.5" y="5.5" width="17" height="13" rx="2.6"/><path d="M10.4 9.4v5.2l4.4-2.6z"/>') },
+};
+// The inks people wear in a party: their name in the chat, their mark in the menu, their coach, their plane's trail.
+export const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96]];
+export const EMOS = ['🔥', '👏', '😂', '😮', '💸'];
+const FACES = new Set([...EMOS, '💀', '🫡', '👀']);
+const MAX = 6;                  // people in a party, bots included
+const SAY_MAX = 80;
+const NAME_MAX = 18;
+const RING = 3;                 // seconds a proposed move waits before it goes
+const BOTS = 2;                 // bots a party with one person in it keeps
+// The tour: quiz rounds at the table, a ring race in the sky, a game at a stop of the ride, and the podium.
+export const LEGS = [{ k: 'quiz', w: 'table', name: 'Quiz' }, { k: 'race', w: 'sky', name: 'Ring race' }, { k: 'stop', w: 'ride', name: 'Stop game' }, { k: 'final', w: 'table', name: 'Podium' }];
+const RANK = [1000, 750, 550, 400, 300, 200];
+const LEG_MAX = 80;             // seconds a leg waits for everyone's result
+// The ring race another hand is making (race.js). When it lands: race: () => import('./race.js').then((m) => m.play).
+// (The stop game is duogames.js, through the ride: duo.js `play`.)
+const REAL = { race: null };
+
+const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (_) { return d; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode */ } };
+const raw = (k) => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
+const rand = (n = 8) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => (b % 36).toString(36)).join('');
+const okName = (n) => /^[a-z0-9]{6,12}$/.test(n || '');
+const okId = (v) => (typeof v === 'string' && /^[\w.:-]{1,48}$/.test(v) ? v : null);
+const okW = (w) => (WORLDS.includes(w) ? w : '');
+const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
+export const tidy = (s) => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
+const words = (s) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, SAY_MAX);
+const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+const unit = (s) => (hash(s) % 100000) / 100000;
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+export const inkCss = (k) => INKS[((k | 0) % INKS.length + INKS.length) % INKS.length].join(',');
+
+/** The made-up year as it may go to other people: totals, a type and two badges, each within reason. */
+export function cleanYr(o) {
+  o = o && typeof o === 'object' ? o : {};
+  const type = TYPES[o.type] ? o.type : 'operator';
+  const B = { rank: 1, hour: 1, reach: 1, agents: 1, since: 1 };
+  const more = (Array.isArray(o.badges) ? o.badges : []).filter((b) => Array.isArray(b) && B[b[0]]).slice(0, 2).map(([k, v]) => [k, int(v, 0, 9999)]);
+  return { type, badges: [['type', type], ...more], spend: int(o.spend, 0, 1e10), cards: int(o.cards, 0, 1e6), miles: int(o.miles, 0, 30000), hours: int(o.hours, 0, 9000), returned: int(o.returned, 0, 1e9) };
+}
+const cleanAt = (o) => (o && typeof o === 'object' && Number.isFinite(Number(o.i)) ? { i: int(o.i, -1, 99) } : null);
+function cleanPerson(o) {
+  if (!o || typeof o !== 'object') return null;
+  const id = okId(o.id);
+  if (!id) return null;
+  return { id, name: tidy(o.name) || 'Guest', ink: int(o.ink, 0, INKS.length - 1), w: okW(o.w), at: cleanAt(o.at), bot: !!o.bot, yr: cleanYr(o.yr), n: int(o.n, 0, 1e6) };
+}
+function cleanState(s) {
+  if (!s || typeof s !== 'object') return null;
+  const people = (Array.isArray(s.people) ? s.people : []).slice(0, MAX).map(cleanPerson).filter(Boolean);
+  const T = s.trip && typeof s.trip === 'object' && okW(s.trip.to) ? { id: okId(s.trip.id) || 'x', by: okId(s.trip.by) || '', to: s.trip.to, tour: !!s.trip.tour } : null;
+  let tour = null;
+  if (s.tour && typeof s.tour === 'object') {
+    const pts = {}, got = {};
+    for (const p of people) { pts[p.id] = int(s.tour.pts && s.tour.pts[p.id], 0, 1e6); if (s.tour.got && s.tour.got[p.id] != null) got[p.id] = int(s.tour.got[p.id], -1e6, 1e6); }
+    tour = { id: okId(s.tour.id) || 'x', leg: int(s.tour.leg, 0, LEGS.length - 1), ph: ['move', 'play', 'done'].includes(s.tour.ph) ? s.tour.ph : 'move', pts, got, seed: okId(s.tour.seed) || 'x', in: (Array.isArray(s.tour.in) ? s.tour.in : []).map(okId).filter(Boolean).slice(0, MAX) };
+  }
+  return { v: int(s.v, 0, 1e9), name: okName(s.name) ? s.name : '', host: okId(s.host) || '', lead: okId(s.lead) || '', people, trip: T, tour };
+}
+
+/** This device in a party: a seed kept on it (the same as the game show's), and this tab. */
+function seed() {
+  const m = read('slashed.me', null) || {};
+  if (!m.seed) { m.seed = Math.random().toString(36).slice(2, 10); write('slashed.me', m); }
+  return m.seed;
+}
+const tabId = () => {
+  try { let t = sessionStorage.getItem('slashed.tab'); if (!t) { t = Math.random().toString(36).slice(2, 6); sessionStorage.setItem('slashed.tab', t); } return t; } catch (_) { return 'x'; }
+};
+export const myId = () => `u-${seed()}-${tabId()}`;
+/** The room name this device hosts under (kept, so a link sent yesterday still finds it). */
+function keptName() {
+  let n = raw('slashed.room');
+  if (!okName(n)) { n = rand(8); try { localStorage.setItem('slashed.room', n); } catch (_) { /* fine */ } }
+  return n;
+}
+
+let current = null;
+/** The party this page is in (worlds loaded later ask for it). */
+export const party = () => current;
+
+export class Together {
+  /**
+   * `cb`: { year(), where() → world or '', travel(world, { near }) → Promise, at(world) → index or -1, menu, story,
+   * flight() (fly.js api), stage(), sfx, need(world) (load a world's party code) }.
+   */
+  constructor(cb) {
+    current = this;
+    this.cb = cb;
+    this.on = false;
+    this.host = false;
+    this.room = null;
+    this.s = null;
+    this.id = '';
+    this.w = '';
+    this.at = -1;
+    this.worlds = {};
+    this.known = new Map();
+    this.reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+    this.now = 0;
+    this.pollT = 0;
+    this.trip = null;            // the move proposed now, as this device sees it: { id, to, left, stayed }
+    this.rl = { i: -1, e: 0, t: 0, by: '' };   // the reel as its driver last said
+    this.rlSend = 0; this.rlI = -1; this.rlNav = -1e9; this.rlGo = false; this.rlHand = -1e9;
+    this.game = null;            // a leg game running here
+    this.leg = { id: '', k: '' };
+    this.tourSaid = '';
+    this.build();
+  }
+
+  // ---------------------------------------------------------------- on screen: what is said, the one line, the bar
+
+  build() {
+    // A hand on the page (a tap, a key): the reel watched together lets someone move it themselves (reel()).
+    const hand = () => { this.rlHand = this.now; };
+    addEventListener('pointerdown', hand, true);
+    addEventListener('keydown', hand, true);
+    const L = this.el = document.createElement('div');
+    L.className = 'tg';
+    L.innerHTML = `
+      <div class="tg-col">
+        <p class="tg-tour" hidden></p>
+        <div class="tg-trip" hidden><svg class="tg-ring" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><circle class="run" cx="10" cy="10" r="8"/></svg><span class="tg-trip-t"></span><button class="tg-stay" type="button">Stay</button></div>
+        <div class="tg-feed" aria-live="polite"></div>
+      </div>
+      <div class="tg-game" hidden></div>
+      <form class="tg-bar" autocomplete="off" novalidate hidden>
+        <span class="tg-emos">${EMOS.map((e) => `<button type="button" class="tg-emo" data-e="${e}" aria-label="React ${e}">${e}</button>`).join('')}</span>
+        <input class="tg-say" type="text" maxlength="${SAY_MAX}" placeholder="Say something" aria-label="Say something to the party" enterkeyhint="send" autocapitalize="sentences" autocorrect="on">
+        <button type="button" class="tg-x" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+      </form>`;
+    document.body.appendChild(L);
+    const fx = document.createElement('div');
+    fx.className = 'tg-fx';
+    document.body.appendChild(fx);
+    this.fx = new Fx(fx, { reduced: this.reduced });
+    const $ = (s) => L.querySelector(s);
+    this.$ = { col: $('.tg-col'), feed: $('.tg-feed'), trip: $('.tg-trip'), tripT: $('.tg-trip-t'), stay: $('.tg-stay'), tour: $('.tg-tour'), bar: $('.tg-bar'), say: $('.tg-say'), game: $('.tg-game') };
+    const B = this.$.bar;
+    B.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = words(this.$.say.value);
+      this.$.say.value = '';
+      if (text) this.say(text);
+      this.closeBar();
+    });
+    // A reaction keeps the field (and a phone its keyboard): the press never takes the focus.
+    B.addEventListener('pointerdown', (e) => { if (e.target.closest('.tg-emo, .tg-x')) e.preventDefault(); });
+    B.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.classList.contains('tg-x')) return this.closeBar();
+      if (b.dataset.e) { b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); this.emo(b.dataset.e); }
+    });
+    this.$.say.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.closeBar(); } });
+    this.$.say.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== this.$.say && !this.$.say.value) this.closeBar(); }, 160));
+    this.$.stay.addEventListener('click', () => this.stay());
+    // On a phone the bar rides up on the keyboard.
+    const vv = window.visualViewport;
+    const rise = () => {
+      const typing = document.activeElement === this.$.say;
+      const kb = vv && typing ? Math.round(innerHeight - vv.height - vv.offsetTop) : 0;
+      L.style.setProperty('--kb', `${kb > 60 ? kb : 0}px`);
+      L.classList.toggle('typing', typing);
+    };
+    if (vv) { vv.addEventListener('resize', rise); vv.addEventListener('scroll', rise); }
+    this.$.say.addEventListener('focus', () => requestAnimationFrame(rise));
+    this.$.say.addEventListener('blur', () => setTimeout(rise, 0));
+    // Enter, anywhere a party is on, to talk (unless the view had a use for it, or something else has the keys).
+    addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || !this.on || e.defaultPrevented || e.isComposing || this.game) return;
+      if (e.target && e.target.closest && e.target.closest('input, textarea, select, button, [contenteditable="true"]')) return;
+      if (document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on') || document.body.dataset.view === 'intro') return;
+      if (this.cb.flight && this.cb.flight() && this.cb.flight().on && this.cb.flight().ctl && this.cb.flight().ctl.el && this.cb.flight().ctl.el.classList.contains('ag-talking')) return;
+      e.preventDefault();
+      this.openBar();
+    });
+  }
+
+  /** The bar, to say something. `now`: from inside a tap, so a phone's keyboard comes up with it. */
+  openBar() {
+    if (!this.on) return;
+    const B = this.$.bar;
+    B.hidden = false;
+    void B.offsetWidth;
+    B.classList.add('on');
+    this.el.classList.add('talking');
+    this.$.say.focus({ preventScroll: true });
+  }
+
+  closeBar() {
+    const B = this.$.bar;
+    if (B.hidden) return;
+    this.$.say.blur();
+    B.classList.remove('on');
+    this.el.classList.remove('talking');
+    clearTimeout(this.barT);
+    this.barT = setTimeout(() => { if (!B.classList.contains('on')) B.hidden = true; }, this.reduced ? 0 : 260);
+  }
+
+  /** A line in the corner. `who`: a person (their name in their ink); none: the party itself says it. */
+  line(text, who = null, { mine = false } = {}) {
+    if (!text) return;
+    const el = document.createElement('p');
+    el.className = who ? (mine ? 'you' : '') : 'sys';
+    if (who) el.innerHTML = `<b style="--c:${inkCss(who.ink)}">${esc(mine ? 'You' : who.name)}</b> `;
+    el.appendChild(document.createTextNode(text));
+    el.addEventListener('animationend', (e) => { if (e.animationName === 'tg-out') el.remove(); });
+    const F = this.$.feed;
+    F.appendChild(el);
+    while (F.childElementCount > 3) F.firstElementChild.remove();
+    if (this.reduced) setTimeout(() => el.remove(), 6500);
+  }
+
+  /** Where what is said sits: low on the left, above whatever the world has at its foot there (measured, twice a second). */
+  place() {
+    const avoid = WORLD_FLOOR[this.w] || WORLD_FLOOR[''];
+    const H = innerHeight, W = innerWidth;
+    let floor = 0;
+    if (avoid) for (const el of document.querySelectorAll(avoid)) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || r.top < H * 0.5 || r.left > W * 0.62 || r.right < 8) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || Number(cs.opacity) < 0.05) continue;
+      floor = Math.max(floor, H - r.top);
+    }
+    const b = Math.round(floor ? floor + 12 : 0);
+    if (b !== this.floor) { this.floor = b; this.el.style.setProperty('--floor', `${b}px`); }
+  }
+
+  // ---------------------------------------------------------------- joining, starting, leaving
+
+  /** Who this device is in the party. */
+  mine(w = this.w) {
+    const Y = this.cb.year();
+    return { id: this.id, name: tidy(myName()) || 'Guest', yr: cleanYr(spoof(Y, `me:${seed()}`)), w: okW(w), at: this.at >= 0 ? { i: this.at } : null };
+  }
+
+  begin() {
+    this.on = true;
+    this.id = this.cb.id ? this.cb.id() : myId();          // (a test can stand a second device up in one page)
+    this.known = new Map();
+    this.trip = null;
+    crowd.quiet = true;
+    this.el.classList.add('on');
+    document.documentElement.classList.add('in-party');
+  }
+
+  /** The invite link. Known at once (the room's name is chosen before it opens), so Invite never waits on the network. */
+  link() {
+    if (!this.on || !this.s || !this.s.name) return '';
+    const url = new URL(roomLink(this.s.name));
+    if (this.w) url.searchParams.set('w', this.w);
+    return url.toString();
+  }
+
+  /** Start a party here. Already in one: nothing. */
+  start(w = this.cb.where()) {
+    if (this.on) return;
+    this.begin();
+    this.w = okW(w);
+    this.seq = 0;
+    this.s = { v: 0, name: keptName(), host: this.id, lead: this.id, people: [], trip: null, tour: null };
+    this.s.people.push({ ...this.mine(), ink: 0, bot: false, n: this.seq++ });
+    this.openHost(this.s.name, 0);
+    this.botsSoon(1.4);
+    this.changed();
+  }
+
+  async openHost(name, claim) {
+    const room = this.room = new Room({
+      message: (m, from) => this.fromGuest(m, from),
+      joined: (id, hello) => this.joined(id, hello),
+      left: (id) => this.left(id),
+    });
+    this.host = true;
+    try {
+      const got = await room.host(claim ? name : null, { claim });
+      if (this.room !== room) return;
+      if (got !== this.s.name) { this.s.name = got; this.dirty(); }
+      // Links of the old kinds this device once gave out reach the party too.
+      for (const k of Object.keys(OLD)) { const n = raw(OLD[k].keep); if (okName(n)) room.alias(OLD[k].prefix, n); }
+    } catch (err) {
+      if (this.room !== room) return;
+      this.end(claim ? 'The party ended.' : 'The party would not open. Check the connection.');
+    }
+  }
+
+  /**
+   * Join the party called `name`. `prefixes`: the kinds of room to knock on (an old link's kind first); `w`: the world
+   * the link was for, where this device goes once in.
+   */
+  async join(name, { prefixes = null, w = '' } = {}) {
+    if (!okName(name)) return false;
+    if (this.on && this.s && this.s.name === name) return true;
+    if (this.on) this.leave(true);
+    this.begin();
+    this.host = false;
+    this.s = null;
+    this.want = okW(w);
+    const room = this.room = new Room({
+      message: (m) => this.fromHost(m),
+      dropped: (bye) => this.dropped(bye),
+      lost: () => { if (this.room === room) this.end('The party ended.'); },
+    }, { knocks: 6 });
+    this.line('Joining the party…');
+    try {
+      await room.join(name, { player: this.mine(), w: this.cb.where(), at: this.at >= 0 ? { i: this.at } : null }, prefixes || [PREFIX]);
+      return true;
+    } catch (err) {
+      if (this.room !== room) return false;
+      this.end('That party has ended, or the link is old.');
+      if (this.cb.where() === 'table') this.start('table');
+      return false;
+    }
+  }
+
+  /** Out of the party (`quiet`: to go into another one). */
+  leave(quiet = false) {
+    if (!this.on) return;
+    const R = this.room;
+    this.room = null;
+    if (R) { R.leave(); R.close(); }
+    this.end(quiet ? '' : 'You left the party.');
+  }
+
+  end(why = '') {
+    const was = this.on;
+    if (this.room) { this.room.close(); this.room = null; }
+    this.on = false; this.host = false; this.s = null;
+    clearTimeout(this.flushT); this.flushT = 0; clearTimeout(this.botT); clearTimeout(this.tripT); clearTimeout(this.legT);
+    this.trip = null; this.showTrip();
+    this.stopGame();
+    this.closeBar();
+    this.$.tour.hidden = true;
+    this.el.classList.remove('on');
+    document.documentElement.classList.remove('in-party');
+    crowd.quiet = false;
+    crowd.release();
+    if (why) this.line(why);
+    if (was) for (const w of WORLDS) this.worlds[w] && this.worlds[w].change && this.worlds[w].change();
+    this.ring();
+  }
+
+  // ---------------------------------------------------------------- the host
+
+  humans() { return this.s ? this.s.people.filter((p) => !p.bot) : []; }
+  person(id) { return this.s ? this.s.people.find((p) => p.id === id) || null : null; }
+  freeInk() { const used = new Set(this.s.people.map((p) => p.ink)); for (let k = 0; k < INKS.length; k++) if (!used.has(k)) return k; return this.s.people.length % INKS.length; }
+
+  /** Host: the state has changed. Everyone hears it, at most once per 80 ms. */
+  dirty() {
+    if (!this.host || !this.s) return;
+    this.s.v++;
+    this.changed();
+    if (this.flushT) return;
+    this.flushT = setTimeout(() => { this.flushT = 0; if (this.room && this.s) this.room.send({ t: 's', s: this.s }); }, 80);
+  }
+
+  joined(id, hello) {
+    if (!this.host || !this.s) return;
+    const P = cleanPerson({ ...(hello && hello.player), id, w: hello && hello.w, at: hello && hello.at, bot: false, ink: 0 });
+    if (!P) return;
+    let p = this.person(id);
+    if (!p && this.humans().length >= MAX) { this.room.to(id, { t: 'full' }); return; }
+    if (p) Object.assign(p, { name: P.name, yr: P.yr, w: P.w, at: P.at });
+    else {
+      // A real person: the bots make room.
+      this.s.people = this.s.people.filter((q) => !q.bot);
+      clearTimeout(this.botT);
+      p = { ...P, ink: this.freeInk(), n: this.seq++ };
+      this.s.people.push(p);
+      if (this.s.tour) this.s.tour.pts[id] = this.s.tour.pts[id] || 0;
+    }
+    this.room.to(id, { t: 'hi', s: this.s, you: id });
+    this.dirty();
+  }
+
+  left(id) {
+    if (!this.host || !this.s || !this.person(id)) return;
+    this.s.people = this.s.people.filter((p) => p.id !== id);
+    if (this.s.lead === id) this.s.lead = this.id;
+    if (this.humans().length < 2) this.botsSoon(4);
+    this.dirty();
+  }
+
+  /** Host: something from a guest. */
+  fromGuest(m, from) {
+    if (!this.s || !m || typeof m !== 'object') return;
+    const p = this.person(from);
+    if (!p) return;
+    switch (m.t) {
+      case 'me': {
+        const w = okW(m.w), at = cleanAt(m.at), name = m.name != null ? tidy(m.name) : p.name;
+        if (w === p.w && (at ? at.i : -1) === (p.at ? p.at.i : -1) && name === p.name) return;
+        p.w = w; p.at = at; if (name) p.name = name;
+        if (from === this.s.lead) this.follow();
+        this.dirty();
+        return;
+      }
+      case 'say': case 'emo': return this.pass(m, from);
+      case 'w': {
+        const w = okW(m.w), to = m.to != null ? okId(m.to) : null;
+        if (!w || !m.m || typeof m.m !== 'object') return;
+        return this.route({ t: 'w', w, m: m.m, from }, to ? { to } : { w, except: from });
+      }
+      case 'trip': return this.tripFrom(m, from);
+      case 'bot': return m.op === 'drop' ? this.dropBot(okId(m.id)) : this.addBot(false, okId(m.id));
+      case 'tour': return this.tourFrom(m, from);
+      default: return undefined;
+    }
+  }
+
+  /**
+   * Host: to the people `to` one person, or everyone in world `w`, or everyone (but `except`). This device's own share
+   * is heard here, as if it had come over the line.
+   */
+  route(msg, { w = null, to = null, except = null } = {}) {
+    if (!this.s) return;
+    for (const p of this.s.people) {
+      if (p.bot || p.id === except || (to && p.id !== to) || (w && p.w !== w)) continue;
+      if (p.id === this.id) this.hear(msg); else if (this.room) this.room.to(p.id, msg);
+    }
+  }
+
+  /** Host: a line or a reaction, passed on. A bot's goes only to its own world. */
+  pass(m, from) {
+    const as = m.as != null ? okId(m.as) : null, bot = as ? this.person(as) : null;
+    if (as && (!bot || !bot.bot)) return;
+    const out = { t: m.t, from, as: as || undefined };
+    if (m.t === 'say') { out.text = words(m.text); if (!out.text) return; } else { if (!FACES.has(m.e)) return; out.e = m.e; }
+    this.route(out, bot ? { w: bot.w, except: from } : { except: from });
+  }
+
+  // ---------------------------------------------------------------- the guests
+
+  fromHost(m) {
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'hi' || m.t === 's') {
+      const s = cleanState(m.s);
+      if (!s) return;
+      const first = !this.s;
+      if (!first && s.v < this.s.v && s.host === this.s.host) return;
+      this.s = s;
+      if (first) {
+        const H = this.person(s.host);
+        this.line(H ? `You’re in ${H.name}’s party.` : 'You’re in.');
+        // Into the world the link was for, unless this is already it.
+        const w = this.want; this.want = '';
+        if (w && w !== this.cb.where()) this.go(w);
+      }
+      this.changed();
+      return;
+    }
+    if (m.t === 'full') { this.end('That party is full: six is the most.'); return; }
+    this.hear(m);
+  }
+
+  /** What reaches this device, from the host or (on the host) from itself. */
+  hear(m) {
+    const from = okId(m.from);
+    switch (m.t) {
+      case 'say': case 'emo': {
+        const who = this.person(okId(m.as) || from);
+        if (!who) return;
+        if (m.t === 'say') { const text = words(m.text); if (text) this.heardSay(who, text); }
+        else if (FACES.has(m.e)) this.heardEmo(who, m.e);
+        return;
+      }
+      case 'w': {
+        const w = okW(m.w), A = this.worlds[w];
+        if (!w || !m.m || typeof m.m !== 'object') return;
+        if (w === 'reel' && m.m.t === 'rl') return this.heardReel(m.m, from);
+        if (m.m.t === 'gm') return this.heardGame(m.m, from);
+        if (A && A.hear) A.hear(m.m, from);
+        return;
+      }
+      default: return undefined;
+    }
+  }
+
+  /** Guest: the line to the host went. Whoever joined next takes the party over; the rest knock until it answers. */
+  dropped() {
+    const S = this.s;
+    if (!S) return true;
+    const next = S.people.filter((p) => !p.bot && p.id !== S.host).sort((a, b) => a.n - b.n)[0];
+    if (next && next.id === this.id) {
+      // This device takes over: the room again, under the party's own name.
+      const old = this.room;
+      this.room = null;
+      if (old) old.close();
+      S.people = S.people.filter((p) => p.id !== S.host);
+      if (S.lead === S.host) S.lead = this.id;
+      S.host = this.id;
+      this.seq = S.people.reduce((n, p) => Math.max(n, p.n + 1), 0);
+      this.host = true;
+      // Whoever does not knock again within half a minute has gone too.
+      const was = new Set(S.people.filter((p) => !p.bot && p.id !== this.id).map((p) => p.id));
+      this.openHost(S.name, 30000).then(() => {
+        setTimeout(() => {
+          if (!this.host || !this.s || !this.room) return;
+          const here = new Set(this.room.guests);
+          for (const id of was) if (!here.has(id)) this.left(id);
+        }, 30000);
+      });
+      this.dirty();
+      return false;
+    }
+    // Knock on the party's own name now (an old link's kind may have gone with the old host).
+    if (this.room && S.name) { this.room.prefixes = [PREFIX]; this.room.name = S.name; }
+    return true;
+  }
+
+  // ---------------------------------------------------------------- what changed
+
+  /** The state has changed (here, or from the host): lines for who came and went, the worlds told, the menu's ring. */
+  changed() {
+    const S = this.s;
+    if (!S) return;
+    const was = this.known;
+    for (const p of S.people) {
+      if (p.id === this.id || p.bot) continue;
+      const k = was.get(p.id);
+      if (!k && was.size) this.line('is here.', p);
+      else if (k && k.w !== p.w && p.w && p.w === this.w) this.line(`${WORLD[p.w].is}.`, p);
+    }
+    for (const [id, k] of was) if (!k.bot && id !== this.id && !S.people.some((p) => p.id === id)) this.line('left.', k);
+    this.known = new Map(S.people.map((p) => [p.id, { name: p.name, ink: p.ink, w: p.w, bot: p.bot }]));
+    this.seeTrip();
+    this.seeTour();
+    this.gameSeen();
+    for (const w of WORLDS) { const A = this.worlds[w]; if (A && A.change) A.change(); }
+    this.ring();
+    // An open menu shows the party as it is now.
+    const M = this.cb.menu;
+    if (M && M.open) {
+      const U = S.tour, sig = `${this.w}|${S.lead}|${S.people.map((p) => `${p.id}:${p.name}:${p.w}:${p.at ? p.at.i : -1}:${U ? U.pts[p.id] : ''}`).join(',')}|${U ? `${U.leg}${U.ph}` : ''}`;
+      if (sig !== this.menuSig) { this.menuSig = sig; M.refresh(); }
+    }
+    // A world's party code comes when someone is in it with you.
+    if (this.w && this.cb.need) this.cb.need(this.w);
+  }
+
+  /** The slash says a party is on: a thin ring in your ink, and how many are here. */
+  ring() {
+    const M = this.cb.menu;
+    if (!M || !M.party) return;
+    const me = this.on && this.s ? this.person(this.id) : null;
+    M.party(me ? { n: this.s.people.length, ink: inkCss(me.ink) } : null);
+  }
+
+  // ---------------------------------------------------------------- bots
+
+  botsSoon(sec) {
+    clearTimeout(this.botT);
+    this.botT = setTimeout(() => this.botsIn(), sec * 1000);
+  }
+
+  /** Host: a party with one person in it has company (two bots), in the leader's world. */
+  botsIn() {
+    if (!this.host || !this.s || this.humans().length > 1) return;
+    let n = this.s.people.filter((p) => p.bot).length;
+    while (n++ < BOTS) if (!this.addBot(true)) break;
+    this.dirty();
+  }
+
+  /** A bot in (`cid`: someone from the crowd who said yes, crowd.js). */
+  addBot(quiet = false, cid = null) {
+    if (!this.on) return false;
+    if (!this.host) { this.room && this.room.send({ t: 'bot', op: 'add', id: cid || undefined }); return true; }
+    const S = this.s;
+    if (S.people.length >= MAX) { if (!quiet) this.line('Six is the most.'); return false; }
+    const ids = new Set(S.people.map((p) => p.id));
+    const c = (cid && !ids.has(cid) && crowd.people.find((x) => x.id === cid)) || crowd.online().find((x) => !x.busy && !ids.has(x.id)) || crowd.people.find((x) => !ids.has(x.id));
+    if (!c) return false;
+    const lead = this.person(S.lead);
+    S.people.push({ id: c.id, name: tidy(c.name), ink: this.freeInk(), w: (lead && lead.w) || this.w || 'table', at: null, bot: true, yr: cleanYr(spoof(this.cb.year(), c.id)), n: this.seq++ });
+    if (S.tour) S.tour.pts[c.id] = S.tour.pts[c.id] || 0;
+    if (!quiet) this.dirty();
+    return true;
+  }
+
+  dropBot(id) {
+    if (!this.on || !id) return;
+    if (!this.host) { this.room && this.room.send({ t: 'bot', op: 'drop', id }); return; }
+    const p = this.person(id);
+    if (!p || !p.bot) return;
+    this.s.people = this.s.people.filter((q) => q.id !== id);
+    this.dirty();
+  }
+
+  /** Host: the bots go where the leader goes. */
+  follow() {
+    const lead = this.person(this.s.lead);
+    if (!lead || !lead.w) return;
+    for (const p of this.s.people) if (p.bot && p.w !== lead.w) { p.w = lead.w; p.at = null; }
+  }
+
+  /** A bot in a world says something (from the device that runs that world's bots: its driver). */
+  botSay(id, text) {
+    const p = this.person(id);
+    if (!this.on || !p || !p.bot || !(text = words(text))) return;
+    this.heardSay(p, text);
+    if (this.host) this.route({ t: 'say', from: this.id, as: id, text }, { w: p.w, except: this.id });
+    else if (this.room) this.room.send({ t: 'say', as: id, text });
+  }
+
+  botEmo(id, e) {
+    const p = this.person(id);
+    if (!this.on || !p || !p.bot || !FACES.has(e)) return;
+    this.heardEmo(p, e);
+    if (this.host) this.route({ t: 'emo', from: this.id, as: id, e }, { w: p.w, except: this.id });
+    else if (this.room) this.room.send({ t: 'emo', as: id, e });
+  }
+
+  // ---------------------------------------------------------------- the worlds
+
+  /** A world's party code: { hear(m, from), change(), say(person, text) → handled, emo(person, e, mine) → handled, near(id) }. */
+  world(w, A) { this.worlds[w] = A; if (this.on && A && A.change) A.change(); }
+
+  /** Everyone in world `w` (bots too), in the order they joined. */
+  here(w) { return this.s ? this.s.people.filter((p) => p.w === w).sort((a, b) => a.n - b.n) : []; }
+
+  /** The device that runs world `w` for everyone in it (its bots, its clock): the leader if they are in it, else whoever joined first. */
+  driver(w) {
+    const S = this.s;
+    if (!S) return '';
+    const lead = this.person(S.lead);
+    if (lead && !lead.bot && lead.w === w) return lead.id;
+    const h = this.here(w).find((p) => !p.bot);
+    return h ? h.id : '';
+  }
+
+  drives(w) { return this.on && this.driver(w) === this.id; }
+
+  /** A world's own message to the others in it (or to one of them). */
+  send(w, m, to = null) {
+    if (!this.on || !this.room) return;
+    if (this.host) this.route({ t: 'w', w, m, from: this.id }, to ? { to } : { w, except: this.id });
+    else this.room.send(to ? { t: 'w', w, m, to } : { t: 'w', w, m });
+  }
+
+  /** A room-shaped channel of world `w`, for a world written for a room of its own (party.js): host = its driver. */
+  port(w, cb, hello = () => ({ player: this.mine() })) {
+    const T = this;
+    const P = {
+      name: '', closed: false, isHost: T.drives(w),
+      send(msg) { if (!P.closed) T.send(w, { t: 'pt', m: msg }); },
+      to(id, msg) { if (!P.closed) T.send(w, { t: 'pt', m: msg }, id); },
+      close() { P.closed = true; if (T.ports[w] === P) delete T.ports[w]; },
+      hear(m, from) {
+        if (P.closed || !m || typeof m !== 'object') return;
+        if (m.t === 'pt') { const msg = m.m && typeof m.m === 'object' ? m.m : null; if (!msg) return; if (P.isHost && msg.t === 'hello') { cb.joined && cb.joined(from, msg); return; } cb.message && cb.message(msg, from); return; }
+        if (m.t === 'pt-host' && !P.isHost) P.hello();         // a new driver: say hello to it
+      },
+      hello() { if (!P.isHost && T.driver(w)) T.send(w, { t: 'pt', m: { t: 'hello', ...hello() } }, T.driver(w)); },
+    };
+    this.ports = this.ports || {};
+    this.ports[w] = P;
+    P.name = this.s ? this.s.name : '';
+    if (P.isHost) this.send(w, { t: 'pt-host' }); else P.hello();
+    return P;
+  }
+
+  // ---------------------------------------------------------------- talking
+
+  say(text) {
+    text = words(text);
+    if (!this.on || !text) return;
+    const me = this.person(this.id) || { name: 'You', ink: 0, id: this.id };
+    this.heardSay(me, text, true);
+    if (this.host) this.route({ t: 'say', from: this.id, text }, { except: this.id });
+    else if (this.room) this.room.send({ t: 'say', text });
+  }
+
+  emo(e) {
+    if (!this.on || !FACES.has(e)) return;
+    const t = performance.now();
+    if (t - (this.emoT || 0) < 80) return;
+    this.emoT = t;
+    const me = this.person(this.id) || { name: 'You', ink: 0, id: this.id };
+    this.heardEmo(me, e, true);
+    if (this.host) this.route({ t: 'emo', from: this.id, e }, { except: this.id });
+    else if (this.room) this.room.send({ t: 'emo', e });
+  }
+
+  heardSay(p, text, mine = false) {
+    const A = this.worlds[this.w];
+    if (A && A.said && p.w === this.w) A.said(p, text, mine);       // (the world shows it its own way too: a bubble, a nudge)
+    this.line(text, p, { mine });
+  }
+
+  heardEmo(p, e, mine = false) {
+    const A = this.worlds[this.w];
+    if (A && A.emo && p.w === this.w && A.emo(p, e, mine)) return;   // the world has a place for it (a disc at the table)
+    const x = innerWidth - 40, y = innerHeight - (this.floor || 0) - 90;
+    this.fx.react(e, { name: mine ? '' : p.name.split(' ')[0], x, y, top: innerHeight * 0.4, mine });
+  }
+
+  /** Your name changed (the menu): everyone hears it. */
+  renamed() {
+    if (!this.on) return;
+    const n = tidy(myName());
+    if (!n) return;
+    const me = this.person(this.id);
+    if (this.host) { if (me) { me.name = n; this.dirty(); } }
+    else this.tell(true);
+  }
+
+  // ---------------------------------------------------------------- moving between worlds
+
+  /** Where this device is now (main.js says), and where in it; the host hears when either changes. */
+  poll() {
+    const w = okW(this.cb.where());
+    const at = this.cb.at ? this.cb.at(w) : -1;
+    if (w === this.w && at === this.at) return;
+    const moved = w !== this.w;
+    this.w = w; this.at = at;
+    if (moved) this.closeGameIfAway();
+    this.tell();
+    if (moved && this.on) { if (this.cb.need) this.cb.need(w); for (const k of WORLDS) { const A = this.worlds[k]; if (A && A.change) A.change(); } }
+  }
+
+  tell(name = false) {
+    if (!this.on) return;
+    const at = this.at >= 0 ? { i: this.at } : null;
+    if (this.host) {
+      const me = this.person(this.id);
+      if (!me) return;
+      me.w = this.w; me.at = at;
+      if (this.s.lead === this.id) this.follow();
+      this.dirty();
+    } else if (this.room) this.room.send({ t: 'me', w: this.w, at, name: name ? tidy(myName()) : undefined });
+  }
+
+  /** Go somewhere alone (nobody else moves). `near`: someone to be beside there. */
+  async go(w, opts = {}) {
+    w = okW(w);
+    if (!w || this.moving) return;
+    if (w === this.cb.where()) { if (opts.near) this.near(opts.near); return; }
+    this.moving = true;
+    try { await this.cb.travel(w, opts); } catch (err) { console.warn('[slashed] could not go:', err); }
+    this.moving = false;
+    this.poll();
+    if (opts.near) setTimeout(() => this.near(opts.near), 400);
+  }
+
+  /** To someone: their world, and beside them in it. */
+  toPerson(id) {
+    const p = this.person(id);
+    if (!p || p.id === this.id || !p.w) return;
+    this.go(p.w, { near: id });
+  }
+
+  near(id) {
+    const p = this.person(id), A = p && this.worlds[p.w];
+    if (p && p.w === 'reel') { const st = this.cb.story; if (st && p.at && p.at.i >= 0 && p.at.i !== st.i) { this.rlGo = true; st.go(p.at.i); this.rlGo = false; } return; }
+    if (A && A.near) A.near(p);
+  }
+
+  /** Go somewhere, and take everyone: they see who is taking them where, and have three seconds to stay. */
+  together(w) {
+    w = okW(w);
+    if (!this.on || !w) return this.go(w);
+    if (this.humans().length < 2) {
+      // Only bots here: they simply come along.
+      if (this.host) { this.s.lead = this.id; this.dirty(); }
+      return this.go(w);
+    }
+    if (this.host) this.tripFrom({ to: w }, this.id);
+    else if (this.room) this.room.send({ t: 'trip', to: w });
+  }
+
+  /** Host: someone proposed a move (or took it back). */
+  tripFrom(m, from, tour = false) {
+    const S = this.s;
+    if (!S) return;
+    if (m.cancel) { if (S.trip && (S.trip.by === from || from === this.id)) { S.trip = null; this.dirty(); } return; }
+    const to = okW(m.to);
+    if (!to) return;
+    S.trip = { id: rand(6), by: tour ? '' : from, to, tour };
+    if (!tour) S.lead = from;
+    this.dirty();
+    const id = S.trip.id;
+    clearTimeout(this.tripT);
+    this.tripT = setTimeout(() => { if (this.s && this.s.trip && this.s.trip.id === id) { this.s.trip = null; this.dirty(); } }, (RING + 2.5) * 1000);
+  }
+
+  /** A move proposed: the line, the ring, and three seconds (each device keeps its own). */
+  seeTrip() {
+    const T = this.s && this.s.trip;
+    if (!T) { if (this.trip && !this.trip.going) { this.trip = null; this.showTrip(); } return; }
+    if (this.trip && this.trip.id === T.id) return;
+    if (T.to === this.w && T.by !== this.id) return;                   // already there
+    const by = this.person(T.by);
+    // (on the wall clock, as the ring is: a slow frame rate must not make the move outlast the host's patience)
+    this.trip = { id: T.id, to: T.to, end: performance.now() + RING * 1000, mine: T.by === this.id, going: false };
+    this.$.tripT.innerHTML = `${T.tour ? '<b>Tour</b>' : by ? `<b style="--c:${inkCss(by.ink)}">${esc(T.by === this.id ? 'You' : by.name)}</b>` : ''} <i>→</i> ${esc(WORLD[T.to].to)}`;
+    this.$.stay.textContent = this.trip.mine ? 'Cancel' : 'Stay';
+    this.showTrip();
+  }
+
+  showTrip() {
+    const el = this.$.trip, on = !!this.trip;
+    if (on) { el.hidden = false; el.classList.remove('run'); void el.offsetWidth; el.classList.add('on', 'run'); }
+    else { el.classList.remove('on'); clearTimeout(this.tripHide); this.tripHide = setTimeout(() => { if (!this.trip) el.hidden = true; }, 320); }
+  }
+
+  stay() {
+    const T = this.trip;
+    if (!T) return;
+    if (T.mine) { if (this.host) this.tripFrom({ cancel: 1 }, this.id); else if (this.room) this.room.send({ t: 'trip', cancel: T.id }); }
+    else this.line('You stayed.');
+    this.trip = null;
+    this.showTrip();
+  }
+
+  // ---------------------------------------------------------------- the reel, watched together
+
+  /** Driver: where the reel is, twice a second. Everyone else: eased to it, unless they have just moved it themselves. */
+  reel(dt) {
+    const st = this.cb.story;
+    if (!st || this.w !== 'reel' || !st.active) return;
+    // (a chapter changed by a hand, not by the reel running on: for a while it is theirs, and nobody else's leads it)
+    if (st.i !== this.rlI) { if (!this.rlGo && this.rlI !== -1 && this.now - this.rlHand < 1.5) this.rlNav = this.now; this.rlI = st.i; }
+    const others = this.here('reel').some((p) => !p.bot && p.id !== this.id);
+    if (!others) return;
+    if (this.drives('reel')) {
+      this.rlSend -= dt;
+      if (this.rlSend > 0) return;
+      this.rlSend = 0.5;
+      this.send('reel', { t: 'rl', i: st.i, e: Math.round(st.elapsed * 100) / 100 });
+      return;
+    }
+    const R = this.rl;
+    if (R.i < 0 || this.now - R.t > 4 || this.now - this.rlNav < 15) return;
+    if (st.i !== R.i) {
+      if (R.i < st.count + 1) { this.rlGo = true; try { st.go(R.i); } finally { this.rlGo = false; } this.rlI = st.i; }
+      return;
+    }
+    if (st.paused || st.overlay || st.diving || st.hold > 0 || st.touch > 0) return;
+    const d = R.e + (this.now - R.t) - st.elapsed;
+    if (Math.abs(d) > 6) st.elapsed += d;                           // far out (a slow phone): there at once
+    else st.elapsed += Math.max(-1, Math.min(1, d)) * 0.3 * dt;     // close: a little faster or slower until level
+  }
+
+  heardReel(m, from) {
+    if (from !== this.driver('reel')) return;
+    this.rl.i = int(m.i, -1, 99); this.rl.e = Math.max(0, Math.min(600, Number(m.e) || 0)); this.rl.t = this.now; this.rl.by = from;
+  }
+
+  // ---------------------------------------------------------------- the tour
+
+  /** Anyone: the tour, from the table (everyone goes through every leg together). */
+  startTour() {
+    if (!this.on) this.start();
+    if (this.host) this.tourFrom({ k: 'start' }, this.id);
+    else if (this.room) this.room.send({ t: 'tour', k: 'start' });
+  }
+
+  stopTour() {
+    if (!this.on) return;
+    if (this.host) this.tourFrom({ k: 'stop' }, this.id);
+    else if (this.room) this.room.send({ t: 'tour', k: 'stop' });
+  }
+
+  /** Host: the tour's own messages. */
+  tourFrom(m, from) {
+    const S = this.s;
+    if (!S) return;
+    if (m.k === 'start') {
+      if (S.tour && S.tour.ph !== 'done') return;
+      const pts = {};
+      for (const p of S.people) pts[p.id] = 0;
+      S.tour = { id: rand(6), leg: 0, ph: 'move', pts, got: {}, seed: rand(6), in: [] };
+      this.legMove();
+      return;
+    }
+    if (!S.tour) return;
+    const U = S.tour;
+    if (m.k === 'stop') { S.tour = null; clearTimeout(this.legT); this.dirty(); return; }
+    if (int(m.leg, 0, 9) !== U.leg || U.ph !== 'play') return;
+    if (m.k === 'quiz' && from === this.driver('table') && m.scores && typeof m.scores === 'object') {
+      for (const p of S.people) if (m.scores[p.id] != null) U.got[p.id] = int(m.scores[p.id], 0, 1e6);
+      return this.legDone();
+    }
+    if (m.k === 'res' && U.in.includes(from)) {
+      U.got[from] = int(m.score, -1e6, 1e6);
+      // (the device that played the bots says how they did)
+      if (m.bots && typeof m.bots === 'object' && from === this.driver(LEGS[U.leg].w)) for (const p of S.people) if (p.bot && m.bots[p.id] != null) U.got[p.id] = int(m.bots[p.id], -1e6, 1e6);
+      this.dirty();
+      if (U.in.every((id) => U.got[id] != null || !this.person(id))) this.legDone();
+    }
+  }
+
+  /** Host: everyone to this leg's world (the line and the ring; anyone can stay), then it begins. */
+  legMove() {
+    const S = this.s, U = S.tour, L = LEGS[U.leg];
+    U.ph = 'move'; U.got = {}; U.in = [];
+    S.lead = this.id;
+    for (const p of S.people) if (p.bot) { p.w = L.w; p.at = null; }
+    if (this.humans().length > 1 || this.w !== L.w) this.tripFrom({ to: L.w }, this.id, true);
+    else this.dirty();
+    clearTimeout(this.legT);
+    this.legT = setTimeout(() => this.legPlay(), (RING + 2.6) * 1000);
+  }
+
+  legPlay() {
+    const S = this.s;
+    if (!S || !S.tour) return;
+    const U = S.tour, L = LEGS[U.leg];
+    U.ph = 'play';
+    U.in = this.here(L.w).filter((p) => !p.bot).map((p) => p.id);
+    this.dirty();
+    clearTimeout(this.legT);
+    if (L.k === 'final') { this.legT = setTimeout(() => { if (this.s && this.s.tour === U) { U.ph = 'done'; this.dirty(); } }, 12000); return; }
+    this.legT = setTimeout(() => this.legDone(), (L.k === 'quiz' ? 240 : LEG_MAX) * 1000);
+  }
+
+  /** Host: a leg is over. Points by place (the bots' results made up here), then on to the next. */
+  legDone() {
+    const S = this.s;
+    if (!S || !S.tour || S.tour.ph !== 'play') return;
+    const U = S.tour, L = LEGS[U.leg];
+    clearTimeout(this.legT);
+    for (const p of S.people) if (p.bot && U.got[p.id] == null && (L.k !== 'quiz')) U.got[p.id] = Math.round(unit(`${U.seed}:${U.leg}:${p.id}`) * (L.k === 'race' ? 8 : 90));
+    const ranked = Object.keys(U.got).filter((id) => this.person(id)).sort((a, b) => U.got[b] - U.got[a]);
+    let place = 0;
+    ranked.forEach((id, r) => {
+      if (r > 0 && U.got[id] < U.got[ranked[r - 1]]) place = r;
+      U.pts[id] = (U.pts[id] || 0) + RANK[Math.min(place, RANK.length - 1)];
+    });
+    U.leg = Math.min(LEGS.length - 1, U.leg + 1);
+    this.legMove();
+  }
+
+  /** Every device: what the tour asks of it now (start this leg's game here, show the running line). */
+  seeTour() {
+    const U = this.s && this.s.tour;
+    if (!U) { this.$.tour.hidden = true; this.tourSaid = ''; return; }
+    const L = LEGS[U.leg], me = U.pts[this.id] || 0;
+    // The one quiet line, while the tour runs (the podium says the rest; the menu keeps the points after).
+    const text = L.k === 'final' ? '' : `Tour ${U.leg + 1}/${LEGS.length} · ${L.name} · ${num(me)}`;
+    if (text !== this.tourSaid) { this.tourSaid = text; this.$.tour.textContent = text; this.$.tour.hidden = !text; }
+    const key = `${U.id}:${U.leg}`;
+    // (the podium is for whoever is at the table while it stands, or comes to it after)
+    const podium = L.k === 'final' && U.ph !== 'move';
+    if (this.leg.id !== key && this.w === L.w && (podium || (U.ph === 'play' && U.in.includes(this.id)))) {
+      this.leg = { id: key, k: L.k };
+      // Everyone in the leg, the bots in its world too (the world's driver plays them); a stop game is about the stop
+      // the ride's driver stands at, as everyone heard it in this same state.
+      const bots = this.here(L.w).filter((p) => p.bot).map((p) => p.id), d = this.person(this.driver(L.w));
+      if (L.k === 'race' || L.k === 'stop') this.runGame(L.k, { tour: U, players: [...U.in, ...bots], seed: `${U.seed}:${U.leg}`, stop: d && d.at ? d.at.i : -1 });
+      else { const A = this.worlds[L.w]; if (A && A.tour) A.tour(L.k, U); }
+    }
+  }
+
+  /** Points so far: [{ id, name, ink, pts, you }], most first. */
+  totals() {
+    const U = this.s && this.s.tour;
+    if (!U) return [];
+    return this.s.people.map((p) => ({ id: p.id, name: p.name, ink: p.ink, pts: U.pts[p.id] || 0, you: p.id === this.id, bot: p.bot, yr: p.yr })).sort((a, b) => b.pts - a.pts);
+  }
+
+  /** The table's quiz is over: its driver says how everyone did. */
+  quizDone(scores) {
+    const U = this.s && this.s.tour;
+    if (!U || U.ph !== 'play' || LEGS[U.leg].k !== 'quiz' || !this.drives('table')) return;
+    const m = { t: 'tour', k: 'quiz', leg: U.leg, scores };
+    if (this.host) this.tourFrom(m, this.id); else if (this.room) this.room.send(m);
+  }
+
+  // ---------------------------------------------------------------- a game in a world (a tour leg, or anyone's)
+
+  /** Start this world's game for whoever is in it (outside the tour). */
+  playHere() {
+    const k = this.w === 'sky' ? 'race' : this.w === 'ride' ? 'stop' : '';
+    if (!this.on || !k || this.game) return;
+    const players = this.here(this.w).map((p) => p.id);
+    const id = rand(6), at = this.cb.at ? this.cb.at(this.w) : -1;
+    const m = { t: 'gm', k: 'go', id, kind: k, seed: id, players, stop: at };
+    this.send(this.w, m);
+    this.heardGame(m, this.id);
+  }
+
+  heardGame(m, from) {
+    if (m.k === 'go') {
+      const kind = m.kind === 'race' || m.kind === 'stop' ? m.kind : '';
+      const players = (Array.isArray(m.players) ? m.players : []).map(okId).filter(Boolean).slice(0, MAX);
+      if (!kind || !players.length || (this.game && this.game.id === m.id)) return;
+      const A = this.worlds[this.w];
+      // Not among the players (here after it began): watch, where the world's game can be watched.
+      const watch = !players.includes(this.id);
+      if (watch && !(kind === 'stop' && A && A.play)) return;
+      if (this.game && !watch) this.stopGame(); else if (this.game) return;
+      this.runGame(kind, { players, seed: okId(m.seed) || 'x', id: okId(m.id) || 'x', stop: int(m.stop, -1, 99), watch, host: okId(m.host) || from });
+      return;
+    }
+    const G = this.game;
+    if (!G || m.id !== G.id) return;
+    const msg = m.m && typeof m.m === 'object' ? m.m : {};
+    if (G.ctl && G.ctl.hear) G.ctl.hear(msg, from);
+    else if (!G.ctl && G.q.length < 40) G.q.push([msg, from]);      // (heard before the game had loaded)
+  }
+
+  /**
+   * A game here: `players` ids (bots among them are played by `host`'s device, the world's driver); `watch`: this
+   * device only watches (it came after it began). The ride's stop game is the ride's own (duo.js `play`, duogames.js);
+   * the others the stand-ins below until race.js lands.
+   */
+  async runGame(kind, { tour = null, players = [], seed = 'x', id = null, stop = -1, watch = false, host = null } = {}) {
+    this.stopGame();
+    const gid = id || (tour ? `${tour.id}-${tour.leg}` : rand(6));
+    const w = this.w, lead = host || this.driver(w);
+    const G = this.game = { id: gid, kind, tour: tour ? tour.leg : -1, ctl: null, w, q: [], host: lead === this.id, seen: new Set(this.here(w).map((p) => p.id)), go: { t: 'gm', k: 'go', id: gid, kind, seed, players, stop, host: lead } };
+    const list = players.map((pid) => this.person(pid)).filter(Boolean).map((p) => ({ id: p.id, name: p.name, ink: INKS[p.ink], me: p.id === this.id, bot: p.bot }));
+    if (watch) { const me = this.person(this.id); if (me) list.push({ id: me.id, name: me.name, ink: INKS[me.ink], me: true, spect: true }); }
+    const send = (msg) => this.send(G.w, { t: 'gm', id: gid, m: msg });
+    const end = (scores, off) => this.gameOver(G, scores, off);
+    const A = this.worlds[w];
+    let ctl = null;
+    if (kind === 'stop' && A && A.play) ctl = await A.play({ id: gid, seed, players: list, host: G.host, stop, send, end });
+    else {
+      const play = (REAL[kind] && (await REAL[kind]())) || (kind === 'race' ? stubRace : stubStop);
+      if (this.game !== G) return;
+      this.$.game.hidden = false;
+      ctl = play({
+        root: this.$.game, kind, seed, players: list, reduced: this.reduced, sfx: this.cb.sfx || null,
+        flight: this.cb.flight ? this.cb.flight() : null, stage: this.cb.stage ? this.cb.stage() : null, tour: !!tour,
+        send, end,
+      }) || null;
+    }
+    if (this.game !== G) { if (ctl && ctl.abort) ctl.abort(); return; }
+    if (!ctl) { this.game = null; return; }
+    G.ctl = ctl;
+    for (const [msg, from] of G.q) ctl.hear(msg, from);
+    G.q.length = 0;
+  }
+
+  /** The game's host: someone came into its world while it runs. They are told about it, and watch. */
+  gameSeen() {
+    const G = this.game;
+    if (!G || !G.host || !G.ctl) return;
+    for (const p of this.here(G.w)) {
+      if (p.bot || G.seen.has(p.id)) continue;
+      G.seen.add(p.id);
+      this.send(G.w, G.go, p.id);
+      if (G.ctl.state) this.send(G.w, { t: 'gm', id: G.id, m: G.ctl.state() }, p.id);
+    }
+  }
+
+  gameOver(G, scores, off = false) {
+    if (this.game !== G) return;
+    const S = scores && typeof scores === 'object' && !Array.isArray(scores) ? scores : null;
+    const mine = typeof scores === 'number' ? scores : S ? Number(S[this.id]) : Array.isArray(scores) ? Number((scores.find((x) => x && x.id === this.id) || {}).score) : 0;
+    const U = this.s && this.s.tour;
+    if (U && G.tour === U.leg && U.ph === 'play') {
+      const m = { t: 'tour', k: 'res', leg: U.leg, score: Number.isFinite(mine) && !off ? mine : 0 };
+      // The bots' results, from the device that played them.
+      if (G.host && S) { const b = {}; for (const p of this.s.people) if (p.bot && S[p.id] != null) b[p.id] = Number(S[p.id]) || 0; m.bots = b; }
+      if (this.host) this.tourFrom(m, this.id); else if (this.room) this.room.send(m);
+    }
+    setTimeout(() => { if (this.game === G) this.stopGame(); }, 2600);
+  }
+
+  stopGame() {
+    const G = this.game;
+    this.game = null;
+    // (out of a game still going: the others hear you left it)
+    if (G && G.ctl) try { (G.ctl.quit || G.ctl.abort).call(G.ctl); } catch (_) { /* gone */ }
+    this.$.game.hidden = true;
+    this.$.game.textContent = '';
+  }
+
+  closeGameIfAway() { if (this.game && this.game.w !== this.w) this.stopGame(); }
+
+  // ---------------------------------------------------------------- the menu's Party section
+
+  /**
+   * The Party section for the head of a world's menu (menu.js `party`): who is here and where, going together,
+   * Invite, talking, the tour, leaving. Not in a party: one line to start one here.
+   */
+  section() {
+    const sync = this.coarse;
+    if (!this.on || !this.s) {
+      return { kicker: 'Party', start: { label: 'Start a party here', hint: 'Invite people in', fn: () => { this.start(); this.invite(); } } };
+    }
+    const S = this.s, me = this.id, U = S.tour;
+    const people = S.people.slice().sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.n - b.n)).map((p) => ({
+      id: p.id, name: p.id === me ? 'You' : p.name, ink: inkCss(p.ink), you: p.id === me, bot: p.bot, lead: p.id === S.lead,
+      where: this.whereOf(p), pts: U ? num(U.pts[p.id] || 0) : '',
+      fn: p.id !== me && p.w && p.w !== this.w ? () => this.toPerson(p.id) : null,
+      x: p.bot ? () => this.dropBot(p.id) : null,
+    }));
+    const n = S.people.filter((p) => p.id !== me).length;
+    const go = WORLDS.map((w) => ({ id: w, label: WORLD[w].label, glyph: WORLD[w].glyph, on: w === this.w, n: S.people.filter((p) => p.w === w).length, fn: () => this.together(w) }));
+    const acts = [
+      { label: 'Say something', sync, fn: () => this.openBar() },
+      { label: 'Invite', sync: true, fn: () => this.invite() },
+    ];
+    const game = this.w === 'sky' ? 'Race the rings' : this.w === 'ride' ? 'Play this stop' : '';
+    if (game && !U && !this.game) acts.push({ label: game, fn: () => this.playHere() });
+    if (!U && this.w === 'table') acts.push({ label: 'Play the tour', fn: () => this.startTour() });
+    if (U && U.ph !== 'done') acts.push({ label: 'End the tour', fn: () => this.stopTour() });
+    if (S.people.length < MAX) acts.push({ label: 'Add a bot', fn: () => this.addBot() });
+    acts.push({ label: 'Leave the party', fn: () => this.leave() });
+    const note = U ? (U.ph === 'done' ? 'Tour over' : `Tour ${U.leg + 1}/${LEGS.length} · ${LEGS[U.leg].name}`) : `${n + 1} here`;
+    return { kicker: 'Party', note, people, go: { kicker: n ? 'Go together' : 'Go', items: go }, acts };
+  }
+
+  whereOf(p) {
+    if (!p.w) return 'Looking around';
+    const i = p.at ? p.at.i : -1;
+    if (p.w === 'ride' && i >= 0) return `${WORLD.ride.at} · stop ${i + 1}`;
+    if (p.w === 'reel' && i >= 0) { const st = this.cb.story, c = st && st.list && st.list[i]; return c && c.kicker ? `${WORLD.reel.at} · ${c.kicker}` : WORLD.reel.at; }
+    return WORLD[p.w].at;
+  }
+
+  /** A view's menu with the Party section at its head (not in one: a way to start one, among what can be done here). */
+  wrap(model) {
+    if (!model) return model;
+    if (!this.on) return { ...model, actions: [...(model.actions || []), { label: 'Party', hint: 'Bring people here', fn: () => { this.start(); this.invite(); } }] };
+    return { ...model, party: this.section() };
+  }
+
+  /** Invite: the share sheet on a phone, the clipboard on a computer. The link lands in the world you are in. */
+  async invite() {
+    if (!this.on) this.start();
+    const link = this.link();
+    if (!link) { this.line('The room is still opening. Try Invite again in a moment.'); return; }
+    const me = tidy(myName()) || 'Someone';
+    if (navigator.share && this.coarse) {
+      try { await navigator.share({ title: 'Let’s Slash', text: `${me} wants you in their party.`, url: link }); this.line('Sent. Whoever opens it joins you here.'); return; }
+      catch (err) { if (err && err.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(link); this.line('Link copied. Whoever opens it joins you here.'); }
+    catch (_) { this.line(`Send this link: ${link}`); }
+  }
+
+  // ---------------------------------------------------------------- the clock
+
+  tick(dt) {
+    this.now += dt;
+    this.fx.tick(dt);
+    this.pollT -= dt;
+    if (this.pollT <= 0) {
+      this.pollT = 0.5;
+      this.poll();
+      if (this.on) this.place();
+    }
+    if (!this.on) return;
+    const T = this.trip;
+    if (T && !T.going) {
+      if (performance.now() >= T.end) {
+        T.going = true;
+        const to = T.to;
+        this.trip = null; this.showTrip();
+        if (to !== this.cb.where()) this.go(to);
+      }
+    }
+    this.reel(dt);
+  }
+}
+
+// What each world has at its foot on the left, for the corner's lines to stand above (measured, not guessed).
+const WORLD_FLOOR = {
+  table: '.party-actions, .pt-next, .party-awards .actions, .pt-stake',
+  ride: '.pline, .jy-hint, .jy-again, .jg-tip',
+  sky: '.fl-stick, .fl-bottom, .fl-hint, .fl-touch',
+  reel: '.pline, .reel-chrome .bl, #story .bl',
+  '': '',
+};
+
+// ------------------------------------------------------------------ stand-ins for the leg games (until race.js and
+// duogames.js for any number land): the same interface, kept small.
+
+/** Ring race: as many rings as you can light in forty seconds, counted from the flight's own score. */
+function stubRace({ root, players, stage, send, end, reduced }) {
+  const S = stage && stage.state, start = S && Number.isFinite(S.lit) ? S.lit : 0;
+  let left = 43, done = false, raf = 0, last = -1;
+  root.className = 'tg-game race';
+  root.innerHTML = '<p class="tg-g-k">Ring race</p><p class="tg-g-v"><b>3</b></p><p class="tg-g-s"></p>';
+  const v = root.querySelector('b'), s = root.querySelector('.tg-g-s');
+  const others = new Map();
+  const step = (t) => {
+    const dt = last < 0 ? 0 : Math.max(0, Math.min(0.1, (t - last) / 1000)); last = t;
+    left -= dt;
+    const lit = Math.max(0, (S && Number.isFinite(S.lit) ? S.lit : 0) - start);
+    if (left > 40) v.textContent = String(Math.ceil(left - 40));
+    else v.textContent = `${Math.ceil(left)}s · ${lit} ring${lit === 1 ? '' : 's'}`;
+    if (left <= 0 && !done) { done = true; send({ lit }); s.textContent = `${lit} lit.`; end(lit); return; }
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+  void players; void reduced;
+  return { hear(m, from) { others.set(from, int(m.lit, 0, 99)); }, abort() { cancelAnimationFrame(raf); root.textContent = ''; } };
+}
+
+/** Stop game: a number runs up and round; stop it as near the mark as you can. One go each. */
+function stubStop({ root, seed, players, send, end }) {
+  const mark = 20 + Math.floor(unit(`${seed}:mark`) * 60);
+  let n = 0, done = false, raf = 0, last = -1, left = 12;
+  root.className = 'tg-game stop';
+  root.innerHTML = `<p class="tg-g-k">Stop it on ${mark}</p><button class="tg-g-v" type="button"><b>0</b></button><p class="tg-g-s">Tap to stop</p>`;
+  const v = root.querySelector('b'), s = root.querySelector('.tg-g-s'), btn = root.querySelector('button');
+  const names = new Map(players.map((p) => [p.id, p.name]));
+  const stop = () => {
+    if (done) return;
+    done = true;
+    const got = Math.round(n), score = 100 - Math.abs(got - mark);
+    s.textContent = got === mark ? 'Dead on.' : `${Math.abs(got - mark)} off.`;
+    send({ got });
+    end(score);
+  };
+  btn.addEventListener('click', stop);
+  const key = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); stop(); } };
+  addEventListener('keydown', key);
+  const step = (t) => {
+    const dt = last < 0 ? 0 : Math.max(0, Math.min(0.1, (t - last) / 1000)); last = t;
+    if (!done) { n = (n + dt * 46) % 100; v.textContent = String(Math.round(n)); left -= dt; if (left <= 0) stop(); }
+    raf = requestAnimationFrame(step);
+  };
+  raf = requestAnimationFrame(step);
+  return {
+    hear(m, from) { if (names.has(from) && Number.isFinite(Number(m.got))) s.textContent = `${names.get(from)}: ${int(m.got, 0, 99)}`; },
+    abort() { cancelAnimationFrame(raf); removeEventListener('keydown', key); root.textContent = ''; },
+  };
+}
+
+void persona; void crowdLine; void pick;

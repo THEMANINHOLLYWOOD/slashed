@@ -21,6 +21,13 @@
 // What other people send you (nudge.js: someone asking you into a party) never pops up over the year. `inbox(items)`
 // keeps it here: the slash wears a small +1 (the count) until it is answered, and the panel opens with it at its
 // head, one line each, with the one thing to do about it (Join) and a way to put it away.
+//
+// In a party (together.js) every world's menu begins with the party: `party` in the model,
+//   { kicker, note, people: [{ name, ink, where, you, bot, lead, pts, fn, x }], go: { kicker, items: [{ label, glyph,
+//     on, n, fn }] }, acts: [{ label, sync, fn }] }
+// who is here (each in their ink, with where they are; a tap goes to them, ✕ sends a bot away), the worlds to go to
+// together, and a row of small words (Say something, Invite, …). A `sync` one acts inside the tap itself, so a phone's
+// keyboard or share sheet may come up for it. While a party is on, the slash wears a thin ring in your ink (`party`).
 
 import { esc } from './util.js';
 
@@ -43,7 +50,7 @@ export class Menu {
       <div class="mn-scrim" aria-hidden="true"></div>
       <button class="slash-btn" aria-label="Menu" aria-expanded="false" aria-haspopup="menu">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="s1" d="M12 5.2v13.6"/><path class="s2" d="M12 5.2v13.6"/></svg>
-        <span class="mn-badge" aria-hidden="true" hidden></span>
+        <span class="mn-badge" aria-hidden="true" hidden></span><i class="mn-ring" aria-hidden="true"></i>
       </button>
       <nav class="mn" aria-label="Menu"><div class="mn-you" hidden></div><div class="mn-box" hidden></div><div class="mn-in"></div><div class="mn-foot"></div></nav>`;
     el.style.display = 'none';
@@ -81,6 +88,7 @@ export class Menu {
       const b = e.target.closest('[data-k]');
       if (!b || !this.model || this.picking) return;
       const k = b.dataset.k, i = Number(k.slice(1)), m = this.model;
+      if ('qgbx'.includes(k[0])) return this.partyPick(b, k[0], i);
       // The ways to look are one quiet line until it is asked for: then the choices unfold in place, and the menu stays.
       if (k[0] === 't') {
         const set = b.closest('.mn-chipset'), open = !set.classList.contains('open');
@@ -113,6 +121,43 @@ export class Menu {
       else if (e.key === ' ' && !e.target.closest('button')) e.stopImmediatePropagation();
     }, true);
   }
+
+  /** A pick in the Party section. A bot sent away leaves the menu open (the section is drawn again); the rest act as any row. */
+  partyPick(b, kind, i) {
+    const P = this.model && this.model.party;
+    if (!P) return;
+    const it = kind === 'q' ? P.people[i] : kind === 'x' ? P.people[i] : kind === 'g' ? P.go.items[i] : P.acts[i];
+    if (!it) return;
+    const fn = kind === 'x' ? it.x : it.fn;
+    if (!fn) return;
+    if (kind === 'x') { b.closest('.mn-pp').classList.add('gone'); fn(); setTimeout(() => this.refresh(), 360); return; }
+    b.classList.add('picked');
+    if (it.sync) { this.hide(); fn(); return; }                       // inside the tap: a keyboard, a share sheet
+    this.picking = true;
+    setTimeout(() => { this.picking = false; this.hide(); fn(); }, this.reduced ? 0 : 130);
+  }
+
+  /** The party has changed while the menu is open: its section is drawn again in place (the rest stays). */
+  refresh() {
+    if (!this.open || !this.provider) return;
+    const el = this.body.querySelector('.mn-pty');
+    const m = this.provider();
+    if (!m || !el || !m.party) return;
+    this.model.party = m.party;
+    const t = document.createElement('div');
+    t.innerHTML = this.drawParty(m.party, true);
+    el.replaceWith(t.firstElementChild);
+  }
+
+  /** While a party is on, a thin ring in your ink round the slash ({ ink: 'r,g,b', n }); null: none. */
+  party(on) {
+    this.el.classList.toggle('pty', !!on);
+    if (on) this.btn.style.setProperty('--pty', on.ink);
+    this.btn.setAttribute('aria-label', on ? `Menu, party of ${on.n}` : this.box.length ? `Menu, ${this.box.length} new` : 'Menu');
+  }
+
+  /** Over the flight (its layer stands above the views): the slash stays on top while the plane is up. */
+  over(on) { this.el.classList.toggle('fly', !!on); }
 
   /** Which view's menu this is (null: none on screen, as on the overview and the opening). */
   use(provider) {
@@ -243,6 +288,25 @@ export class Menu {
         <button class="mn-view" data-k="t0" aria-expanded="false"><span class="eyebrow">${esc(C.kicker)}</span><span class="mn-view-v">${esc(cur ? cur.label : '')}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>
         <div class="mn-chips"><div class="mn-chips-in">${C.items.map((c, i) => `${c.sep ? '<span class="mn-sep" aria-hidden="true">/</span>' : ''}<button class="mn-chip${c.on ? ' on' : ''}${c.sep ? ' far' : ''}" data-k="c${i}" style="--i:${i}"${c.on ? ' aria-pressed="true"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>
       </div>` : '';
-    return `${acts ? `<div class="mn-acts">${acts}</div>` : ''}${chips}${list}`;
+    return `${m.party ? this.drawParty(m.party) : ''}${acts ? `<div class="mn-acts">${acts}</div>` : ''}${chips}${list}`;
+  }
+
+  drawParty(P, still = false) {
+    if (P.start) return '';
+    const ppl = (P.people || []).map((p, i) => `
+      <li class="mn-pp${p.you ? ' you' : ''}" style="--c:${p.ink};--i:${i}">
+        <button class="mn-pp-b" data-k="q${i}"${p.fn ? '' : ' disabled'} aria-label="${esc(p.name)}, ${esc(p.where)}${p.fn ? '. Go to them' : ''}">
+          <i class="mn-pp-d" aria-hidden="true"></i><span class="mn-pp-n">${esc(p.name)}${p.bot ? '<em>bot</em>' : ''}</span><span class="mn-pp-w">${esc(p.where)}</span>${p.pts ? `<b class="mn-pp-p">${esc(p.pts)}</b>` : ''}
+        </button>${p.x ? `<button class="mn-pp-x" data-k="x${i}" aria-label="Send ${esc(p.name)} away"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>` : ''}
+      </li>`).join('');
+    const G = P.go;
+    const go = G ? `<p class="mn-pty-k">${esc(G.kicker)}</p><div class="mn-go">${G.items.map((g, i) => `
+      <button class="mn-go-b${g.on ? ' on' : ''}" data-k="g${i}" aria-label="${esc(G.kicker)}: ${esc(g.label)}${g.n ? `, ${g.n} there` : ''}"${g.on ? ' aria-current="true"' : ''}>${g.glyph}<span>${esc(g.label)}</span>${g.n ? `<b>${g.n}</b>` : ''}</button>`).join('')}</div>` : '';
+    const acts = (P.acts || []).map((a, i) => `<button class="mn-pty-a" data-k="b${i}">${esc(a.label)}</button>`).join('');
+    return `<section class="mn-pty${still ? ' still' : ''}" aria-label="Party">
+      <p class="eyebrow mn-pty-h"><span>${esc(P.kicker)}</span>${P.note ? `<span class="mn-pty-note">${esc(P.note)}</span>` : ''}</p>
+      <ol class="mn-ppl">${ppl}</ol>${go}
+      ${acts ? `<div class="mn-pty-acts">${acts}</div>` : ''}
+    </section>`;
   }
 }

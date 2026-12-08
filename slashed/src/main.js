@@ -15,8 +15,10 @@ import { Hub, shelfData, typePiece } from './hub.js';
 import { Party, myName, setMyName, NAME_MAX, savedGames, partyFacts } from './party.js';
 import { chapters } from './chapters.js';
 import { Journey, rideOf } from './journey.js';
-// Story, ridden by two (duo.js, duorail.js, duogames.js, duo.css). Remove the lines marked "duo" and it rides alone.
-import { Duo } from './duo.js';
+// One party across every world (together.js): who is here and where, the one chat, going places together, the tour.
+// Story ridden together (duo.js, duorail.js, duo.css) and the sky party (skyparty.js) are fetched only when a party
+// goes there.
+import { Together, PREFIX, OLD_PREFIX, WORLDS } from './together.js';
 import { openShare } from './share.js';
 import { fontsReady } from './util.js';
 import { Sound } from './sound.js';
@@ -143,8 +145,13 @@ const journey = new Journey($('#journey'), {
   // (With a stop's piece: that stop, drawn from the stage. Without: the year's poster.)
   onReel: () => startReel(), onParty: () => showParty(), onShare: (piece) => share(null, piece || null),
 });
-// Ride together: a link puts someone on the same ride, on a second line laid beside yours (src/duo.js).   (duo)
-const duo = new Duo(journey, { stage: () => stage, sfx, year: () => getYear(state.year) });
+// Ride together: everyone in the party on the ride has a coach on a second line laid beside yours (src/duo.js),
+// fetched the first time a party is on the ride.                                                          (duo)
+let duo = null, duoP = null;
+const needDuo = () => duoP || (duoP = import('./duo.js').then(({ Duo }) => {
+  duo = new Duo(journey, { stage: () => stage, sfx, year: () => getYear(state.year), together });
+  return duo;
+}).catch((err) => { duoP = null; console.warn('[slashed] no ride together:', err); return null; }));
 // Party and Story reach the rest of the year from the slash menu too.
 party.cb.onReel = () => startReel();
 party.cb.onStory = () => showJourney();
@@ -155,9 +162,21 @@ keepViewport({ onSize: () => { if (stage) stage.resize(); blade.resize(); party.
 
 // The one control on the reel, Story and the party: a slash in the top-right corner (src/menu.js).
 const menu = new Menu($('#app'));
-const MENUS = { story: () => story.menuModel(), journey: () => duo.menu(journey.menuModel()), party: () => party.menuModel() };
+// Each world's menu begins with the party (together.js), while one is on. While the plane is up the menu is the
+// flight's own (flight.menuModel(), once the flight has one) with the party at its head.
+const MENUS = {
+  story: () => together.wrap(story.menuModel()),
+  journey: () => together.wrap(journey.menuModel()),
+  party: () => together.wrap(party.menuModel()),
+  flight: () => together.wrap(flightMenu()),
+};
+function flightMenu() {
+  const F = flight && flight.ctl;
+  if (F && typeof F.menuModel === 'function') return F.menuModel();
+  return { actions: [{ label: 'Land', gold: true, fn: () => flight && flight.land() }], links: [] };
+}
 // The name you go by heads the menu everywhere, and can be changed there.
-menu.you = { get: myName, set: (v) => { setMyName(v); party.renamed(); duo.renamed(); }, max: NAME_MAX };
+menu.you = { get: myName, set: (v) => { setMyName(v); party.renamed(); together.renamed(); if (duo) duo.renamed(); }, max: NAME_MAX };
 // While the menu has the screen the picture steps back a little (on a phone, where the menu is the whole screen),
 // or aside (where it is a panel on the right), and comes back as it closes.
 menu.onToggle = (open) => {
@@ -258,7 +277,7 @@ function show(view) {
   stageEl.classList.toggle('on', !!stage && view !== 'hub');
   if (view !== 'story') story.close();
   if (view !== 'party') party.close();
-  if (view !== 'journey') { duo.close(); journey.close(); }
+  if (view !== 'journey') { if (duo) duo.close(); journey.close(); }
   if (view === 'intro') {
     intro.classList.remove('cut', 'named');
     if (stage) stage.go('pack', { year: state.year });
@@ -290,9 +309,16 @@ setTimeout(() => import('./nudge.js').then(({ nudges }) => nudges({
 // comes up with the lens coming down onto it (rails.js, `arrive`). From anywhere else it simply opens.
 let leavingT = 0;
 function showJourney() {
-  const open = () => { show('journey'); journey.open(getYear(state.year), { arrive: true, type: state.type }); };
+  const open = () => { show('journey'); openRide(); };
   clearTimeout(leavingT);
   if (state.view === 'hub' && !reduced) { hub.recede(); leavingT = setTimeout(open, 460); } else open();
+}
+
+/** Story opens. In a party the ride is the year's stops and nothing else, the same line on every screen: the `duo`
+ *  class says so before the line is laid (journey.js `solo`), so a visitor's own stops never come and go.  (duo) */
+function openRide(o = {}) {
+  journey.root.classList.toggle('duo', together.on);
+  journey.open(getYear(state.year), { arrive: true, type: state.type, ...o });
 }
 
 // From the overview into one chapter: its card lifts off the page and the reel opens behind it (hub.launch).
@@ -418,8 +444,10 @@ veil.className = 'veil';
 document.body.appendChild(veil);
 const frames = (n = 2) => new Promise((r) => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
 const dim = (on) => new Promise((r) => {
+  const was = veil.classList.contains('on');
   veil.classList.toggle('on', on);
-  setTimeout(r, on && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 480 : 0);
+  // (Already dark, as when one move hands over to the next inside the same breath: no second wait.)
+  setTimeout(r, on && !was && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 480 : 0);
 });
 let swapping = false;
 let flight = null;                                   // flight (fly.js)
@@ -482,6 +510,79 @@ async function leaveSpace(ended = false, to = null) {   // flight: `to`, where a
   swapping = false;
   dim(false);
 }
+
+// ---- the party's worlds (together.js): where this device is, and going to another as one breath of dark
+/** The world on screen: the table, the ride, the sky, the reel; '' anywhere else (the overview, a game being watched). */
+function where() {
+  if (flight && flight.on) return 'sky';
+  if (state.view === 'party') return party.replay ? '' : 'table';
+  if (state.view === 'journey') return 'ride';
+  if (state.view === 'story') return 'reel';
+  return '';
+}
+let travelling = false;
+let stageUp = null;
+const stageReady = new Promise((r) => { stageUp = r; });
+/**
+ * To world `w`: the page dims, the world it was in lets go behind the dark, the next one is made and the dark lifts
+ * (quick out, slower in). Into the sky it is the same one breath: Spatial and take-off happen inside it.
+ */
+async function travel(w, opts = {}) {
+  if (travelling || !WORLDS.includes(w)) return;
+  travelling = true;
+  try {
+    if (w === 'sky') await stageReady;
+    if (where() === w || swapping) return;
+    const Y = getYear(state.year);
+    const open = () => {
+      if (w === 'table') showParty();
+      else if (w === 'ride') { show('journey'); openRide(flight && flight.on ? { from: 'sky' } : {}); }
+      else if (w === 'reel') startReel();
+    };
+    // Out of Spatial (and the plane down) in its own dark, into the next world.
+    if (state.spatial && w !== 'sky') { await leaveSpace(false, open); return; }
+    if (w === 'sky') {
+      if (!stage || !flight || xr.session) return;
+      swapping = true;
+      await dim(true);
+      if (hubRing) hubRing.hide();
+      state.spaceFrom = 'story';
+      if (!state.spatial) {
+        startReel();
+        await stage.enterSpatial(null);
+        state.spatial = true;
+        document.body.classList.add('spatial');
+        story.replay();
+        await frames(2);
+      }
+      swapping = false;
+      await flight.enter();                        // (its dark is this one: it takes off and lets the light back)
+      return;
+    }
+    await dim(true);
+    open();
+    await frames(3);
+    dim(false);
+  } finally {
+    travelling = false;
+  }
+}
+const together = new Together({
+  year: () => getYear(state.year), where, travel, menu, story, sfx,
+  at: (w) => (w === 'ride' ? (Number.isFinite(journey.at) ? journey.at : -1) : w === 'reel' ? story.i : -1),
+  flight: () => flight, stage: () => stage,
+  // A world's party code, fetched when a party is in it.
+  need: (w) => {
+    if (w === 'ride') { if (!duo) needDuo(); return; }
+    if (w === 'sky') {
+      const F = flight && flight.on && flight.ctl;
+      if (!F || F.partyBusy) return;
+      const P = F.hud.party;
+      if (!P) F.party(); else if (!P.on) P.open(null);
+    }
+  },
+});
+party.together(together);
 
 // While a headset is presenting, it drives the frame loop instead of the window.
 function xrFrame(time) {
@@ -547,6 +648,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     ], (k) => loader.to(0.44 + 0.5 * k));
     stage = S;
     dressType = types.dressType;
+    stageUp(S);
     // The stage speaks in its own units (-1 … 1, up is up); the page is in pixels from the top left.
     const px = (x) => (x * 0.5 + 0.5) * innerWidth, py = (y) => (0.5 - y * 0.5) * innerHeight;
     stage.on('slashed', (d) => {
@@ -571,7 +673,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     flight = wireFlight({ stage, story, dim, frames, sfx, year: () => state.year, type: () => state.type || getYear(state.year).type, go: {
       journey: (o = {}) => leaveSpace(false, () => {
         show('journey');
-        if (typeof journey.open === 'function') journey.open(getYear(state.year), { arrive: true, type: state.type, ...o });
+        openRide(o);
       }),
       hub: () => leaveSpace(false, showHub),
     } });
@@ -581,12 +683,13 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     hub.ring = hubRing;                               // the overview's shelves are turned and opened through it
     if (state.view === 'hub') hubRing.show($('#hub .ring-art'));
     if (state.view === 'intro') { stage.go('pack', { year: state.year }); blade.arm(true); }
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, duo, dunes, blade, state, xr, share, sfx, year: () => getYear(state.year) };
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, get duo() { return duo; }, together, travel, flight, menu, frame, dunes, blade, state, xr, share, sfx, year: () => getYear(state.year) };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {
     console.warn('[slashed] 3D stage unavailable — continuing in 2D.', err);
     document.body.classList.add('no-3d');
+    stageUp(null);
   })
   // The sounds and the overview's mint get a little longer than the rest, not for ever: a slow sound is the
   // synthesiser's until it lands, and a card the mint has not struck yet stands in CSS.
@@ -601,6 +704,7 @@ if (document.fonts && document.fonts.addEventListener) document.fonts.addEventLi
 
 // ---- one loop for everything
 let last = performance.now();
+let flying = false;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -620,9 +724,13 @@ function frame(now) {
       }
       if (state.view === 'story') story.tick(dt);
       else if (state.view === 'party') party.tick(dt);
-      else if (state.view === 'journey') { journey.tick(dt); duo.tick(dt); sfx.ride(journey.rolling); }
+      else if (state.view === 'journey') { journey.tick(dt); if (duo) duo.tick(dt); sfx.ride(journey.rolling); }
       else if (state.view === 'hub') { hub.tick(t, dt); if (hubRing) hubRing.tick(dt); }
+      // While the plane is up the slash is the flight's (and stands over it); down, it is the view's again.
+      const up = !!(flight && flight.on);
+      if (up !== flying) { flying = up; menu.over(up); menu.use(up ? MENUS.flight : MENUS[state.view] || null); }
     }
+    if (!booting) together.tick(dt);
   } catch (err) {
     if (!frame.warned) { frame.warned = true; console.error('[slashed] a frame failed:', err); }
   }
@@ -633,22 +741,26 @@ requestAnimationFrame(frame);
 detectXR();
 
 // Deep links: ?view=hub | reel | space | party | story, ?at=<chapter id>, ?type=<type id>, ?room=<a live party>
-// (?view=story&room=<a ride>: someone's shared ride, from ride/. Get on it.)   (duo)
+// A party link (party/?room=X&w=<world>) joins the party in the world it was sent from (the table without one).
+// Yesterday's links still reach a party: ?view=story&room=X (a shared ride, from ride/) knocks on the ride's old name
+// first and lands on the ride; ?sky=X (fly.js takes off with it, and skyparty.js joins) lands in the sky.
 if (params.get('view') === 'story' && /^[a-z0-9]{6,12}$/.test(params.get('room') || '')) {
   const ride = params.get('room');
   const url = new URL(location.href);
   url.searchParams.delete('room');
   history.replaceState(null, '', url);
   showJourney();
-  duo.join(ride);
+  together.join(ride, { prefixes: [OLD_PREFIX.ride, PREFIX], w: 'ride' });
 } else if (params.get('room') || params.get('join')) {
-  // A party link: sit down at that table (room.js), then tidy the address bar. (`join` is the old kind of link,
-  // which carried a player rather than a room: it opens the party.)
+  // (`join` is the oldest kind of link, which carried a player rather than a room: it opens the party.)
   const room = /^[a-z0-9]{6,12}$/.test(params.get('room') || '') ? params.get('room') : null;
+  const w = WORLDS.includes(params.get('w')) ? params.get('w') : 'table';
   const url = new URL(location.href);
-  url.searchParams.delete('room'); url.searchParams.delete('join');
+  url.searchParams.delete('room'); url.searchParams.delete('join'); url.searchParams.delete('w');
+  if (url.searchParams.get('view') === 'party' && w !== 'table') url.searchParams.delete('view');
   history.replaceState(null, '', url);
-  showParty(room ? { room } : {});
+  if (room) together.join(room, { w });
+  if (w === 'ride') showJourney(); else if (w === 'reel' || w === 'sky') startReel(); else showParty();
 } else if (params.get('view') === 'party') showParty();
 else if (params.get('view') === 'story') showJourney();
 else if (params.get('view') === 'hub') showHub();

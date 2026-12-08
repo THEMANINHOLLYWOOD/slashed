@@ -314,6 +314,7 @@ export class Party {
           <div class="actions">
             <button class="link gold" data-act="start">Start</button>
             <button class="link" data-act="invite">Invite</button>
+            <button class="link" data-act="tour" aria-label="Play the tour: quiz, ring race, a stop game, the podium">Tour</button>
             <button class="link" data-act="bot">Add a bot</button>
           </div>
           <p class="party-note" aria-live="polite"></p>
@@ -404,6 +405,7 @@ export class Party {
       else if (a === 'bot') this.addBot();
       else if (a === 'unbot') this.dropBot(b.dataset.id);
       else if (a === 'invite') this.invite();
+      else if (a === 'tour') { if (this.T) this.T.startTour(); }
       else if (a === 'share') { const game = this.replay || this.last; if (game && this.cb.onShare) this.cb.onShare(partyFacts(game, this.Y.year)); }
       else if (a === 'rename') this.askName();
       else if (a === 'next') this.advance(true);
@@ -443,7 +445,7 @@ export class Party {
       }
       if (e.target === this.el.input || e.target === this.el.say) return;       // typing: the keys are the field's
       if (this.voting && !this.replay && e.key >= '1' && e.key <= '6') { e.preventDefault(); return this.guess(Number(e.key) - 1); }
-      if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') {
+      if (e.key === 'ArrowRight' || e.key === ' ' || (e.key === 'Enter' && !this.tgOn())) {
         if (e.target.closest && e.target.closest('button') && e.key !== 'ArrowRight') return;   // a focused button answers for itself
         e.preventDefault();
         if (this.phase === 'lobby') this.start(); else this.advance(true);
@@ -489,8 +491,10 @@ export class Party {
     crowd.quiet = true;
     const game = watch ? savedGames().find((g) => g.id === watch) : null;
     if (game) return final ? this.finalOf(game) : this.watch(game);
-    if (room) this.joinRoom = room;
-    if (host && !this.joinRoom) { this.bench(); if (!this.botList.some((g) => g.id === host.id)) this.botList.push(this.guestOf(host)); }
+    if (room && !this.T) this.joinRoom = room;
+    if (host && !this.joinRoom && this.T) { if (!this.T.on) this.T.start('table'); this.T.addBot(false, host.id); }
+    else if (host && !this.joinRoom) { this.bench(); if (!this.botList.some((g) => g.id === host.id)) this.botList.push(this.guestOf(host)); }
+    this.root.classList.toggle('in-tg', !!this.T);
     this.seat();
     const m = me();
     if (m && m.name) { this.lobby(); this.link(); } else this.askName();
@@ -541,8 +545,7 @@ export class Party {
     this.fx.clear();
     this.unlink();
     this.botList = null;
-    crowd.release();
-    crowd.quiet = false;
+    if (!(this.T && this.T.on)) { crowd.release(); crowd.quiet = false; }
   }
 
   /** Something to do a little later, on the game's own clock. It is dropped if the game has moved on by then. */
@@ -553,7 +556,10 @@ export class Party {
   /** A bot from the businesses a table starts with. */
   botOf(f) { return { ...f, bot: true, badges: [['type', f.type], ...spoof(this.Y, f.id).badges.slice(1)] }; }
   /** The bots an empty table starts with, unless they have been changed this visit. */
-  bench() { if (this.botList == null) this.botList = friends(this.Y).map((f) => this.botOf(f)); }
+  bench() {
+    if (this.tgOn()) { this.botList = this.T.here('table').filter((p) => p.bot).map((p) => this.guestOf(p)); return; }
+    if (this.botList == null) this.botList = friends(this.Y).map((f) => this.botOf(f));
+  }
 
   /** Who is playing: you, the real people at the table from their own devices, and any bots (six at most). */
   seat() {
@@ -653,6 +659,7 @@ export class Party {
   /** Another bot at the table (for testing). At someone else's table, their host is asked. */
   addBot() {
     if (this.replay) return;
+    if (this.tgOn()) { if (this.phase === 'lobby' && this.players.length >= 6) this.el.note.textContent = 'The table is full: six is the most.'; else this.T.addBot(); return; }
     if (this.guest()) return this.send({ t: 'bot', op: 'add' });
     if (this.phase !== 'lobby') return;
     if (this.players.length >= 6) { this.el.note.textContent = 'The table is full: six is the most.'; return; }
@@ -670,6 +677,7 @@ export class Party {
   /** A bot leaves the table. */
   dropBot(id) {
     if (this.replay) return;
+    if (this.tgOn()) { this.T.dropBot(id); return; }
     if (this.guest()) return this.send({ t: 'bot', op: 'drop', id });
     if (this.phase !== 'lobby' || !this.botList) return;
     this.botList = this.botList.filter((p) => p.id !== id);
@@ -722,6 +730,7 @@ export class Party {
    */
   link() {
     if (this.net || this.replay || !this.active || !this.players) return;
+    if (this.T) return this.linkParty();
     const name = this.joinRoom;
     const room = new Room({
       message: (msg, from) => this.hear(msg, from),
@@ -744,6 +753,100 @@ export class Party {
     if (name) net.ready = room.join(name, { player: this.pack(this.players[0]) }).then(done, () => { if (this.net === net) this.unreachable(); });
     else net.ready = room.host().then(done, () => { if (this.net === net) { this.net = null; room.close(); this.status(); } });
     this.status();
+  }
+
+  // ---------------------------------------------------------------- in a party (together.js)
+  // The table is one of the party's worlds: its room is the party's, as a channel (`port('table')`) whose host is
+  // whoever runs the table (together.js `driver`). Who is at the table, the bots, the chat and Invite are the party's.
+
+  tgOn() { return !!(this.T && this.T.on && !this.replay); }
+
+  /** The party this table is part of (main.js). */
+  together(T) {
+    this.T = T;
+    T.world('table', {
+      hear: (m, from) => { const N = this.net; if (N && N.port) N.room.hear(m, from); },
+      change: () => this.tgChange(),
+      said: (p, text) => { const j = this.ix(p.id); if (j >= 0 && this.active && !this.replay) { this.nudge(j); this.note({ p: j, m: text }); } },
+      emo: (p, e, mine) => {
+        const j = this.ix(p.id);
+        if (j < 0 || !this.active || this.replay || this.phase === 'name') return false;
+        this.heard(() => this.emote(j, e, mine, true));
+        return true;
+      },
+      tour: (k) => this.tgTour(k),
+    });
+  }
+
+  linkParty() {
+    const T = this.T;
+    if (!T.on) T.start('table');
+    if (!T.on) return;
+    const port = T.port('table', { message: (m, from) => this.hear(m, from), joined: (id, hello) => this.arrived(id, hello) }, () => ({ player: this.pack(this.players[0]) }));
+    this.net = { room: port, host: port.isHost, state: 'open', hostId: T.driver('table'), ready: Promise.resolve(), port: true };
+    this.joinRoom = null;
+    clearInterval(this.awayTimer);
+    let last = performance.now();
+    const net = this.net;
+    this.awayTimer = setInterval(() => {
+      const now = performance.now(), gap = Math.min(1, (now - last) / 1000);
+      last = now;
+      if (!document.hidden || !this.active || this.net !== net || this.phase === 'lobby') return;
+      for (let t = gap; t > 1e-3; t -= 0.05) this.tick(Math.min(0.05, t));
+    }, 250);
+    if (port.isHost) { this.bench(); this.seat(); if (this.phase === 'lobby') this.lobby(); this.share(); }
+    this.status();
+  }
+
+  /** The party changed: whoever runs the table now, who has left it, the bots at it. */
+  tgChange() {
+    if (!this.active || this.replay || !this.players || this.phase === 'name') return;
+    const T = this.T, N = this.net;
+    if (!T.on) {
+      // Out of the party: the table is this device's own again (its bots, no room until Invite).
+      if (N && N.port) { this.unlink(); this.botList = null; this.seat(); if (this.phase === 'lobby') this.lobby(); }
+      return;
+    }
+    if (!N) { this.link(); return; }
+    if (!N.port) return;
+    if (N.hostId !== T.driver('table')) { this.unlink(); this.link(); return; }
+    if (!this.hosting()) return;
+    const at = new Set(T.here('table').map((p) => p.id));
+    for (const p of this.remote.slice()) if (!at.has(p.id)) this.departed(p.id);
+    this.waiting = this.waiting.filter((p) => at.has(p.id));
+    if (this.phase === 'lobby' || this.phase === 'awards') {
+      const want = T.here('table').filter((p) => p.bot).map((p) => p.id).join('|');
+      if (want !== (this.botList || []).map((p) => p.id).join('|')) {
+        this.bench(); this.seat();
+        if (this.phase === 'lobby') this.lobby();
+        this.share();
+      }
+    }
+  }
+
+  /** The tour asks the table for its leg: the quiz (its driver starts it), or the podium (everyone at the table). */
+  tgTour(k) {
+    if (!this.active || this.replay || !this.players) return;
+    if (k === 'quiz' && this.hosting() && (this.phase === 'lobby' || this.phase === 'awards')) { this.settle(); if (this.players.length >= 2) this.round(0, true); else this.T.quizDone({}); }   // (nobody to play: on to the next leg)
+    if (k === 'final') this.heard(() => this.tourFinal(this.T.totals()));
+  }
+
+  /** The tour's podium: everyone in the tour by their points over every leg. */
+  tourFinal(rows) {
+    if (!rows.length) return;
+    const you = this.players[0];
+    this.players = rows.slice(0, 6).map((r) => (r.you ? you : { id: r.id, name: r.name, bot: r.bot, remote: !r.bot, ...r.yr }));
+    if (!this.players.includes(you)) this.players[this.players.length - 1] = you;
+    this.labelsFor = null; this.stripFor = null;
+    this.begin();
+    this.scores = this.players.map((p) => (rows.find((r) => r.id === p.id) || { pts: 0 }).pts);
+    this.tourEnd = true;
+    this.i = ROUNDS.length - 1;
+    this.awards();
+    this.tourEnd = false;
+    this.el.awardsK.textContent = 'The tour';
+    this.el.score.textContent = 'Quiz, ring race, stop game: every leg counted.';
+    this.setStage();
   }
 
   /** Leave the room (close it, if it is ours). */
@@ -1063,6 +1166,11 @@ export class Party {
         setTimeout(() => { el.classList.remove('no'); this.peopleFor = ''; if (this.active && this.phase === 'lobby') this.drawPeople(); }, 3200);
         return;
       }
+      if (this.tgOn()) {                                       // in a party: one of the party's (it comes back through tgChange)
+        this.T.addBot(false, person.id);
+        this.later(1.2 + Math.random(), () => { const j = this.ix(person.id); if (j > 0) this.say(j, said); });
+        return;
+      }
       const g = this.guestOf(person);
       this.bench();
       this.botList.push(g);
@@ -1086,6 +1194,7 @@ export class Party {
   }
 
   async invite() {
+    if (this.T) { this.T.invite(); return; }
     if (!this.net || this.net.state !== 'open') this.el.note.textContent = 'Opening the room…';
     const link = await this.inviteLink();
     if (!link) { this.el.note.textContent = 'The live room would not open. Check the connection, then Invite again.'; return; }
@@ -1108,6 +1217,8 @@ export class Party {
   say(j, text, note = true) {
     const p = this.players && this.players[j];
     if (!p || !text) return;
+    // In a party what is said is the party's (together.js shows it, and tells this table: `said`).
+    if (this.tgOn()) { if (this.speaks(p)) (p.you ? this.T.say(text) : this.T.botSay(p.id, text)); return; }
     if (this.speaks(p)) this.send({ t: 'say', id: p.id, text, keep: note, relay: 1 });
     const el = document.createElement('p');
     el.className = p.you ? 'you' : '';
@@ -1168,6 +1279,7 @@ export class Party {
   emote(j, emoji, mine = false, note = true) {
     const p = this.players && this.players[j];
     if (!p || !emoji) return;
+    if (this.tgOn() && !this.inbound) { if (this.speaks(p)) (p.you ? this.T.emo(emoji) : this.T.botEmo(p.id, emoji)); return; }
     if (this.speaks(p)) this.send({ t: 'emo', id: p.id, e: emoji, keep: note, relay: 1 });
     const chip = this.phase === 'round' && this.root.dataset.phase === 'round' ? this.chip(j) : null;
     const box = this.fx.root.getBoundingClientRect(), L = this.lane();
@@ -1988,7 +2100,8 @@ export class Party {
     if (scored) this.el.list.querySelectorAll('.aw-p').forEach((el, r) => this.rolls.push({ el, from: 0, to: this.scores[order[r]], t: -0.25 - r * 0.12, dur: 1.1 }));
     const right = g ? g.right : this.right;
     this.el.score.textContent = `You called ${right} of ${ROUNDS.length}.`;
-    if (!g) this.keep();
+    if (!g && !this.tourEnd) this.keep();
+    if (!g && !this.tourEnd && this.tgOn() && this.hosting()) this.T.quizDone(Object.fromEntries(P.map((p, j) => [p.id, this.scores[j] || 0])));
     this.drawRead();
     this.el.again.textContent = g ? 'Watch' : 'Again';
     this.final = { scored, top };
@@ -1998,7 +2111,7 @@ export class Party {
       else this.later(0.4, () => this.fx.burst(this.fx.w / 2, this.fx.h * 0.36, 34, 0.9));
       this.cb.onVerdict && this.cb.onVerdict(!!P[top].you);
     }
-    if (!g) this.bots().forEach((j) => { if (Math.random() < 0.75) this.later(0.8 + Math.random() * 3.4, () => (Math.random() < 0.6 ? this.say(j, line('end')) : this.emote(j, pickOf(persona(P[j].id).faves)))); });
+    if (!g && !this.tourEnd) this.bots().forEach((j) => { if (Math.random() < 0.75) this.later(0.8 + Math.random() * 3.4, () => (Math.random() < 0.6 ? this.say(j, line('end')) : this.emote(j, pickOf(persona(P[j].id).faves)))); });
   }
 
   /** Save the game that just ended, so it can be watched again from the overview. */
