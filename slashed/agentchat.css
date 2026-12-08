@@ -35,16 +35,16 @@
 }
 .ag-panel button { cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
-/* Wide: beside the middle third, at its flyer's height, kept under the count and Land (agentchat.js sets --ag-*). */
+/* Wide: beside the middle third, at its flyer's height, kept under the slash in the corner (agentchat.js sets --ag-*). */
 .ag-panel.ag-side {
-  --ag-t: max(calc(var(--sat) + 112px), var(--ag-y, 0px));
+  --ag-t: max(calc(var(--sat) + 72px), var(--ag-y, 0px));
   left: var(--ag-x); top: var(--ag-t); width: var(--ag-w, 340px);
   max-height: min(600px, calc(100% - var(--ag-t) - 20px));
 }
 /* Over its flyer: grown upward from just above it, so a longer talk never covers the point. */
 .ag-panel.ag-side.ag-above {
   top: auto; bottom: var(--ag-b, 20px);
-  max-height: min(600px, calc(100% - var(--ag-b, 20px) - var(--sat) - 112px));
+  max-height: min(600px, calc(100% - var(--ag-b, 20px) - var(--sat) - 72px));
 }
 /* Narrow: at the foot of the screen, under the middle of it (where the sight is), riding up on the keyboard. */
 .ag-panel.ag-sheet {
@@ -65,6 +65,14 @@
   transition: color .25s var(--ease), background .3s var(--ease), transform .5s var(--spring);
 }
 .ag-x svg { width: 15px; height: 15px; }
+/* Put away (or Remove): a quiet word beside the close, as the list of agents had it. */
+.ag-away {
+  flex: none; margin-left: auto; height: 36px; padding: 0 6px; font: 500 9.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase;
+  color: var(--ink-3); transition: color .25s var(--ease);
+}
+@media (hover: hover) { .ag-away:hover { color: var(--ink); } }
+.ag-away:active { opacity: .55; }
+@media (pointer: coarse) { .ag-away { height: 44px; margin-top: -4px; padding: 0 10px; } }
 @media (hover: hover) { .ag-x:hover { color: var(--ink); background: rgba(242, 246, 255, .1); } }
 .ag-x:active { transform: scale(.92); transition-duration: .1s; }
 

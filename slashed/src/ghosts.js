@@ -2,8 +2,8 @@
 //
 // While the visitor flies, their agents on Slash (agents.js: the ones that come with the year and any they added) fly
 // along ahead of the plane, up to six of them: each a wireframe of the plane itself, thin silver lines and nothing
-// else (no figure, no face), with its name over it and, in turn, one of the things it knows about the year. Each one
-// trails a thin smoke. An agent put up or put away in flight grows out of a spark, or folds back into one.
+// else (no figure, no face), with its name over it and, while it is looked at or flown with, one of the things it
+// knows about the year. Each one trails a thin smoke. An agent put up or put away in flight grows out of a spark, or folds back into one.
 //
 // They keep company with the plane, a little ahead of it. Fly into the smoke behind one of them (their wake) and you
 // are drawn along with them, faster. Hold one of them in the sight for a moment and you fly together: the plane takes
@@ -272,7 +272,7 @@ export function resetGhosts(G, F) {
   A.p.copy(F.p); A.psi = F.psi; A.lead = 0; A.turn = 0;
   A.v.set(-Math.sin(F.psi), 0, -Math.cos(F.psi)).multiplyScalar(F.speed || CREW_V);
   G.ph = 0; G.th = 0; G.t = 0;
-  G.speaker = null; G.sayT = SAY; G.lastI = -1;
+  G.speaker = null; G.sayT = SAY; G.lastI = -1; G.lookH = null; G.lookT = 0;
   G.holdH = null; G.holdP = 0; G.ring.H = null; G.ring.p = 0; G.ring.a = 0; G.slotFor = null; G.left = G.was = null;
   F.draft = 0; F.draftCap = Infinity; F.lockH = null; F.apH = null;
   // Whoever is up now flies from the start, each out of a spark a moment after the last.
@@ -724,19 +724,25 @@ export function stepGhosts(G, S, F, dt) {
     H.free = H.named && H.roomLine >= 0.99 && H.cLine >= ((H.lineClear ?? 0) < 0.5 ? 2 : 1.3);
   }
 
-  // One speaks at a time, in turn: the next one round whose line is free. One whose line stops being free (another
-  // flyer has come in behind it, or it has run toward the edge) holds it back, and after a moment hands the turn on.
-  // Whoever the plane flies with keeps the floor ("Flying with …") for as long as it does.
+  // One speaks at a time, and only the one looked at (in the sight, or held there) or flown with: the rest keep to
+  // their names. (A glance through the sight counts for 0.6 s after it, so a sweep past one does not flicker.) Its
+  // line holds back while it is not free (another flyer has come in behind it, or it has run toward the edge), and
+  // one looked away from bows out. Whoever the plane flies with keeps the floor ("Flying with …") for as long as it
+  // does.                                                                                           (flight UI: quieter)
+  const lookNow = F.lockH || G.holdH || cand;
+  if (lookNow) { G.lookH = lookNow; G.lookT = 0; } else if ((G.lookT = (G.lookT || 0) + dt) > 0.6) G.lookH = null;
+  const look = G.lookH;
   if (!busy) G.sayT = (G.sayT ?? SAY) + dt;
   if (F.lockH) { G.speaker = F.lockH; G.sayT = Math.min(G.sayT, 1); }
   else if (G.speaker && G.speaker.withA > 0.5 && G.sayT < SAY - 0.7) G.sayT = SAY - 0.7;   // (flown away from: it bows out)
+  else if (G.speaker && G.speaker !== look && G.sayT < SAY - 0.7) G.sayT = SAY - 0.7;     // (looked away from: the same)
   const cur = G.speaker;
   if (cur) cur.held = cur.free ? 0 : (cur.held || 0) + dt;
   if (!busy && !F.lockH && G.t > 3 && (G.sayT >= SAY || (cur && cur.held > 0.8))) {
     // (the list is in the order of their places: round from the place after the last one to speak)
     const n = G.list.length, from = Math.max(0, G.list.findIndex((H) => H.i > (G.lastI ?? -1)));
     let next = null;
-    for (let j = 0; j < n; j++) { const H = G.list[(from + j) % n]; if (H.free && H.u >= 0.99 && H !== cur && !H.leaving) { next = H; break; } }
+    for (let j = 0; j < n; j++) { const H = G.list[(from + j) % n]; if (H === look && H.free && H.u >= 0.99 && H !== cur && !H.leaving) { next = H; break; } }
     G.speaker = next;
     G.sayT = next ? 0 : SAY - 0.4;                                     // (nobody free: look again shortly)
     if (next) {
@@ -766,7 +772,7 @@ export function stepGhosts(G, S, F, dt) {
     H.on = false; H.g.visible = false;
     H.T.line.material.opacity = H.T.name.material.opacity = H.T.with.material.opacity = 0;
     if (K.smoke) K.smoke.stop(1 + H.i);                                      // smoke
-    for (const k of ['speaker', 'left', 'was', 'holdH']) if (G[k] === H) G[k] = null;
+    for (const k of ['speaker', 'left', 'was', 'holdH', 'lookH']) if (G[k] === H) G[k] = null;
     if (G.ring.H === H) { G.ring.H = null; G.ring.a = 0; }
     if (F.lockH === H) F.lockH = null;
     if (F.apH === H) { F.apH = null; F.ap = 0; }

@@ -7,7 +7,9 @@
 // shot out of the air. Landing (or leaving Spatial) puts everything back: the next flight starts on a fresh map.
 //
 //   SHOTS.flight   the stage shot (scene.js drives it like any other): the map, the plane, the rings, the cards, the fire
-//   Flight         the layer over the screen (the count, Land, the hint, the sight) and the hand on the stick
+//   Flight         the layer over the screen (a compass along the top, the sight, a line of words, a first-flight hint)
+//                  and the hand on the stick; everything else (Land, Bail out, the count, the agents, sound) is in the
+//                  page's one slash menu (menuModel)
 //
 // Removable: delete this file, fly.js and flight.css, and the lines in main.js and story.js marked "flight".
 // The person's agents flying along are ghosts.js (its lines here are marked "ghosts"; who they are comes from agents.js
@@ -41,14 +43,15 @@ const MOON = new THREE.Vector3(-0.55, 0.3, -0.78).normalize();
 const BOLTS = 48, RATE = 9, BOLT_V = 72;
 const DRAFT = 0.25;                        // in one of the crew's wake, this much faster than cruising (ghosts.js)
 const MINE = 5;                            // a hand on the controls within this (s): the plane's line is the player's (portals)
-const BAND = ['.fl-head', '.fl-acts', '.agb-row'];   // the HUD's pieces along the top the crew keep clear of (ghosts.js)
+const BAND = ['.fl-compass'];              // the HUD's pieces along the top the crew keep clear of (ghosts.js)
+const BAND_PAGE = ['.slash-menu.on .slash-btn'];   // (and the page's own slash in the corner, over the flight)
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3();
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(0, 0, 0, 'YXZ');
 const m1 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), SC = new THREE.Vector3(1, 1, 1);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const deg = THREE.MathUtils.radToDeg;
-const TINT = new THREE.Color(), HIT = { T: null, u: 1 }, PA = { x: 0, y: 0, behind: false }, PB = { x: 0, y: 0, behind: false };
+const TINT = new THREE.Color(), HIT = { T: null, u: 1 }, PA = { x: 0, y: 0, behind: false };
 // The moon's light over the plane's shoulder, moved with it each frame (one spec, written in place).
 const LIGHT = { from: [0, 0, 0], at: [0, 0, 0], angle: 34, power: 300, haze: 0, rim: 1.05, rimFrom: [MOON.x * 60, MOON.y * 60, MOON.z * 60], fill: 0.16 };
 
@@ -676,7 +679,7 @@ function splash(K, p) {
 
 // ---------------------------------------------------------------- the shot
 
-const NOHUD = { score() {}, say() {}, ret() {}, chev() {}, sound() {}, busy() { return false; }, hold() {} };
+const NOHUD = { score() {}, say() {}, ret() {}, compass() {}, sound() {}, busy() { return false; }, hold() {} };
 
 SHOTS.flight = {
   lens: { range: 60, near: 2.5, bloom: 0.9, streak: 0.5, threshold: 0.55, exposure: 0.95, fog: 0.0042, haze: 0, dust: 0, par: 0, env: 0.85, tilt: 0 },
@@ -983,12 +986,15 @@ SHOTS.flight = {
         R.em += dt * (R.t < 1.4 ? 240 : 125) * (K.fire.n / 3000);           // (fewer licks on a phone: its pool is smaller)
         for (; R.em >= 1; R.em--) emitOnRing(K, R, t, R.t < 1.6);
       } else {
-        const d = R.c.distanceToSquared(F.p);
-        if (d < best) { best = d; next = R; }
+        // (the one to fly to next: the nearest still dark, one abeam counted twice as far as one ahead and one behind
+        // three times, so one just behind the plane does not call it round. The compass shows it.)
+        v2.subVectors(R.c, F.p);
+        const d = v2.length(), s = d * (2 - v2.dot(fw) / Math.max(d, 1e-3));
+        if (s < best) { best = s; next = R; }
         R.ei = 0.06;
       }
     }
-    if (next) next.ei = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 4.2));   // the nearest one still dark breathes
+    if (next) next.ei = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 4.2));   // the next one still dark breathes
     ringLook(K.rings);
     F.flash = Math.max(0, F.flash - dt * 2.2);
     S.spark.intensity = 60 * F.flash * F.flash;
@@ -1029,21 +1035,12 @@ SHOTS.flight = {
     L.at[0] = lp.x; L.at[1] = lp.y - 2; L.at[2] = lp.z;
     S.light(L);
 
-    // ---- the layer over the screen: where the guns point, and which way the next dark ring lies when it is out of view
+    // ---- the layer over the screen: where the guns point, and the compass along the top (north, the next ring, the
+    //      portals, the nearest cards still up, whoever flies with you)
     v3.copy(F.p).addScaledVector(fw, 32);
     const a = S.project(v3.x, v3.y, v3.z, PA);
     H.ret(a.x, a.y, !a.behind, F.draft || 0);                           // (it tightens a little in someone's wake)
-    if (next) {
-      const b = S.project(next.c.x, next.c.y, next.c.z, PB);
-      const W = S.w_, Hh = S.h_, m = 58;
-      const off = b.behind || b.x < m || b.x > W - m || b.y < m || b.y > Hh - m;
-      if (off) {
-        let dx = b.x - W / 2, dy = b.y - Hh / 2;
-        if (b.behind) { dx = -dx; dy = -dy; }
-        const k = Math.min((W / 2 - m) / Math.max(1e-3, Math.abs(dx)), (Hh / 2 - m) / Math.max(1e-3, Math.abs(dy)));
-        H.chev(W / 2 + dx * k, Hh / 2 + dy * k, Math.atan2(dy, dx), true);
-      } else H.chev(0, 0, 0, false);
-    } else H.chev(0, 0, 0, false);
+    H.compass(F, next);
   },
 
   exit(S) {
@@ -1067,7 +1064,7 @@ SHOTS.flight = {
     S.scene.fog.color.setHex(0x030303);
     S.spark.intensity = 0; S.spark.distance = 7;
     S.camRoll = 0;
-    if (F.hud) { F.hud.chev(0, 0, 0, false); F.hud.ret(0, 0, false); }
+    if (F.hud) F.hud.ret(0, 0, false);
     hidePortals(K && K.portals);                                         // portals
   },
 };
@@ -1136,6 +1133,108 @@ function emitOnRing(K, R, t, burst) {
   }
 }
 
+// ---------------------------------------------------------------- the compass                                (compass)
+// A thin ribbon along the top of the screen that turns with the heading: the four points in mono letters (north the
+// brightest), the four between them quieter, ticks every 15°, and a short bright line where the nose points. On a row
+// under them, each at its bearing, what there is to fly to: the next ring still dark (a leaning oval, with how far it
+// is), the portals (small slashes), the nearest cards still up (a small card; with how far, once every ring is lit),
+// whoever flies with you (a point in their ink: hud.blips) and, in a race, the race's next ring instead of all of that
+// (hud.goal, with its count under the ribbon: hud.race). The first of them (the ring, or the cards once every ring is
+// lit) and the people wait at the nearer end when they are behind, with a chevron; a portal or cards behind just go.
+// North is the way the plane faces as a flight sets out (−z). It is drawn into one small canvas each frame: nothing
+// on the page moves, and nothing is made.
+
+const C_HALF = Math.PI / 2;            // the ribbon shows 90° either way of the nose
+const C_H = 40;                        // its height (CSS px)
+const C_ROW = 29;                      // the row of things to fly to
+const C_PTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const C_DIST = [];                     // "34 m", each one made the first time it is needed
+const SILVER = '#e8edf8';
+const CP = { x: 0, side: 0 };          // where a bearing falls on the ribbon (and at which end, if it is behind)
+const HINTED = 'slashed.flown';        // the first-flight hint has been shown on this device
+
+/** Where something at (x, z) falls on the ribbon: CP.x, and CP.side (−1, 1: waiting at that end; 0: in view). */
+function onRibbon(c, F, x, z) {
+  const rel = wrap(Math.atan2(x - F.p.x, F.p.z - z) + F.psi), mid = c.w / 2;
+  CP.side = Math.abs(rel) > C_HALF ? Math.sign(rel) : 0;
+  CP.x = mid + clamp(rel / C_HALF, -1, 1) * (mid - 13);
+  return CP;
+}
+
+function drawCompass(c, F, next, hud) {
+  const g = c.g, W = c.w, mid = W / 2, R = mid - 13, h = -F.psi;
+  g.setTransform(c.dpr, 0, 0, c.dpr, 0, 0);
+  g.clearRect(0, 0, W, C_H);
+  g.fillStyle = SILVER; g.strokeStyle = SILVER; g.lineCap = 'round';
+  // ---- the points, and the ticks between (fading toward the ends)
+  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  for (let pass = 0; pass < 3; pass++) {
+    if (pass === 0) g.font = c.fBig; else if (pass === 1) g.font = c.fSmall;
+    for (let k = 0; k < 24; k++) {
+      const kind = k % 6 === 0 ? 0 : k % 3 === 0 ? 1 : 2;
+      if (kind !== pass) continue;
+      const rel = wrap(k * (Math.PI / 12) - h), u = Math.abs(rel) / C_HALF;
+      if (u > 1) continue;
+      const x = mid + (rel / C_HALF) * R, fade = 1 - smooth(0.5, 1, u);
+      if (kind === 2) { g.globalAlpha = fade * 0.3; g.fillRect(x - 0.5, 15, 1, 3); continue; }
+      g.globalAlpha = fade * (k === 0 ? 1 : kind === 0 ? 0.7 : 0.38);
+      g.fillText(C_PTS[k / 3], x, 10);
+      g.fillRect(x - 0.5, 14, 1, kind === 0 ? 6 : 4);
+    }
+  }
+  g.globalAlpha = 0.95;
+  g.fillRect(mid - 0.75, 12.5, 1.5, 9);                                // the nose
+  // ---- what there is to fly to
+  const K = F.K, goal = hud.goal && hud.goal.on ? hud.goal : null;
+  let endL = 0, endR = 0, prim = null, primD = 0, primS = 0;
+  if (!goal) {
+    if (K.portals) for (const P of K.portals.list) {
+      if (!P.dest) continue;
+      const p = onRibbon(c, F, P.c.x, P.c.z);
+      if (p.side) continue;                                            // (one behind is not worth a chevron)
+      g.globalAlpha = 0.55; g.lineWidth = 1.3;
+      g.beginPath(); g.moveTo(p.x - 2.3, C_ROW + 4.6); g.lineTo(p.x + 2.3, C_ROW - 4.6); g.stroke();
+    }
+    let fl = null, fd = Infinity;
+    for (const cd of F.cards) if (cd.st === 0) { const d = cd.c.distanceToSquared(F.p); if (d < fd) { fd = d; fl = cd.c; } }
+    if (fl) {
+      const p = onRibbon(c, F, fl.x, fl.z);
+      if (!next) { prim = p.x; primD = Math.sqrt(fd); primS = p.side; }
+      if (!p.side || !next) { g.globalAlpha = next ? 0.6 : 1; g.lineWidth = 1.2; g.strokeRect(p.x - 4, C_ROW - 2.75, 8, 5.5); }
+    }
+  }
+  if (hud.blips) for (const b of hud.blips) {
+    if (!b || !b.on) continue;
+    const p = onRibbon(c, F, b.x, b.z);
+    g.globalAlpha = p.side ? 0.5 : 0.95; g.fillStyle = b.css || SILVER;   // (people waiting at an end show there: in ink)
+    g.beginPath(); g.arc(p.side ? p.x + p.side * 4 : p.x, C_ROW, 2.6, 0, TAU); g.fill();
+    if (p.side < 0) endL = Math.max(endL, 0.5); else if (p.side > 0) endR = Math.max(endR, 0.5);
+  }
+  g.fillStyle = SILVER;
+  const tgt = goal || (next ? next.c : null);
+  if (tgt) {
+    const p = onRibbon(c, F, tgt.x, tgt.z);
+    g.clearRect(p.x - 7, C_ROW - 8, 14, 16);                           // (nothing else shows through it)
+    g.globalAlpha = 1; g.lineWidth = 1.5;
+    g.beginPath(); g.ellipse(p.x, C_ROW, 3.1, 5.4, 0.42, 0, TAU); g.stroke();
+    prim = p.x; primS = p.side; primD = Math.hypot(tgt.x - F.p.x, tgt.y - F.p.y, tgt.z - F.p.z);
+  }
+  // ---- how far the first of them is, beside it (on the side with room)
+  if (prim != null) {
+    if (primS < 0) endL = 1; else if (primS > 0) endR = 1;
+    const d = Math.round(primD), s = C_DIST[d] || (C_DIST[d] = `${d} m`), left = prim > W - 52;
+    const x = prim + (left ? -9 : 9), tw = s.length * 6 + 10;           // (a mono face: under 6 px a letter, and a gap)
+    g.clearRect(left ? x - tw + 2 : x - 2, C_ROW - 7, tw, 14);
+    g.globalAlpha = 0.78; g.font = c.fDist; g.textBaseline = 'middle'; g.textAlign = left ? 'right' : 'left';
+    g.fillText(s, x, C_ROW + 0.5);
+  }
+  // ---- the chevrons at the ends, for what is behind
+  g.lineWidth = 1.3;
+  if (endL) { g.globalAlpha = endL; g.beginPath(); g.moveTo(5.5, C_ROW - 3.5); g.lineTo(2, C_ROW); g.lineTo(5.5, C_ROW + 3.5); g.stroke(); }
+  if (endR) { g.globalAlpha = endR; g.beginPath(); g.moveTo(W - 5.5, C_ROW - 3.5); g.lineTo(W - 2, C_ROW); g.lineTo(W - 5.5, C_ROW + 3.5); g.stroke(); }
+  g.globalAlpha = 1;
+}
+
 // ---------------------------------------------------------------- the layer over the screen, and the hand on the stick
 
 export class Flight {
@@ -1158,37 +1257,24 @@ export class Flight {
     el.className = 'flight';
     el.setAttribute('aria-hidden', 'true');
     el.innerHTML = `
-      <div class="fl-top">
-        <div class="fl-head"><div class="fl-kicker">Flight</div><div class="fl-score"><span class="fl-rings">Rings <b>0</b>/${RINGS}</span><span class="fl-cards">Cards <b>0</b>/${CARDS}</span></div></div>
-        <div class="fl-acts"><button class="fl-party lg" type="button" aria-label="Party: fly with other people" title="Party"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 19 10 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12.5 19 17 5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".55"/></svg><span>Party</span><b></b></button><button class="fl-bail lg" type="button" aria-label="Bail out (B)" title="Bail out (B)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11a8 7 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4 11h16M4 11l7.4 8M20 11l-7.4 8M12 11v8" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/></svg><span>Bail out</span></button><button class="fl-land lg" type="button">Land</button></div>
-      </div>
+      <div class="fl-compass" aria-hidden="true"><canvas></canvas><div class="fl-cmp-sub"></div></div>
       <div class="fl-msg" aria-live="polite"></div>
       <div class="fl-ret"><i></i></div>
       <div class="fl-hold"><svg aria-hidden="true"><circle class="tr" cx="0" cy="0" r="20"/><circle class="pg" cx="0" cy="0" r="20"/></svg></div>
-      <div class="fl-chev"></div>
       <div class="fl-stick"><i></i></div>
       <div class="fl-hint"></div>
-      <button class="fl-fire lg" type="button" aria-label="Fire"><i></i></button>
       <canvas class="fl-pass" aria-hidden="true"></canvas>`;
     document.body.appendChild(el);
     const $ = (s) => el.querySelector(s);
-    this.$ = { kicker: $('.fl-kicker'), rings: $('.fl-rings b'), cards: $('.fl-cards b'), msg: $('.fl-msg'), ret: $('.fl-ret'), hold: $('.fl-hold'), holdSvg: $('.fl-hold svg'), holdPg: $('.fl-hold .pg'), chev: $('.fl-chev'), stick: $('.fl-stick'), knob: $('.fl-stick i'), hint: $('.fl-hint'), fire: $('.fl-fire'), land: $('.fl-land'), pass: $('.fl-pass'), bail: $('.fl-bail'), party: $('.fl-party') };
-    this.$.land.addEventListener('click', (e) => { e.stopPropagation(); if (this.on && !this.passing && !this.bailing) this.onLand(); });
-    this.$.land.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.$.bail.addEventListener('click', (e) => { e.stopPropagation(); this.bail(); });                  // chute
-    this.$.bail.addEventListener('pointerdown', (e) => e.stopPropagation());
-    this.$.bail.hidden = !onBail;
-    this.$.party.addEventListener('click', (e) => { e.stopPropagation(); this.party(); });             // sky party
-    this.$.party.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.$ = { msg: $('.fl-msg'), ret: $('.fl-ret'), hold: $('.fl-hold'), holdSvg: $('.fl-hold svg'), holdPg: $('.fl-hold .pg'), stick: $('.fl-stick'), knob: $('.fl-stick i'), hint: $('.fl-hint'), pass: $('.fl-pass'), compass: $('.fl-compass'), sub: $('.fl-cmp-sub') };
+    // The compass (drawCompass): its canvas, sized to its place in the layer (sizeCompass), and its faces.     (compass)
+    this.cmp = { cv: $('.fl-compass canvas'), g: null, w: 0, dpr: 0, fBig: '', fSmall: '', fDist: '' };
+    window.addEventListener('resize', () => { if (this.on) this.sizeCompass(); });
+    this.lit = 0; this.down = 0;                                         // (the count, for the menu)
 
-    // The fire button (on a phone): held, the guns keep going.
-    const F = this.$.fire;
-    F.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); try { F.setPointerCapture(e.pointerId); } catch (_) {} this.input.fire = true; F.classList.add('down'); this.heard(); });
-    const lift = () => { this.input.fire = false; F.classList.remove('down'); };
-    F.addEventListener('pointerup', lift); F.addEventListener('pointercancel', lift); F.addEventListener('lostpointercapture', lift);
-
-    // Anywhere else: a mouse steers by where it is (off the middle is the stick) and fires while pressed; a finger
-    // steers by how far it has been dragged from where it went down, and a quick tap fires a short burst.
+    // Nothing on the screen to press: a mouse steers by where it is (off the middle is the stick) and fires while
+    // pressed; a finger steers by how far it has been dragged from where it went down, a quick tap fires a short burst,
+    // and a second finger down while one steers fires for as long as it is down.
     el.addEventListener('pointerdown', (e) => {
       if (!this.on || this.passing || this.bailing) return;
       this.heard();
@@ -1196,7 +1282,12 @@ export class Flight {
       const q = this.tagAt(e.clientX, e.clientY);
       if (q) { e.preventDefault(); this.talk(q.agent, { x: q.x, y: q.y }); return; }
       if (e.pointerType === 'mouse') { if (e.button === 0) this.input.fire = true; this.aim(e); return; }
-      if (this.steer) return;
+      if (this.steer) {
+        if (this.trig || e.pointerId === this.steer.id) return;
+        this.trig = { id: e.pointerId, t: performance.now() };
+        this.input.fire = true;
+        return;
+      }
       try { el.setPointerCapture(e.pointerId); } catch (_) {}
       this.steer = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), far: 0, dx: 0, dy: 0 };
       const s = this.$.stick;
@@ -1222,6 +1313,12 @@ export class Flight {
     });
     const up = (e) => {
       if (e.pointerType === 'mouse') { if (e.button === 0) this.input.fire = false; return; }
+      const tr = this.trig;
+      if (tr && e.pointerId === tr.id) {
+        this.trig = null; this.input.fire = false;
+        if (e.type === 'pointerup' && performance.now() - tr.t < 260) this.input.burst = Math.max(this.input.burst, 4);
+        return;
+      }
       const st = this.steer;
       if (!st || e.pointerId !== st.id) return;
       if (e.type === 'pointerup' && st.far < 10 && performance.now() - st.t < 260) this.input.burst = Math.max(this.input.burst, 4);
@@ -1265,10 +1362,22 @@ export class Flight {
     this.hud = {
       agents: [], agentsV: 0, tags: [], chat: null,                   // ghosts: who flies, where their names are, who talks
       party: null,                                                     // sky party: the party in the air, once there is one
-      score: (r, c) => {
-        const R = this.$.rings, Cd = this.$.cards;
-        if (R.textContent !== String(r)) { R.textContent = r; if (r) this.bump(R); }
-        if (Cd.textContent !== String(c)) { Cd.textContent = c; if (c) this.bump(Cd); }
+      // The count (rings lit, cards down): the slash menu says it, under Land (menuModel).
+      score: (r, c) => { this.lit = r; this.down = c; },
+      // The compass along the top (drawCompass), each frame. What else it shows, others write here:  (compass)
+      //   blips  [{ x, z, css, on }]   whoever flies with you, a point each in their ink (sky party, a race); kept and
+      //                                written in place, read every frame
+      //   goal   { on, x, y, z }       a race's next ring: shown instead of the rings, the cards and the portals
+      //   race(text)                   a line under the ribbon ("3/8"), or '' for none
+      compass: (F, next) => {
+        this.withId = F.lockH && F.lockH.agent ? F.lockH.agent.id : null;    // (ghosts: whom the plane flies with, for the menu)
+        if (this.on && !this.passing && !this.bailing && this.cmp.g) drawCompass(this.cmp, F, next, this.hud);
+      },
+      blips: [], goal: null,
+      race: (text) => {
+        const s = this.$.sub, t = text || '';
+        if (s.textContent !== t) s.textContent = t;
+        s.classList.toggle('on', !!t);
       },
       say: (text, sec = 1.6) => {
         const m = this.$.msg;
@@ -1277,7 +1386,7 @@ export class Flight {
         clearTimeout(sayT); sayT = setTimeout(() => m.classList.remove('on'), sec * 1000);
       },
       busy: () => this.$.msg.classList.contains('on'),            // (a line of its own is up: the crew keep quiet)
-      // The flight's own lines along the top (the count, its controls, the agents' row under them) as rects on the
+      // What stands along the top over the flight (the compass, and the page's slash in the corner) as rects on the
       // screen, [x0, y0, x1, y1] each (CSS px): the crew keep their planes out from behind them (ghosts.js). Measured
       // twice a second, not every frame.                                                                  (ghosts)
       band: () => {
@@ -1287,6 +1396,7 @@ export class Flight {
         const out = this.bandR;
         out.length = 0;
         for (const q of BAND) this.bandOf(this.el.querySelector(q), out);
+        for (const q of BAND_PAGE) this.bandOf(document.querySelector(q), out);
         return out;
       },
       ret: (x, y, on, d = 0) => {
@@ -1312,7 +1422,6 @@ export class Flight {
         }
         this.$.holdPg.style.strokeDashoffset = `${(C * (1 - clamp(p))).toFixed(2)}`;
       },
-      chev: (x, y, a, on) => { this.$.chev.style.transform = `translate(${x}px, ${y}px) rotate(${a}rad)`; this.$.chev.classList.toggle('on', on && this.on); },
       // Through a portal (portals.js): its passage over the screen, then wherever it leads.               (portals)
       portal: (dest) => this.pass(dest),
       passing: () => !!(this.passing || this.bailing),                // (chute: nor once the pilot is out)
@@ -1320,7 +1429,7 @@ export class Flight {
       bailed: (ok = true) => {
         if (!ok) { this.bailing = false; this.input.bail = false; this.mix(); return; }
         this.el.classList.add('bailing');
-        if (this.chatClose) { const c = this.chatClose; this.chatClose = null; c(); }
+        this.closePanels();
         this.$.msg.classList.remove('on');
         if (this.sfx) { try { this.sfx.ui('open'); } catch (_) { /* a sound is never worth a frame */ } }
       },
@@ -1359,9 +1468,15 @@ export class Flight {
     else { I.x = 0; I.y = 0; }
   }
 
-  bump(el) {
-    if (!el) return;
-    el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump');
+  /** The compass's canvas at the size of its place in the layer (on show, and when the window changes). (compass) */
+  sizeCompass() {
+    const c = this.cmp, w = Math.round(this.$.compass.clientWidth), dpr = Math.min(3, window.devicePixelRatio || 1);
+    if (!w || (w === c.w && dpr === c.dpr && c.g)) return;
+    c.w = w; c.dpr = dpr;
+    c.cv.width = Math.round(w * dpr); c.cv.height = Math.round(C_H * dpr);
+    c.g = c.cv.getContext('2d');
+    const face = getComputedStyle(this.$.compass).fontFamily || 'ui-monospace, monospace';
+    c.fBig = `600 10px ${face}`; c.fSmall = `500 8.5px ${face}`; c.fDist = `500 9.5px ${face}`;
   }
 
   /** The hint goes once the stick has been touched (or after a while). */
@@ -1376,22 +1491,28 @@ export class Flight {
     this.endPass();                                                      // portals
     const I = this.input;
     I.x = I.y = 0; I.fire = I.boost = false; I.burst = 0; I.held = I.moved = false;
-    this.keys.clear(); this.steer = null; this.mouse.on = false; this.heardYet = false;
-    this.$.kicker.textContent = year ? `Flight · ${year}` : 'Flight';
-    this.$.rings.textContent = '0'; this.$.cards.textContent = '0';
+    this.keys.clear(); this.steer = null; this.trig = null; this.mouse.on = false; this.heardYet = false;
+    this.lit = this.down = 0;
     const touch = matchMedia('(pointer: coarse)').matches;
     this.el.classList.toggle('touch', touch);
-    this.$.hint.textContent = touch ? 'Drag to steer · Tap or hold the button to fire · Hold an agent in the sight to fly with it · Tap its name to talk'
-      : `Steer with the pointer · Click or Space to fire · Shift for speed · Hold an agent in the sight to fly with it · Click its name to talk${this.onBail ? ' · B to bail out' : ''}`;
+    this.$.hint.textContent = touch ? 'Drag to steer · Tap to fire'
+      : `Steer with the pointer · Click or Space to fire · Shift for speed${this.onBail ? ' · B to bail out' : ''}`;
     this.Y = year ? getYear(year) : null;                                // ghosts
     this.wireAgents();
     this.on = true;
     this.el.classList.add('on');
     this.el.setAttribute('aria-hidden', 'false');
     document.body.classList.add('flying');
-    this.$.hint.classList.add('on');
+    this.liftMenu(true);                                                 // menu
+    this.sizeCompass();                                                  // compass
+    this.hud.race('');
+    // The hint, on the first flight on this device only: it goes once the stick is touched, or after a while.
+    let first = true;
+    try { first = !localStorage.getItem(HINTED); localStorage.setItem(HINTED, '1'); } catch (_) { /* private mode: every time */ }
     clearTimeout(this.hintT);
-    this.hintT = setTimeout(() => this.$.hint.classList.remove('on'), 7000);
+    this.hintT = 0;
+    this.$.hint.classList.toggle('on', first);
+    if (first) this.hintT = setTimeout(() => this.$.hint.classList.remove('on'), 7000);
     this.hud.say('Fly through the rings', 2.4);
   }
 
@@ -1426,8 +1547,10 @@ export class Flight {
     this.el.classList.remove('on');
     this.el.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('flying');
-    this.$.ret.classList.remove('on'); this.$.chev.classList.remove('on'); this.$.stick.classList.remove('on');
+    this.liftMenu(false);                                                // menu
+    this.$.ret.classList.remove('on'); this.$.stick.classList.remove('on');
     this.$.hold.style.opacity = '0'; this.holdA = 0;
+    this.steer = null; this.trig = null;
     clearTimeout(this.hintT); this.hintT = 0;
     this.unwireAgents();                                                 // ghosts
     if (this.hud.party) this.hud.party.close();                          // sky party: landing leaves it
@@ -1448,6 +1571,61 @@ export class Flight {
     this.partyBusy = false;
   }
 
+  // ---- the page's one slash menu, in the air (main.js `menu.use`, while the flight is on)                (menu)
+
+  /**
+   * What the slash menu holds over the flight: Land (with the count under it), Bail out, adding an agent, the agents
+   * (tap one: its talk by its flyer; one put away: back up), and sound. Each fn runs once the menu has closed. While
+   * it is open the stick is let go (the plane levels out and flies on) and the guns are quiet.
+   */
+  menuModel() {
+    const free = () => this.on && !this.passing && !this.bailing;
+    const actions = [{ label: 'Land', hint: `Rings ${this.lit}/${RINGS} · Cards ${this.down}/${CARDS}`, gold: true, fn: () => { if (free()) this.onLand(); } }];
+    if (this.onBail) actions.push({ label: 'Bail out', hint: this.el.classList.contains('touch') ? 'Into Story' : 'Into Story · B', fn: () => this.bail() });  // chute
+    const M = this.M, Y = this.Y, m = { actions, links: [], pause: (on) => this.pause(on) };
+    if (M && Y) {                                                                                         // ghosts
+      let all = [];
+      try { all = M.agentsFor(Y); } catch (_) { /* no agents to show */ }
+      const room = M.canAdd(Y);
+      actions.push({ label: 'Add an agent', hint: room ? 'Any topic' : `${M.MAX_UP} flying`, fn: () => { if (free()) this.addAgent(); } });
+      const items = [];
+      let n = 0;
+      for (const a of all) if (!a.hidden) {
+        const lead = this.hud.chat === a.id || this.withId === a.id;
+        items.push({ n: String(++n).padStart(2, '0'), label: a.name, value: lead ? 'With you' : 'Talk', on: lead, fn: () => { if (free()) this.talk(a); } });
+      }
+      for (const a of all) if (a.hidden) {
+        items.push({ n: '–', label: a.name, value: 'Bring back', fn: () => { if (!M.restoreAgent(Y, a.id)) this.hud.say(`${M.MAX_UP} are flying. Put one away first`, 2.2); } });
+      }
+      if (items.length) m.list = { kicker: 'Your agents', items };
+    }
+    const sfx = this.sfx;
+    if (sfx && typeof sfx.toggle === 'function') m.links.push({ label: sfx.on ? 'Sound off' : 'Sound on', fn: () => sfx.toggle() });
+    return m;
+  }
+
+  /**
+   * The page's slash lives in #app, which steps aside (and stays under this layer) while the plane is up: it is lifted
+   * out onto the page over the flight for as long as the flight is on (flight.css puts it over the layer), and put
+   * back where it was after. (Should menu.js come to do this itself, these lines go.)
+   */
+  liftMenu(on) {
+    const m = on ? document.querySelector('#app > .slash-menu') : this.menuEl;
+    if (on && m) { this.menuEl = m; this.menuHome = m.parentNode; document.body.appendChild(m); }
+    else if (!on && m && this.menuHome && m.parentNode === document.body) { this.menuHome.appendChild(m); this.menuEl = this.menuHome = null; }
+  }
+
+  /** The menu over the flight: hands off the stick and the guns while it is open. */
+  pause(on) {
+    this.paused = !!on;
+    if (!on) return;
+    const I = this.input;
+    I.fire = false; I.burst = 0; I.boost = false;
+    this.keys.clear(); this.steer = null; this.trig = null; this.mouse.on = false;
+    this.$.stick.classList.remove('on');
+    this.mix();
+  }
+
   // ---- bailing out                                                                                      (chute)
 
   /** Out: the guns and the stick go quiet, and the shot takes the pilot out of the plane (or says it is too low). */
@@ -1456,7 +1634,7 @@ export class Flight {
     this.bailing = true;
     const I = this.input;
     I.fire = false; I.burst = 0; I.boost = false; I.bail = true;
-    this.keys.clear(); this.steer = null; this.$.stick.classList.remove('on');
+    this.keys.clear(); this.steer = null; this.trig = null; this.$.stick.classList.remove('on');
     this.mix();
   }
 
@@ -1468,9 +1646,9 @@ export class Flight {
     this.passing = dest;
     const I = this.input;
     I.fire = false; I.burst = 0; I.boost = false;
-    this.keys.clear(); this.steer = null; this.$.stick.classList.remove('on');
+    this.keys.clear(); this.steer = null; this.trig = null; this.$.stick.classList.remove('on');
     this.mix();
-    if (this.chatClose) { const c = this.chatClose; this.chatClose = null; c(); }
+    this.closePanels();
     this.$.msg.classList.remove('on');
     this.el.classList.add('passing');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -1509,18 +1687,32 @@ export class Flight {
       try {
         put(M.agentsFor(Y));
         this.offAgents = M.onAgents((list, y) => { if (y && y.year === Y.year) put(list); });
-        this.unbar = M.mountAgentBar(this.el, { Y, onOpen: (a) => this.talk(a) });
+        // (Their controls are the slash menu's now: menuModel. Put away is in each one's talk.)
       } catch (err) { console.warn('[slashed] the agents could not fly:', err); }
     });
   }
 
   unwireAgents() {
     this.agentToken = null;
-    if (this.chatClose) { const c = this.chatClose; this.chatClose = null; c(); }
+    this.closePanels();
     this.hud.chat = null; this.hud.tags = [];
     if (this.offAgents) { this.offAgents(); this.offAgents = null; }
-    if (this.unbar) { this.unbar(); this.unbar = null; }
     this.overTag = false; this.el.style.cursor = '';
+  }
+
+  /** The agent's talk, or the add prompt, whichever is open: closed. */
+  closePanels() {
+    if (this.chatClose) { const c = this.chatClose; this.chatClose = null; c(); }
+    if (this.addClose) { const c = this.addClose; this.addClose = null; c(); }
+  }
+
+  /** "Add an agent" (the slash menu): what it should know about; once it is up, its talk opens by it. */
+  addAgent() {
+    const M = this.M;
+    if (!M || !this.on || !this.Y || !M.openAgentAdd) return;
+    if (this.chatClose) { const c = this.chatClose; this.chatClose = null; c(); }
+    const close = M.openAgentAdd({ Y: this.Y, root: this.el, onAdded: (a) => { if (this.addClose === close) this.addClose = null; this.talk(a); } });
+    this.addClose = close;
   }
 
   /** The name under a point on the screen (with a little room round it for a finger), or null. */

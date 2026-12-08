@@ -11,8 +11,9 @@
 //                                   moves inside them, one for each name
 //   setPortals(PT, dests)           which of them lead anywhere this time ({ id, kind, name } each), and their names
 //   pullOf(PT, F)                   one lined up draws the plane through its middle: { psi, th, w } or null
-//   stepPortals(PT, S, F, dt)       each frame: what moves in them, flown through, and the names (clear of the plane,
-//                                   of the frame's edges, of the flight's own lines and of each other)
+//   stepPortals(PT, S, F, dt)       each frame: what moves in them, flown through, and the names (only near one, or
+//                                   with the nose on it; clear of the plane, of the frame's edges, of the flight's own
+//                                   lines and of each other)
 //   passage(canvas, kind, opts)     the passage over the screen; `onCovered` once it is all but dark
 //
 // Removable: delete this file and the lines marked "portals" in flight.js, fly.js, ghosts.js, main.js and flight.css.
@@ -379,6 +380,10 @@ export function stepPortals(PT, S, F, dt) {
     if (msg) room *= smooth(0.2, 1, apart(r, msg, 24, 10));
     if (plane && !behind) room *= smooth(0.2, 1, apart(r, plane, 14, 9));   // (lifted as far as it goes and still on it)
     for (const w2 of PT.words) room *= smooth(0.1, 1, apart(r, w2.r, 24, 10));   // (a nearer name has the say)
+    // Only near, or with the nose on it (within about 12°): otherwise the frame says enough, and the compass where.
+    v2.subVectors(P.c, F.p);
+    const pd = v2.length(), aim = pd > 1e-3 && F.fw ? v2.dot(F.fw) / pd : 0;
+    room *= Math.max(smooth(46, 30, pd), smooth(0.972, 0.99, aim));
     if (passing) room = 0;
     P.o = lerp(P.o, room, damp(room > P.o ? 5 : 9, dt));
     P.label.material.opacity = P.o;

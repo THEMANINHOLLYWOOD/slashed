@@ -14,6 +14,9 @@
 //   openAgentChat(agent, { Y, root, anchor, onClose? })  the chat for one agent; anchor = { x, y } in CSS px where its
 //       flyer is, or null; returns close(). One chat is open at a time (opening another closes this one).
 //       close.move(anchor) moves the panel to a flyer that has moved (only if it has to change side or height).
+//       Its head has "Put away" (or "Remove", for one of their own): the chat goes with it.
+//   openAgentAdd({ Y, root, onAdded? })                 the add prompt by itself (the flight's slash menu opens it);
+//       onAdded(agent) once a new one is up (open its chat, say); returns close().
 //
 // While a chat or the add prompt is open, `root` has the class `ag-talking` and hears `agentchat:open` and
 // `agentchat:close` (detail: { agent }), so the flight can hold the plane steady. Pointers and the keys typed into
@@ -43,7 +46,7 @@ const CHATS = 'slashed.agentchat';      // { [year]: { [agent id]: [{ role, cont
 const SUGGEST = ['Travel', 'Software spend', 'Taxes', 'Ad spend'];
 const M = 20;                           // the panel's margin from the edge of the screen
 const GAP = 30;                         // between a flyer and its panel, so the point and its name show
-const TOP = 112;                        // the panel's highest top on a wide screen: under the count and Land
+const TOP = 72;                         // the panel's highest top on a wide screen: under the slash in the corner
 const ROOM = 300;                       // the least height worth putting the panel above or below its flyer
 const TALL = 460;                       // under this, its three questions go in one row, to leave the answer room
 
@@ -305,6 +308,7 @@ class Chat {
     el.innerHTML = `
       <header class="ag-head">
         <div class="ag-id"><p class="ag-k">${esc(A.kind === 'own' ? `Your own agent · ${Y.year}` : `${A.role} · ${Y.year}`)}</p><h2 class="ag-name">${esc(A.name)}</h2></div>
+        <button class="ag-away" type="button" aria-label="${esc(`${A.kind === 'own' ? 'Remove' : 'Put away'}: ${A.name}`)}">${A.kind === 'own' ? 'Remove' : 'Put away'}</button>
         <button class="ag-x" type="button" aria-label="Close">${icon.close}</button>
       </header>
       <div class="agc-log" aria-live="polite"><p class="agc-first"></p></div>
@@ -321,6 +325,8 @@ class Chat {
     this.log.querySelector('.agc-first').textContent = firstLine(A, Y);
     shield(el);
     el.querySelector('.ag-x').addEventListener('click', () => this.close());
+    // Put away (or let go): the flyer folds away, and the chat goes with it (see `off` below).
+    el.querySelector('.ag-away').addEventListener('click', () => { if (!removeAgent(Y, A.id)) this.close(); });
     this.form.addEventListener('submit', (e) => { e.preventDefault(); this.send(this.input.value); });
     this.input.addEventListener('input', () => { this.sendBtn.disabled = this.busy || !this.input.value.trim(); });
     this.pathsEl.addEventListener('click', (e) => { const b = e.target.closest('[data-q]'); if (b) this.send(b.dataset.q); });
@@ -514,8 +520,9 @@ export function openAgentChat(agent, { Y, root, anchor = null, onClose = null } 
 // ---------------------------------------------------------------- adding one of their own
 
 class Adder {
-  constructor(bar) {
-    this.bar = bar; this.Y = bar.Y; this.root = bar.root;
+  /** `bar`: the controls that opened it (or null: opened by itself, openAgentAdd). `onAdded(agent)`: once one is up. */
+  constructor({ Y, root, bar = null, onAdded = null }) {
+    this.bar = bar; this.Y = Y; this.root = root; this.onAdded = onAdded;
     const el = this.el = document.createElement('section');
     el.className = 'ag-panel aga';
     el.setAttribute('role', 'dialog');
@@ -556,7 +563,7 @@ class Adder {
    */
   place() {
     place(this.el, null);
-    if (!this.el.classList.contains('ag-side') || this.bar.el.classList.contains('open') || !canAdd(this.Y)) return;
+    if (!this.bar || !this.el.classList.contains('ag-side') || this.bar.el.classList.contains('open') || !canAdd(this.Y)) return;
     const r = this.bar.el.querySelector('.agb-row').getBoundingClientRect();
     if (!r.width || r.left > innerWidth / 3) return;
     this.el.style.setProperty('--ag-x', `${Math.round(Math.max(M, r.left))}px`);
@@ -573,19 +580,19 @@ class Adder {
       this.key = key;
       this.sugs.innerHTML = want.map((s, i) => `<button type="button" class="aga-sug" style="--i:${i}" data-t="${esc(s)}"${room ? '' : ' disabled'}>${esc(s)}</button>`).join('');
     }
-    this.note.textContent = room ? '' : `${MAX_UP} are flying. Put one away to make room.`;
+    this.note.textContent = room ? '' : `${MAX_UP} are flying. Put one away${this.bar ? '' : ' (from its talk)'} to make room.`;
     this.el.classList.toggle('full', !room);
     this.input.disabled = !room;
     this.sendBtn.disabled = !room || !this.input.value.trim();
   }
 
   add(topic) {
-    if (!canAdd(this.Y)) { this.state(); this.bar.unfold(); return; }
+    if (!canAdd(this.Y)) { this.state(); if (this.bar) this.bar.unfold(); return; }
     const a = addAgent(this.Y, topic);
     if (!a) { this.input.focus({ preventScroll: true }); return; }
     this.close();
     // The new one is in the list already; its chat comes up as the prompt goes.
-    setTimeout(() => this.bar.open(a), reduced() ? 0 : 240);
+    setTimeout(() => (this.bar ? this.bar.open(a) : this.onAdded && this.onAdded(a)), reduced() ? 0 : 240);
   }
 
   close() {
@@ -625,7 +632,7 @@ class Bar {
       if (adder) { adder.close(); return; }
       if (chat) chat.close();
       this.fold();
-      adder = new Adder(this);
+      adder = new Adder({ Y: this.Y, root, bar: this });
       talking(root, true, null, 'add');
       if (!canAdd(this.Y)) this.unfold();
     });
@@ -709,6 +716,18 @@ class Bar {
     if (chat && chat.root === this.root) chat.close();
     this.el.remove();
   }
+}
+
+/** The add prompt by itself, with no controls of its own over the flight (the flight's slash menu opens it). */
+export function openAgentAdd({ Y, root, onAdded = null } = {}) {
+  if (!Y || !root) return () => {};
+  if (adder && !adder.closed && adder.root === root) { const a = adder; return () => a.close(); }
+  if (adder) adder.close();
+  if (chat) chat.close();
+  for (const b of bars) b.fold();
+  const a = adder = new Adder({ Y, root, onAdded });
+  talking(root, true, null, 'add');
+  return () => a.close();
 }
 
 export function mountAgentBar(root, { Y, onOpen = null, inline = false } = {}) {
