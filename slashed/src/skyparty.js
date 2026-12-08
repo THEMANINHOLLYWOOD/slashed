@@ -1,11 +1,9 @@
-// Slashed — a party in the sky: flying with other people in Spatial, and into their years.
+// Slashed — the party in the sky: flying with the others in Spatial, and into their years.
 //
-// Party, in the flight's top row, opens a room (room.js, as a party or a shared ride does, with names of its own); once
-// it is open the control reads Invite and hands out a link to it: whoever opens the link takes off into the same sky.
-// Everyone flies their own plane; on everyone else's screen they are a slash, in a colour of their own (the six a party
-// gives out), trailing a thin smoke, with their name over it. What is said rises in the corner, as at a party (Enter,
-// or the bar at the foot, to talk). Until somebody comes, two bots (made-up people from crowd.js) fly with you; they
-// leave the moment a real person comes.
+// The party is together.js's (one party across every world: who is here, the chat, Invite, the bots); this is what it
+// looks like in the air. Everyone in the party who is in the sky flies their own plane; on everyone else's screen they
+// are a slash, in their party ink, trailing a thin smoke, with their name over it. Where everyone is goes eight times a
+// second, only to the others in the sky. The party's bots fly laps high over the rings while they are in the sky.
 //
 // Everyone's sky is their year. Come up close behind someone and the slash tears open in the air in their wake, a rift
 // (portal.js); through it, its passage plays over the screen (a cut of light that opens until the screen is all light,
@@ -13,32 +11,23 @@
 // where your portals were (money moved, cards issued, how far their money went, hours inside, their type), their colour
 // is in the rings and the haze, and a rift home stands where you came in. Only who is in the same sky is seen in it.
 //
-// What goes to the others: a name, a colour, where you are flying and in whose sky, what you say, and your year's four
-// totals and its type (a made-up year, party.js `spoof`, as a party sends). Never a merchant, a vendor or a wire.
+// What goes to the others: where you are flying and in whose sky (positions only; the rest is the party's: a name, an
+// ink, a made-up year's totals and type). Never a merchant, a vendor or a wire.
 //
-// Removable: this file, portal.js and skyparty.css, and the lines marked "sky party" in flight.js, portals.js, fly.js
+// An old sky link (?sky=, fly.js) joins the party it now belongs to (`open(join)`: the old name is knocked on first).
+//
+// Removable: this file, portal.js, and the lines marked "sky party" in flight.js, portals.js, fly.js
 // and flight.css.
 
 import * as THREE from 'three';
 import { clamp, lerp, damp, smooth, canvas2d, dotTexture } from './kit.js';
-import { usdShort, num, esc } from './util.js';
-import { TYPES, YEARS, getYear } from './data.js';
-import { Room } from './room.js';
-import { myName, spoof } from './party.js';
-import { crowd } from './crowd.js';
+import { usdShort, num } from './util.js';
+import { TYPES } from './data.js';
 import { Smoke } from './smoke.js';
 import { setPortals, underBand } from './portals.js';
+import { party, INKS, PREFIX, OLD_PREFIX } from './together.js';
 
-const sheet = document.createElement('link');
-sheet.rel = 'stylesheet';
-sheet.href = new URL('../skyparty.css', import.meta.url).href;
-document.head.appendChild(sheet);
-
-const PREFIX = 'slashed-sky-', KEEP = 'slashed.sky';    // a room of its own kind (room.js)
-const ME = 'slashed.me';                                 // { name, seed }: kept by party.js
-const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96]];
 const BEAT = 0.125;                                      // where you are, eight times a second
-const SAY_MAX = 80;
 const MAX = 5;                                           // others in one sky, at most
 const WAKE = 10;                                         // a rift stands this far behind whoever it leads to
 const NEAR = 42;                                         // close behind someone, within this: their rift opens
@@ -51,15 +40,10 @@ const SKY = {
   idle: ['race you to the next ring', 'come up behind me, there’s a door', 'come see my year', 'the view up here though', 'follow me in', 'i’m the one up high'],
   in: ['welcome to my year', 'mind the mountains', 'don’t judge the spend', 'this is my sky', 'you made it'],
   reply: ['ha', 'same', 'come find me', 'i’m up high', 'catch me if you can', 'right behind you', 'lol', 'say less'],
-  bye: ['ok someone real is here, bye', 'gotta land', 'leaving you to it'],
 };
 
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (_) { return d; } };
-const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('');
-const tidy = (s, n = 18) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
-const tab = () => { try { let t = sessionStorage.getItem('slashed.tab'); if (!t) { t = Math.random().toString(36).slice(2, 6); sessionStorage.setItem('slashed.tab', t); } return t; } catch (_) { return 'x'; } };
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const r2 = (v) => Math.round(v * 100) / 100;
 const finite = (v, a, b, d = 0) => { const n = Number(v); return Number.isFinite(n) ? clamp(n, a, b) : d; };
@@ -131,78 +115,14 @@ export class SkyParty {
   constructor(fl) {
     this.fl = fl;
     this.on = false;
-    this.room = null;
     this.players = new Map();
-    const seed = (read(ME, null) || {}).seed || rand();
-    this.seed = seed;
-    const id = `${seed}:${tab()}`;
-    this.me = { id, name: tidy(myName()) || 'Guest', ink: INKS[hash(id) % INKS.length], world: null, me: true };
-    this.w = id;                          // whose sky this one flies in (their id)
+    this.me = { id: '', name: '', ink: INKS[0], world: null, me: true };
+    this.w = '';                          // whose sky this one flies in (their id)
     this.swap = false;                    // the sky has changed: the shot puts its look on at its next frame
     this.sendT = 0;
     this.k3 = null;
     this.timers = new Set();
     this.portal = import('./portal.js').catch((err) => { console.warn('[slashed] no rifts:', err); return null; });
-    this.build();
-  }
-
-  // ---- the layer: what is said, and the bar to say it
-
-  build() {
-    const L = this.fl.el;
-    const feed = (this.feed = document.createElement('div'));
-    feed.className = 'pt-feed sk-feed';
-    feed.setAttribute('aria-live', 'polite');
-    const bar = (this.bar = document.createElement('form'));
-    bar.className = 'pt-bar sk-bar';
-    bar.autocomplete = 'off'; bar.noValidate = true;
-    const touch = matchMedia('(pointer: coarse)').matches;
-    bar.innerHTML = `<input class="pt-say" type="text" maxlength="${SAY_MAX}" placeholder="${touch ? 'Say something' : 'Enter to say something'}" aria-label="Say something to the party" enterkeyhint="send" autocapitalize="sentences" autocorrect="on">`;
-    L.append(feed, bar);
-    this.say = bar.querySelector('input');
-    // A hand on the bar is not a hand on the stick (nor a shot).
-    for (const ev of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'contextmenu']) bar.addEventListener(ev, (e) => e.stopPropagation());
-    bar.addEventListener('submit', (e) => {
-      e.preventDefault();
-      const text = this.say.value.replace(/\s+/g, ' ').trim().slice(0, SAY_MAX);
-      this.say.value = '';
-      if (text) this.talk(text);
-      this.say.blur();
-    });
-    this.say.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); this.say.blur(); } e.stopPropagation(); });
-    // On a phone the bar rides up on the keyboard while it is typed in.
-    const vv = window.visualViewport;
-    const rise = () => {
-      const typing = document.activeElement === this.say, kb = vv && typing ? Math.round(innerHeight - vv.height - vv.offsetTop) : 0;
-      L.style.setProperty('--kb', `${kb > 60 ? kb : 0}px`);
-      L.classList.toggle('sk-typing', typing);
-      if (typing) { this.fl.input.fire = false; this.fl.keys.clear(); this.fl.mix(); }
-    };
-    if (vv) { vv.addEventListener('resize', rise); vv.addEventListener('scroll', rise); }
-    this.say.addEventListener('focus', () => requestAnimationFrame(rise));
-    this.say.addEventListener('blur', () => setTimeout(rise, 0));
-    // Enter, anywhere in the flight, to talk.
-    addEventListener('keydown', (e) => {
-      if (e.key !== 'Enter' || !this.on || !this.fl.on || this.fl.passing || this.fl.bailing) return;
-      if (e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
-      if (this.fl.el.classList.contains('ag-talking')) return;
-      e.preventDefault();
-      this.say.focus();
-    });
-  }
-
-  /** A line in the corner: `who` said it (null: the party itself says it). */
-  line(text, who = null) {
-    const el = document.createElement('p');
-    if (!who) { el.className = 'sys'; el.textContent = text; }
-    else {
-      el.className = who.me ? 'you' : '';
-      el.innerHTML = `<b${who.me ? '' : ` style="color: rgb(${who.ink.join(', ')})"`}>${esc(who.me ? 'You' : who.name)}</b>${esc(text)}`;
-    }
-    el.addEventListener('animationend', (e) => { if (e.animationName === 'pt-feed-out') el.remove(); });
-    this.feed.appendChild(el);
-    while (this.feed.childElementCount > 3) this.feed.firstElementChild.remove();
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) setTimeout(() => el.remove(), 6500);
   }
 
   later(sec, fn) {
@@ -210,57 +130,34 @@ export class SkyParty {
     this.timers.add(t);
   }
 
-  /** The control in the top row: Party, and once one is open, Invite (with how many fly with you). */
-  drawBtn() {
-    const b = this.fl.$.party;
-    if (!b) return;
-    let n = 0;
-    for (const p of this.players.values()) if (!p.gone) n++;
-    b.classList.toggle('on', this.on);
-    const s = b.querySelector('span'), word = this.on ? 'Invite' : 'Party';
-    if (s.textContent !== word) s.textContent = word;
-    const c = b.querySelector('b'), cn = this.on && n ? String(n) : '';
-    if (c && c.textContent !== cn) c.textContent = cn;
-    b.setAttribute('aria-label', this.on ? `Invite someone into this sky (${n} flying with you)` : 'Party: fly with other people');
-  }
-
   // ---- open, join, close
 
-  /** Open a party in this sky (or, with `join`, get into somebody else's). */
-  async open(join = null) {
+  /**
+   * In the sky with the party (together.js; none yet: one starts here). `join`: an old sky link's room, joined as the
+   * party it now belongs to.
+   */
+  open(join = null) {
+    const T = party();
+    if (!T) return;
+    if (join) T.join(join, { prefixes: [OLD_PREFIX.sky, PREFIX], w: 'sky' });
+    else if (!T.on) T.start('sky');
     if (this.on) return;
     this.on = true;
-    this.me.name = tidy(myName()) || 'Guest';
-    this.me.world = this.worldOf(this.seed);
+    this.T = T;
+    this.me.id = T.id;
     this.w = this.me.id; this.swap = true;
     this.fl.el.classList.add('party');
-    this.drawBtn();
-    const room = (this.room = new Room({
-      message: (m, from) => this.heard(m, from),
-      joined: (id, hello) => this.joined(id, hello),
-      left: (id) => this.gone(id),
-      lost: () => this.lost(),
-    }, { prefix: PREFIX, keep: KEEP }));
-    if (join) {
-      this.line('Getting into the party…');
-      try {
-        await room.join(join, { player: this.pack(this.me) });
-        if (!this.on || this.room !== room) return;
-        this.line('In. Find them in the sky');
-      } catch (_) {
-        if (this.room === room) { room.close(); this.room = null; }
-        if (!this.on) return;
-        this.line('Nobody is flying there now. Here are some bots');
-        this.botsIn();
-      }
-      return;
-    }
-    this.line('A party in your sky. Invite someone in');
-    this.later(0.9, () => this.botsIn());
-    try { this.name = await room.host(); }
-    catch (_) { if (this.room === room) { room.close(); this.room = null; } this.offline = true; }
+    T.world('sky', {
+      hear: (m, from) => this.heard(m, from),
+      change: () => this.sync(),
+      said: (p, text) => this.said(p, text),
+      near: (p) => this.near(p),
+    });
+    this.sync();
+    this.idleT = 14 + Math.random() * 10;
   }
 
+  /** The plane is down (or the party is over): the layer goes. The party goes on wherever everyone else is. */
   close() {
     if (!this.on) return;
     this.on = false;
@@ -269,63 +166,61 @@ export class SkyParty {
     if (this.fl.passing && this.fl.passing.rift) { this.fl.passing = null; this.fl.el.classList.remove('passing'); }
     for (const t of this.timers) clearTimeout(t);
     this.timers.clear();
-    if (this.room) { this.room.close(); this.room = null; }
     // Back to your own sky before anything else is drawn.
     if (this.w !== this.me.id && this.ctx) { this.w = this.me.id; this.applySky(this.ctx.S, this.ctx.F, this.ctx.K); }
     this.w = this.me.id;
     this.players.clear();
-    if (this.k3) this.hide3d();
-    this.feed.textContent = '';
-    this.say.value = ''; this.say.blur();
-    this.fl.el.classList.remove('party', 'sk-typing');
-    this.drawBtn();
+    if (this.k3) { this.hide3d(); if (this.k3.blips) for (const b of this.k3.blips) b.on = false; }
+    this.fl.el.classList.remove('party');
   }
 
   /** The flight is starting again (a fresh map): your own sky. */
   reset() { this.w = this.me.id; this.swap = true; }
 
-  /** Invite: the link to this sky (the share sheet on a phone, the clipboard on a computer). */
-  async invite() {
-    if (!this.on) return;
-    if (!this.room || !this.room.isHost || !this.name) {
-      this.line(this.offline ? 'Offline: only the bots can come' : this.room && !this.room.isHost ? 'Only whoever opened the party can invite' : 'Opening the room…');
-      return;
+  /** Invite: the party's (the link lands in the sky). */
+  invite() { if (this.T) this.T.invite(); }
+
+  // ---- who is here: the party's people in the sky
+
+  /** The party has changed: whoever is in the sky now flies here; whoever has left it fades out. */
+  sync() {
+    const T = this.T;
+    if (!this.on || !T) return;
+    if (!T.on) { this.close(); return; }
+    const me = T.person(T.id);
+    if (me) { this.me.ink = INKS[me.ink]; this.me.name = me.name; this.me.world = me.yr; }
+    const here = new Set();
+    for (const q of T.here('sky')) {
+      if (q.id === T.id) continue;
+      here.add(q.id);
+      let p = this.players.get(q.id);
+      if (p && p.gone) { this.players.delete(q.id); p = null; }
+      if (!p) {
+        if (this.players.size >= MAX) continue;
+        p = this.player({ id: q.id, name: q.name, ink: INKS[q.ink], bot: q.bot, world: q.yr });
+        if (q.bot) {
+          // (their laps: high over the rings, round the middle of the map, one wider and lower than the next)
+          const k = hash(q.id) % 3;
+          p.lap = { a: (hash(q.id + 'a') % 628) / 100, r: [54, 40, 47][k], y: [31, 37, 34][k], k: k * 1.7, v: [7.2, 6.6, 6.9][k] };
+          if (T.drives('sky')) this.later(1.2 + Math.random(), () => { if (!p.gone) T.botSay(p.id, pick(SKY.hello)); });
+        }
+        this.players.set(q.id, p);
+      } else { p.name = q.name; p.ink = INKS[q.ink]; p.world = q.yr; }
     }
-    const url = new URL('.', location.href);
-    url.searchParams.set('view', 'space');
-    if (this.fl.Y && this.fl.Y.year) url.searchParams.set('year', String(this.fl.Y.year));
-    url.searchParams.set('sky', this.name);
-    const link = url.toString();
-    try {
-      if (navigator.share && matchMedia('(pointer: coarse)').matches) { await navigator.share({ title: 'Fly with me on Slashed', url: link }); return; }
-      await navigator.clipboard.writeText(link);
-      this.line('Link copied. Whoever opens it flies in');
-    } catch (_) { this.line(link); }
+    for (const p of this.players.values()) if (!here.has(p.id)) this.remove(p.id);
   }
 
-  // ---- who is here
-
-  worldOf(seed) {
-    const Y = this.fl.Y || getYear(YEARS[0]);
-    const s = spoof(Y, seed);
-    return { type: s.type, spend: s.spend, cards: s.cards, miles: s.miles, hours: s.hours };
+  /** Someone said something: now and then, one of the bots up here has something to say back. */
+  said(p, text) {
+    const T = this.T;
+    if (!this.on || !T || p.bot || !T.drives('sky') || !text) return;
+    const bots = [];
+    for (const q of this.players.values()) if (q.bot && !q.gone) bots.push(q);
+    if (bots.length && Math.random() < 0.7) { const b = pick(bots); this.later(1 + Math.random() * 1.8, () => { if (!b.gone) T.botSay(b.id, pick(SKY.reply)); }); }
   }
 
-  /** You, as the others' devices get you: a name, a colour, a year's four totals and its type. Numbers only. */
-  pack(p) {
-    const W = p.world || {};
-    return { id: p.id, name: p.name, ink: p.ink, world: { type: W.type, spend: Math.round(W.spend || 0), cards: Math.round(W.cards || 0), miles: Math.round(W.miles || 0), hours: Math.round(W.hours || 0) } };
-  }
-
-  unpack(o) {
-    if (!o || typeof o !== 'object' || !o.id || o.id === this.me.id) return null;
-    const W = o.world || {};
-    const ink = Array.isArray(o.ink) && o.ink.length === 3 ? o.ink.map((c) => Math.round(finite(c, 0, 255, 200))) : INKS[hash(o.id) % INKS.length];
-    return this.player({
-      id: String(o.id).slice(0, 48), name: tidy(o.name) || 'Guest', ink, bot: false,
-      world: { type: TYPES[W.type] ? W.type : 'operator', spend: finite(W.spend, 0, 1e10), cards: finite(W.cards, 0, 1e6), miles: finite(W.miles, 0, 30000), hours: finite(W.hours, 0, 9000) },
-    });
-  }
+  /** Taken to someone (together.js `toPerson`): their sky, if they are in someone else's. */
+  near(q) { void q; }
 
   /** Someone in the air, as this device keeps them. */
   player(o) {
@@ -337,122 +232,26 @@ export class SkyParty {
     };
   }
 
-  add(p) {
-    if (!p || this.players.has(p.id) || this.players.size >= MAX) return;
-    // (a colour nobody else here has, where there is one)
-    const used = new Set([this.me.ink.join()]);
-    for (const q of this.players.values()) if (!q.gone) used.add(q.ink.join());
-    if (used.has(p.ink.join())) { const free = INKS.find((c) => !used.has(c.join())); if (free) p.ink = free; }
-    this.players.set(p.id, p);
-    this.drawBtn();
-  }
-
-  remove(id, sayIt = true) {
+  remove(id) {
     const p = this.players.get(id);
     if (!p || p.gone) return;
     p.gone = true;                                     // (it fades out, then goes: step)
-    if (sayIt) this.line(`${p.name} flew off`);
     // In their sky as they go: home, the way you came.
     if (this.w === id && !this.through(null)) { this.w = this.me.id; this.swap = true; }
-    this.drawBtn();
   }
 
   humans() { let n = 0; for (const p of this.players.values()) if (!p.bot && !p.gone) n++; return n; }
 
-  // ---- the room
-
-  joined(id, hello) {
-    const p = this.unpack(hello && hello.player);
-    if (!p || p.id !== id) return;
-    this.botsOut();
-    const was = this.players.get(id);
-    if (was && was.gone) this.players.delete(id);
-    if (!was || was.gone) { this.add(p); this.line(`${p.name} flew in`); }
-    const others = [this.pack(this.me)];
-    for (const q of this.players.values()) if (!q.bot && !q.gone && q.id !== id) others.push(this.pack(q));
-    this.room.to(id, { t: 'who', from: this.me.id, players: others });
-    this.room.send({ t: 'in', from: this.me.id, player: this.pack(p) }, id);
-  }
-
-  gone(id) {
-    this.remove(id);
-    if (this.room && this.room.isHost) this.room.send({ t: 'out', from: this.me.id, id });
-    if (!this.humans()) this.later(4, () => { if (!this.humans()) this.botsIn(); });
-  }
-
-  lost() {
-    this.line('The party has ended');
-    if (this.room) { this.room.close(); this.room = null; }
-    for (const p of this.players.values()) if (!p.bot) this.remove(p.id, false);
-    this.later(2, () => this.botsIn());
-  }
-
+  /** Where someone in the sky is (and in whose sky), eight times a second. */
   heard(m, from) {
-    if (!this.on || !m || typeof m !== 'object') return;
-    if (m.t === 'who' && Array.isArray(m.players)) { this.botsOut(); for (const o of m.players.slice(0, MAX)) this.add(this.unpack(o)); return; }
-    if (m.t === 'in') { this.botsOut(); const p = this.unpack(m.player); if (p && !this.players.has(p.id)) { this.add(p); this.line(`${p.name} flew in`); } return; }
-    if (m.t === 'out') { this.remove(String(m.id || '')); return; }
-    const p = this.players.get(String(from || m.from || ''));
-    if (!p || p.bot || p.gone) return;
-    if (m.t === 'at' && Array.isArray(m.p) && Array.isArray(m.a)) {
-      const A = p.at;
-      A.p.set(finite(m.p[0], -400, 400), finite(m.p[1], -50, 200), finite(m.p[2], -400, 400));
-      A.psi = finite(m.a[0], -10, 10); A.th = finite(m.a[1], -2, 2); A.ph = finite(m.a[2], -3, 3); A.s = finite(m.s, 0, 40);
-      A.t = performance.now(); A.ok = true;
-      p.w = String(m.w || '').slice(0, 48);
-      return;
-    }
-    if (m.t === 'say' && typeof m.text === 'string') { const text = m.text.replace(/\s+/g, ' ').trim().slice(0, SAY_MAX); if (text) this.line(text, p); }
-  }
-
-  talk(text) {
-    if (!this.on) return;
-    this.line(text, this.me);
-    if (this.room) this.room.send({ t: 'say', relay: true, from: this.me.id, text });
-    // (a bot has something to say back, now and then)
-    const bots = [];
-    for (const p of this.players.values()) if (p.bot && !p.gone) bots.push(p);
-    if (bots.length && Math.random() < 0.85) { const b = pick(bots); this.later(1 + Math.random() * 1.8, () => { if (!b.gone) this.line(pick(SKY.reply), b); }); }
-  }
-
-  // ---- bots (only while nobody real is here)
-
-  botsIn() {
-    if (!this.on || this.humans()) return;
-    for (const p of this.players.values()) if (p.bot && !p.gone) return;
-    let people = [];
-    try { people = crowd.online().filter((q) => !q.busy); } catch (_) { /* the crowd is optional */ }
-    const names = people.length >= 2 ? people.slice(0, 6).map((q) => q.name) : ['Basis Point', 'Net Thirty', 'Dry Powder'];
-    const a = hash(this.seed) % names.length, b = (a + 1 + (hash(this.seed + 'b') % (names.length - 1))) % names.length;
-    [names[a], names[b]].forEach((name, i) => {
-      const id = `bot:${hash(name)}`;
-      this.players.delete(id);
-      const p = this.player({ id, name: tidy(name), ink: INKS[hash(id) % INKS.length], bot: true, world: this.worldOf(id) });
-      // (their laps: high over the rings, round the middle of the map, one wider and lower than the other)
-      p.lap = { a: i ? 2.4 : 0.3, r: i ? 40 : 54, y: i ? 37 : 31, k: i * 1.7, v: i ? 6.6 : 7.2 };
-      this.later(i * 1.6, () => {
-        if (this.humans()) return;
-        this.add(p);
-        this.later(1.2 + Math.random(), () => { if (!p.gone) this.line(pick(SKY.hello), p); });
-      });
-    });
-    // Now and then, something to say.
-    const idle = () => {
-      const bots = [];
-      for (const p of this.players.values()) if (p.bot && !p.gone) bots.push(p);
-      if (!bots.length) return;
-      this.line(pick(SKY.idle), pick(bots));
-      this.later(28 + Math.random() * 30, idle);
-    };
-    this.later(14 + Math.random() * 10, idle);
-  }
-
-  botsOut() {
-    let said = false;
-    for (const p of this.players.values()) if (p.bot && !p.gone) {
-      if (!said) { this.line(pick(SKY.bye), p); said = true; }
-      this.remove(p.id, false);
-    }
+    if (!this.on || !m || typeof m !== 'object' || m.t !== 'at') return;
+    const p = this.players.get(String(from || ''));
+    if (!p || p.bot || p.gone || !Array.isArray(m.p) || !Array.isArray(m.a)) return;
+    const A = p.at;
+    A.p.set(finite(m.p[0], -400, 400), finite(m.p[1], -50, 200), finite(m.p[2], -400, 400));
+    A.psi = finite(m.a[0], -10, 10); A.th = finite(m.a[1], -2, 2); A.ph = finite(m.a[2], -3, 3); A.s = finite(m.s, 0, 40);
+    A.t = performance.now(); A.ok = true;
+    p.w = typeof m.w === 'string' ? m.w.slice(0, 48) : '';
   }
 
   /** A bot's lap: high over the rings, round the middle of the map, easing off while someone is close behind. */
@@ -582,11 +381,19 @@ export class SkyParty {
     if (this.swap) this.applySky(S, F, K);
     const out = !!(H.passing && H.passing());
 
-    // ---- where you are, for the others
+    // ---- where you are, for the others in the sky (only while there is someone real to see it)
     this.sendT -= dt;
-    if (this.room && this.sendT <= 0) {
+    if (this.sendT <= 0 && this.humans()) {
       this.sendT = BEAT;
-      this.room.send({ t: 'at', relay: true, from: this.me.id, w: this.w, p: [r2(F.p.x), r2(F.p.y), r2(F.p.z)], a: [r2(F.psi), r2(F.th), r2(F.ph)], s: r2(F.speed) });
+      const M = this.atMsg || (this.atMsg = { t: 'at', w: '', p: [0, 0, 0], a: [0, 0, 0], s: 0 });
+      M.w = this.w; M.p[0] = r2(F.p.x); M.p[1] = r2(F.p.y); M.p[2] = r2(F.p.z); M.a[0] = r2(F.psi); M.a[1] = r2(F.th); M.a[2] = r2(F.ph); M.s = r2(F.speed);
+      this.T.send('sky', M);
+    }
+    // ---- now and then, one of the bots says something (from whichever device runs the sky)
+    this.idleT -= dt;
+    if (this.idleT <= 0) {
+      this.idleT = 28 + Math.random() * 30;
+      if (this.T.drives('sky')) { let b = null; for (const p of this.players.values()) if (p.bot && !p.gone && (!b || Math.random() < 0.5)) b = p; if (b) this.T.botSay(b.id, pick(SKY.idle)); }
     }
 
     // ---- everyone else in this sky: eased after where they last said they were (and a little ahead of it)
@@ -626,11 +433,22 @@ export class SkyParty {
       if (t - freed[best] < 2.4) k3.smoke.reset(best);                 // (what the last one in it left has to go)
       slots[best] = p; p.slot = best;
     }
-    for (const p of this.players.values()) if (p.gone && p.u === 0) { this.players.delete(p.id); this.drawBtn(); }
+    for (const p of this.players.values()) if (p.gone && p.u === 0) this.players.delete(p.id);
     const W_ = S.w_ || innerWidth, H_ = S.h_ || innerHeight, f = H_ / 2 / Math.tan(THREE.MathUtils.degToRad(S.camera.fov) / 2);
     const todo = k3.todo;
     todo.length = 0;
     for (let j = 0; j < MAX; j++) this.fly(k3, k3.flyers[j], j, slots[j], S, F, H, t, fog, out, dt);
+    // ---- on the flight's compass: a point in their ink for each of them (flight.js hud.blips; written in place)
+    const B = k3.blips || (k3.blips = Array.from({ length: MAX }, () => ({ x: 0, z: 0, css: '', on: false })));
+    if (H.blips !== B) H.blips = B;
+    for (let j = 0; j < MAX; j++) {
+      const p = slots[j], b = B[j];
+      b.on = !!(p && p.u > 0.3 && p.show.ok);
+      if (!b.on) continue;
+      b.x = p.show.p.x; b.z = p.show.p.z;
+      if (p.css == null || p.cssOf !== p.ink) { p.cssOf = p.ink; p.css = `rgb(${p.ink[0]}, ${p.ink[1]}, ${p.ink[2]})`; }
+      b.css = p.css;
+    }
 
     // ---- the way home, while in somebody else's sky
     const HR = k3.homeRift, L = k3.home;
@@ -772,8 +590,8 @@ export class SkyParty {
       fl.keys.clear(); fl.steer = null; fl.$.stick.classList.remove('on');
       fl.mix();
       if (fl.chatClose) { const c = fl.chatClose; fl.chatClose = null; c(); }
-      fl.$.msg.classList.remove('on');
-      this.say.blur();
+      if (fl.$.msg) fl.$.msg.classList.remove('on');
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       fl.el.classList.add('passing');
       fl.hud.sound('ring');
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -784,7 +602,7 @@ export class SkyParty {
         if (fl.passing && fl.passing.rift) { fl.passing = null; fl.el.classList.remove('passing'); fl.mix(); }
         const who = p ? this.players.get(p.id) : null;
         fl.hud.say(p ? `${first(p.name)}’s sky` : 'Your sky', 2.4);
-        if (who && who.bot && !who.gone) this.later(1.4, () => this.line(pick(SKY.in), who));
+        if (who && who.bot && !who.gone && this.T && this.T.drives('sky')) this.later(1.4, () => this.T.botSay(who.id, pick(SKY.in)));
       };
     });
     return true;
