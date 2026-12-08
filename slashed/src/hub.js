@@ -9,8 +9,11 @@
 //
 // It is one page, and it stays one page. Picking a month opens that month where
 // it was picked: under the row of months the hero turns into it, and under the
-// year's bars it unfolds beneath them. Nothing is swapped for another screen and
+// year's chart it unfolds beneath it. Nothing is swapped for another screen and
 // nothing has to be gone back from: the same tap, or the year, folds it away.
+//
+// The year's chart (yearchart.js) can be changed where it stands: another figure,
+// by the day, the week, the month or the quarter, against the year before.
 //
 // It follows the house rules: type is the graphic, nothing gets a box, one
 // gold accent. The page is dark; the only light is the dunes behind the hero.
@@ -21,6 +24,7 @@ import { chapters, chapterCards, tiltCards, typeLine, typeCard, caseItems } from
 import { savedGames, partyCard, partySpec } from './party.js';
 import { CHAPTER_MARK, TYPE_MARK } from './marks.js';
 import { Dunes } from './dunes.js';
+import { YearChart, yearChartHtml } from './yearchart.js';
 
 // Games played on this device: on a 3D stage they are a shelf of cased cards like the chapters (every game kept, 12
 // at most: party.js); without one, the latest few stand on the page as cards and the rest come up when asked for.
@@ -188,7 +192,6 @@ function shelfHtml(key, label, d) {
 /** The year view. Pure: returns HTML, touches no DOM. */
 export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
   const list = chapters(Y);
-  const peak = Math.max(1, Y.spendM[Y.peakMonth]);
   const own = Y.type;
   const others = TYPE_IDS.filter((id) => id !== own);
   // Each group is a part (`data-part`): the page's ask (lens.js) moves them about as one, and without it they are
@@ -223,12 +226,7 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
 
     <div class="part" data-part="months">
     ${sec('Month by month')}
-    <div class="chart year" role="group" aria-label="Monthly spend" data-rv>
-      ${Y.spendM.map((v, m) => `
-        <button data-act="month" data-m="${m}" class="${m === Y.peakMonth ? 'pk' : ''}" style="--i:${m}" aria-expanded="false" aria-label="${MONTHS_LONG[m]}: ${usd(v)}">
-          <i style="--h:${(v / peak).toFixed(3)}"></i><span>${MONTHS[m][0]}</span>
-        </button>`).join('')}
-    </div>
+    ${yearChartHtml()}
     <div class="shift" data-home="chart" data-rv>
       <p class="caption lay" data-p>${MONTHS_LONG[Y.peakMonth]} ran hottest: ${usdShort(Y.spendM[Y.peakMonth])}.</p>
     </div>
@@ -296,6 +294,7 @@ export class Hub {
     // change of one for the other that is still under way.
     const home = (key) => ({ key, month: null, el: null, rest: null, panel: null, run: null, out: null, next: null });
     this.homes = { top: home('top'), chart: home('chart') };
+    this.chart = new YearChart(this);   // the year's chart, and what it shows (kept from one drawing of the page to the next)
     this.counts = new Map();         // figures on their way to a value
 
     root.innerHTML = `
@@ -660,7 +659,7 @@ export class Hub {
     } else this.rewrite(H, this.Y.month(m));
   }
 
-  /** Which month each place shows: the row of months, and the year's bars. */
+  /** Which month each place shows: the row of months, and the year's chart. */
   mark(moved = null) {
     const top = this.homes.top.month, ch = this.homes.chart.month;
     let on = null;
@@ -678,14 +677,7 @@ export class Hub {
       else if (l < 22) to = on.offsetLeft - 22;
       if (to !== null) row.scrollTo({ left: Math.max(0, to), behavior: this.reduced ? 'auto' : 'smooth' });
     }
-    const chart = this.body.querySelector('.chart.year');
-    if (!chart) return;
-    chart.classList.toggle('open', ch !== null);
-    for (const b of chart.children) {
-      const is = Number(b.dataset.m) === ch;
-      b.classList.toggle('on', is);
-      b.setAttribute('aria-expanded', String(is));
-    }
+    this.chart.opened(ch, moved !== null);
   }
 
   /** A month's panel, filled in. `live`: it is about to arrive (its figure counts up and its days grow as it does). */
@@ -872,7 +864,8 @@ export class Hub {
 
   /** The keys were on something that has just left the page: they go to what opened it. */
   focusBack(H, m) {
-    const b = (H.key === 'top' ? this.monthsEl : this.body.querySelector('.chart.year')).querySelector(`[data-m="${m}"]`);
+    if (H.key === 'chart') { this.chart.focus(m); return; }
+    const b = this.monthsEl.querySelector(`[data-m="${m}"]`);
     if (b) b.focus({ preventScroll: true });
   }
 
@@ -1048,6 +1041,7 @@ export class Hub {
       H.month = null;
       if (m !== null) this.place(H, m);
     }
+    this.chart.mount(this.body.querySelector('[data-part="months"]'), this.homes.chart.rest, still);
     this.mark();
     this.watch();
     this.dress();

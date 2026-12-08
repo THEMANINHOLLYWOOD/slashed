@@ -1,9 +1,9 @@
 // Slashed — anything in the year, by the day, the week, the month or the quarter.
 //
-// The overview's ask (lens.js) can follow one figure through the year: "track cards", "spend abroad by month",
-// "Japan over the year", "spend week by week". Each series here is read from the year the page already has (nothing
-// is estimated or made up), at whichever timescale that figure really has, with the same for the year before where
-// there was one, and the words the page uses for it. The answer's chart (timechart.js) draws whichever is asked for.
+// The overview's chart (yearchart.js) follows one figure through the year, picked on it or asked for by the page's
+// ask (lens.js): "track cards", "spend abroad by month", "Japan over the year", "spend week by week". Each series here
+// is read from the year the page already has (nothing is estimated or made up), at whichever timescale that figure
+// really has, with the same for the year before where there was one, and the words the page uses for it.
 //
 //   series(Y, id, name, scale)
 //     →  { id, name, title, unit, chapter, sums, noun, scale, scales[], values[], prev[] | null, periods[], cap(i), total }
@@ -17,7 +17,7 @@
 //   SERIES_ASKS(Y)   →  a few asks of this kind, for the suggestions under the box
 //   SCALES, BY       →  the timescales, finest first; and how each is said ("week by week")
 //
-// Removable with lens.js: nothing else uses this file.
+// Used by the overview's chart (yearchart.js) and its ask (lens.js).
 
 import { YEARS, getYear, MONTHS, MONTHS_LONG } from './data.js';
 

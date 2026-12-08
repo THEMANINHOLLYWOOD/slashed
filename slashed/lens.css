@@ -156,64 +156,11 @@
 /* The chart that answers sits close under the answer; on a low window it gives up some height (lens.js sets it). */
 .part.lz-near > .sec:first-child { margin-top: 40px; }
 
-/* What it shows, as the section's own line: the figure picked stands after the slash, in the light; the others wait
-   in the page's quiet grey, and the line runs on sideways under the edge where there are more (every country paid).
-   It reaches the edges of the screen so it can be drawn along, and the first figure sits where a title would. */
-.sec .lz-what {
-  position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 22px;
-  margin: -14px calc(var(--pad) * -1); padding: 14px var(--pad) 14px calc(var(--pad) + 15px);
-  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
-  /* The edges fade deeper as there is more of the line under them (lens.js sets --fl and --fr as it is drawn along). */
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fl, calc(var(--pad) - 6px)), #000 calc(100% - var(--fr, 48px)), transparent);
-          mask-image: linear-gradient(90deg, transparent, #000 var(--fl, calc(var(--pad) - 6px)), #000 calc(100% - var(--fr, 48px)), transparent);
-}
-.sec .lz-what::-webkit-scrollbar { display: none; }
-.sec .lz-what ~ i:empty { display: none; }
-.lz-what button {
-  flex: none; padding: 0; white-space: nowrap; font: inherit; letter-spacing: inherit; text-transform: inherit;
-  color: var(--ink-3); transition: color .45s var(--ease);
-}
-.lz-what button.on { color: var(--ink); }
-.lz-what .lz-slash { position: absolute; left: 0; top: 14px; font-weight: inherit; color: var(--ink); opacity: .6; pointer-events: none; transition: translate .62s var(--ease-io); }
-
-.lz-time { position: relative; }
-/* The strokes: drawn on a canvas the size and place of the page's own bars (hub.css .chart), so one turns into the other. */
-.lz-plot {
-  position: relative; height: 168px; padding: 0 var(--pad); font: 500 9.5px/1 var(--mono);
-  touch-action: pan-y; outline: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
-  transition: height .7s var(--ease-io);
-}
-.lz-plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-.lz-plot:focus-visible { outline: 1px solid rgba(245, 239, 226, .22); outline-offset: 10px; border-radius: 2px; }
-/* A stroke read out: when, how much, and the year before, over it. */
-.lz-read {
-  position: absolute; left: 0; top: 0; margin: 0; white-space: nowrap; pointer-events: none;
-  font: 500 10px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink);
-  opacity: 0; transition: opacity .25s var(--ease);
-}
-.lz-read.on { opacity: 1; }
-.lz-read b { font-weight: inherit; color: var(--ink-2); margin-right: .9em; }
-.lz-read em { font-style: normal; color: var(--ink-3); margin-left: .9em; }
-
-/* Its timescales, under it: the one it is at lit, with a hairline under it that glides to the next; those the figure
-   is not kept at stay dim. The year before, on the right. The row opens out of nothing as the answer comes. */
-.lz-when-box { display: grid; grid-template-rows: 0fr; opacity: 0; transition: grid-template-rows .7s var(--ease-io), opacity .4s var(--ease); }
-.lz-when-box.on { grid-template-rows: 1fr; opacity: 1; transition-delay: 0s, .18s; }
-.lz-when { position: relative; min-height: 0; overflow: hidden; display: flex; align-items: baseline; gap: 18px; padding: 4px var(--pad) 0; }
-.lz-when button {
-  flex: none; padding: 12px 0 10px; font: 500 10.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
-  color: var(--ink-3); transition: color .45s var(--ease), opacity .45s var(--ease);
-}
-.lz-when button.on { color: var(--ink); }
-.lz-when button[aria-disabled="true"] { opacity: .35; }
-.lz-when .lz-vs { margin-left: auto; }
-.lz-when .lz-line { position: absolute; left: 0; bottom: 5px; width: 0; height: 1px; background: var(--ink); opacity: .7; pointer-events: none; transition: translate .62s var(--ease-io), width .62s var(--ease-io); }
-
 /* ------------------------------------------------------------------ the page's own pictures, large */
 
-/* What lens.js puts away is away: the chart and its caption set their own display, which the hidden attribute
-   alone does not beat. */
-#hub [data-part][hidden], #hub [data-part] > .chart.year[hidden], #hub [data-part] > .shift[hidden], #hub .lens-pic[hidden], #hub .lz-time[hidden], #hub .lz-what[hidden], #hub .lz-when .lz-vs[hidden] { display: none !important; }
+/* What lens.js puts away is away: the parts and the chart's caption set their own display, which the hidden
+   attribute alone does not beat. */
+#hub [data-part][hidden], #hub [data-part] > .shift[hidden], #hub .lens-pic[hidden] { display: none !important; }
 .lens-pic { padding: 0 var(--pad); }
 .lens-pic .caption { margin-left: 0; margin-right: 0; }
 
@@ -268,20 +215,14 @@
 @keyframes lz-draw { from { scale: 0 1; } }
 @keyframes lz-grow { from { scale: 1 0; } }
 
-@media (min-width: 700px) { .lz-cols, .lz-plot { height: 200px; } }
+@media (min-width: 700px) { .lz-cols { height: 200px; } }
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
   .hero h2.lz-fig[data-len="m"] { font-size: calc(clamp(120px, 11.5vw, 172px) * .72); }
   .hero h2.lz-fig[data-len="l"] { font-size: calc(clamp(120px, 11.5vw, 172px) * .56); }
   .hero h2.lz-fig b { font-size: max(30px, .24em); max-width: 15em; }
   .hero-line { font-size: 17px; max-width: 44ch; }
-  .lz-cols, .lz-plot { height: 260px; }
-  .lz-cols button, .lz-plot { font-size: 11px; }
-  .lz-when button, .lz-read { font-size: 11px; }
-  /* A wide screen has room on the section's line: the timescales stand at its right end, the figures run up to them. */
-  .lz-when-box { position: absolute; right: 0; top: -56px; grid-template-rows: 1fr; }
-  .lz-when .lz-vs { margin-left: 14px; }
-  .sec .lz-what { margin-right: calc(440px - var(--pad)); }
-  .part.lz-near [data-home="chart"] .caption { max-width: 62ch; }
+  .lz-cols { height: 260px; }
+  .lz-cols button { font-size: 11px; }
   .lz-rows, .lz-pairs { display: grid; grid-template-columns: 1fr 1fr; column-gap: 56px; }
   .dock-ways { padding-left: 24px; padding-right: 24px; }
 }
@@ -290,12 +231,11 @@
   .lz-cols button:hover i { background: rgba(245, 239, 226, .5); }
   .lz-cols button.pk:hover i { background: var(--gold-hi); }
   .lz-row:hover .lz-l { color: var(--ink); }
-  .lz-what button:not(.on):hover, .lz-when button:not(.on):not([aria-disabled="true"]):hover { color: var(--ink-2); }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .dock-veil > i { transition: opacity .2s; }
   .dock-place, .dock-places > i, .dock.asking .dock-place, .dock.asking .dock-places > i { transition: opacity .2s !important; translate: none !important; filter: none !important; }
-  .dock-text i, .dock-bar > .dock-ask, .dock-bar.asking > .dock-ask, .dock-btn svg, .dock-btn .dk-x, .hero-line, .lz-what .lz-slash, .lz-when .lz-line, .lz-when-box, .lz-plot { transition: none !important; }
+  .dock-text i, .dock-bar > .dock-ask, .dock-bar.asking > .dock-ask, .dock-btn svg, .dock-btn .dk-x, .hero-line { transition: none !important; }
   .dock-way.lg.lg-pill, .lens-pic.lz-in *, .lz-dot, .lz-caret { animation: none !important; }
 }

@@ -13,7 +13,8 @@
 //   · interrupted, it carries on from wherever everything stands at that instant.
 //
 // A pointer along it reads any stroke out above it (when, how much, the year before), a finger drawn across it does
-// the same, a tap keeps one read out, and so do the arrow keys (it is a slider to a screen reader).
+// the same, a tap keeps one read out, and so do the arrow keys (it is a slider to a screen reader). One stroke can
+// stand open (a month opened under the chart): it is lit and the others step back for it.
 //
 //   const c = new TimeChart(box)
 //   c.show(state, { live, done })
@@ -21,8 +22,12 @@
 //               focus (a stroke to read out, or -1), labels[{ c, a, b, text }], head (room kept over the tallest, px),
 //               name, read(i) → { when, value, was } }
 //      `done` runs once it has settled.
+//   c.open(i, live)      the stroke that stands open (-1: none)
+//   c.onTap = (i) => …   a tap or a click on stroke i, or Enter on it: true if it was answered (else it is kept read out)
+//   c.onPin = (i) => …   the stroke kept read out has changed (-1: none)
+//   c.destroy()          it is off the page for good
 //
-// Removable with lens.js: nothing else uses this file.
+// Used by the overview's chart (yearchart.js), which the page's ask borrows (lens.js).
 
 import { esc } from './util.js';
 
@@ -86,7 +91,7 @@ export class TimeChart {
     this.cv = document.createElement('canvas');
     this.cv.setAttribute('aria-hidden', 'true');
     this.tip = document.createElement('p');
-    this.tip.className = 'lz-read';
+    this.tip.className = 'yc-read';
     this.tip.setAttribute('aria-hidden', 'true');
     box.append(this.cv, this.tip);
     this.ctx = this.cv.getContext('2d');
@@ -96,6 +101,9 @@ export class TimeChart {
     this.axisWas = null;     // …and the ones they replaced, fading
     this.sel = -1;           // the stroke read out
     this.pinned = false;     // kept read out (a tap, a click, the keys), not just under the pointer
+    this.op = { a: -1, b: -1, t0: -1e5, d0: 0 };   // the stroke standing open, and the one that was, as it changes
+    this.onTap = null;
+    this.onPin = null;
     this.touch = null;
     this.raf = 0;
     this.done = null;
@@ -107,6 +115,13 @@ export class TimeChart {
       this.ro.observe(box);
     }
     this.bind();
+  }
+
+  destroy() {
+    if (this.ro) this.ro.disconnect();
+    if (this.raf) cancelAnimationFrame(this.raf);
+    this.raf = 0;
+    this.done = null;
   }
 
   /** Its size, its padding, its type and its colours, as the stylesheet has them now. */
@@ -189,6 +204,20 @@ export class TimeChart {
     this.kick();
   }
 
+  /** The stroke standing open (-1: none): it lights, and the others step back for it; or, `live` false, at once. */
+  open(i, live = true) {
+    const O = this.op;
+    if (i === O.b) return;
+    const t = performance.now();
+    this.op = { a: O.b, b: i, t0: live && this.main ? t : t - 1e5, d0: this.openAt(t).dim };
+    this.kick();
+  }
+  /** How far the open stroke has lit, the one before it gone out, and the rest stepped back, at time `t`. */
+  openAt(t) {
+    const O = this.op, k = EASE(clamp01((t - O.t0) / 520));
+    return { a: O.a, b: O.b, wa: O.a >= 0 && O.a !== O.b ? 1 - k : 0, wb: O.b >= 0 ? k : 0, dim: lerp(O.d0, O.b >= 0 ? 1 : 0, k) };
+  }
+
   /** The labels under the strokes: the same ones relight; others cross over. */
   axisTo(st, t, live) {
     const L = st.labels, lit = this.litOf(st), A = this.axis;
@@ -233,7 +262,7 @@ export class TimeChart {
   busy(t) {
     const L = this.main;
     if (!L) return false;
-    return this.ghosts.length > 0 || !!this.axisWas || t < L.t0 + L.wait + L.stag + DUR || (!!this.axis && t < this.axis.t0 + DUR);
+    return this.ghosts.length > 0 || !!this.axisWas || t < L.t0 + L.wait + L.stag + DUR || (!!this.axis && t < this.axis.t0 + DUR) || t < this.op.t0 + 520;
   }
 
   draw(t = performance.now()) {
@@ -242,15 +271,15 @@ export class TimeChart {
     const { ctx, W, H, dpr } = this;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
-    const cur = this.at(L, t);
+    const cur = this.at(L, t), op = this.openAt(t);
     // The page's bars: they stand on a line 12px over their labels, and the tallest reaches the top less `head`.
     const geo = { x0: this.padL, iw: W - this.padL - this.padR, base: H - this.fs - 12, full: H - 22 - cur.head };
     for (const G of this.ghosts) {
       const k = clamp01((t - G.t0) / FADE), e = EASE(k);
-      this.paint(G.c, G.h.map((v, i) => lerp(v, G.hTo[i], e)), G.g, G.p, G.ga, G.a0 * (1 - e), geo, -1);
+      this.paint(G.c, G.h.map((v, i) => lerp(v, G.hTo[i], e)), G.g, G.p, G.ga, G.a0 * (1 - e), geo, -1, null);
     }
-    this.paint(L.c, cur.h, cur.g, cur.p, cur.ga, cur.a, geo, this.sel);
-    this.paintAxis(t, geo);
+    this.paint(L.c, cur.h, cur.g, cur.p, cur.ga, cur.a, geo, this.sel, op);
+    this.paintAxis(t, geo, op);
     // The stroke read out: a hairline from its top up to the words over it.
     if (this.sel >= 0 && this.sel < L.n && this.tip.classList.contains('on')) {
       const x = Math.round(geo.x0 + L.c[this.sel] * geo.iw) + 0.5, top = geo.base - Math.max(2, cur.h[this.sel] * geo.full) - 6;
@@ -266,10 +295,11 @@ export class TimeChart {
     }
   }
 
-  /** One set of strokes, with the year before behind them. */
-  paint(c, h, g, p, ga, alpha, geo, sel) {
+  /** One set of strokes, with the year before behind them; `op`, the one standing open, lit, and the rest stepped back. */
+  paint(c, h, g, p, ga, alpha, geo, sel, op) {
     if (alpha <= 0.002) return;
     const { ctx } = this, n = c.length, { x0, iw, base, full } = geo;
+    const ow = (i) => (!op ? 0 : i === op.b ? op.wb : i === op.a ? op.wa : 0), back = op ? 1 - 0.45 * op.dim : 1;
     const sp = iw / n;
     const w = n <= 12 ? 3 : n <= 60 ? Math.max(1.5, Math.min(3, sp * 0.42)) : Math.max(0.8, Math.min(2, sp * 0.62));
     const r = Math.min(w / 2, 1.5);
@@ -277,12 +307,12 @@ export class TimeChart {
     // The year before: a fainter stroke just behind each where there is room, else a faint line through its tops.
     if (g && ga > 0.002) {
       if (sp >= 12) {
-        ctx.fillStyle = css(this.col.was, alpha * ga);
+        ctx.fillStyle = css(this.col.was, alpha * ga * back);
         ctx.beginPath();
         for (let i = 0; i < n; i++) { const hp = Math.max(2, g[i] * full); bar(x0 + c[i] * iw - 5.5 - w / 2, base - hp, w, hp); }
         ctx.fill();
       } else {
-        ctx.strokeStyle = css(this.col.line, alpha * ga);
+        ctx.strokeStyle = css(this.col.line, alpha * ga * back);
         ctx.lineWidth = 1;
         ctx.lineJoin = 'round';
         ctx.beginPath();
@@ -291,34 +321,35 @@ export class TimeChart {
       }
     }
     // Plain strokes together; the lit ones (the highest, the one read out) one by one over them.
-    ctx.fillStyle = css(this.col.bar, alpha);
+    ctx.fillStyle = css(this.col.bar, alpha * back);
     ctx.beginPath();
     const lit = [];
     for (let i = 0; i < n; i++) {
-      if (p[i] > 0.002 || i === sel) { lit.push(i); continue; }
+      if (p[i] > 0.002 || i === sel || ow(i) > 0.002) { lit.push(i); continue; }
       const hp = Math.max(2, h[i] * full);
       bar(x0 + c[i] * iw - w / 2, base - hp, w, hp);
     }
     ctx.fill();
     for (const i of lit) {
-      const hp = Math.max(2, h[i] * full);
-      ctx.fillStyle = css(i === sel ? this.col.ink : mix(this.col.bar, this.col.gold, p[i]), alpha);
+      const hp = Math.max(2, h[i] * full), o = i === sel ? 1 : ow(i);
+      ctx.fillStyle = css(mix(mix(this.col.bar, this.col.gold, p[i]), this.col.ink, o), alpha * lerp(back, 1, o));
       ctx.beginPath();
       bar(x0 + c[i] * iw - w / 2, base - hp, w, hp);
       ctx.fill();
     }
   }
 
-  paintAxis(t, geo) {
+  paintAxis(t, geo, op) {
     const { ctx } = this;
     ctx.font = this.font;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     const y = this.H - this.fs / 2;
-    const L = this.main, selC = this.sel >= 0 && L && this.sel < L.n ? L.c[this.sel] : -1;
+    const L = this.main, at = (i) => (i >= 0 && L && i < L.n ? L.c[i] : -1), selC = at(this.sel), oa = at(op.a), ob = at(op.b);
+    const back = 1 - 0.45 * op.dim;
     const one = (A, w, a) => A.L.forEach((x, i) => {
-      const on = selC >= x.a && selC < x.b;
-      ctx.fillStyle = css(on ? this.col.ink : mix(this.col.ink3, this.col.gold, w[i]), a);
+      const has = (c) => c >= x.a && c < x.b, o = has(selC) ? 1 : has(ob) ? op.wb : has(oa) ? op.wa : 0;
+      ctx.fillStyle = css(mix(mix(this.col.ink3, this.col.gold, w[i]), this.col.ink, o), a * lerp(back, 1, o));
       ctx.fillText(x.text, geo.x0 + x.c * geo.iw, y);
     });
     if (this.axisWas) { const W = this.axisWas, k = clamp01((t - W.t0) / FADE); one(W, W.w, W.a0 * (1 - k)); }
@@ -342,6 +373,20 @@ export class TimeChart {
     this.aria();
     this.place();
     this.kick();
+  }
+
+  /** Keep stroke `i` read out (-1: let it go), and say so to whoever is following. */
+  pin(i) {
+    const was = this.pinned ? this.sel : -1;
+    this.pinned = i >= 0;
+    this.select(i);
+    if (i !== was && this.onPin) this.onPin(i);
+  }
+  /** A tap on a stroke: whoever holds the chart may answer it; if not, the stroke is kept read out, or let go. */
+  tapped(i, touch) {
+    if (i < 0) return;
+    if (this.onTap && this.onTap(i)) return;
+    if (this.pinned && this.sel === i) { this.pinned = false; if (touch) this.select(-1); if (this.onPin) this.onPin(-1); } else this.pin(i);
   }
 
   /** The words over the stroke read out, centred on it and kept on the page. */
@@ -375,19 +420,15 @@ export class TimeChart {
       if (!T || T.id !== e.pointerId) return;
       const dx = Math.abs(e.clientX - T.x);
       if (!T.scrub && dx > 8 && dx > Math.abs(e.clientY - T.y)) T.scrub = true;
-      if (T.scrub) { this.pinned = true; this.select(this.under(e.clientX)); }
+      if (T.scrub) this.pin(this.under(e.clientX));
     });
     B.addEventListener('pointerup', (e) => {
       const i = this.under(e.clientX);
-      if (e.pointerType === 'mouse') {
-        if (this.pinned && this.sel === i) this.pinned = false;
-        else { this.pinned = true; this.select(i); }
-        return;
-      }
+      if (e.pointerType === 'mouse') { if (e.button === 0) this.tapped(i, false); return; }
       const T = this.touch;
       this.touch = null;
       if (!T || T.scrub) return;
-      if (this.pinned && this.sel === i) { this.pinned = false; this.select(-1); } else { this.pinned = true; this.select(i); }
+      this.tapped(i, true);
     });
     B.addEventListener('pointercancel', () => { this.touch = null; });
     B.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !this.pinned) this.select(-1); });
@@ -397,10 +438,17 @@ export class TimeChart {
       const n = L.n, k = e.key, step = Math.max(1, Math.round(n / 12));
       if (k === 'Escape') {
         if (this.sel < 0) return;
-        this.pinned = false;
-        this.select(-1);
+        this.pin(-1);
         e.preventDefault();
         e.stopPropagation();
+        return;
+      }
+      if (k === 'Enter' || k === ' ') {
+        e.preventDefault();
+        // Nothing read out yet: the highest is, first (the arrows start from it too). Then Enter is a tap on it.
+        if (this.sel < 0) { this.pin(Math.max(0, L.st.pk)); return; }
+        if (this.onTap && this.onTap(this.sel)) return;
+        if (!this.pinned) this.pin(this.sel);
         return;
       }
       let i = this.sel < 0 ? Math.max(0, L.st.pk) : this.sel;
@@ -412,8 +460,7 @@ export class TimeChart {
       else if (k === 'End') i = n - 1;
       else return;
       e.preventDefault();
-      this.pinned = true;
-      this.select(Math.max(0, Math.min(n - 1, i)));
+      this.pin(Math.max(0, Math.min(n - 1, i)));
     });
   }
 }

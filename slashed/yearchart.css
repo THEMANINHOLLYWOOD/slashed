@@ -1,0 +1,72 @@
+/* Slashed — the overview's chart (src/yearchart.js): one figure along the year, changed where it stands. */
+
+/* What it shows, as the section's own line: the figure picked stands after the slash, in the light; the others wait
+   in the page's quiet grey, and the line runs on sideways under the edge where there are more (every country paid).
+   It reaches the edges of the screen so it can be drawn along, and the first figure sits where a title would. */
+.sec .yc-what {
+  position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; gap: 22px;
+  margin: -14px calc(var(--pad) * -1); padding: 14px var(--pad) 14px calc(var(--pad) + 15px);
+  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain;
+  /* The edges fade deeper as there is more of the line under them (yearchart.js sets --fl and --fr as it is drawn along). */
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fl, calc(var(--pad) - 6px)), #000 calc(100% - var(--fr, 48px)), transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 var(--fl, calc(var(--pad) - 6px)), #000 calc(100% - var(--fr, 48px)), transparent);
+}
+.sec .yc-what::-webkit-scrollbar { display: none; }
+.sec .yc-what ~ i:empty { display: none; }
+.yc-what button {
+  flex: none; padding: 0; white-space: nowrap; font: inherit; letter-spacing: inherit; text-transform: inherit;
+  color: var(--ink-3); transition: color .45s var(--ease);
+}
+.yc-what button.on { color: var(--ink); }
+.yc-what .yc-slash { position: absolute; left: 0; top: 14px; font-weight: inherit; color: var(--ink); opacity: .6; pointer-events: none; transition: translate .62s var(--ease-io); }
+
+.yc { position: relative; }
+/* The strokes, on a canvas: its height, its padding and its type are what the strokes and their labels are drawn by. */
+.yc-plot {
+  position: relative; height: 168px; padding: 0 var(--pad); font: 500 9.5px/1 var(--mono);
+  touch-action: pan-y; outline: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
+  cursor: pointer; transition: height .7s var(--ease-io);
+}
+.yc-plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.yc-plot:focus-visible { outline: 1px solid rgba(245, 239, 226, .22); outline-offset: 10px; border-radius: 2px; }
+/* A stroke read out: when, how much, and the year before, over it. */
+.yc-read {
+  position: absolute; left: 0; top: 0; margin: 0; white-space: nowrap; pointer-events: none;
+  font: 500 10px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink);
+  opacity: 0; transition: opacity .25s var(--ease);
+}
+.yc-read.on { opacity: 1; }
+.yc-read b { font-weight: inherit; color: var(--ink-2); margin-right: .9em; }
+.yc-read em { font-style: normal; color: var(--ink-3); margin-left: .9em; }
+
+/* Its timescales, under it: the one it is at lit, with a hairline under it that glides to the next; those the figure
+   is not kept at stay dim. The year before, on the right. */
+.yc-when { position: relative; display: flex; align-items: baseline; gap: 18px; padding: 4px var(--pad) 0; }
+.yc-when button {
+  flex: none; padding: 12px 0 10px; font: 500 10.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--ink-3); transition: color .45s var(--ease), opacity .45s var(--ease);
+}
+.yc-when button.on { color: var(--ink); }
+.yc-when button[aria-disabled="true"] { opacity: .35; }
+.yc-when .yc-vs { margin-left: auto; }
+.yc-when .yc-line { position: absolute; left: 0; bottom: 5px; width: 0; height: 1px; background: var(--ink); opacity: .7; pointer-events: none; transition: translate .62s var(--ease-io), width .62s var(--ease-io); }
+
+/* What is put away is away (the line sets its own display, which the hidden attribute alone does not beat). */
+#hub .yc[hidden], #hub .yc-what[hidden], #hub .yc-vs[hidden] { display: none !important; }
+
+@media (min-width: 700px) { .yc-plot { height: 200px; } }
+@media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
+  .yc-plot { height: 260px; font-size: 11px; }
+  .yc-when button, .yc-read { font-size: 11px; }
+  /* A wide screen has room on the section's line: the timescales stand at its right end, the figures run up to them. */
+  .yc-when { position: absolute; right: 0; top: -56px; }
+  .yc-when .yc-vs { margin-left: 14px; }
+  .sec .yc-what { margin-right: calc(440px - var(--pad)); }
+  [data-part="months"] [data-home="chart"] .caption { max-width: 62ch; }
+}
+@media (hover: hover) {
+  .yc-what button:not(.on):hover, .yc-when button:not(.on):not([aria-disabled="true"]):hover { color: var(--ink-2); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yc-what .yc-slash, .yc-when .yc-line, .yc-plot { transition: none !important; }
+}

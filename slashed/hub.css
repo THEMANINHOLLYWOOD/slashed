@@ -154,20 +154,9 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
 .more span::before { content: "/"; margin-right: .65em; opacity: .6; }
 .more:active { opacity: .5; }
 
-/* Charts are strokes, not blocks. */
+/* Charts are strokes, not blocks. (The year's own chart is drawn by yearchart.js, with its own stylesheet.) */
 .chart { display: flex; align-items: flex-end; height: 168px; padding: 0 var(--pad); }
-.chart button {
-  flex: 1; height: 100%; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px;
-  font: 500 9.5px/1 var(--mono); color: var(--ink-3); transition: color .4s var(--ease), opacity .5s var(--ease);
-}
 .chart i { display: block; width: 3px; border-radius: 1.5px; min-height: 2px; background: rgba(245, 239, 226, .22); transform-origin: 50% 100%; transition: background .4s var(--ease); }
-.chart button i { height: calc(var(--h) * (100% - 22px)); }
-.chart .pk i { background: var(--gold); }
-.chart .pk { color: var(--gold); }
-/* The month that is open under the bars is lit; the others step back for it. */
-.chart.year button.on { color: var(--ink); }
-.chart.year button.on i { background: var(--ink); }
-.chart.year.open button:not(.on) { opacity: .55; }
 
 /* A month's days. Each day keeps a place across the chart and stands its stroke in the middle of it; all
    thirty-one are always there, so a month of twenty-eight closes the last three up and the rest move over,
@@ -193,8 +182,8 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
    was already in sight when the page was drawn, and makes no entrance. */
 .rv-on [data-rv]:not(.in) { opacity: 0; }
 .rv-on [data-rv].in:not(.was) { animation: rv .95s var(--ease) backwards; animation-delay: calc(var(--i, 0) * 60ms); }
-.rv-on .chart.year.in:not(.was) { animation-delay: 0s; }
-.rv-on .chart.year.in:not(.was) button i { animation: bar-in .95s var(--ease) backwards; animation-delay: calc(140ms + var(--i, 0) * 45ms); }
+/* The year's chart comes up at once; its strokes grow as it does (yearchart.js). */
+.rv-on .yc.in:not(.was) { animation-delay: 0s; }
 @keyframes rv { from { opacity: 0; translate: 0 14px; filter: blur(6px); } }
 /* Redrawn under someone already looking at it: nothing arrives twice. */
 .hub-body.still .cc, .hub-body.still .cc > .cc-face { animation: none; }
@@ -364,7 +353,6 @@ body.no-3d .shelf { display: none; }
   .sheet { margin-bottom: 24px; }
   .hero, .stage-art { aspect-ratio: 1 / .95; }
   body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .7; }
-  .chart { height: 200px; }
 }
 /* A wide screen gets a wide page: the same pieces, set out across it instead of down it. */
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
@@ -388,8 +376,6 @@ body.no-3d .shelf { display: none; }
   .month-fig { font-size: 132px; }
   .sec { margin-top: 96px; margin-bottom: 28px; }
   .hub-cards .cc-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-  .chart { height: 260px; }
-  .chart button { font-size: 11px; }
   .types { display: grid; grid-template-columns: 1.25fr 1fr; column-gap: 72px; row-gap: 10px; align-items: start; }
   .type.own { grid-row: 1 / span 5; margin-bottom: 0; }
   .type.own b { font-size: 128px; }
@@ -403,9 +389,6 @@ body.no-3d .shelf { display: none; }
   .months button.on:hover { color: var(--ink); }
   .menu button:hover { color: var(--ink); }
   .hero:hover .hero-play, .dock-btn:hover, .dock-main:hover { opacity: .7; }
-  .chart button:hover { color: var(--ink); }
-  .chart button:hover i { background: rgba(245, 239, 226, .5); }
-  .chart button.pk:hover i { background: var(--gold-hi); }
   .type:hover b { color: var(--ink); }
   .type.own:hover b { color: var(--gold-hi); }
   .seg button:hover { color: var(--ink-2); }
