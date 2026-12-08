@@ -9,12 +9,17 @@ sheet.rel = 'stylesheet';
 sheet.href = new URL('../flight.css', import.meta.url).href;
 document.head.appendChild(sheet);
 
+// The portals out of the sky (portals.js): which of the reel's chapters have one, and the look of each passage.
+const CHAPTER_PORTALS = { volume: 'bars', map: 'globe', standing: 'slash' };                       // portals
+
 /**
  * `dim(on)` and `frames(n)` are the page's own dark and its wait for drawn frames (main.js), so taking off and
  * landing are the same one breath of dark as going into Spatial. `year()` and `type()` say whose year it is and who
- * flies (the figure from Story). Returns { enter, land, on }.
+ * flies (the figure from Story). `go`: the ways out of Spatial the portals take, { journey(), hub() } (main.js; each
+ * leaves Spatial in its own dark and lands the plane on the way); without it only the chapters' portals stand.
+ * Returns { enter, land, on }.
  */
-export function wireFlight({ stage, story, dim, frames, sfx = null, year, type }) {
+export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, go = null }) {
   let F = null, on = false, busy = false, was = null;
 
   const btn = document.createElement('button');
@@ -37,11 +42,11 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type }
     busy = true;
     await dim(true);
     try {
-      if (!F) { const { Flight } = await import('./flight.js'); F = new Flight({ onLand: () => land(), sfx }); }
+      if (!F) { const { Flight } = await import('./flight.js'); F = new Flight({ onLand: () => land(), onPortal: (d) => through(d), sfx }); }
       // The reel holds where it is while the plane is out (and its keys and taps are not its own).
       was = { frozen: story.frozen, overlay: story.overlay };
       story.frozen = true; story.overlay = true;
-      stage.go('flight', { type: type(), input: F.input, hud: F.hud });
+      stage.go('flight', { type: type(), input: F.input, hud: F.hud, portals: dests() });
       on = true;
       F.show(year());
       try { await stage.renderer.compileAsync(stage.scene, stage.camera); } catch (_) { /* it compiles as it draws instead */ }
@@ -70,6 +75,39 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type }
     if (story.active && story.i >= 0) story.replay(); else stage.go('wreath', {});
     if (!quiet) { await frames(3); dim(false); }
     busy = false;
+  }
+
+  // ---- the portals (portals.js)                                                                       (portals)
+
+  /** Where they lead this flight: Story and the overview (when there is a way there), and the chapters in this reel. */
+  function dests() {
+    const out = [];
+    if (go && go.journey) out.push({ id: 'journey', kind: 'rails', name: 'Story' });
+    for (const c of story.list || []) if (CHAPTER_PORTALS[c.id]) out.push({ id: c.id, kind: CHAPTER_PORTALS[c.id], name: c.kicker, chapter: true });
+    if (go && go.hub) out.push({ id: 'hub', kind: 'grid', name: 'Overview' });
+    return out;
+  }
+
+  /** Through one, its passage all but dark: a chapter opens in Spatial's reel; Story and the overview leave Spatial. */
+  async function through(d) {
+    if (!on) return;
+    if (busy) { F.resume(); return; }
+    if (d.chapter) {
+      busy = true;
+      await dim(true);
+      F.hide();
+      on = false;
+      release();
+      const i = (story.list || []).findIndex((c) => c.id === d.id);
+      if (story.active && i >= 0) story.go(i); else if (story.active && story.i >= 0) story.replay(); else stage.go('wreath', {});
+      await frames(3);
+      dim(false);
+      busy = false;
+      return;
+    }
+    const way = d.id === 'journey' ? go && go.journey : go && go.hub;
+    if (way) await way();                         // (it lands the plane on its way out: land(true))
+    if (on && F) F.resume();                      // (Spatial could not be left just then: back to the stick)
   }
 
   const api = { enter, land, get on() { return on; }, get ctl() { return F; } };

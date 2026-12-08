@@ -405,6 +405,11 @@ export function stepGhosts(G, S, F, dt) {
       const d = Math.hypot(B.x - R.c.x, B.z - R.c.z), w = smooth(10, 4.8, d);
       if (w > 0) lift = Math.max(lift, (R.c.y + RING_R * RING_Y + 1.5 - B.y) * w);
     }
+    if (K.portals) for (const P of K.portals.list) {                    // (portals: over the top of one, well clear)
+      if (!P.dest) continue;
+      const d = Math.hypot(B.x - P.c.x, B.z - P.c.z), w = smooth(15, 7.5, d);
+      if (w > 0) lift = Math.max(lift, (P.topY + 2.2 - B.y) * w);
+    }
     for (const cd of F.cards) {
       if (cd.st !== 0) continue;
       const d = Math.hypot(B.x - cd.c.x, B.z - cd.c.z), w = smooth(10.5, 5.2, d);
@@ -588,6 +593,7 @@ export function stepGhosts(G, S, F, dt) {
   // first; a line only where it is clear of all of that.
   if (!G.planeBox) G.planeBox = localBox(K.plane.g);
   const plane = rectOf(G.planeBox, K.plane.g.matrixWorld, S.camera, W, Hh);
+  G.planeRect = plane;                                                     // (portals.js keeps its names off it too)
   // How clear words at `r` are of all that: 1 or more, by the whole margin (24 × 10 px from other words, 14 × 9 from a
   // flyer or the plane); 0 or less, touching. What has given way waits for more than the margin to come back (no
   // flicker at the edge), and whatever the fades are doing, words are out altogether before anything touches them.
@@ -600,6 +606,8 @@ export function stepGhosts(G, S, F, dt) {
     return k;
   };
   const words = [];
+  // (A portal's name has the say over theirs: theirs give way to it, last frame's place for it is near enough.) (portals)
+  if (F.portalWords) for (const w of F.portalWords) words.push(w);
   for (const H of G.list.slice().sort((p, q) => p.dist - q.dist)) {
     const k = roomAmong(H, H.rName, words), hit = k < (H.clear < 0.5 ? 2 : 1.3);
     H.clear = lerp(H.clear ?? 1, hit ? 0 : 1, damp(hit ? 16 : 6, dt));

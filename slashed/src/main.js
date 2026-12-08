@@ -462,7 +462,7 @@ async function enterPreview() {
   dim(false);
 }
 
-async function leaveSpace(ended = false) {
+async function leaveSpace(ended = false, to = null) {   // flight: `to`, where a portal out of the sky leads instead
   if (!state.spatial || swapping) return;
   swapping = true;
   state.spatial = false;
@@ -476,7 +476,8 @@ async function leaveSpace(ended = false) {
   if (flight) flight.land(true);                     // flight: down first, while the stage is still Spatial's
   stage.exitSpatial();
   document.body.classList.remove('spatial', 'in-xr');
-  if (state.spaceFrom === 'story' && state.view === 'story') story.replay(); else showHub();
+  if (to) to();                                      // flight: through a portal (fly.js)
+  else if (state.spaceFrom === 'story' && state.view === 'story') story.replay(); else showHub();
   await frames(3);
   swapping = false;
   dim(false);
@@ -566,7 +567,14 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     party.attach(stage);
     journey.attach(stage);
     // flight: the Fly button in Spatial, and "Fly the plane" among the seats in the reel's menu.
-    flight = wireFlight({ stage, story, dim, frames, sfx, year: () => state.year, type: () => state.type || getYear(state.year).type });
+    // Its portals lead to Story (the train comes in, the lens coming down onto the line) and back to the overview.
+    flight = wireFlight({ stage, story, dim, frames, sfx, year: () => state.year, type: () => state.type || getYear(state.year).type, go: {
+      journey: (o = {}) => leaveSpace(false, () => {
+        show('journey');
+        if (typeof journey.open === 'function') journey.open(getYear(state.year), { arrive: true, type: state.type, ...o });
+      }),
+      hub: () => leaveSpace(false, showHub),
+    } });
     story.cb.onFly = () => flight.enter();
     stageEl.classList.toggle('on', state.view !== 'hub');
     hubRing = new HubRing(stage, { reduced, shelves: () => hub.shelves() });

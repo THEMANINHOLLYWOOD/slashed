@@ -13,7 +13,8 @@
 // The person's agents flying along are ghosts.js (its lines here are marked "ghosts"; who they are comes from agents.js
 // and talking to them from agentchat.js, both fetched with the flight and both optional); the smoke trails are
 // smoke.js ("smoke"); fire, and what a shot does to the world it hits, blaze.js ("blaze"); the rivers, their falls
-// and their tarns, water.js ("water").
+// and their tarns, water.js ("water"); the portals out of the sky to Story, three chapters and the overview,
+// portals.js ("portals").
 // Nothing else knows it is here (scene.js only skips its Spatial seat while `S.flying` is set).
 
 import * as THREE from 'three';
@@ -28,6 +29,7 @@ import { getYear } from './data.js';                                 // ghosts: 
 import { Smoke } from './smoke.js';                                   // smoke: the trails off the plane and the crew
 import { Blaze, Scorch, FLAME, FIRE, VAPOUR, PLAIN } from './blaze.js'; // blaze: fire, sparks, splashes, scorch
 import { waterMap, Water } from './water.js';                         // water: the rivers, the falls, the tarns
+import { makePortals, setPortals, pullOf, stepPortals, hidePortals, passage } from './portals.js';   // portals: the ways out
 
 const RINGS = 10, FLOCKS = 6, PER = 4, CARDS = FLOCKS * PER;
 const CRUISE = 8.5, BOOST = 14;            // units a second
@@ -110,6 +112,7 @@ function makeKit(S) {
   K.fire = new Blaze(K.root, { touch: matchMedia('(pointer: coarse)').matches, reduced: S.reduced });   // blaze
   K.scorch = new Scorch(K.root, 28);                                                                   // blaze
   K.water = new Water(K.root, WATER, { touch: matchMedia('(pointer: coarse)').matches, reduced: S.reduced, moon: MOON });   // water
+  K.portals = makePortals(K, hAt);                                                                     // portals
   K.bolts = bolts(K);
   K.ghosts = makeGhosts(K, S);                                         // ghosts
   K.smoke = new Smoke(K.root, 1 + CREW_SIZE, { reduced: S.reduced });  // smoke: the plane's, then one for each of the crew
@@ -488,6 +491,7 @@ SHOTS.flight = {
     F.t = 0; F.cool = 0; F.lit = 0; F.down = 0; F.done = { rings: false, cards: false, both: false }; F.backT = 0;
     F.fw = new THREE.Vector3(); F.look = new THREE.Vector3(); F.snap = true; F.flash = 0;
     F.ground = (x, z) => floorAt(K, x, z); resetGhosts(K.ghosts, F);                            // ghosts
+    setPortals(K.portals, p.portals, F);                                 // portals: where they lead this time
     F.ap = 0; F.lockSeen = false; F.lockRef = { x: 0, y: 0 };            // ghosts: flying with one of them
     K.smoke.clear();                                                     // smoke
     for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.mat.emissiveIntensity = 0.06; R.mat.emissive.setHex(0xe3e9f6); R.fine.opacity = 0.22; }
@@ -558,7 +562,14 @@ SHOTS.flight = {
         fly = [G.slotV + clamp(eL * 0.6, -2.5, 2.5), w];
       }
     }
-    const stX = F.apH ? tx : F.sx, stY = F.apH ? ty : F.sy;              // (what the rudder, elevator and pilot follow)
+    // ---- lined up on a portal, the plane is drawn through the middle of it (not while flying with one of the crew,
+    //      nor once it is through and on its way out)                                                   (portals)
+    const pull = F.apH || (H.passing && H.passing()) ? null : pullOf(K.portals, F);
+    if (pull) {
+      tx = lerp(tx, clamp(-wrap(pull.psi - F.psi) * 2.6 / 1.15, -1, 1), pull.w);
+      ty = lerp(ty, clamp((pull.th - F.th) * 2.6 / 0.95, -1, 1), pull.w);
+    }
+    const stX = F.apH || pull ? tx : F.sx, stY = F.apH || pull ? ty : F.sy;   // (what the rudder, elevator and pilot follow)
     // Past the edge of the map it turns itself back toward the middle.
     const r = Math.hypot(F.p.x, F.p.z);
     if (r > BOUND) {
@@ -732,6 +743,7 @@ SHOTS.flight = {
     if (Math.abs(S.camera.fov - fov) > 0.01) { S.camera.fov = lerp(S.camera.fov, fov, damp(3, dt)); S.camera.updateProjectionMatrix(); }
     S.applyCam();                                   // (now, not next frame: the plane has already moved this one)
     stepGhosts(K.ghosts, S, F, dt);                                      // ghosts (after the lens: their tags face it)
+    stepPortals(K.portals, S, F, dt);                                    // portals (after the crew: clear of the plane)
     K.smoke.step(t);                                                     // smoke (after the crew have puffed theirs)
     K.water.step(dt, t, K.fire);                                         // water (its mist, before the pool moves on)
     K.fire.step(dt, t, S.camera, S.renderer); K.scorch.step(dt);         // blaze (after the crew's sparks)
@@ -781,6 +793,7 @@ SHOTS.flight = {
     S.spark.intensity = 0; S.spark.distance = 7;
     S.camRoll = 0;
     if (F.hud) { F.hud.chev(0, 0, 0, false); F.hud.ret(0, 0, false); }
+    hidePortals(K && K.portals);                                         // portals
   },
 };
 
@@ -851,9 +864,13 @@ function emitOnRing(K, R, t, burst) {
 // ---------------------------------------------------------------- the layer over the screen, and the hand on the stick
 
 export class Flight {
-  /** `onLand`: what Land (or Esc) does. `sfx`: the page's sound, or null. */
-  constructor({ onLand, sfx = null }) {
-    this.onLand = onLand; this.sfx = sfx;
+  /**
+   * `onLand`: what Land (or Esc) does. `onPortal(dest)`: where a portal flown through leads (called once its passage
+   * has all but covered the screen; fly.js). `sfx`: the page's sound, or null.
+   */
+  constructor({ onLand, onPortal = null, sfx = null }) {
+    this.onLand = onLand; this.onPortal = onPortal; this.sfx = sfx;
+    this.passing = null;                                 // portals: the way out being taken
     this.input = { x: 0, y: 0, fire: false, boost: false, burst: 0 };
     this.on = false;
     this.keys = new Set();
@@ -873,11 +890,12 @@ export class Flight {
       <div class="fl-chev"></div>
       <div class="fl-stick"><i></i></div>
       <div class="fl-hint"></div>
-      <button class="fl-fire lg" type="button" aria-label="Fire"><i></i></button>`;
+      <button class="fl-fire lg" type="button" aria-label="Fire"><i></i></button>
+      <canvas class="fl-pass" aria-hidden="true"></canvas>`;
     document.body.appendChild(el);
     const $ = (s) => el.querySelector(s);
-    this.$ = { kicker: $('.fl-kicker'), rings: $('.fl-rings b'), cards: $('.fl-cards b'), msg: $('.fl-msg'), ret: $('.fl-ret'), hold: $('.fl-hold'), holdSvg: $('.fl-hold svg'), holdPg: $('.fl-hold .pg'), chev: $('.fl-chev'), stick: $('.fl-stick'), knob: $('.fl-stick i'), hint: $('.fl-hint'), fire: $('.fl-fire'), land: $('.fl-land') };
-    this.$.land.addEventListener('click', (e) => { e.stopPropagation(); if (this.on) this.onLand(); });
+    this.$ = { kicker: $('.fl-kicker'), rings: $('.fl-rings b'), cards: $('.fl-cards b'), msg: $('.fl-msg'), ret: $('.fl-ret'), hold: $('.fl-hold'), holdSvg: $('.fl-hold svg'), holdPg: $('.fl-hold .pg'), chev: $('.fl-chev'), stick: $('.fl-stick'), knob: $('.fl-stick i'), hint: $('.fl-hint'), fire: $('.fl-fire'), land: $('.fl-land'), pass: $('.fl-pass') };
+    this.$.land.addEventListener('click', (e) => { e.stopPropagation(); if (this.on && !this.passing) this.onLand(); });
     this.$.land.addEventListener('pointerdown', (e) => e.stopPropagation());
 
     // The fire button (on a phone): held, the guns keep going.
@@ -889,7 +907,7 @@ export class Flight {
     // Anywhere else: a mouse steers by where it is (off the middle is the stick) and fires while pressed; a finger
     // steers by how far it has been dragged from where it went down, and a quick tap fires a short burst.
     el.addEventListener('pointerdown', (e) => {
-      if (!this.on) return;
+      if (!this.on || this.passing) return;
       this.heard();
       // A name over one of the agents: that one talks (and nothing fires or steers).                    (ghosts)
       const q = this.tagAt(e.clientX, e.clientY);
@@ -935,7 +953,7 @@ export class Flight {
 
     const KEYS = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
     window.addEventListener('keydown', (e) => {
-      if (!this.on || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (!this.on || this.passing || e.metaKey || e.ctrlKey || e.altKey) return;
       // (Keys typed to an agent are the talk's own, Esc included: it closes the talk first.)              (ghosts)
       if (e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
       if (e.code === 'Escape' && this.el.classList.contains('ag-talking')) return;
@@ -998,6 +1016,9 @@ export class Flight {
         this.$.holdPg.style.strokeDashoffset = `${(C * (1 - clamp(p))).toFixed(2)}`;
       },
       chev: (x, y, a, on) => { this.$.chev.style.transform = `translate(${x}px, ${y}px) rotate(${a}rad)`; this.$.chev.classList.toggle('on', on && this.on); },
+      // Through a portal (portals.js): its passage over the screen, then wherever it leads.               (portals)
+      portal: (dest) => this.pass(dest),
+      passing: () => !!this.passing,
       sound: (kind) => {
         const s = this.sfx;
         if (!s) return;
@@ -1015,7 +1036,8 @@ export class Flight {
 
   mix() {
     const I = this.input, K = this.keys, dz = (v, d = 0.07) => Math.sign(v) * clamp((Math.abs(v) - d) / (1 - d));
-    if (K.size) { I.x = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0); I.y = (K.has('u') ? 1 : 0) - (K.has('d') ? 1 : 0); }
+    if (this.passing) { I.x = 0; I.y = 0; }                             // (portals: on its way out, it holds its line)
+    else if (K.size) { I.x = (K.has('r') ? 1 : 0) - (K.has('l') ? 1 : 0); I.y = (K.has('u') ? 1 : 0) - (K.has('d') ? 1 : 0); }
     else if (this.steer) { I.x = clamp(this.steer.dx / 70, -1, 1); I.y = clamp(-this.steer.dy / 70, -1, 1); }
     // (While one of the agents' panels is open the pointer is the panel's: the plane holds its line.)     (ghosts)
     else if (this.mouse.on && !this.el.classList.contains('ag-talking')) { I.x = dz(this.mouse.x * 1.25); I.y = dz(this.mouse.y * 1.4); }
@@ -1036,6 +1058,7 @@ export class Flight {
   }
 
   show(year) {
+    this.endPass();                                                      // portals
     const I = this.input;
     I.x = I.y = 0; I.fire = I.boost = false; I.burst = 0;
     this.keys.clear(); this.steer = null; this.mouse.on = false; this.heardYet = false;
@@ -1058,6 +1081,7 @@ export class Flight {
   }
 
   hide() {
+    this.endPass();                                                      // portals
     this.on = false;
     this.input.fire = false; this.input.x = this.input.y = 0;
     this.el.classList.remove('on');
@@ -1067,6 +1091,40 @@ export class Flight {
     this.$.hold.style.opacity = '0'; this.holdA = 0;
     clearTimeout(this.hintT); this.hintT = 0;
     this.unwireAgents();                                                 // ghosts
+  }
+
+  // ---- the portals (portals.js)                                                                       (portals)
+
+  /** Flown through one: the stick goes quiet, the layer clears, and the portal's passage plays; then onPortal. */
+  pass(dest) {
+    if (!this.on || this.passing || !this.onPortal) return;
+    this.passing = dest;
+    const I = this.input;
+    I.fire = false; I.burst = 0; I.boost = false;
+    this.keys.clear(); this.steer = null; this.$.stick.classList.remove('on');
+    this.mix();
+    if (this.chatClose) { const c = this.chatClose; this.chatClose = null; c(); }
+    this.$.msg.classList.remove('on');
+    this.el.classList.add('passing');
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.passFx = passage(this.$.pass, dest.kind, { reduced, onCovered: () => { if (this.passing === dest) this.onPortal(dest); } });
+  }
+
+  /** Back to the stick: the page could not go there just then (the passage fades off the picture again). */
+  resume() {
+    if (!this.passing) return;
+    this.passing = null;
+    const fx = this.passFx;
+    this.passFx = null;
+    if (fx) fx.stop(true, () => { if (!this.passing) this.el.classList.remove('passing'); });
+    else this.el.classList.remove('passing');
+    this.mix();
+  }
+
+  endPass() {
+    this.passing = null;
+    if (this.passFx) { this.passFx.stop(); this.passFx = null; }
+    this.el.classList.remove('passing');
   }
 
   // ---- the agents (ghosts.js flies them; agents.js says who they are; agentchat.js talks)                 (ghosts)
