@@ -55,6 +55,8 @@ const GROW = 1.6, FOLD = 0.9;     // out of a spark, and back into one (s)
 
 // Keeping company, and flying their own line.
 const KEEP_ALONG = 1.2, KEEP_ACROSS = 0.2;   // how hard the formation closes on the plane, along its way and across it (per s)
+const LAG_MAX = 0.4;              // keeping company, the furthest the formation's heading trails the plane's (rad)
+const OFF_MAX = [3.5, 4.5];       // … and the furthest the plane is from the formation's middle: across it, and ahead of it (m)
 const CREW_MAX = 11.5;            // the fastest they go: Shift (14) catches them up
 const CREW_V = 8.8;               // their own speed, flying their own line
 const EDGE = 62;                  // flying their own line, they turn back toward the middle past this far out
@@ -76,7 +78,14 @@ const SPRING = 6;                 // how quickly one moves out of the plane's wa
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), v4 = new THREE.Vector3(), v5 = new THREE.Vector3();
 const M4 = new THREE.Matrix4(), B3 = new THREE.Box3();
 const UP = new THREE.Vector3(0, 1, 0);
+const RIGHT = new THREE.Vector3(), NEAR1 = new THREE.Vector3(), GUN1 = new THREE.Vector3();
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+/** t as it is, up to most of L; past that, eased so it comes ever closer to L and never reaches it. */
+function soft(t, L) {
+  const a = Math.abs(t), k = L * 0.8;
+  return a <= k ? t : Math.sign(t) * (k + (L - k) * Math.tanh((a - k) / (L - k)));
+}
 
 /** The box round everything `obj` draws, in its own space. */
 function localBox(obj) {
@@ -333,11 +342,17 @@ export function stepGhosts(G, S, F, dt) {
   //      never faster than CREW_MAX, and turns with it, late. Its own line (while the plane is in someone's wake, has
   //      one of them in the sight, or flies with one): straight on at its own speed, turning back from the edge of the
   //      map, clear of the hills. The one eases into the other.
-  const own = !!F.lockH || F.draft > 0.2 || G.holdP > 0.05;
+  // (A hold counts once it is a deliberate one: one swept through the sight in a turn is not looking at them.)
+  const own = !!F.lockH || F.draft > 0.2 || G.holdP > 0.15;
   A.lead = lerp(A.lead, own ? 1 : 0, damp(own ? 2.2 : 0.8, dt));
   const psi0 = A.psi, r = Math.hypot(A.p.x, A.p.z);
   const back = clamp(wrap(Math.atan2(A.p.x, A.p.z) - A.psi), -1, 1) * 0.5 * smooth(EDGE, EDGE + 18, r);
   A.psi = wrap(A.psi + lerp(wrap(F.psi - A.psi) * damp(lerp(1.5, 2.6, narrow), dt), back * dt, A.lead));
+  // (Keeping company, it is never further behind the plane's heading than LAG_MAX: eased, so a short turn still swings
+  // it wide and late, and a long hard one, which left it ever further behind, no longer swings it out of the frame. On
+  // its own line, the plane turning away from it, much further: then it comes round after the plane, at the frame's edge.)
+  const lag = wrap(F.psi - A.psi);
+  A.psi = wrap(A.psi + lag - soft(lag, lerp(LAG_MAX, 1, A.lead)));
   A.turn = lerp(A.turn, wrap(A.psi - psi0) / Math.max(dt, 1e-4), damp(4, dt));
   const fA = v1.set(-Math.sin(A.psi), 0, -Math.cos(A.psi));
   const e = v2.copy(F.p).sub(A.p), along = e.dot(fA);
@@ -349,6 +364,19 @@ export function stepGhosts(G, S, F, dt) {
   const vOwn = v4.copy(fA).multiplyScalar(CREW_V * (1 + DRAW * F.draft)).addScaledVector(UP, clamp((alt - A.p.y) * 0.6, -2.5, 2.5));
   A.v.lerp(vKeep.lerp(vOwn, A.lead), damp(2.2, dt));
   A.p.addScaledVector(A.v, dt);
+  // (and keeping company, the plane is never further from its middle than OFF_MAX, across it or out ahead of it: eased
+  // the same way. Shift still takes the plane in among them, as far as between the rows. On its own line, further.)
+  {
+    const ex = F.p.x - A.p.x, ez = F.p.z - A.p.z, cs = Math.cos(A.psi), sn = Math.sin(A.psi);
+    const al = -ex * sn - ez * cs, ac = ex * cs - ez * sn;
+    const al2 = al > 0 ? soft(al, lerp(OFF_MAX[1], 9, A.lead)) : al, ac2 = soft(ac, lerp(OFF_MAX[0], 8, A.lead));
+    // (e - e', in the world: e' is al2 along the heading (-sn, -cs) and ac2 across it (cs, -sn))
+    A.p.x += (al - al2) * -sn + (ac - ac2) * cs;
+    A.p.z += (al - al2) * -cs + (ac - ac2) * -sn;
+  }
+  // (Flying their own line, they also draw in a little across: the plane is among them or beside one, and from there
+  // a formation as wide as it keeps in company is wider than the frame.)
+  G.kx = Math.max(0.4, G.k * lerp(1, 0.75, A.lead));
   const speedA = A.v.length();
   // How they lie in the air: banking into the formation's turns, nosing up a climb.
   G.ph = lerp(G.ph, lerp(F.ph, clamp(A.turn * 0.8, -0.6, 0.6), A.lead), damp(2.2, dt));
@@ -362,14 +390,14 @@ export function stepGhosts(G, S, F, dt) {
   // How much of a tag `r` (CSS px) the frame has room for: clear of its edges, and of the flight's own lines along the
   // top (the count) and the bottom (the hint).
   const roomFor = (rc) => Math.min(smooth(10, 26, rc[0]), smooth(10, 26, W - rc[2]), smooth(64, 84, rc[1]), smooth(90, 110, Hh - rc[3]));
-  const right = v5.setFromMatrixColumn(S.camera.matrixWorld, 0).clone();
+  const right = RIGHT.setFromMatrixColumn(S.camera.matrixWorld, 0);
   // The plane's next 1.2 s, and the guns' line while they are going.
   const fw = F.fw, firing = I.fire || I.burst > 0;
-  const near0 = F.p, near1 = new THREE.Vector3().copy(F.p).addScaledVector(fw, Math.max(4, F.speed * 1.2));
-  const gun1 = new THREE.Vector3().copy(F.p).addScaledVector(fw, 40);
+  const near0 = F.p, near1 = NEAR1.copy(F.p).addScaledVector(fw, Math.max(4, F.speed * 1.2));
+  const gun1 = GUN1.copy(F.p).addScaledVector(fw, 40);
 
   for (const H of G.list) {
-    const a = H.at, ox = a[0] * G.k + Math.sin(t * 0.62 + H.i * 1.9) * WEAVE, oz = a[2];
+    const a = H.at, ox = a[0] * G.kx + Math.sin(t * 0.62 + H.i * 1.9) * WEAVE, oz = a[2];
     const B = toWorld(ox, a[1] + Math.sin(t * 1.05 + H.i * 2.3) * BOB, oz, H.base);
     // Over whatever stands ahead: a ring (its rim) or a flight of cards, by rising before reaching it.
     let lift = 0;
@@ -440,7 +468,7 @@ export function stepGhosts(G, S, F, dt) {
   const L = F.lockH || F.apH;
   if (L) {
     const w = (G.k - 0.4) / 0.6;
-    const P = toWorld(L.at[0] * G.k + L.side * lerp(SLOT_SIDE[0], SLOT_SIDE[1], w), L.at[1] - SLOT_DOWN, L.at[2] + lerp(SLOT_BACK[0], SLOT_BACK[1], w), v3);
+    const P = toWorld(L.at[0] * G.kx + L.side * lerp(SLOT_SIDE[0], SLOT_SIDE[1], w), L.at[1] - SLOT_DOWN, L.at[2] + lerp(SLOT_BACK[0], SLOT_BACK[1], w), v3);
     P.y = Math.max(P.y + (L.liftY || 0), ground(P.x, P.z) + 2.4);
     // How the place itself is moving, measured (eased): in a turn a place out to the side swings round faster or slower
     // than the middle of the formation goes, and over a ring it rises; matching the middle's speed instead left the
@@ -463,7 +491,7 @@ export function stepGhosts(G, S, F, dt) {
     // Appear: a spark where its place is, then the plane in lines grows out of it; put away, it folds back into one.
     if (H.leaving) H.up = Math.max(0, H.up - dt / FOLD);
     else H.up = Math.min(1, H.up + dt / GROW * (G.t > H.t0 ? 1 : 0));
-    const spark = (n) => { for (let k = 0; k < n; k++) K.fire.emit(H.p.x, H.p.y, H.p.z, (Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 2, (Math.random() - 0.5) * 2.4, 0.7 + Math.random() * 0.5, 0.3, 0.9); };
+    const spark = (n) => { for (let k = 0; k < n; k++) K.fire.spark(H.p.x, H.p.y, H.p.z, (Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 2, (Math.random() - 0.5) * 2.4, 0.7 + Math.random() * 0.5, 0.16); };
     if (!H.sparked && H.up > 0) { H.sparked = true; spark(18); }
     if (H.leaving && !H.folded && H.up < 0.12) { H.folded = true; spark(14); }
     const u = smooth(0, 1, H.up);
@@ -472,17 +500,21 @@ export function stepGhosts(G, S, F, dt) {
     H.g.position.copy(H.p);
     H.g.rotation.set(G.th, A.psi, G.ph + Math.sin(t * 0.8 + H.i) * 0.06, 'YXZ');
     H.g.scale.setScalar((0.15 + 0.85 * u) * lerp(1, 0.8, narrow));
-    H.mat.opacity = 0.85 * u;
     H.prop.rotation.z += dt * (30 + speedA * 2);
     H.g.updateMatrixWorld();
     H.c.copy(H.mid).applyMatrix4(H.g.matrixWorld);
+    // Where the figure itself is on screen (what the others' words keep off). Swung out to the frame's edge (in a hard
+    // turn, or with the plane beside one of them at the far side), a flyer fades there instead of being cut by the edge,
+    // and comes back into the picture the same way.
+    H.rFig = u > 0.05 ? rectOf(H.box, H.g.matrixWorld, S.camera, W, Hh) : null;
+    const rc = H.rFig;
+    H.edge = rc ? smooth(-6, 30, Math.min(rc[0], W - rc[2], rc[1], Hh - rc[3])) : 0;
+    H.mat.opacity = 0.85 * u * H.edge;
     // Smoke off the tail (smoke.js): the wake there is to be caught.
     if (K.smoke) {                                                             // smoke
       if (u > 0.3) { v3.set(0, H.mid.y, H.box.max.z).applyMatrix4(H.g.matrixWorld); K.smoke.puff(1 + H.i, v3.x, v3.y, v3.z, clamp((speedA - 6) / 8, 0, 1)); }
       else K.smoke.stop(1 + H.i);
     }
-    // Where the figure itself is on screen (what the others' words keep off).
-    H.rFig = u > 0.05 ? rectOf(H.box, H.g.matrixWorld, S.camera, W, Hh) : null;
     H.dist = S.camera.position.distanceTo(H.p);
     // In the sight: the nearest to it within reach. (Not the one just left, until they have been out of the sight:
     // otherwise steering away gently would only hold them again and fly straight back in beside them.)
@@ -572,7 +604,7 @@ export function stepGhosts(G, S, F, dt) {
     const k = roomAmong(H, H.rName, words), hit = k < (H.clear < 0.5 ? 2 : 1.3);
     H.clear = lerp(H.clear ?? 1, hit ? 0 : 1, damp(hit ? 16 : 6, dt));
     H.show = lerp(H.show, H.roomName * H.u * (busy ? 0 : 1), damp(6, dt));
-    H.o = H.show * H.clear * H.roomName * smooth(0.1, 0.9, k);         // (room as it is now: never past an edge)
+    H.o = H.show * H.clear * H.roomName * smooth(0.1, 0.9, k) * H.edge; // (room as it is now: never past an edge; nor its flyer)
     H.named = !hit && H.o > 0.6;
     if (H.o > 0.02) words.push({ H, r: H.rName });
   }

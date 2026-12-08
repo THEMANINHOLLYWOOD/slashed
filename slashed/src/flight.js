@@ -12,7 +12,7 @@
 // Removable: delete this file, fly.js and flight.css, and the lines in main.js and story.js marked "flight".
 // The person's agents flying along are ghosts.js (its lines here are marked "ghosts"; who they are comes from agents.js
 // and talking to them from agentchat.js, both fetched with the flight and both optional); the smoke trails are
-// smoke.js ("smoke").
+// smoke.js ("smoke"); fire, and what a shot does to the world it hits, blaze.js ("blaze").
 // Nothing else knows it is here (scene.js only skips its Spatial seat while `S.flying` is set).
 
 import * as THREE from 'three';
@@ -25,6 +25,7 @@ import { LEAN, SQ, HY, HZ, HIP, KNEE, ANK, SW, OUT, ELB, WIND, NP } from './cast
 import { makeGhosts, resetGhosts, stepGhosts, crewOnLine, CREW_SIZE } from './ghosts.js';   // ghosts: the agents flying along
 import { getYear } from './data.js';                                 // ghosts: whose agents fly
 import { Smoke } from './smoke.js';                                   // smoke: the trails off the plane and the crew
+import { Blaze, Scorch, FLAME, FIRE, VAPOUR, PLAIN } from './blaze.js'; // blaze: fire, sparks, splashes, scorch
 
 const RINGS = 10, FLOCKS = 6, PER = 4, CARDS = FLOCKS * PER;
 const CRUISE = 8.5, BOOST = 14;            // units a second
@@ -41,6 +42,7 @@ const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.E
 const m1 = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0), SC = new THREE.Vector3(1, 1, 1);
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const deg = THREE.MathUtils.radToDeg;
+const TINT = new THREE.Color(), HIT = { T: null, u: 1 };
 
 /** The ground: low folded hills, and mountains standing round the edge of the map. */
 function hAt(x, z) {
@@ -98,7 +100,9 @@ function makeKit(S) {
   K.root.add(K.sky);
   K.plane = plane(K);
   K.rings = rings(K);
-  K.fire = new Fire(K, 2600);
+  // One pool of light for all of it (blaze.js): 1200 at most on a phone, 3000 otherwise; and the marks shots leave.
+  K.fire = new Blaze(K.root, { touch: matchMedia('(pointer: coarse)').matches, reduced: S.reduced });   // blaze
+  K.scorch = new Scorch(K.root, 28);                                                                   // blaze
   K.bolts = bolts(K);
   K.ghosts = makeGhosts(K, S);                                         // ghosts
   K.smoke = new Smoke(K.root, 1 + CREW_SIZE, { reduced: S.reduced });  // smoke: the plane's, then one for each of the crew
@@ -126,16 +130,23 @@ function ground(K) {
   // Pines, only down in the valleys (so none stands near a ring or a flight of cards: those all fly higher).
   const pine = new THREE.ConeGeometry(0.55, 1.9, 5).translate(0, 0.95, 0);
   const trees = new THREE.InstancedMesh(pine, K.std({ map: paperTex(C.slate) }), 220);
-  let n = 0;
+  // (Each one kept: where it stands and how big, for a shot to find it without looking at the mesh. blaze)
+  const list = [];
+  let n = 0, top = 0;
   for (let i = 0; i < 900 && n < 220; i++) {
     const a = rnd(i, 3) * TAU, r = 12 + rnd(i, 4) * 110, x = Math.sin(a) * r, z = Math.cos(a) * r, y = hAt(x, z);
     if (y > 2.6) continue;
-    const s = 0.7 + rnd(i, 5) * 0.8;
-    m1.compose(v1.set(x, y - 0.05, z), q1.setFromAxisAngle(UP, rnd(i, 6) * TAU), v2.set(s, s * (0.8 + rnd(i, 7) * 0.5), s));
-    trees.setMatrixAt(n++, m1);
+    const s = 0.7 + rnd(i, 5) * 0.8, sy = s * (0.8 + rnd(i, 7) * 0.5), yaw = rnd(i, 6) * TAU;
+    m1.compose(v1.set(x, y - 0.05, z), q1.setFromAxisAngle(UP, yaw), v2.set(s, sy, s));
+    trees.setMatrixAt(n, m1);
+    trees.setColorAt(n, TINT.setScalar(1));
+    list.push({ i: n, x, y: y - 0.05, z, s, sy, yaw, r: 0.55 * s, h: 1.9 * sy, shake: 0, char: 0, dx: 1, dz: 0 });
+    top = Math.max(top, y + 1.9 * sy);
+    n++;
   }
   trees.count = n;
   K.root.add(trees);
+  K.trees = { mesh: trees, list, top, shaking: new Set() };
 
   // Clouds: soft and faint, high over the loop.
   const cloud = K.print(256, 128, (g, w, h) => {
@@ -327,72 +338,91 @@ function bolts(K) {
   return { mesh, list: Array.from({ length: BOLTS }, () => ({ p: new THREE.Vector3(), o: new THREE.Vector3(), d: new THREE.Vector3(), t: 9 })), next: 0, side: 1 };
 }
 
-/**
- * Silver fire: sparks that rise, flicker and burn from white to silver to nothing. One pool for all of it (the rings
- * alight, a card going down, a shot landing), handed out round and round.
- */
-class Fire {
-  constructor(K, n) {
-    this.n = n; this.next = 0;
-    this.p = new Float32Array(n * 3); this.v = new Float32Array(n * 3);
-    this.age = new Float32Array(n).fill(9); this.life = new Float32Array(n).fill(1);
-    this.s0 = new Float32Array(n); this.h0 = new Float32Array(n);
-    this.a = new Float32Array(n); this.s = new Float32Array(n); this.h = new Float32Array(n);
-    const g = new THREE.BufferGeometry();
-    const attr = (name, arr, k) => g.setAttribute(name, new THREE.BufferAttribute(arr, k).setUsage(THREE.DynamicDrawUsage));
-    attr('position', this.p, 3); attr('aA', this.a, 1); attr('aS', this.s, 1); attr('aH', this.h, 1);
-    this.mat = new THREE.ShaderMaterial({
-      uniforms: { uScale: { value: 500 } },
-      vertexShader: `
-        attribute float aA; attribute float aS; attribute float aH;
-        uniform float uScale;
-        varying float vA; varying float vH;
-        void main() {
-          vec4 mv = modelViewMatrix * vec4(position, 1.0);
-          gl_Position = projectionMatrix * mv;
-          gl_PointSize = aA > 0.0 ? aS * uScale / max(0.2, -mv.z) : 0.0;
-          vA = aA; vH = aH;
-        }`,
-      fragmentShader: `
-        varying float vA; varying float vH;
-        void main() {
-          float r = length(gl_PointCoord - 0.5) * 2.0;
-          float core = exp(-r * r * 6.0), halo = exp(-r * r * 1.8) * 0.3;
-          float a = (core + halo) * vA;
-          if (a < 0.004) discard;
-          vec3 c = mix(vec3(0.5, 0.58, 0.74), vec3(1.0, 1.0, 1.04), clamp(vH * 1.15 + core * 0.35, 0.0, 1.0));
-          gl_FragColor = vec4(c, a);
-        }`,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    });
-    this.pts = new THREE.Points(g, this.mat);
-    this.pts.frustumCulled = false;
-    this.pts.renderOrder = 6;
-    K.root.add(this.pts);
+// ---------------------------------------------------------------- what a shot does to the world it hits     (blaze)
+// It stops at the first thing it meets (bolts, in the shot) and leaves its mark there, drawn by blaze.js.
+
+/** What a shot comes down onto at x, z: the ground, or the water where a river runs over it. */
+const floorAt = (K, x, z) => Math.max(hAt(x, z), K.water ? K.water.at(x, z) : -Infinity);
+
+/** The ground's slope at x, z: the way straight out of it (into `out`). */
+function normalAt(x, z, out) {
+  const e = 0.35;
+  return out.set(hAt(x - e, z) - hAt(x + e, z), 2 * e, hAt(x, z - e) - hAt(x, z + e)).normalize();
+}
+
+/** The first tree the stretch a→b runs into (its trunk and boughs taken as a cone), or null. Into HIT. */
+function treeOnLine(K, a, b) {
+  const TR = K.trees;
+  if (!TR || Math.min(a.y, b.y) > TR.top) return null;                 // (most shots are well over every tree)
+  const dx = b.x - a.x, dz = b.z - a.z, L = dx * dx + dz * dz;
+  HIT.T = null; HIT.u = 2;
+  for (const T of TR.list) {
+    const u = L > 0 ? clamp(((T.x - a.x) * dx + (T.z - a.z) * dz) / L) : 0;
+    if (u >= HIT.u) continue;
+    const x = a.x + dx * u, z = a.z + dz * u, hy = a.y + (b.y - a.y) * u - T.y;
+    if (hy < 0 || hy > T.h) continue;
+    const r = T.r * (1 - hy / T.h) + 0.08;
+    if ((x - T.x) ** 2 + (z - T.z) ** 2 < r * r) { HIT.T = T; HIT.u = u; }
   }
-  emit(x, y, z, vx, vy, vz, life, size, heat = 1) {
-    const i = this.next, j = i * 3;
-    this.next = (i + 1) % this.n;
-    this.p[j] = x; this.p[j + 1] = y; this.p[j + 2] = z;
-    this.v[j] = vx; this.v[j + 1] = vy; this.v[j + 2] = vz;
-    this.age[i] = 0; this.life[i] = life; this.s0[i] = size; this.h0[i] = heat;
+  return HIT.T ? HIT : null;
+}
+
+/** A tree hit: it shudders, sheds embers and a few leaves of paper, and chars a little more each time. */
+function treeHit(K, T, p, d) {
+  const B = K.fire, TR = K.trees;
+  T.shake = 1;
+  const l = Math.hypot(d.x, d.z) || 1;
+  T.dx = d.x / l; T.dz = d.z / l;
+  T.char = Math.min(1, T.char + 0.3);
+  TR.mesh.setColorAt(T.i, TINT.setScalar(1 - 0.74 * T.char));
+  TR.mesh.instanceColor.needsUpdate = true;
+  TR.shaking.add(T);
+  B.fire(p.x, p.y, p.z, 0, 0, 0, 0.14, 0.4, 1);                         // (the flash where it went in)
+  for (let k = 0; k < 7; k++) B.fire(p.x, p.y, p.z, (Math.random() - 0.5) * 2.4 - d.x, Math.random() * 2, (Math.random() - 0.5) * 2.4 - d.z, 0.7 + Math.random() * 0.9, 0.08 + Math.random() * 0.06, 0.6 + 0.4 * Math.random());
+  for (let k = 0; k < 9; k++) B.emit(p.x, p.y + 0.3, p.z, (Math.random() - 0.5) * 2.6, 0.6 + Math.random() * 1.4, (Math.random() - 0.5) * 2.6, 1.6 + Math.random(), LEAF, PLAIN, -1.3, 0.07 + Math.random() * 0.04);
+  B.emit(p.x, p.y, p.z, 0, 0.4, 0, 1.2, SMOKE, VAPOUR, 0.4, 0.4);
+}
+const LEAF = [0.46, 0.49, 0.56], SMOKE = [0.3, 0.31, 0.35], DUST = [0.34, 0.36, 0.41], DROP = [0.8, 0.86, 0.96], STEAM = [0.62, 0.66, 0.73];
+
+/** The trees still shuddering from a hit: a quick shiver about their foot, away from the shot, dying out. */
+function stepTrees(K, dt, t) {
+  const TR = K.trees;
+  if (!TR || !TR.shaking.size) return;                                 // (nothing changes, nothing is sent up)
+  for (const T of TR.shaking) {
+    T.shake = Math.max(0, T.shake - dt / 0.9);
+    const a = Math.sin(t * 40 + T.i) * 0.11 * T.shake * T.shake;
+    q1.setFromAxisAngle(v4.set(T.dz, 0, -T.dx), a).multiply(q2.setFromAxisAngle(UP, T.yaw));
+    m1.compose(v1.set(T.x, T.y, T.z), q1, v2.set(T.s, T.sy, T.s));
+    TR.mesh.setMatrixAt(T.i, m1);
+    if (T.shake <= 0) TR.shaking.delete(T);
   }
-  step(dt, t) {
-    const { p, v, age, life } = this, drag = Math.exp(-1.7 * dt);
-    for (let i = 0; i < this.n; i++) {
-      if (age[i] >= life[i]) { this.a[i] = 0; continue; }
-      age[i] += dt;
-      const k = Math.min(1, age[i] / life[i]), j = i * 3;
-      v[j] *= drag; v[j + 2] *= drag; v[j + 1] = v[j + 1] * drag + 2.4 * dt;      // fire rises
-      p[j] += v[j] * dt; p[j + 1] += v[j + 1] * dt; p[j + 2] += v[j + 2] * dt;
-      this.a[i] = Math.pow(1 - k, 1.4) * (0.72 + 0.28 * Math.sin(t * 29 + i * 1.7));
-      this.s[i] = this.s0[i] * (1 - 0.55 * k);
-      this.h[i] = this.h0[i] * (1 - k);
-    }
-    const at = this.pts.geometry.attributes;
-    at.position.needsUpdate = at.aA.needsUpdate = at.aS.needsUpdate = at.aH.needsUpdate = true;
+  TR.mesh.instanceMatrix.needsUpdate = true;
+}
+
+/** Into the ground: sparks off it, a puff of dust, a few embers left glowing, and a scorch that fades. */
+function groundHit(K, p, d) {
+  const B = K.fire, n = normalAt(p.x, p.z, v4);
+  const dn = d.dot(n);
+  v3.copy(d).addScaledVector(n, -2 * dn);                              // (the way a ricochet would go)
+  for (let k = 0; k < 9; k++) {
+    const sp = 2.5 + Math.random() * 5;
+    B.fire(p.x, p.y + 0.05, p.z, (v3.x * 0.7 + n.x * 0.5 + (Math.random() - 0.5) * 0.9) * sp, (v3.y * 0.7 + n.y * 0.5 + Math.random() * 0.4) * sp, (v3.z * 0.7 + n.z * 0.5 + (Math.random() - 0.5) * 0.9) * sp, 0.22 + Math.random() * 0.3, 0.05 + Math.random() * 0.04, 1);
   }
-  clear() { this.age.fill(9); this.a.fill(0); this.pts.geometry.attributes.aA.needsUpdate = true; }
+  for (let k = 0; k < 3; k++) B.emit(p.x, p.y + 0.1, p.z, n.x * 0.8 + (Math.random() - 0.5), n.y * 0.8 + Math.random() * 0.5, n.z * 0.8 + (Math.random() - 0.5), 1 + Math.random() * 0.7, DUST, VAPOUR, 0.25, 0.32 + Math.random() * 0.2);
+  for (let k = 0; k < 3; k++) B.emit(p.x + (Math.random() - 0.5) * 0.3, p.y + 0.04, p.z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.4, 0.2 + Math.random() * 0.3, (Math.random() - 0.5) * 0.4, 1.3 + Math.random() * 1.2, B.pal.ember[k], FIRE, 0.15, 0.07);
+  K.scorch.add(p.x, p.y + 0.02, p.z, n, 0.6 + Math.random() * 0.35);
+}
+
+/** Into the water (the rivers): a splash thrown up, rings running out over it, and a breath of steam. */
+function splash(K, p) {
+  const B = K.fire;
+  for (let k = 0; k < 14; k++) {
+    const a = Math.random() * TAU, o = 0.8 + Math.random() * 1.6;
+    B.emit(p.x, p.y + 0.05, p.z, Math.cos(a) * o, 3 + Math.random() * 3.5, Math.sin(a) * o, 0.55 + Math.random() * 0.4, DROP, PLAIN, -9.8, 0.05 + Math.random() * 0.04);
+  }
+  B.shock(p.x, p.y + 0.03, p.z, DROP, 1.7, 0.9);
+  B.shock(p.x, p.y + 0.03, p.z, DROP, 1.0, 0.65);
+  for (let k = 0; k < 3; k++) B.emit(p.x, p.y + 0.2, p.z, (Math.random() - 0.5) * 0.5, 0.5 + Math.random() * 0.4, (Math.random() - 0.5) * 0.5, 1.3 + Math.random() * 0.6, STEAM, VAPOUR, 0.9, 0.36 + Math.random() * 0.2);
 }
 
 // ---------------------------------------------------------------- the shot
@@ -452,7 +482,17 @@ SHOTS.flight = {
     F.ground = hAt; resetGhosts(K.ghosts, F);                            // ghosts
     F.ap = 0; F.lockSeen = false; F.lockRef = { x: 0, y: 0 };            // ghosts: flying with one of them
     K.smoke.clear();                                                     // smoke
-    for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.mat.emissiveIntensity = 0.06; R.fine.opacity = 0.22; }
+    for (const R of K.rings) { R.lit = false; R.t = 0; R.em = 0; R.z = R.g.worldToLocal(v1.copy(F.p)).z; R.mat.emissiveIntensity = 0.06; R.mat.emissive.setHex(0xe3e9f6); R.fine.opacity = 0.22; }
+    // A fresh map each time: no fire in the air, no marks on the ground, every tree whole.                (blaze)
+    K.scorch.clear();
+    for (const T of K.trees.list) if (T.char || T.shake) {
+      T.char = T.shake = 0;
+      K.trees.mesh.setColorAt(T.i, TINT.setScalar(1));
+      m1.compose(v1.set(T.x, T.y, T.z), q1.setFromAxisAngle(UP, T.yaw), v2.set(T.s, T.sy, T.s));
+      K.trees.mesh.setMatrixAt(T.i, m1);
+      K.trees.mesh.instanceColor.needsUpdate = K.trees.mesh.instanceMatrix.needsUpdate = true;
+    }
+    K.trees.shaking.clear();
     F.cards = [];
     for (let k = 0; k < FLOCKS; k++) {
       const a = ((k + 0.5) / FLOCKS) * TAU + 0.2;
@@ -573,7 +613,7 @@ SHOTS.flight = {
       BL.side = -BL.side;
       B.p.set(BL.side * 0.32, -0.06, -0.5).applyMatrix4(PL.g.matrixWorld);
       B.o.copy(B.p); B.d.copy(fw); B.t = 0;
-      K.fire.emit(B.p.x, B.p.y, B.p.z, fw.x * 2, fw.y * 2, fw.z * 2, 0.12, 0.14, 1);
+      K.fire.fire(B.p.x, B.p.y, B.p.z, fw.x * 2, fw.y * 2, fw.z * 2, 0.09, 0.13, 1);                  // blaze
     }
     let bi = 0;
     for (const B of BL.list) {
@@ -581,9 +621,20 @@ SHOTS.flight = {
         B.t += dt;
         B.o.copy(B.p);
         B.p.addScaledVector(B.d, (BOLT_V + F.speed) * dt);
-        if (B.p.y < hAt(B.p.x, B.p.z)) {
+        // What it meets first, along this frame's stretch: a tree, the water, the ground (from the map's own numbers:
+        // the height of the ground, where the trees stand, where the rivers run; nothing is cast against a mesh).  (blaze)
+        const tree = treeOnLine(K, B.o, B.p);
+        const a1 = B.p.y - floorAt(K, B.p.x, B.p.z);
+        if (a1 < 0 || tree) {
+          const a0 = B.o.y - floorAt(K, B.o.x, B.o.z);
+          const uG = a1 < 0 ? clamp(a0 / Math.max(1e-6, a0 - a1)) : 1;
           B.t = 9;
-          for (let k = 0; k < 6; k++) K.fire.emit(B.p.x, B.p.y + 0.1, B.p.z, (rnd(k, t) - 0.5) * 3, 1 + rnd(k, t + 1) * 2, (rnd(k, t + 2) - 0.5) * 3, 0.4, 0.22, 0.6);
+          if (tree && tree.u <= uG) { B.p.lerpVectors(B.o, B.p, tree.u); treeHit(K, tree.T, B.p, B.d, t); }
+          else {
+            B.p.lerpVectors(B.o, B.p, uG);
+            const g = hAt(B.p.x, B.p.z), w = K.water ? K.water.at(B.p.x, B.p.z) : -Infinity;
+            if (w > g) { B.p.y = w; splash(K, B.p); } else { B.p.y = g; groundHit(K, B.p, B.d); }
+          }
         } else {
           for (const c of F.cards) if (c.st === 0 && segHit(c.p, B.o, B.p, 0.95)) { hit(S, F, c, B.d); B.t = 9; break; }
           if (B.t < 1 && crewOnLine(K.ghosts, B.o, B.p)) B.t = 9;      // ghosts: a shot stops short of the crew, unseen
@@ -612,9 +663,14 @@ SHOTS.flight = {
         c.p.addScaledVector(c.v, dt);
         c.q.premultiply(q2.setFromAxisAngle(v4.copy(c.spin).normalize(), c.spin.length() * dt));
         c.em += dt * 46;
-        for (; c.em >= 1; c.em--) K.fire.emit(c.p.x + (rnd(c.em, t) - 0.5) * 0.5, c.p.y, c.p.z + (rnd(c.em, t + 3) - 0.5) * 0.5, c.v.x * 0.15, 0.6, c.v.z * 0.15, 0.6 + 0.5 * rnd(c.em, t + 5), 0.42, 0.9);
+        // (it burns as it falls: flame off it, cooling as it trails up behind)                             (blaze)
+        for (; c.em >= 1; c.em--) K.fire.fire(c.p.x + (Math.random() - 0.5) * 0.5, c.p.y, c.p.z + (Math.random() - 0.5) * 0.5, c.v.x * 0.15, 0.6, c.v.z * 0.15, 0.45 + 0.5 * Math.random(), 0.34 + 0.2 * Math.random(), 0.55 + 0.45 * Math.random());
         const floor = hAt(c.p.x, c.p.z) + 0.02;
-        if (c.p.y <= floor) { c.p.y = floor; c.st = 2; c.t = 0; c.rest.setFromEuler(e1.set(-Math.PI / 2, rnd(i, 9) * TAU, 0)); }
+        if (c.p.y <= floor) {
+          c.p.y = floor; c.st = 2; c.t = 0; c.rest.setFromEuler(e1.set(-Math.PI / 2, rnd(i, 9) * TAU, 0));
+          K.scorch.add(c.p.x, floor, c.p.z, normalAt(c.p.x, c.p.z, v4), 1.3);                           // blaze
+          K.fire.burst(c.p.x, floor + 0.1, c.p.z, 14, 2.2, 1.4, 0.16);
+        }
         S.put(i, c.p.x, c.p.y, c.p.z, c.q, 0.9);
       } else if (c.st === 2) {
         // Down: it settles flat, lies a moment, and folds away to nothing.
@@ -636,7 +692,7 @@ SHOTS.flight = {
         R.t += dt;
         R.mat.emissiveIntensity = 2.4 * Math.exp(-1.5 * R.t) + 0.55 + 0.08 * Math.sin(t * 9 + R.a * 5);
         R.fine.opacity = 0.22 + 0.5 * Math.exp(-1.2 * R.t);
-        R.em += dt * (R.t < 1.4 ? 240 : 125);
+        R.em += dt * (R.t < 1.4 ? 240 : 125) * (K.fire.n / 3000);           // (fewer licks on a phone: its pool is smaller)
         for (; R.em >= 1; R.em--) emitOnRing(K, R, t, R.t < 1.6);
       } else {
         const d = R.c.distanceToSquared(F.p);
@@ -647,7 +703,7 @@ SHOTS.flight = {
     if (next) next.mat.emissiveIntensity = 0.16 + 0.14 * (0.5 + 0.5 * Math.sin(t * 4.2));   // the nearest one still dark breathes
     F.flash = Math.max(0, F.flash - dt * 2.2);
     S.spark.intensity = 60 * F.flash * F.flash;
-    K.fire.step(dt, t);
+    stepTrees(K, dt, t);                                                 // blaze
 
     // ---- the lens: behind and a little above, easing after the plane, leaning a little with its bank
     const ch = F.th * 0.5;
@@ -666,9 +722,9 @@ SHOTS.flight = {
     S.applyCam();                                   // (now, not next frame: the plane has already moved this one)
     stepGhosts(K.ghosts, S, F, dt);                                      // ghosts (after the lens: their tags face it)
     K.smoke.step(t);                                                     // smoke (after the crew have puffed theirs)
+    K.fire.step(dt, t, S.camera, S.renderer); K.scorch.step(dt);         // blaze (after the crew's sparks)
     K.sky.position.copy(S.camPos);
     K.sky.material.uniforms.uTime.value = t;
-    K.fire.mat.uniforms.uScale.value = (S.h_ || 800) * S.dpr / (2 * Math.tan(THREE.MathUtils.degToRad(S.camera.fov) / 2));
 
     // ---- the light: a moon over the plane's shoulder, so it carries its own pool of light over the map (no shadows:
     //      Spatial draws none, scene.js enterSpatial)
@@ -731,10 +787,10 @@ function hit(S, F, c, dir) {
   c.v.copy(dir).multiplyScalar(3).add(v4.set(0, 3, 0));
   c.spin.set(rnd(i, 1) - 0.5, rnd(i, 2) - 0.5, rnd(i, 3) - 0.5).normalize().multiplyScalar(4 + rnd(i, 4) * 3);
   S.G[i] = 3;
-  for (let k = 0; k < 44; k++) {
-    const u = rnd(k, i + S.time), w = rnd(k + 7, i), h = rnd(k + 13, i);
-    K.fire.emit(c.p.x, c.p.y, c.p.z, (u - 0.5) * 7, (w - 0.2) * 6, (h - 0.5) * 7, 0.45 + 0.6 * w, 0.36, 1);
-  }
+  // It bursts: embers every way, a white-hot flash at the heart of it, and a ring of light thrown off.        (blaze)
+  K.fire.burst(c.p.x, c.p.y, c.p.z, 46, 7, 0.9, 0.3);
+  for (let k = 0; k < 6; k++) K.fire.fire(c.p.x, c.p.y, c.p.z, (Math.random() - 0.5) * 2, Math.random() * 2, (Math.random() - 0.5) * 2, 0.25, 0.7, 1);
+  K.fire.shock(c.p.x, c.p.y, c.p.z, FLAME.hot, 2.4, 0.5, dir);
   F.down++;
   F.hud.score(F.lit, F.down);
   F.hud.sound('tap');
@@ -744,6 +800,11 @@ function hit(S, F, c, dir) {
 /** A ring flown through: it catches, all the way round, and the light of it washes over the plane. */
 function light(S, F, R) {
   R.lit = true; R.t = 0; R.em = 0;
+  // It catches: the ring itself glows like metal in a fire, a ring of light races out along it, embers fly.  (blaze)
+  R.mat.emissive.setRGB(FLAME.hot[0], FLAME.hot[1] * 0.85, FLAME.hot[2] * 0.7);
+  v4.set(0, 0, 1).transformDirection(R.g.matrixWorld);
+  F.K.fire.shock(R.c.x, R.c.y, R.c.z, FLAME.tip, RING_R * 2.2, 0.75, v4);
+  F.K.fire.burst(R.c.x, R.c.y, R.c.z, 30, 5, 1, 0.22);
   F.lit++;
   F.flash = 1;
   S.spark.position.copy(R.c);
@@ -768,10 +829,10 @@ function emitOnRing(K, R, t, burst) {
   const u = Math.random();
   if (u < (burst ? 0.22 : 0.06)) {
     const out = 1.6 + Math.random() * 2.4;
-    K.fire.emit(v1.x, v1.y, v1.z, v2.x * out, v2.y * out + 1.4, v2.z * out, 0.7 + Math.random() * 0.6, 0.16, 1);
+    K.fire.fire(v1.x, v1.y, v1.z, v2.x * out, v2.y * out + 1.4, v2.z * out, 0.7 + Math.random() * 0.6, 0.14, 0.9);
   } else {
     const out = 0.2 + Math.random() * 0.35, rise = (burst ? 1.4 : 0.8) + Math.random() * (burst ? 1.2 : 0.7);
-    K.fire.emit(v1.x, v1.y, v1.z, v2.x * out, v2.y * out + rise, v2.z * out, (burst ? 0.5 : 0.4) + Math.random() * 0.4, (burst ? 0.62 : 0.42) + Math.random() * 0.22, burst ? 1 : 0.8);
+    K.fire.fire(v1.x, v1.y, v1.z, v2.x * out, v2.y * out + rise, v2.z * out, (burst ? 0.5 : 0.4) + Math.random() * 0.4, (burst ? 0.62 : 0.42) + Math.random() * 0.22, burst ? 1 : 0.6 + 0.4 * Math.random());
   }
 }
 
