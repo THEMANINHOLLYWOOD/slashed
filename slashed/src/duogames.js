@@ -115,7 +115,7 @@ class Game {
     this.root = o.root;
     this.kind = NAMES[o.kind] ? o.kind : 'hoops';
     this.id = o.id;
-    this.seed = o.seed | 0;
+    this.seed = typeof o.seed === 'string' ? hash(o.seed) | 0 : o.seed | 0;   // (a party's seed is a word: "abc12:2")
     this.stop = o.stop || { id: '', kicker: '' };
     this.fmt = typeof o.fmt === 'function' ? o.fmt : typeof this.stop.fmt === 'function' ? this.stop.fmt : (v) => Math.round(v).toLocaleString('en-US');
     this.reduced = !!o.reduced;
