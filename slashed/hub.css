@@ -282,7 +282,9 @@ body.no-3d .shelf { display: none; }
 .row span { min-width: 0; font: 400 clamp(24px, 7vw, 32px)/1.1 var(--display); letter-spacing: -.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row b { flex: none; font: 500 12px/1 var(--mono); letter-spacing: .04em; color: var(--ink-2); }
 
-.hub-actions { display: flex; flex-direction: column; align-items: flex-start; gap: 30px; margin: 72px var(--pad) 0; }
+.hub-actions { display: flex; flex-direction: column; align-items: center; gap: 30px; margin: 72px var(--pad) 0; }
+/* The page ends on its buttons, centred, with the small print centred under them. */
+.hub-actions + .fine { text-align: center; }
 
 /* Bottom of the hub: a capsule of glass floating over the page (glass.js makes it glass: `.dock-bar`), the reel's
    name and two glyphs in it. The page runs on under it and shows through, bent at its rim. Scrolling, it gives a
@@ -387,7 +389,7 @@ body.no-3d .shelf { display: none; }
   .type.own { grid-row: 1 / span 5; margin-bottom: 0; }
   .type.own b { font-size: 128px; }
   .type:not(.own) { grid-column: 2; }
-  .hub-actions { flex-direction: row; gap: 88px; margin-top: 104px; }
+  .hub-actions { flex-direction: row; justify-content: center; gap: 88px; margin-top: 104px; }
   .fine { margin-top: 88px; }
 }
 @media (hover: hover) {
