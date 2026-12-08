@@ -276,7 +276,7 @@ export class Caption {
     this.tex.needsUpdate = true;
   }
 
-  /** `ready`: the set the words belong to is in, and they may come up. */
+  /** `ready`: the set the words belong to is in, and they may come up. Once on their way up they finish (no stall). */
   update(dt, ready = true) {
     if (this.next === this.spec && !this.going && this.level > 0) this.next = null;   // the same words again: nothing to do
     if (this.next || this.going) {
@@ -290,7 +290,7 @@ export class Caption {
         }
         if (ready) this.going = false;
       }
-    } else if (ready && !this.empty && this.level < 1) {
+    } else if ((ready || this.level > 0) && !this.empty && this.level < 1) {
       this.level = Math.min(1, this.level + dt / 1.1);                // in: a little longer, and it rises as it comes
     }
     this.alpha = smooth01(this.level);

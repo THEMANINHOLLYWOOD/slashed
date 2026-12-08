@@ -33,6 +33,7 @@ const sv = new THREE.Vector3();
 const pv = new THREE.Vector3();
 const pa = {};
 const m2 = new THREE.Matrix4(), mInv = new THREE.Matrix4();
+const TURN0 = [0, 0];
 const capAt = [0, 0, 0, 1];
 const CW_RATIO = 1.6;                       // the Spatial words' sheet, wide to tall (spatial.js, 1280 × 800)
 // The phone's own orientation → a camera looking out of the back of it (as three's old DeviceOrientationControls).
@@ -93,6 +94,9 @@ const EYE = new THREE.Vector3(0, SPATIAL.eye, 0);
 const SPATIAL_HFOV = 44;
 // The words in Spatial: how tall they stand, as an angle at the eye (a headset, a laptop), and how far under the set.
 const CAP_DEG = 15, CAP_GAP = 2.4;
+// In Spatial the lens is the viewer's eye and does not travel round the set as the reel's does: the set turns on its
+// stand instead, by this much of the turn the shot's own move makes (its framing's `az`, from start to end).
+const TURN_K = 0.6;
 // What the page lays over the flat preview, in CSS pixels: the chapter ticks and the menu along the top, the Fly
 // button at the foot. The view is aimed so the set and its words fall between them. (Others may add to `chrome`.)
 const CHROME = { top: 56, bottom: 86 };
@@ -822,6 +826,7 @@ export class CardScene {
     this.floorAt(null);
     this.light();
     this.cards.receiveShadow = true;                    // a shot may turn this off for itself (the mix does)
+    this.world.rotation.y = 0;                          // (Spatial turns the set on its stand: each shot starts square)
     this.emit('probe', null);
     this.emit('focus', null);
     this.shot = SHOTS[name];
@@ -1087,8 +1092,12 @@ export class CardScene {
       const seat = SEATS[this.seatName] || SEATS.front;
       if (this.seatSync) { this.seatSync = false; this.seatGlide.snap([this.world.scale.x, ...this.world.position.toArray()]); }
       const g = this.seatGlide.aim([seat.scale, ...seat.origin]).step(dt);
+      // …and it turns slowly on its stand as the reel's lens would travel round it (turnAt), about the shot's own
+      // centre, so the set stays where it stands.
+      const th = this.turnAt(dt), [px, pz] = this.turnPivot || [0, 0], c = Math.cos(th), sn = Math.sin(th);
+      this.world.rotation.y = th;
       this.world.scale.setScalar(g[0]);
-      this.world.position.set(g[1], g[2], g[3] + (this.push || 0) * Math.abs(seat.origin[2]));
+      this.world.position.set(g[1] + g[0] * (px - (c * px + sn * pz)), g[2], g[3] + g[0] * (pz - (-sn * px + c * pz)) + (this.push || 0) * Math.abs(seat.origin[2]));
       if (!this.renderer.xr.isPresenting) {
         // Once, on the way in, the view looks a little to one side and the other and comes back: that it can be
         // looked round is shown, not said. A hand on it (or a phone being moved) takes over at once.
@@ -1111,7 +1120,12 @@ export class CardScene {
           this.camera.quaternion.slerp(mqYaw, 1 - Math.exp(-14 * dt));
         } else {
           // Where the view rests is aimed at the set and its words together (`aim`, glided); a drag looks from there.
-          this.camera.rotation.set((this.aimGlide.on ? this.aimGlide.x[0] : 0) + this.pitch, -this.yaw, 0, 'YXZ');
+          // A breath of handheld drift as well, as the reel has (a turn about the eye, a fraction of a degree: it moves
+          // the frame, never one thing across another).
+          const t = this.time, br = this.reduced ? 0 : 1;
+          const bp = rad(0.2) * br * (Math.sin(t * 0.27 + 1) + 0.4 * Math.sin(t * 0.61 + 4));
+          const by = rad(0.3) * br * (Math.sin(t * 0.31) + 0.4 * Math.sin(t * 0.73 + 2));
+          this.camera.rotation.set((this.aimGlide.on ? this.aimGlide.x[0] : 0) + this.pitch + bp, -this.yaw + by, 0, 'YXZ');
         }
         this.camera.updateMatrixWorld();
       }
@@ -1320,6 +1334,8 @@ export class CardScene {
     this.extents = null;
     this.measureT = 0.15;
     this.cutAt = this.time;
+    this.turnFrom = this.cam && this.cam.a ? this.cam.a.az || 0 : 0;
+    this.turnPivot = this.cam && this.cam.a && this.cam.a.at ? [this.cam.a.at[0], this.cam.a.at[2] || 0] : [0, 0];
     if (this.prevOk) this.prevOk.fill(0);
     // Until the set has grown into its own shape, its reach is taken from the room its shot frames for itself (the
     // first move's end), a little inside it: the words are placed for the set it is becoming, not the seed it starts as.
@@ -1334,9 +1350,40 @@ export class CardScene {
     if (!this.ptr.down) { this.yawT = 0; this.pitchT = 0; }    // a look taken at the last set is let go of, softly
   }
 
+  /**
+   * How far the set has turned on its stand (radians), for the shot's move as it stands: the reel's lens travels round
+   * the set (its framing's `az`, eased from start to end); Spatial's eye stays put, so the set turns the other way by
+   * TURN_K of that, about the shot's own centre (`turnPivot`). `turnSpan`: where this move starts and ends, for reach.
+   * Still under reduced motion.
+   */
+  turnAt(dt) {
+    const c = this.cam;
+    if (!c || this.reduced || this.turnFrom == null) { this.turnSpan = null; return 0; }
+    c.t += dt;
+    const a0 = c.a.az ?? 0, a1 = c.b.az ?? a0, az = (p) => lerp(a0, a1, c.easing(clamp(p)));   // (as `framing` has it)
+    const th = (a) => -rad(a - this.turnFrom) * TURN_K;
+    const S0 = th(az(0)), S1 = th(az(1));
+    const sp = this.turnSpan || (this.turnSpan = [0, 0]);
+    sp[0] = S0; sp[1] = S1;
+    return th(az(c.dur > 0 ? c.t / c.dur : 1));
+  }
+
   /** One point of the set (its own units; `r`, a radius round it) as seen from the eye at every seat. See measureSet. */
-  reach(x, y, z, r) {
+  reach(x0, y, z0, r) {
     const X = this.extents || (this.extents = {});
+    // The set turns on its stand through the shot (turnAt): the point is taken where it is now and where the move
+    // will carry it (its end, and halfway), so the words are already clear of where it is going.
+    const T = this.turnSpan || TURN0, [px, pz] = this.turnPivot || [0, 0];
+    for (let k = 0; k < 3; k++) {
+      const th = k === 0 ? this.world.rotation.y : k === 1 ? T[1] : (T[0] + T[1]) / 2;
+      const c = Math.cos(th), sn = Math.sin(th);
+      const x = px + c * (x0 - px) + sn * (z0 - pz), z = pz - sn * (x0 - px) + c * (z0 - pz);
+      this.reachAt(X, x, y, z, r);
+      if (!th && !T[0] && !T[1]) break;
+    }
+  }
+
+  reachAt(X, x, y, z, r) {
     for (const id of SEAT_IDS) {
       const st = SEATS[id], s = st.scale;
       const e = X[id] || (X[id] = { lo: Infinity, hi: -Infinity, left: Infinity, right: -Infinity, near: Infinity, n: 0 });
@@ -1483,11 +1530,11 @@ export class CardScene {
     C.mesh.scale.setScalar(h * (0.985 + 0.015 * C.alpha));
     C.mesh.lookAt(EYE);
     const xr = this.renderer.xr.isPresenting, a = xr ? 0 : this.aimAt(span);
-    // New words come up once the set has stopped growing (nothing further for half a second: cards still being dealt
-    // in, a globe still rising) and, in the preview, the view has come round to where they will stand; a set that
-    // never stops still gets its words 3.5 s in.
-    const still = this.time - (this.grewAt ?? -1e9) > 0.5 && (xr || !this.aimGlide.on || Math.abs(this.aimGlide.x[0] - a) < rad(2));
-    C.update(dt, !this.pending && this.fade > 0.3 && (still || this.time - (this.cutAt ?? -1e9) > 3.5));
+    // New words come up once the set is fully up out of the dip and has stopped growing (nothing further for 0.6 s:
+    // cards still being dealt in, a globe still rising) and, in the preview, the view has come round to where they
+    // will stand; a set that never stops still gets its words 3.5 s in.
+    const still = this.time - (this.grewAt ?? -1e9) > 0.6 && (xr || !this.aimGlide.on || Math.abs(this.aimGlide.x[0] - a) < rad(2));
+    C.update(dt, !this.pending && this.fade > 0.98 && (still || this.time - (this.cutAt ?? -1e9) > 3.5));
     if (!xr) {
       if (this.aimGlide.on) this.aimGlide.aim([a], 0.002); else this.aimGlide.snap([a]);
       this.aimGlide.step(dt);
@@ -1570,6 +1617,7 @@ export class CardScene {
     this.caseItems = null;
     this.world.position.set(0, 0, 0);
     this.world.scale.setScalar(1);
+    this.world.rotation.y = 0;
     this.camera.fov = this.flatFov;
     this.camera.rotation.set(0, 0, 0);
     this.resize();
