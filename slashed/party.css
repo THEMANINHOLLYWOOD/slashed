@@ -52,6 +52,53 @@
   100% { opacity: 0; transform: translate(-50%, -8px) scale(.9); }
 }
 
+/* ------------------------------------------------------------------ double or nothing (the last round's bet) */
+/* Whoever went all in: a ring of light that breathes round their disc, and their points in light. */
+.pc.allin .pc-a { box-shadow: inset 0 0 0 1.5px var(--gold-hi), 0 0 0 4px rgba(var(--glow), .12), 0 0 26px rgba(var(--glow), .6), 0 4px 12px rgba(0, 0, 0, .5); animation: pc-allin 1.4s var(--ease-io) infinite alternate; }
+.pc.allin .pc-p { color: var(--gold-hi); text-shadow: 0 0 12px rgba(var(--glow), .8); }
+.pc.allin::before {
+  content: "ALL IN"; position: absolute; top: -13px; left: 50%; transform: translateX(-50%);
+  font: 600 7.5px/1 var(--mono); letter-spacing: .16em; color: var(--gold-hi); text-shadow: 0 0 10px rgba(var(--glow), .9);
+  animation: pc-tag .6s var(--ease) both; pointer-events: none; white-space: nowrap;
+}
+@keyframes pc-allin { from { box-shadow: inset 0 0 0 1.5px var(--gold-hi), 0 0 0 3px rgba(var(--glow), .1), 0 0 18px rgba(var(--glow), .45), 0 4px 12px rgba(0, 0, 0, .5); } }
+@keyframes pc-tag { from { opacity: 0; transform: translate(-50%, 6px); filter: blur(3px); } }
+/* Called it: the disc goes white-hot once and the doubled points roll up. */
+.pc.dbl .pc-a { animation: pc-dbl 1.2s var(--ease) both; }
+.pc.dbl .pc-g { font-size: 15px; }
+@keyframes pc-dbl { 0% { transform: scale(1); } 18% { transform: scale(1.28); box-shadow: 0 0 0 2px #fff, 0 0 46px rgba(var(--glow), 1); } 100% { transform: scale(1); } }
+/* Missed it: the light goes out of the ring, and the points burn down to nothing. */
+.pc.burn .pc-a { animation: none; opacity: .4; box-shadow: inset 0 0 0 1px rgba(242, 246, 255, .14); transition: opacity 1.2s var(--ease), box-shadow 1.2s var(--ease); }
+.pc.burn .pc-p { animation: pc-burn 1.6s var(--ease) both; }
+.pc.burn::before { animation: pc-tag-out .9s var(--ease) both; }
+.pc.burn .pc-g { color: var(--ink-2); text-shadow: none; }
+@keyframes pc-burn { 0% { filter: none; } 30% { filter: blur(2px); color: var(--ink-3); text-shadow: 0 0 14px rgba(var(--glow), .5); } 100% { filter: none; color: var(--ink-3); text-shadow: none; } }
+@keyframes pc-tag-out { to { opacity: 0; transform: translate(-50%, -6px); filter: blur(4px); } }
+
+/* The names under the cards stand in a layer the size of the screen; only the names themselves take a touch, so the
+   bet's two words (and anything else under that layer) can be pressed. */
+#party .party-labels { pointer-events: none; }
+#party .party-labels .pl { pointer-events: auto; }
+/* The bet itself: two words under the clock. Neither is a box; the one you chose is lit and underlined in light. */
+.pt-stake {
+  display: flex; justify-content: center; align-items: baseline; gap: clamp(22px, 7cqw, 40px); margin-top: 26px;
+  opacity: 0; visibility: hidden; transform: translateY(8px); filter: blur(4px); pointer-events: none;
+  transition: opacity .4s var(--ease), transform .6s var(--ease), filter .4s var(--ease), visibility 0s linear .4s;
+}
+#party.staking .pt-stake { opacity: 1; visibility: visible; transform: none; filter: none; pointer-events: auto; transition: opacity .6s var(--ease) .35s, transform .8s var(--ease) .35s, filter .6s var(--ease) .35s, visibility 0s; }
+.pt-stake .link { position: relative; font-size: clamp(21px, 6.2cqw, 30px); transition: color .3s var(--ease), opacity .3s var(--ease), transform .45s var(--spring); }
+.pt-stake .link span { display: inline-block; }
+.pt-stake .link::after { content: ""; position: absolute; left: 0; right: 0; bottom: -6px; height: 1.5px; border-radius: 1px; background: var(--gold-hi); box-shadow: 0 0 10px rgba(var(--glow), .8); transform: scaleX(0); transition: transform .5s var(--ease); }
+.pt-stake .link[aria-pressed]::after { transform: none; }
+.pt-stake .link:active { transform: scale(.94); }
+#party.bet-in .pt-stake [data-on="0"], #party.bet-out .pt-stake [data-on="1"] { opacity: .42; }
+#party.bet-in .pt-stake [data-on="1"] { text-shadow: 0 0 18px rgba(var(--glow), .7); }
+#party.staking .pt-timer { opacity: 1; }
+/* The bet is the moment: the room leans in, a slow light rising behind the question. */
+#party.staking .pt-ask .party-q { animation: pt-bet 2.4s var(--ease-io) infinite alternate; }
+@keyframes pt-bet { from { text-shadow: 0 0 0 rgba(var(--glow), 0); } to { text-shadow: 0 0 28px rgba(var(--glow), .45); } }
+@media (prefers-reduced-motion: reduce) { .pc.allin .pc-a, #party.staking .pt-ask .party-q { animation: none; } }
+
 /* ------------------------------------------------------------------ the clock: ten slashes, one out a second */
 .pt-timer { position: relative; width: min(52cqw, 230px); height: 2px; margin: 18px auto 0; border-radius: 2px; background: rgba(242, 246, 255, .1); opacity: .35; transition: opacity .4s var(--ease); }
 #party.voting .pt-timer { opacity: 1; }

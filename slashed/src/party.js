@@ -223,6 +223,9 @@ const SAY_MAX = 80;
 // ids in order, so they come out the same on every device whoever sits where on its screen: Mia is pink everywhere.
 const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96]];
 const LATE = 1.15;                      // seconds after the row is cut that the others at a live table can still add theirs
+const STAKE = 7;                        // seconds, before the last question, to go all in (double or nothing) or keep
+const ALL_IN = ['All in.', 'Double it.', 'Feeling lucky.', 'Go big or go home.', 'Everything. On this.'];
+const KEEP = ['Keeping mine.', 'Not today.', 'I like my points.', 'Playing it safe.'];
 /** A colour for each player at the table: the one its id leans to, or the next one still free. */
 const inkMap = (P) => {
   const taken = new Set(), out = new Map();
@@ -318,7 +321,11 @@ export class Party {
 
         <section class="party-round" data-phase="round">
           <div class="pt-ask"><h2 class="party-q"></h2><p class="pt-tease"></p>
-            <div class="pt-timer" aria-hidden="true"><i class="pt-drain"></i><b class="pt-sec"></b></div></div>
+            <div class="pt-timer" aria-hidden="true"><i class="pt-drain"></i><b class="pt-sec"></b></div>
+            <div class="pt-stake" role="group" aria-label="Double or nothing">
+              <button class="link gold" data-act="stake" data-on="1"><span>All in</span></button>
+              <button class="link" data-act="stake" data-on="0"><span>Keep my points</span></button>
+            </div></div>
           <div class="pt-lock" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
           <div class="party-labels"></div>
           <p class="party-hint" aria-live="polite"></p>
@@ -354,7 +361,7 @@ export class Party {
       step: $('.party-step'), form: $('.party-form'), input: $('.party-input'), hello: $('.party-name .party-note'),
       roster: $('.party-roster'), note: $('.party-lobby .party-note'), people: $('.pt-people'), count: $('.pt-count'),
       strip: $('.pt-strip'), drain: $('.pt-drain'), sec: $('.pt-sec'), lock: $('.pt-lock'),
-      q: $('.party-q'), tease: $('.pt-tease'), hint: $('.party-hint'),
+      q: $('.party-q'), tease: $('.pt-tease'), hint: $('.party-hint'), stake: $('.pt-stake'),
       labels: $('.party-labels'), next: $('.pt-next'), nextBar: $('.pt-next i'), nextWord: $('.pt-next span'),
       list: $('.party-list'), score: $('.party-score span'), read: $('.pt-read'), awardsK: $('.party-awards .eyebrow'), won: $('.pt-won'), again: $('[data-act="again"]'),
       feed: $('.pt-feed'), bar: $('.pt-bar'), say: $('.pt-say'),
@@ -401,6 +408,7 @@ export class Party {
       else if (a === 'rename') this.askName();
       else if (a === 'next') this.advance(true);
       else if (a === 'guess' && !this.replay) this.guess(Number(b.dataset.i));
+      else if (a === 'stake' && !this.replay) this.stakeMine(b.dataset.on === '1');
       else if (a === 'react') this.react(b);
       else if (a === 'ask') this.ask(b.dataset.id, b);
       else if (a === 'log') this.showLog(true);
@@ -924,6 +932,12 @@ export class Party {
           break;
         }
         case 'close': if (this.guest()) this.closeFrom(msg); break;
+        // Double or nothing, before the last question: each player says for themself (the host also for its bots),
+        // and the host's list, when its clock runs out, is what everyone plays by.
+        case 'stake':
+          if (j > 0 && (this.guest() || String(msg.id) === from)) this.stake(j, !!msg.on, Number(msg.at) || 0);
+          break;
+        case 'stakes': if (this.guest()) this.stakesFrom(msg); break;
         case 'cut': {
           if (msg.i != null && Number(msg.i) !== this.i) break;  // a slash from a round already gone
           const ang = msg.ang == null || !Number.isFinite(Number(msg.ang)) ? null : Number(msg.ang);
@@ -1335,22 +1349,34 @@ export class Party {
     this.spent = -1;
     this.votes = this.players.map(() => ({ k: -1, t: null }));
     this.plan = this.planFor(i);
-    this.clock = { stage: 'ask', t: 0 };
+    // The last round opens on a bet: double or nothing, before anyone has seen the question.
+    const staking = this.betRound(i);
+    this.stakes = staking ? this.players.map(() => null) : null;
+    this.stakePlan = staking ? this.planStakes() : null;
+    this.clock = { stage: staking ? 'stake' : 'ask', t: 0 };
     const R = ROUNDS[i];
     this.cb.onRound && this.cb.onRound(i);
     this.root.classList.toggle('replay', !!this.replay);
     this.fx.say('');
     const fill = () => {
-      this.root.classList.remove('shown', 'turn', 'voting', 'hurry', 'drum', 'slashing');
+      this.root.classList.remove('shown', 'turn', 'voting', 'hurry', 'drum', 'slashing', 'staking', 'bet-in', 'bet-out');
+      this.el.strip.querySelectorAll('.pc').forEach((c) => c.classList.remove('allin', 'dbl', 'burn'));
       this.el.step.textContent = `${this.replay ? 'Replay · ' : ''}${i + 1} / ${ROUNDS.length}`;
-      this.el.q.textContent = R.ask;
-      this.el.tease.textContent = R.tease;
+      if (staking && this.clock.stage === 'stake') {
+        this.root.classList.add('staking');
+        this.el.q.textContent = 'Last round. Double or nothing?';
+        this.el.tease.textContent = 'Bet every point you have. Call it right, they double. Miss, they’re gone.';
+      } else {
+        this.el.q.textContent = R.ask;
+        this.el.tease.textContent = R.tease;
+      }
       this.el.hint.textContent = '';
       this.el.next.hidden = !this.replay;
       this.el.nextWord.textContent = this.replay ? 'Skip' : 'Next';
       this.el.nextBar.style.transform = 'scaleX(0)';
       this.el.drain.style.transform = 'scaleX(1)';
-      this.el.sec.textContent = String(LIMIT);
+      this.el.sec.textContent = String(this.clock.stage === 'stake' ? STAKE : LIMIT);
+      this.el.stake.querySelectorAll('button').forEach((b) => b.removeAttribute('aria-pressed'));
       this.labels();
       this.el.strip.querySelectorAll('.pc').forEach((c) => c.classList.remove('in', 'hit', 'miss'));
       this.el.lock.classList.remove('on');
@@ -1364,6 +1390,121 @@ export class Party {
     const S = this.onStage();
     if (S && S.shot.frame) S.shot.frame(S, 'ask', i);
     if (!this.replay && i === 0) this.later(1.2, () => { const b = this.bots(); if (b.length) this.say(pickOf(b), line('ask')); });
+  }
+
+  // ---------------------------------------------------------------- double or nothing
+
+  /**
+   * Whether round `i` opens on the bet: the last one, live or played back. (A game kept before there was a bet has
+   * none to show, so its replay goes straight to the question.)
+   */
+  betRound(i) {
+    if (i !== ROUNDS.length - 1 || !this.players || this.players.length < 2) return false;
+    return !this.replay || Array.isArray(this.replay.stakes);
+  }
+
+  /** When each bot (or, played back, everyone) makes up their mind, and which way. */
+  planStakes() {
+    const P = this.players;
+    if (this.replay) {
+      const kept = this.replay.stakes || [];
+      return P.map((_, j) => (kept[j] ? { at: Math.max(0.5, kept[j].t ?? 1.5), on: !!kept[j].on } : null));
+    }
+    const best = Math.max(...(this.scores || [0]));
+    return P.map((p, j) => {
+      if (p.you || !p.bot || this.guest()) return null;       // people decide for themselves; the host's device for the bots
+      const Q = persona(p.id), mine = (this.scores || [])[j] || 0;
+      // The cocky ones and whoever is behind go all in; a comfortable leader mostly keeps what they have.
+      const behind = best > 0 ? 1 - mine / best : 0.5;
+      const lean = 0.18 + (Q.cocky ? 0.4 : 0) + behind * 0.45 - (mine === best && best > 0 ? 0.25 : 0);
+      return { at: Math.min(STAKE - 1.4, 1.1 + (1 - Q.speed) * 3 + Math.random() * 1.6), on: Math.random() < lean };
+    });
+  }
+
+  /** You, from the two buttons. */
+  stakeMine(on) {
+    if (!this.stakes || !this.clock || this.clock.stage !== 'stake') return;
+    this.stake(0, on, this.clock.t);
+  }
+
+  /**
+   * Player `j` bets everything (`on`) or keeps their points, `t` seconds in. Everyone sees who went all in: the
+   * bet is the show. It can be changed until the clock runs out.
+   */
+  stake(j, on, t) {
+    const p = this.players[j];
+    if (!p || !this.stakes) return;
+    if (this.inbound && !this.closing && (!this.clock || this.clock.stage !== 'stake')) return;   // too late
+    const was = this.stakes[j];
+    if (was && was.on === on) return;
+    this.stakes[j] = { on, t: Math.round(t * 10) / 10 };
+    if (this.speaks(p)) this.send({ t: 'stake', id: p.id, on: on ? 1 : 0, at: this.stakes[j].t, relay: 1 });
+    const c = this.chip(j);
+    if (c) {
+      c.classList.toggle('allin', on);
+      if (on) {
+        c.classList.remove('in'); void c.offsetWidth; c.classList.add('in');
+        // A flare off their disc, and their card jumps.
+        const a = c.querySelector('.pc-a'), box = this.fx.root.getBoundingClientRect();
+        if (a && !this.reduced) { const r = a.getBoundingClientRect(); this.fx.burst(r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top, 14, 0.45); }
+      }
+    }
+    const S = this.onStage();
+    if (S && on) { if (S.shot.lock) S.shot.lock(S, j); if (S.state.flash) S.state.flash[j] = 1; }
+    if (on) this.cb.onLock && this.cb.onLock(j);
+    if (p.you) {
+      this.el.stake.querySelectorAll('button').forEach((b) => b.toggleAttribute('aria-pressed', (b.dataset.on === '1') === on));
+      this.root.classList.toggle('bet-in', on);
+      this.root.classList.toggle('bet-out', !on);
+      const pts = (this.scores || [])[0] || 0;
+      this.el.hint.textContent = this.replay ? (on ? 'You went all in.' : 'You kept your points.')
+        : on ? (pts ? `All ${num(pts)} on the line.` : 'All in. Nothing to lose.') : 'Keeping your points.';
+      if (!this.replay && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(on ? [10, 30, 18] : 8);
+    } else if (!this.replay && !was && p.bot && Math.random() < persona(p.id).chatty * 0.8) this.later(0.25, () => this.say(j, pickOf(on ? ALL_IN : KEEP)));
+  }
+
+  /** The clock for the bet: the same line as the vote's, draining over its seven seconds. */
+  drawStake(left) {
+    this.el.drain.style.transform = `scaleX(${Math.max(0, left / STAKE).toFixed(4)})`;
+    const s = Math.max(0, Math.ceil(left - 1e-4));
+    if (String(s) !== this.el.sec.textContent) this.el.sec.textContent = String(s);
+  }
+
+  /**
+   * The bets are in (whoever never said keeps their points), and the last question is asked. The host's device
+   * says what everyone bet, so every screen plays by the same list.
+   */
+  toAsk() {
+    if (!this.stakes || !this.clock || this.clock.stage !== 'stake') return;
+    this.stakes = this.stakes.map((s) => s || { on: false, t: null });
+    if (this.hosting() && !this.inbound) this.send({ t: 'stakes', list: this.stakes.map((s, j) => ({ id: this.players[j].id, on: s.on ? 1 : 0, at: s.t })) });
+    this.clock = { stage: 'ask', t: 0 };
+    const R = ROUNDS[this.i], n = this.stakes.filter((s) => s.on).length;
+    this.root.classList.remove('staking');
+    this.el.q.textContent = R.ask;
+    this.el.tease.textContent = n ? `${n === this.players.length ? 'Everyone' : n === 1 ? 'One of you' : `${n} of you`} all in. ${R.tease}` : R.tease;
+    [this.el.q, this.el.tease].forEach((el) => { el.classList.remove('in'); void el.offsetWidth; el.classList.add('in'); });
+    this.el.sec.textContent = String(LIMIT);
+    this.el.drain.style.transform = 'scaleX(1)';
+    if (this.stakes[0].on) this.el.hint.textContent = 'All in. Now call it.';
+    else if (!this.replay) this.el.hint.textContent = '';
+    const S = this.onStage();
+    if (S && S.shot.tension) S.shot.tension(S, 0);
+  }
+
+  /** At someone else's table: the host's list of bets, as it stood when its clock ran out. */
+  stakesFrom(msg) {
+    if (this.phase !== 'round' || !this.stakes) return;
+    const got = new Map();
+    (msg.list || []).forEach((v) => { const j = this.ix(String(v.id)); if (j >= 0) got.set(j, v); });
+    this.closing = true;
+    try {
+      this.players.forEach((_, j) => {
+        const v = got.get(j), on = !!(v && v.on);
+        if (!this.stakes[j] || this.stakes[j].on !== on) this.stake(j, on, Number(v && v.at) || 0);
+      });
+    } finally { this.closing = false; }
+    this.toAsk();
   }
 
   /** The bots this device plays for: all of them, unless this is someone else's table (there the host plays them). */
@@ -1641,15 +1782,21 @@ export class Party {
       if (this.votes[j].k !== win) { this.streak[j] = 0; return 0; }
       return award(this.votes[j].t, ++this.streak[j]);
     });
+    const before = this.scores.slice();
     gained.forEach((g, j) => { this.scores[j] += g; });
+    // Double or nothing: whoever went all in and called it has everything doubled; whoever missed, loses it all.
+    const bet = this.stakes && this.i === ROUNDS.length - 1 ? this.stakes : null;
+    if (bet) this.scores = this.scores.map((s, j) => (bet[j] && bet[j].on ? (gained[j] > 0 ? s * 2 : 0) : s));
+    const outcome = P.map((_, j) => (bet && bet[j] && bet[j].on ? (gained[j] > 0 ? 'dbl' : 'burn') : ''));
     if (!this.replay) { this.picks[this.i] = this.votes[0].k; this.allVotes[this.i] = this.votes.map((v) => ({ k: v.k, t: v.t })); }
     // What the host says to you.
     const mine = this.votes[0].k, name = P[win].you ? 'It was you' : P[win].name;
     if (mine === win) {
       if (!this.replay) this.right++;
       const run = this.streak[0];
-      this.el.hint.textContent = `${name}. You called it${run > 2 ? `: ${run} in a row` : run === 2 ? ', twice running' : ''}. +${num(gained[0])}`;
-    } else this.el.hint.textContent = mine < 0 ? `${name}.` : `${name}. Not this time.`;
+      this.el.hint.textContent = outcome[0] === 'dbl' ? `${name}. Called it, all in: ${num(before[0] + gained[0])} doubled to ${num(this.scores[0])}.`
+        : `${name}. You called it${run > 2 ? `: ${run} in a row` : run === 2 ? ', twice running' : ''}. +${num(gained[0])}`;
+    } else this.el.hint.textContent = outcome[0] === 'burn' ? `${name}. All in, and all gone.` : mine < 0 ? `${name}.` : `${name}. Not this time.`;
     if (!this.replay && navigator.vibrate && navigator.userActivation && navigator.userActivation.hasBeenActive) navigator.vibrate(mine === win ? [14, 40, 14] : 10);
     this.cb.onVerdict && this.cb.onVerdict(mine === win);
     // Light in the air over the winner's card.
@@ -1658,8 +1805,8 @@ export class Party {
       const a = S.state.under[win], at = S.project(a[0], a[1] + 1.1, a[2]), box = this.fx.root.getBoundingClientRect();
       this.fx.burst(at.x - box.left, at.y - box.top, mine === win ? 34 : 16, mine === win ? 0.9 : 0.7);   // a handful, not a storm
     }
-    this.flyVotes(win, gained);
-    this.later(1.3, () => this.rank());
+    this.flyVotes(win, gained, before, outcome);
+    this.later(bet ? 2.1 : 1.3, () => this.rank());
     if (!this.replay) this.chatter(win, gained, this.leader() === 0 && led !== 0);
     const last = this.i >= ROUNDS.length - 1;
     this.el.next.hidden = false;
@@ -1674,7 +1821,7 @@ export class Party {
   }
 
   /** Each vote leaves its player's disc and lands under the card it was cast for; then the points go up. */
-  flyVotes(win, gained) {
+  flyVotes(win, gained, before = null, outcome = []) {
     const P = this.players, slots = this.el.labels.querySelectorAll('.pl-votes');
     const order = P.map((_, j) => j).filter((j) => this.votes[j].k >= 0).sort((a, b) => (this.votes[a].t || 0) - (this.votes[b].t || 0));
     order.forEach((j, n) => {
@@ -1693,11 +1840,31 @@ export class Party {
       const c = this.chip(j);
       if (!c) return;
       c.classList.add(gained[j] ? 'hit' : 'miss');
-      if (!gained[j]) return;
-      const g = c.querySelector('.pc-g');
-      g.textContent = `+${num(gained[j])}`;
-      g.classList.remove('on'); void g.offsetWidth; g.classList.add('on');
-      this.rolls.push({ el: c.querySelector('.pc-p'), from: this.scores[j] - gained[j], to: this.scores[j], t: 0, dur: 0.9 });
+      const was = before ? before[j] : this.scores[j] - gained[j], bet = outcome[j];
+      if (!gained[j] && !bet) return;
+      const g = c.querySelector('.pc-g'), pts = c.querySelector('.pc-p');
+      const show = (text) => { g.textContent = text; g.classList.remove('on'); void g.offsetWidth; g.classList.add('on'); };
+      if (!bet) {
+        show(`+${num(gained[j])}`);
+        this.rolls.push({ el: pts, from: was, to: this.scores[j], t: 0, dur: 0.9 });
+        return;
+      }
+      // All in. The points first land as any right answer's would, then double; or, missed, burn away to nothing.
+      if (bet === 'dbl') {
+        show(`+${num(gained[j])}`);
+        this.rolls.push({ el: pts, from: was, to: was + gained[j], t: 0, dur: 0.6 });
+        this.later(0.85, () => {
+          c.classList.add('dbl');
+          show('×2');
+          this.rolls.push({ el: pts, from: was + gained[j], to: this.scores[j], t: 0, dur: 1.1 });
+          const a = c.querySelector('.pc-a'), box = this.fx.root.getBoundingClientRect();
+          if (a && !this.reduced) { const r = a.getBoundingClientRect(); this.fx.burst(r.left + r.width / 2 - box.left, r.top + r.height / 2 - box.top, 40, 0.8); }
+        });
+      } else {
+        c.classList.add('burn');
+        show(was ? `−${num(was)}` : '×0');
+        this.rolls.push({ el: pts, from: was, to: 0, t: 0.25, dur: 1.2 });
+      }
     }));
   }
 
@@ -1729,7 +1896,10 @@ export class Party {
     const s = this.clock.stage;
     if (s === 'verdict') return this.onward();
     if (!this.replay) return;
-    if (s === 'ask' || s === 'vote') {
+    if (s === 'stake') {
+      (this.stakePlan || []).forEach((pl, j) => { if (pl && !pl.done) { pl.done = true; this.stake(j, pl.on, pl.at); } });
+      this.toAsk();
+    } else if (s === 'ask' || s === 'vote') {
       this.plan.forEach((pl, j) => { if (pl && !pl.done) { pl.done = true; this.lock(j, pl.k, pl.at); } });
       this.toDrum('');
     } else if (s === 'drum') this.toSlash();
@@ -1740,7 +1910,17 @@ export class Party {
   /** The round's own clock: question, ten seconds, a held breath, the count, the verdict, on. */
   run(dt) {
     const c = this.clock;
-    if (c.stage === 'ask') {
+    if (c.stage === 'stake') {
+      c.t += dt * (this.replay ? 2 : 1);                         // a replay's bet passes in half the time
+      (this.stakePlan || []).forEach((pl, j) => { if (pl && !pl.done && c.t >= pl.at) { pl.done = true; this.stake(j, pl.on, pl.at); } });
+      this.drawStake(STAKE - c.t);
+      const all = this.stakes.every((s, j) => s || this.players[j].gone || (this.replay && !this.stakePlan[j]));
+      if (this.guest()) { if (c.t >= STAKE + 3) this.toAsk(); }  // the host says when the bets close; this only if it never does
+      else {
+        if (all) { c.all = (c.all || 0) + dt; if (c.all > 1.1) this.toAsk(); }
+        if (c.t >= STAKE) this.toAsk();
+      }
+    } else if (c.stage === 'ask') {
       c.t += dt;
       if (c.t >= (this.replay ? 1.0 : 1.5)) this.toVote();
     } else if (c.stage === 'vote') {
@@ -1829,6 +2009,7 @@ export class Party {
       players: this.players.map((p) => ({ id: p.id, you: !!p.you, bot: !!p.bot, name: p.name, type: p.type, badges: p.badges, ...Object.fromEntries(KEYS.map((k) => [k, p[k] || 0])) })),
       votes: ROUNDS.map((_, i) => this.allVotes[i] || this.players.map(() => ({ k: -1, t: null }))),
       scores: this.scores.slice(),
+      stakes: this.stakes ? this.stakes.map((s) => (s ? { on: !!s.on, t: s.t } : null)) : null,
       chat: (this.chat || []).slice(),
     };
     write(GAMES, [game, ...savedGames()].slice(0, 12));
