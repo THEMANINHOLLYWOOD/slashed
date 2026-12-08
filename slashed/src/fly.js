@@ -106,8 +106,10 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
       busy = false;
       return;
     }
+    // (Story takes them from the sky, as a bail out does: the descent onto the train, not the plain arrival. main.js
+    // journey.open(Y, { arrive: true, type, from: 'sky' }).)
     const way = d.id === 'journey' ? go && go.journey : go && go.hub;
-    if (way) await way();                         // (it lands the plane on its way out: land(true))
+    if (way) await (d.id === 'journey' ? way({ from: 'sky' }) : way());   // (it lands the plane on its way out: land(true))
     if (on && F) F.resume();                      // (Spatial could not be left just then: back to the stick)
   }
 
