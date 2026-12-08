@@ -78,7 +78,7 @@ const RANK = [1000, 750, 550, 400, 300, 200];
 const LEG_MAX = 80;             // seconds a leg waits for everyone's result
 // The ring race another hand is making (race.js). When it lands: race: () => import('./race.js').then((m) => m.play).
 // (The stop game is duogames.js, through the ride: duo.js `play`.)
-const REAL = { race: null };
+const REAL = { race: () => import('./race.js').then((m) => m.play) };
 
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (_) { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode */ } };
