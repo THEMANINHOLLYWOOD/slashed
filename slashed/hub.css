@@ -49,7 +49,7 @@
 .hub-title { display: flex; align-items: baseline; justify-content: space-between; padding: 18px var(--pad) 0; }
 .hub-title h1 { font: 400 clamp(56px, 17vw, 84px)/.95 var(--display); letter-spacing: -.025em; }
 .year-wrap { position: relative; }
-.year-pill { display: inline-flex; align-items: center; gap: 6px; height: 44px; font: 500 14px/1 var(--mono); letter-spacing: .06em; color: var(--gold); }
+.year-pill { display: inline-flex; align-items: center; gap: 6px; height: 44px; font: 500 14.5px/1 var(--sans); letter-spacing: 0; color: var(--gold); font-variant-numeric: tabular-nums; }
 .year-pill svg { font-size: 13px; }
 /* The years come down from the year and go back up to it (hub.js: toggleMenu gives it its way out). */
 .menu {
@@ -58,7 +58,7 @@
   animation: menu-in .5s var(--ease) backwards;
 }
 .menu[hidden] { display: none; }
-.menu button { display: flex; width: 100%; justify-content: space-between; padding: 12px 16px; font: 500 14px/1 var(--mono); letter-spacing: .06em; color: var(--ink-2); transition: color .3s var(--ease); animation: menu-in .55s var(--ease) backwards; animation-delay: calc(50ms + var(--i, 0) * 40ms); }
+.menu button { display: flex; width: 100%; justify-content: space-between; padding: 12px 16px; font: 500 14.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); transition: color .3s var(--ease); animation: menu-in .55s var(--ease) backwards; animation-delay: calc(50ms + var(--i, 0) * 40ms); font-variant-numeric: tabular-nums; }
 @keyframes menu-in { from { opacity: 0; translate: 0 -8px; filter: blur(6px); } }
 .menu button[aria-selected="true"] { color: var(--gold); }
 .menu i { font-style: normal; }
@@ -114,25 +114,25 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
 .mo-close { margin: 24px var(--pad) 0; }
 .hero-art canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hero-copy { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 18px; text-align: left; }
-.hero-k { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.hero-k { font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); }
 .hero h2 { font: 400 clamp(60px, 18.5vw, 104px)/.88 var(--display); letter-spacing: -.028em; color: var(--ink); }
 .hero h2 b { display: block; font-weight: 400; font-style: italic; color: var(--gold); }
-.hero-play { display: inline-flex; align-items: center; gap: 10px; font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink); transition: opacity .2s; }
+.hero-play { display: inline-flex; align-items: center; gap: 10px; font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink); transition: opacity .2s; }
 .hero-play svg { font-size: 11px; color: var(--gold); }
 .hero:active .hero-play { opacity: .5; }
 .month-fig { font: 400 clamp(54px, 16.5vw, 96px)/.9 var(--display); letter-spacing: -.025em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.delta { font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.delta { font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); }
 
 /* Section labels are small and quiet; the content under them does the talking. */
 .sec {
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
   margin: 68px var(--pad) 22px;
-  font: 500 11px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3);
+  font: 500 12.5px/1.2 var(--sans); letter-spacing: 0; color: var(--ink-3);
 }
 .sec span::before { content: "/"; margin-right: .65em; opacity: .6; }
 .sec i { font-style: normal; font-variant-numeric: tabular-nums; }
 .caption { margin: 18px var(--pad) 0; font: 400 14px/1.5 var(--sans); color: var(--ink-2); max-width: 36ch; }
-.fine { margin: 64px var(--pad) 0; font: 500 10px/1.6 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.fine { margin: 64px var(--pad) 0; font: 500 11.5px/1.6 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 
 .hub-cards { padding: 0 var(--pad); }
 /* Two cards across, each exactly half the column whatever is written on it (a bare `1fr` lets a long word
@@ -150,7 +150,7 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
 .cc-ghost > .cc-face { animation: none; }
 
 /* The rest of the games, when there are more than a row or two. */
-.more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); transition: opacity .2s; }
+.more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 10px; font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--gold); transition: opacity .2s; }
 .more span::before { content: "/"; margin-right: .65em; opacity: .6; }
 .more:active { opacity: .5; }
 
@@ -223,10 +223,10 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
    cases once a key was pressed after a click). Its title comes up to full ink and the slash for the middle case
    burns brighter; both ease back when the keys leave. */
 .shelf-k { transition: color .4s var(--ease), letter-spacing .6s var(--ease); }
-.shelf:has(.shelf-art:focus-visible) .shelf-k { color: var(--ink); letter-spacing: .2em; }
+.shelf:has(.shelf-art:focus-visible) .shelf-k { color: var(--ink); }
 .shelf:has(.shelf-art:focus-visible) .shelf-ticks button.on::before { box-shadow: 0 0 16px rgba(var(--glow), .9); transform: skewX(-26deg) scaleY(1.55); }
 .shelf-cap { display: flex; flex-direction: column; align-items: center; padding: 0 var(--pad); margin-top: -4px; text-align: center; }
-.shelf-k { font: 500 11px/1.2 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+.shelf-k { font: 500 12.5px/1.2 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 .shelf-big {
   margin-top: 12px; padding: 2px 8px; font: 400 clamp(44px, 12.5vw, 64px)/1 var(--display); letter-spacing: -.015em;
   color: var(--ink); white-space: nowrap; transition: transform .5s var(--spring), color .3s var(--ease);
@@ -243,7 +243,7 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
   transition: background .5s var(--ease), box-shadow .5s var(--ease), transform .6s var(--ease);
 }
 .shelf-ticks button.on::before { background: var(--gold-hi); box-shadow: 0 0 10px rgba(var(--glow), .55); transform: skewX(-26deg) scaleY(1.3); }
-.shelf-cue { margin-top: 6px; font: 500 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
+.shelf-cue { margin-top: 6px; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 /* Under a shelf, the slashes and the cue; while a card is held out (hub.js inspect), what can be done with it, in
    the same place: one set steps aside, blurring away, and the other comes up after it. Neither ever simply appears. */
 .shelf-foot { display: grid; justify-items: center; width: 100%; }
@@ -280,7 +280,7 @@ body.no-3d .shelf { display: none; }
 .rows { padding: 0 var(--pad); }
 .row { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; padding: 9px 0; }
 .row span { min-width: 0; font: 400 clamp(24px, 7vw, 32px)/1.1 var(--display); letter-spacing: -.012em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.row b { flex: none; font: 500 12px/1 var(--mono); letter-spacing: .04em; color: var(--ink-2); }
+.row b { flex: none; font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 
 .hub-actions { display: flex; flex-direction: column; align-items: center; gap: 30px; margin: 72px var(--pad) 0; }
 /* The page ends on its buttons, centred, with the small print centred under them. */
@@ -301,8 +301,8 @@ body.no-3d .shelf { display: none; }
 }
 .dock-main { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; text-align: left; }
 .dock-text { display: flex; align-items: baseline; gap: 12px; min-width: 0; }
-.dock-text b { font: italic 400 23px/1 var(--display); color: var(--gold); white-space: nowrap; }
-.dock-text span { font: 500 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); white-space: nowrap; }
+.dock-text b { font: 500 20px/1 var(--sans); color: var(--gold); white-space: nowrap; }
+.dock-text span { font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); white-space: nowrap; }
 .dock-btn { flex: none; width: 44px; height: 44px; display: grid; place-items: center; font-size: 21px; transition: opacity .2s; }
 .dock-btn:active, .dock-main:active { opacity: .5; }
 .dock-main:active { opacity: .7; }
@@ -333,7 +333,7 @@ body.no-3d .shelf { display: none; }
 .preview[data-fmt="loop"] canvas { display: block; }
 .preview[data-fmt="loop"] img { display: none; }
 /* The sound control sits in the empty top of the picture, clear of its type. */
-.preview .sound { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 10px 14px; font: 500 10px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; color: var(--ink); text-shadow: 0 1px 10px rgba(0, 0, 0, .9); transition: color .2s; }
+.preview .sound { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 10px 14px; font: 500 11.5px/1 var(--sans); letter-spacing: 0; white-space: nowrap; color: var(--ink); text-shadow: 0 1px 10px rgba(0, 0, 0, .9); transition: color .2s; }
 .preview .sound::before { content: "/"; margin-right: .6em; color: var(--gold); }
 .preview .sound[aria-pressed="true"] { color: var(--gold); }
 .preview .sound[hidden], .sheet-actions [hidden] { display: none; }
@@ -341,7 +341,7 @@ body.no-3d .shelf { display: none; }
 .spin { position: absolute; left: calc(50% - 11px); top: calc(50% - 11px); width: 22px; height: 22px; border-radius: 50%; border: 1.5px solid rgba(245, 239, 226, .18); border-top-color: var(--gold); opacity: 0; animation: spin .8s linear infinite; }
 .preview.busy .spin { opacity: 1; }
 .seg { display: flex; justify-content: center; gap: 26px; }
-.seg button { flex: none; padding: 8px 0; font: 500 10.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); transition: color .2s; }
+.seg button { flex: none; padding: 8px 0; font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); transition: color .2s; }
 .seg button.on { color: var(--gold); }
 .sheet-actions { display: flex; align-items: baseline; justify-content: center; gap: 34px; margin-top: 16px; }
 .sheet-social { display: flex; justify-content: center; gap: 30px; margin-top: 12px; }

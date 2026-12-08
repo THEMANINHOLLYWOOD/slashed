@@ -297,7 +297,7 @@ export class Menu {
       <p class="eyebrow mn-k">${esc(L.kicker)}</p>
       <ol class="mn-list">${L.items.map((it, i) => `
         <li style="--i:${Math.min(i, 16)}"><button class="mn-it${it.on ? ' on' : ''}" data-k="l${i}"${it.on ? ' aria-current="true"' : ''}>
-          <span class="mn-n">${esc(it.n)}</span><span class="mn-l">${esc(it.label)}</span>${it.value ? `<span class="mn-v">${esc(it.value)}</span>` : ''}
+          <span class="mn-l">${esc(it.label)}</span>${it.value ? `<span class="mn-v">${esc(it.value)}</span>` : ''}
         </button></li>`).join('')}
       </ol>` : '';
     // The ways to look: one line saying which is in use, that opens into the choices (a `sep` one, such as Spatial,

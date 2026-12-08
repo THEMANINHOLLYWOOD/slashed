@@ -278,8 +278,8 @@ class Game {
     this.U = cw / 10;
     this.ox = (this.w - cw) / 2; this.oy = top + Math.max(0, (this.h - top - bottom - ch) * 0.5);
     this.H = ch / this.U;
-    const U = this.U, mono = (s) => `500 ${Math.max(8, Math.round(U * s))}px "IBM Plex Mono", monospace`;
-    this.font = { m24: mono(0.24), m20: mono(0.2), m18: mono(0.18), name: `500 ${Math.max(8, Math.round(U * (this.two ? 0.2 : 0.17)))}px "IBM Plex Mono", monospace` };
+    const U = this.U, mono = (s) => `600 ${Math.max(8, Math.round(U * s))}px Inter, -apple-system, sans-serif`;
+    this.font = { m24: mono(0.24), m20: mono(0.2), m18: mono(0.18), name: `600 ${Math.max(8, Math.round(U * (this.two ? 0.21 : 0.18)))}px Inter, -apple-system, sans-serif` };
     // The floor's light, made once a size (not every frame).
     const y = this.Y(this.H), x0 = this.X(0), x1 = this.X(10), g = this.g;
     const gr = g.createLinearGradient(x0, 0, x1, 0);
@@ -693,7 +693,7 @@ class Game {
       this.base = clock ? this.target - 12 : 0;
       this.span = this.goal * 1.6;
       this.dur = this.edge > 0 ? 2.15 : 2.6;
-      this.targetTxt = `STOP IT ON ${String(this.fmt(this.target)).toUpperCase()}`;
+      this.targetTxt = `Stop it on ${String(this.fmt(this.target))}`;
       this.tip(this.watch ? '' : 'Tap to stop it on your number');
     }
     this.laid = true;
@@ -730,7 +730,7 @@ class Game {
       // Each figure's flag, in turn along the field; a flag whose words would land on another's stands taller.
       const g = this.g, F = (this.flags = []);
       g.font = this.font.m20;
-      for (const p of this.A) F.push({ p, u: p.val / this.perU, label: p === this.my ? 'YOU' : p.nm.toUpperCase(), w: 0, lv: 0 });
+      for (const p of this.A) F.push({ p, u: p.val / this.perU, label: p === this.my ? 'You' : p.nm, w: 0, lv: 0 });
       for (const f of F) f.w = g.measureText(f.label).width / this.U + 0.55;
       F.sort((a, b) => a.u - b.u);
       const ends = [];
@@ -1196,7 +1196,7 @@ class Game {
   tag(g, p, x, y, align = 'center', a = 0.85) {
     g.font = this.font.name; g.textAlign = align; g.textBaseline = 'alphabetic';
     g.globalAlpha = a; g.fillStyle = p.css;
-    g.fillText(p.tagTxt || (p.tagTxt = p.nm.toUpperCase().slice(0, 8)), x, y);
+    g.fillText(p.tagTxt || (p.tagTxt = p.nm.slice(0, 10)), x, y);
     g.globalAlpha = 1;
   }
 
@@ -1312,7 +1312,7 @@ class Game {
     g.restore();
     if (inT > 0.4 && outT < 0.6) this.figure(g, fx, fy, U / 34, o.css, 0, 0.45);
     g.fillStyle = INK; g.font = this.font.m24; g.textAlign = 'center';
-    g.fillText(o.tagTxt || (o.tagTxt = o.nm.toUpperCase().slice(0, 8)), this.X((T.x0 + T.x1) / 2), by + 0.5 * U);
+    g.fillText(o.tagTxt || (o.tagTxt = o.nm.slice(0, 10)), this.X((T.x0 + T.x1) / 2), by + 0.5 * U);
     // The target, on its arm to the plank's catch.
     const tx = this.X(S.x), ty = this.Y(S.ty), tr = S.r * U * (1 + 0.18 * S.hit);
     g.strokeStyle = 'rgba(211,216,224,.4)'; g.lineWidth = 2;

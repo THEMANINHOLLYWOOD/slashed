@@ -182,7 +182,7 @@ function wireOf(plane) {
  * and going never moves or dims the name.
  */
 const SCALE = 2;
-const MONO = `500 ${10 * SCALE}px "IBM Plex Mono", ui-monospace, Menlo, monospace`;
+const MONO = `600 ${11 * SCALE}px Inter, -apple-system, "Helvetica Neue", sans-serif`;
 const SANS = `400 ${12.5 * SCALE}px Inter, -apple-system, "Helvetica Neue", sans-serif`;
 function tag(name, lines) {
   const H = TAG_H * SCALE;
@@ -191,7 +191,7 @@ function tag(name, lines) {
   g.font = SANS;
   const widths = lines.map((l) => g.measureText(l).width), ww = g.measureText(withLine).width;
   g.font = MONO;
-  const nm = name.toUpperCase(), nw = g.measureText(nm).width + nm.length * 1.6 * SCALE;
+  const nm = name, nw = g.measureText(nm).width;
   const W = Math.ceil(Math.max(ww, nw, ...widths) + 8 * SCALE);
   const sheet = (draw) => {
     const [cv, gg] = canvas2d(W, H);
@@ -206,7 +206,6 @@ function tag(name, lines) {
   const tLine = sheet(words(lines[0] || '')), tWith = sheet(words(withLine));
   const tName = sheet((gg) => {
     gg.font = MONO; gg.fillStyle = '#e9edf4';
-    if ('letterSpacing' in gg) gg.letterSpacing = `${1.6 * SCALE}px`;
     gg.fillText(nm, W / 2, 18 * SCALE);
   });
   const mk = (map) => new THREE.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 });

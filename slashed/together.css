@@ -18,14 +18,14 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   animation: tg-in .45s var(--ease) both, tg-out .7s var(--ease) 6.2s forwards;
 }
-.tg-feed b { margin-right: .55em; font: 500 9.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: rgb(var(--c, 214, 222, 234)); }
+.tg-feed b { margin-right: .55em; font: 500 11px/1 var(--sans); letter-spacing: 0; color: rgb(var(--c, 214, 222, 234)); }
 .tg-feed .you b { color: var(--gold); }
 .tg-feed p.sys { color: var(--ink-2); font-style: italic; }
 @keyframes tg-in { from { opacity: 0; transform: translate3d(0, 10px, 0); filter: blur(4px); } }
 @keyframes tg-out { to { opacity: 0; transform: translate3d(0, -6px, 0); filter: blur(4px); } }
 
 /* The tour's running line, while one is on. */
-.tg-tour { margin: 0; font: 500 10px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); text-shadow: 0 1px 12px rgba(0, 0, 0, .9); animation: tg-in .5s var(--ease) both; }
+.tg-tour { margin: 0; font: 500 11.5px/1.2 var(--sans); letter-spacing: 0; color: var(--ink-2); text-shadow: 0 1px 12px rgba(0, 0, 0, .9); animation: tg-in .5s var(--ease) both; }
 .tg-tour[hidden] { display: none; }
 
 /* A move proposed: who is taking everyone where, a ring that runs out in three seconds, and Stay. */
@@ -38,15 +38,15 @@
 }
 .tg-trip[hidden] { display: none; }
 .tg-trip.on { opacity: 1; transform: none; filter: none; }
-.tg-trip b { font: 500 9.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: rgb(var(--c, 214, 222, 234)); }
+.tg-trip b { font: 500 11px/1 var(--sans); letter-spacing: 0; color: rgb(var(--c, 214, 222, 234)); }
 .tg-trip i { font-style: normal; color: var(--ink-3); margin: 0 1px; }
 .tg-ring { flex: none; width: 18px; height: 18px; transform: rotate(-90deg); }
 .tg-ring circle { fill: none; stroke: rgba(242, 246, 255, .16); stroke-width: 1.6; }
 .tg-ring circle.run { stroke: var(--gold); stroke-linecap: round; stroke-dasharray: 50.27; stroke-dashoffset: 0; }
 .tg-trip.run .tg-ring circle.run { animation: tg-ring 3s linear forwards; }
 @keyframes tg-ring { to { stroke-dashoffset: 50.27; } }
-.tg-stay { min-width: 44px; min-height: 44px; padding: 0 12px; font: 500 10.5px/1 var(--mono); letter-spacing: .15em; text-transform: uppercase; color: var(--gold-hi); transition: transform .5s var(--spring), letter-spacing .4s var(--ease); }
-@media (hover: hover) { .tg-stay:hover { letter-spacing: .2em; } }
+.tg-stay { min-width: 44px; min-height: 44px; padding: 0 12px; font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--gold-hi); transition: transform .5s var(--spring), letter-spacing .4s var(--ease); }
+@media (hover: hover) { .tg-stay:hover { color: var(--ink); } }
 .tg-stay:active { transform: scale(.9); transition-duration: .1s; }
 
 /* The bar: only while talking. Enter (or Say something in the menu) brings it up; sent, it goes. */
@@ -83,11 +83,11 @@
 .tg-game { position: absolute; left: 50%; top: calc(var(--sat) + 70px); transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; text-align: center; pointer-events: none; animation: tg-in .5s var(--ease) both; }
 .tg-game[hidden] { display: none; }
 .tg-game p { margin: 0; }
-.tg-g-k { font: 500 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); text-shadow: 0 1px 12px rgba(0, 0, 0, .9); }
-.tg-g-v { font: italic 400 22px/1 var(--display); color: var(--ink); text-shadow: 0 1px 16px rgba(0, 0, 0, .9); }
+.tg-g-k { font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); text-shadow: 0 1px 12px rgba(0, 0, 0, .9); }
+.tg-g-v { font: 500 19px/1 var(--sans); color: var(--ink); text-shadow: 0 1px 16px rgba(0, 0, 0, .9); }
 .tg-g-s { font: 400 12.5px/1.2 var(--sans); color: var(--ink-2); text-shadow: 0 1px 12px rgba(0, 0, 0, .9); }
 .tg-game.stop { top: 34%; }
-.tg-game.stop .tg-g-v { pointer-events: auto; min-width: 140px; min-height: 120px; display: grid; place-items: center; font-size: 88px; color: var(--gold-hi); }
+.tg-game.stop .tg-g-v { pointer-events: auto; min-width: 140px; min-height: 120px; display: grid; place-items: center; font-family: var(--display); font-weight: 400; font-size: 88px; color: var(--gold-hi); }
 
 /* Out of the way of a menu, a sheet, Ask and the deep dive (a move proposed still shows: it is only three seconds). */
 body:has(.slash-menu.open) .tg-feed, body:has(.slash-menu.open) .tg-tour, body:has(.slash-menu.open) .tg-game,

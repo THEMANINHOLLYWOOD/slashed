@@ -350,9 +350,9 @@ export class Duo {
     if (p.classList.contains('on') !== on) p.classList.toggle('on', on);
     p.classList.toggle('asked', on && this.asked > this.now);
     if (!on) return;
-    const R = this.riders, label = `${GAME_NAME[GAMES[s.id]]} · ${R.length === 1 ? `vs ${first(R[0].name)}` : `all ${R.length + 1} of you`}`;
+    const R = this.riders, label = `Play ${GAME_NAME[GAMES[s.id]]} ${R.length === 1 ? `with ${first(R[0].name)}` : `with all ${R.length + 1} of you`}`;
     const span = p.querySelector('span');
-    if (span.textContent !== label) { span.textContent = label; p.setAttribute('aria-label', `Play ${label}`); }
+    if (span.textContent !== label) { span.textContent = label; p.setAttribute('aria-label', label); }
   }
 
   tapPlay() { if (this.playable() && this.T) { this.asked = 0; this.T.playHere(); } }

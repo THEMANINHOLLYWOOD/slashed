@@ -1125,7 +1125,7 @@ const LINES = 64;
 function logTexture() {
   const [c, g] = canvas2d(1024, 2048);
   g.fillStyle = '#000'; g.fillRect(0, 0, 1024, 2048);
-  g.font = '500 21px "IBM Plex Mono", ui-monospace, Menlo, monospace';
+  g.font = '500 21px Inter, -apple-system, "Helvetica Neue", sans-serif';
   g.textBaseline = 'middle';
   const kinds = [];
   const calls = [

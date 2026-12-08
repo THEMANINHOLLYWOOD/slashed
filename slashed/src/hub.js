@@ -81,7 +81,7 @@ function partyShelf(games) {
     ids: games.map((g) => g.id),
     caps: games.map((g, i) => {
       const s = partySpec(g);
-      return { k: `${String(i + 1).padStart(2, '0')} · ${s.n} · Party`, big: `${s.big} called`, line: partyLine(g), label: `Open the party on ${s.n}` };
+      return { k: `Party · ${s.n}`, big: `${s.big} called`, line: partyLine(g), label: `Open the party on ${s.n}` };
     }),
     cue: games.length > 1 ? 'It never stops turning. Tap a card to open that game.' : 'Tap the card to open that game.',
   };
@@ -103,7 +103,7 @@ export function shelfData(Y, games = []) {
       items: caseItems(list),
       ids: list.map((c) => c.id),
       caps: list.map((c, i) => ({
-        k: `${String(i + 1).padStart(2, '0')} · ${c.kicker}`,
+        k: c.kicker,
         big: c.big,
         line: c.line || '',
         label: `Watch ${c.kicker}`,
@@ -130,7 +130,7 @@ export function shelfData(Y, games = []) {
       held: order.map((id) => {
         const no = TYPE_IDS.indexOf(id) + 1, score = Math.round((Y.scores[id] || 0) * 100);
         return {
-          k: `${String(no).padStart(2, '0')} of ${String(TYPE_IDS.length).padStart(2, '0')} · ${id === own ? 'Your type' : TYPE_TAG[id]}`,
+          k: id === own ? 'Your type' : TYPE_TAG[id],
           line: typeLine(Y, id),
           back: `Your year scored ${score}% of the bar: ${TYPES[id].rule.toLowerCase()}.`,
           go: id === own ? 'Watch your type' : `Watch as ${TYPES[id].name}`,
@@ -212,12 +212,12 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
     </section>
 
     <div class="part" data-part="chapters">
-    ${sec('Chapters', String(list.length).padStart(2, '0'))}
+    ${sec('Chapters', String(list.length))}
     ${shelfHtml('chapters', 'Chapters', shelves.chapters)}
     <div class="hub-cards flat-3d">${chapterCards(list, { holder: account.owner, year: Y.year })}</div>
     </div>
     ${parties.length ? `<div class="part" data-part="parties">
-    ${sec('Parties', String(parties.length).padStart(2, '0'))}
+    ${sec('Parties', String(parties.length))}
     ${shelves.parties ? shelfHtml('parties', 'Parties played', shelves.parties) : ''}
     <div class="hub-cards hub-parties flat-3d">
       <div class="cc-grid">${parties.slice(0, PARTY_ROW).map(partyCard).join('')}</div>

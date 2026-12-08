@@ -141,15 +141,15 @@ const MEM_F = /* glsl */`
 
 const LS = 2;                                    // the sheet's pixels to a CSS pixel
 const NAME = `400 ${26 * LS}px "ivypresto-display", "IvyPresto Display", "Instrument Serif", Georgia, serif`;
-const KICK = `500 ${9.5 * LS}px "IBM Plex Mono", ui-monospace, Menlo, monospace`;
+const KICK = `500 ${11 * LS}px Inter, -apple-system, "Helvetica Neue", sans-serif`;
 const PAD = 14;                                  // room round the words for their shadow (CSS px)
 
-/** A name over a portal: its line in mono caps, the name under it in the display face. No box behind it. */
+/** A name over a portal: its line in small Inter, the name under it in the display face. No box behind it. */
 function paintName(P) {
-  const kick = (P.dest.kicker || SPOTS[P.kind].kick).toUpperCase(), name = P.dest.name;   // (sky party: a figure's own line)
+  const kick = P.dest.kicker || SPOTS[P.kind].kick, name = P.dest.name;   // (sky party: a figure's own line)
   const [, m] = canvas2d(4, 4);
   m.font = NAME; const nw = m.measureText(name).width / LS;
-  m.font = KICK; const kw = (m.measureText(kick).width + kick.length * 2 * LS) / LS;
+  m.font = KICK; const kw = m.measureText(kick).width / LS;
   const w = Math.ceil(Math.max(nw, kw) + PAD * 2), h = 52 + PAD * 2;
   if (!P.cv || P.cv.width !== w * LS) {
     [P.cv, P.g] = canvas2d(w * LS, h * LS);
@@ -164,7 +164,6 @@ function paintName(P) {
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 12 * LS; g.shadowOffsetY = 1 * LS;
   g.font = KICK; g.fillStyle = 'rgba(233,237,244,.62)';
-  if ('letterSpacing' in g) g.letterSpacing = `${2 * LS}px`;
   g.fillText(kick, (w / 2) * LS, (PAD + 10) * LS);
   if ('letterSpacing' in g) g.letterSpacing = '0px';
   g.font = NAME; g.fillStyle = '#eef1f6';

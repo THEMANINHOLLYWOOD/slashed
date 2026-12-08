@@ -57,7 +57,7 @@
 }
 .dock-in {
   width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none;
-  font: italic 400 22px/1 var(--display); letter-spacing: -.005em; color: var(--ink);
+  font: 400 19px/1 var(--sans); letter-spacing: -.006em; color: var(--ink);
   caret-color: var(--gold-hi); -webkit-appearance: none; appearance: none;
 }
 /* The box is the glass it sits in: no ring of its own round it (the caret says where the keys go). */
@@ -112,9 +112,9 @@
   opacity: 0; translate: 0 10px; filter: blur(8px);
   transition: opacity .26s var(--ease-io), translate .3s var(--ease-io), filter .26s var(--ease-io), color .3s var(--ease);
 }
-.dock-place { padding: 9px 2px; font: italic 400 19px/1.1 var(--display); color: var(--ink-2); white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+.dock-place { padding: 9px 2px; font: 500 16.5px/1.2 var(--sans); color: var(--ink-2); white-space: nowrap; -webkit-tap-highlight-color: transparent; }
 .dock-place[data-go="reel"] { color: var(--gold); }
-.dock-places > i { font: 300 16px/1 var(--display); font-style: normal; color: var(--ink-3); }
+.dock-places > i { font: 400 14px/1 var(--sans); font-style: normal; color: var(--ink-3); }
 .dock.asking .dock-place, .dock.asking .dock-places > i {
   opacity: 1; translate: 0 0; filter: blur(0);
   transition: opacity .7s var(--ease), translate .8s var(--ease), filter .7s var(--ease), color .3s var(--ease);
@@ -169,7 +169,7 @@
 .lz-cols { display: flex; align-items: flex-end; gap: 0; height: 168px; }
 .lz-cols button {
   flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px;
-  font: 500 9.5px/1 var(--mono); color: var(--ink-3); transition: color .4s var(--ease);
+  font: 500 10px/1 var(--sans); color: var(--ink-3); transition: color .4s var(--ease); font-variant-numeric: tabular-nums;
 }
 .lz-cols i {
   display: block; width: min(62%, 40px); min-height: 2px; height: calc(var(--h) * (100% - 22px)); border-radius: 2px 2px 0 0;
@@ -189,7 +189,7 @@
    caption while there is an answer and folding away with it. */
 .lz-share {
   display: flex; width: fit-content; align-items: center; gap: 10px; max-height: 0; margin: 0 var(--pad); padding: 0; overflow: hidden;
-  font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink);
+  font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink);
   opacity: 0; visibility: hidden; -webkit-tap-highlight-color: transparent;
   transition: max-height .6s var(--ease-io), padding .6s var(--ease-io), opacity .35s var(--ease), visibility 0s .6s;
 }
@@ -206,7 +206,7 @@
   width: 100%; padding: 14px 0 16px; text-align: left;
 }
 .lz-row .lz-l { min-width: 0; font: 400 clamp(24px, 7vw, 32px)/1.1 var(--display); letter-spacing: -.012em; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .3s var(--ease); }
-.lz-row .lz-v { flex: none; display: flex; align-items: baseline; gap: 10px; font: 500 12px/1 var(--mono); letter-spacing: .04em; color: var(--ink-2); }
+.lz-row .lz-v { flex: none; display: flex; align-items: baseline; gap: 10px; font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .lz-row .lz-v em { font-style: normal; color: var(--ink-3); }
 .lz-row > i { position: absolute; left: 0; bottom: 0; height: 1px; width: calc(var(--w) * 100%); background: rgba(245, 239, 226, .22); transform-origin: 0 50%; }
 .lz-row:first-child .lz-l, .lz-row.lit .lz-l { color: var(--ink); }
@@ -222,7 +222,7 @@
 .lz-pairs { display: flex; flex-direction: column; }
 .lz-pair { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 14px 0 22px; }
 .lz-pair .lz-l { font: 400 clamp(24px, 7vw, 32px)/1.1 var(--display); letter-spacing: -.012em; color: var(--ink); }
-.lz-pair .lz-v { display: flex; align-items: baseline; gap: 10px; font: 500 12px/1 var(--mono); letter-spacing: .04em; color: var(--ink-2); }
+.lz-pair .lz-v { display: flex; align-items: baseline; gap: 10px; font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .lz-pair em { font-style: normal; color: var(--ink); }
 .lz-pair em.down { color: var(--ink-3); }
 .lz-pair .lz-now, .lz-pair .lz-then { position: absolute; left: 0; height: 1px; width: calc(var(--w) * 100%); transform-origin: 0 50%; }

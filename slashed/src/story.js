@@ -1010,7 +1010,7 @@ export class Story {
       n.dataset.now = html;
       if (first) n.innerHTML = html; else this.swap(n, html, 45 * beat++);
     };
-    put(el.querySelector('.pk-k'), `${String(k + 1).padStart(2, '0')} · ${esc(c.kicker)}`);
+    put(el.querySelector('.pk-k'), esc(c.kicker));
     const m = el.querySelector('.pk-open .mega');
     m.dataset.final = c.big;
     put(m, digitize(c.big));

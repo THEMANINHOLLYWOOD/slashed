@@ -14,11 +14,11 @@
 }
 .jd-pins.on .jd-pin.up { opacity: 1; filter: none; transition: opacity .9s var(--ease) .15s, filter .9s var(--ease) .15s; }
 .jd-pins.on .jd-pin.up:not(.me) { transition-delay: .3s; }
-.jd-pin b { font: 500 9.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: rgb(var(--c)); white-space: nowrap; }
+.jd-pin b { font: 500 11px/1 var(--sans); letter-spacing: 0; color: rgb(var(--c)); white-space: nowrap; }
 .jd-pin.me b { color: var(--ink); }
-.jd-pin span { font: 400 clamp(20px, 5.6vw, 26px)/1 var(--display); letter-spacing: -.01em; color: var(--ink-2); white-space: nowrap; font-variant-numeric: lining-nums; }
+.jd-pin span { font: 500 clamp(17px, 4.82vw, 22.5px)/1 var(--sans); letter-spacing: -.006em; color: var(--ink-2); white-space: nowrap; font-variant-numeric: lining-nums; }
 .jd-pin.lead span { color: var(--gold-hi); text-shadow: 0 0 22px rgba(var(--glow), .5), 0 1px 16px rgba(0, 0, 0, .95); }
-.jd-x2 { font: 500 9px/1 var(--mono); font-style: normal; letter-spacing: .1em; color: var(--gold); }
+.jd-x2 { font: 500 9.5px/1 var(--sans); font-style: normal; letter-spacing: 0; color: var(--gold); font-variant-numeric: tabular-nums; }
 .jd-x2:empty { display: none; }
 /* A dark breath behind the words (the paper of the set can be bright behind a train): no edge to it. */
 .jd-pin::before {
@@ -32,15 +32,15 @@
 }
 /* On a phone, five more names than yours have to share 375px: a little smaller. */
 @media (max-width: 559px) {
-  .jd-pin span { font-size: 19px; }
-  .jd-pin b { font-size: 9px; }
+  .jd-pin span { font-size: 16.5px; }
+  .jd-pin b { font-size: 10.5px; }
 }
 
 /* ------------------------------------------------------------------ the game, under a stop's words */
 .jd-play { display: none; }
 #journey.duo .jd-play {
   display: inline-flex; align-items: center; gap: 10px; margin-top: 18px; padding: 6px 4px 6px 0; min-height: 44px;
-  color: var(--ink); font: 500 10.5px/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; text-align: left;
+  color: var(--ink); font: 500 12px/1.2 var(--sans); letter-spacing: 0; text-align: left;
   visibility: hidden; opacity: 0; transform: translate3d(0, 8px, 0); filter: blur(6px); pointer-events: none;
   transition: opacity .5s var(--ease), transform .5s var(--ease), filter .5s var(--ease), visibility 0s linear .5s;
 }
@@ -87,7 +87,7 @@
 .jg-k { margin: 0; }
 .jg-score { display: flex; align-items: baseline; gap: clamp(18px, 6vw, 40px); }
 .jg-score span { display: flex; align-items: baseline; gap: 10px; }
-.jg-score b { font: 500 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: rgb(var(--c)); }
+.jg-score b { font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: rgb(var(--c)); }
 .jg-score i { display: inline-block; min-width: 1.2em; font: 400 clamp(34px, 10vw, 52px)/1 var(--display); font-style: normal; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; }
 .jg-score .me i { text-align: right; }
 .jg-score i.bump { animation: jg-bump .6s var(--spring); }
@@ -109,7 +109,7 @@
 @keyframes jg-stay { 0% { opacity: 0; transform: scale(1.25); filter: blur(12px); } 16% { opacity: 1; transform: none; filter: none; } 80% { opacity: 1; transform: none; filter: none; } 100% { opacity: 0; filter: blur(8px); } }
 .jg-tip {
   position: absolute; left: 0; right: 0; bottom: calc(var(--sab) + 26px); margin: 0; text-align: center; pointer-events: none;
-  font: 500 11px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2);
+  font: 500 12.5px/1.2 var(--sans); letter-spacing: 0; color: var(--ink-2);
   opacity: 0; transform: translate3d(0, 6px, 0); transition: opacity .6s var(--ease), transform .6s var(--ease);
 }
 .jg-tip.on { opacity: 1; transform: none; }

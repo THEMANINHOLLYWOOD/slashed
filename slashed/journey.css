@@ -79,12 +79,12 @@
 /* Said once, at the first stop, where "Ride again" stands at the last. */
 .jy-hint {
   position: absolute; left: var(--pad); bottom: calc(var(--sab) + 44px); padding: 14px 0; pointer-events: none;
-  font: 500 11px/1.2 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2);
+  font: 500 12.5px/1.2 var(--sans); letter-spacing: 0; color: var(--ink-2);
   opacity: 0; transform: translate3d(0, 6px, 0); transition: opacity .7s var(--ease), transform .7s var(--ease);
 }
 #journey.hint .jy-hint { opacity: 1; transform: none; }
 /* It is one line on every phone: on the narrowest it is set a size down rather than left to break. */
-@media (max-width: 350px) { .jy-hint { font-size: 10px; letter-spacing: .07em; } }
+@media (max-width: 350px) { .jy-hint { font-size: 11.5px; } }
 /* Whatever stands at the foot of the picture while the line is up (close in, a card can) goes dark under it: the foot
    of the room, a little deeper, for as long as the line shows and no longer. It comes and goes with the line. */
 .jy-hint::before {
@@ -119,7 +119,7 @@
   margin: 10px 0 0; font: 400 clamp(38px, 11.5vw, 54px)/.95 var(--display); letter-spacing: -.025em;
   white-space: nowrap; color: var(--gold); font-variant-numeric: lining-nums;
 }
-.jo-line { margin: 6px 0 0; max-width: 21em; font: 400 clamp(16px, 4.6vw, 19px)/1.2 var(--display); letter-spacing: -.008em; color: var(--ink); text-wrap: balance; }
+.jo-line { margin: 6px 0 0; max-width: 21em; font: 400 clamp(14px, 3.96vw, 16.5px)/1.2 var(--sans); letter-spacing: -.006em; color: var(--ink); text-wrap: balance; }
 .jo-k + .jo-line { margin-top: 8px; color: var(--ink-2); }
 .jo-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; margin-top: 6px; }
 .jo-fig ~ .jo-opts { margin-top: 12px; }
@@ -127,21 +127,21 @@
   display: inline-flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px;
   min-height: 44px; padding: 4px 0; text-align: left; color: var(--ink); pointer-events: auto; transition: opacity .2s, color .2s;
 }
-.jo-o small { font: 500 9.5px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--gold); opacity: .75; }
-.jo-o span { font: 400 19px/1.05 var(--display); letter-spacing: -.008em; }
+.jo-o small { font: 500 11px/1 var(--sans); letter-spacing: 0; color: var(--gold); opacity: .75; }
+.jo-o span { font: 500 16.5px/1.2 var(--sans); letter-spacing: -.006em; }
 .jo-o:active { opacity: .5; }
 @media (hover: hover) { .jo-o:hover span { color: var(--gold-hi); } }
-.jo-not span { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.jo-not span { font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 /* The twelve months to put something on that the year does not record: words in a grid, six to a row (all twelve
    in one where there is room and a pointer to aim with). */
 .jo-months { display: grid; grid-template-columns: repeat(6, auto); justify-content: start; margin: 2px 0 0 -8px; }
 .jo-mo {
   min-width: 44px; min-height: 44px; padding: 0 8px; text-align: left; pointer-events: auto; color: var(--ink);
-  font: 400 18px/1 var(--display); letter-spacing: -.008em; transition: opacity .2s, color .2s;
+  font: 500 15.5px/1 var(--sans); letter-spacing: -.006em; transition: opacity .2s, color .2s;
 }
 .jo-mo:active { opacity: .5; }
 @media (hover: hover) { .jo-mo:hover { color: var(--gold-hi); } }
-@media (min-aspect-ratio: 9/10) and (pointer: fine) { .jo-months { grid-template-columns: repeat(12, auto); } .jo-mo { min-width: 0; min-height: 38px; padding: 0 8px; font-size: 16px; } }
+@media (min-aspect-ratio: 9/10) and (pointer: fine) { .jo-months { grid-template-columns: repeat(12, auto); } .jo-mo { min-width: 0; min-height: 38px; padding: 0 8px; font-size: 14px; } }
 .jo-add { pointer-events: auto; color: var(--gold-hi); }
 /* Being read: three points breathing. */
 .jo-dots { display: inline-flex; gap: 5px; margin: 0; padding: 14px 0 6px; }

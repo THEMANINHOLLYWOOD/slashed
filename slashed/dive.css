@@ -32,7 +32,7 @@ body.diving .slash-menu { visibility: hidden; }
 /* The year's headline figures for the chapter, two across. */
 .dive-sum { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 20px; margin: 6px 0 0; }
 .dive-sum > div, .dr-facts > div { min-width: 0; }
-.dive-sum dt, .dr-facts dt, .dr-spark-k { font: 500 10px/1.25 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--ink-3); }
+.dive-sum dt, .dr-facts dt, .dr-spark-k { font: 500 11.5px/1.25 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 .dive-sum dd { margin: 7px 0 0; font: 400 clamp(22px, 6.4vw, 28px)/1 var(--display); letter-spacing: -.01em; color: var(--ink); font-variant-numeric: lining-nums; overflow-wrap: anywhere; }
 .dive-sum dd small, .dr-facts dd small { display: block; margin-top: 5px; font: 400 12px/1.3 var(--sans); letter-spacing: 0; color: var(--ink-2); }
 .dive-sum > div:first-child dd { color: var(--gold); }
@@ -45,9 +45,9 @@ body.diving .slash-menu { visibility: hidden; }
   position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 5px 14px;
   width: 100%; padding: 15px 0 13px; text-align: left; color: var(--ink); -webkit-tap-highlight-color: transparent;
 }
-.dr-name { min-width: 0; font: 400 21px/1.12 var(--display); letter-spacing: -.008em; transition: color .3s var(--ease); }
-.dr-tag { margin-left: .6em; font: 500 9.5px/1 var(--mono); font-style: normal; letter-spacing: .13em; text-transform: uppercase; color: var(--gold); vertical-align: .25em; }
-.dr-v { font: 500 13px/1 var(--mono); letter-spacing: .03em; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; transition: color .3s var(--ease); }
+.dr-name { min-width: 0; font: 500 18px/1.2 var(--sans); letter-spacing: -.006em; transition: color .3s var(--ease); }
+.dr-tag { margin-left: .6em; font: 500 11px/1 var(--sans); font-style: normal; letter-spacing: 0; color: var(--gold); vertical-align: .25em; }
+.dr-v { font: 500 13.5px/1 var(--sans); letter-spacing: 0; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; transition: color .3s var(--ease); }
 .dr-sub { grid-column: 1 / -1; font: 400 12.5px/1.35 var(--sans); color: var(--ink-2); }
 /* How big it is against the biggest: a hairline of gold under the row. */
 .dr-bar { position: absolute; left: 0; bottom: -.5px; height: 1.5px; width: calc(var(--w) * 100%); background: linear-gradient(90deg, rgba(var(--glow), .15), rgba(var(--glow), .75)); transform-origin: left; transform: scaleX(0); transition: transform 1.1s var(--ease); }
@@ -68,7 +68,7 @@ body.diving .slash-menu { visibility: hidden; }
 .dr-more > div { min-height: 0; overflow: hidden; }
 .dive-row.on .dr-more { grid-template-rows: 1fr; }
 .dr-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 20px; margin: 0; padding: 6px 0 20px; }
-.dr-facts dd { margin: 6px 0 0; font: 400 19px/1.05 var(--display); color: var(--ink); overflow-wrap: anywhere; }
+.dr-facts dd { margin: 6px 0 0; font: 500 16.5px/1.2 var(--sans); color: var(--ink); overflow-wrap: anywhere; }
 /* A row's bars (dive.js, bindSparks). They grow in one after another as the row opens. A cursor over them or a
    finger drawn across lights the one under it: it brightens and a hairline of light rises over it, the rest dim,
    its letter under the bars lights, and the line above them says what it is in place of what they are of. Up and
@@ -98,7 +98,7 @@ body.diving .slash-menu { visibility: hidden; }
 .dr-spark.live .spark i { opacity: .3; }
 .dr-spark.live .spark i.on { opacity: 1; background: linear-gradient(180deg, var(--gold-hi), rgba(var(--glow), .55)); box-shadow: 0 0 14px rgba(var(--glow), .35); }
 .spark i.on::after { opacity: 1; transform: none; }
-.spark-x { display: flex; gap: var(--gap, 2px); margin-top: 7px; font: 500 9px/1 var(--mono); letter-spacing: .04em; color: var(--ink-3); pointer-events: none; }
+.spark-x { display: flex; gap: var(--gap, 2px); margin-top: 7px; font: 500 9.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); pointer-events: none; font-variant-numeric: tabular-nums; }
 .spark-x span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; opacity: 0; transition: opacity .25s var(--ease), color .25s var(--ease); }
 .spark-x span.mj { opacity: .75; }
 .spark-x span.on { opacity: 1; color: var(--ink); }
@@ -109,7 +109,7 @@ body.diving .slash-menu { visibility: hidden; }
 /* Beside the place on the globe: its city and what went there. */
 .dive-pin { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; gap: 5px; white-space: nowrap; opacity: 0; transition: opacity .4s var(--ease); text-shadow: 0 1px 18px rgba(0, 0, 0, .9); will-change: transform; }
 .dive-pin.on { opacity: 1; }
-.dive-pin b { font: 400 26px/1 var(--display); color: var(--gold); font-weight: 400; }
+.dive-pin b { font: 500 22.5px/1 var(--sans); color: var(--gold); font-weight: 400; }
 
 /* With the sheet up on a phone, the chapter's own words make way (the sheet says more). */
 #story.diving .slide.on { opacity: 0; transition: opacity .35s var(--ease); }

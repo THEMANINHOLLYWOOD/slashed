@@ -62,7 +62,7 @@ const DRAFT = 0.25;                // in someone's wake, this much faster (as be
 const BOARD = 6.5;                 // seconds the board stays
 const SLOT0 = 1;                   // the trails: the crew's (1 …), free while the crew stand down
 const LS = 2, LABEL_W = 240, LABEL_H = 34;
-const MONO = `500 ${10 * LS}px "IBM Plex Mono", ui-monospace, Menlo, monospace`;
+const MONO = `600 ${11 * LS}px Inter, -apple-system, "Helvetica Neue", sans-serif`;
 const SANS = `400 ${11 * LS}px Inter, -apple-system, "Helvetica Neue", sans-serif`;
 // Everyone's colour, the six a party gives out (together.js INKS); the bots' names on your own.
 const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96]];
@@ -72,7 +72,7 @@ const ORD = ['', '1st', '2nd', '3rd', '4th', '5th', '6th'];
 const SUB = [];
 for (let n = 0; n <= N; n++) {
   SUB[n] = [];
-  for (let k = 0; k <= MAX; k++) SUB[n][k] = n >= N ? `HOME${k ? ` · ${ORD[k].toUpperCase()}` : ''}` : `RING ${n + 1}/${N}${k ? ` · ${ORD[k].toUpperCase()}` : ''}`;
+  for (let k = 0; k <= MAX; k++) SUB[n][k] = n >= N ? `Home${k ? ` · ${ORD[k]}` : ''}` : `Ring ${n + 1} of ${N}${k ? ` · ${ORD[k]}` : ''}`;
 }
 const WATCHING = 'WATCHING';
 
@@ -175,7 +175,6 @@ function paint(L, title, sub, ink) {
   g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 10 * LS; g.shadowOffsetY = LS;
   const k = (i) => Math.round(lerp(ink[i], 255, 0.35));
   g.font = MONO; g.fillStyle = `rgb(${k(0)},${k(1)},${k(2)})`;
-  if ('letterSpacing' in g) g.letterSpacing = `${1.6 * LS}px`;
   g.fillText(title, (LABEL_W / 2) * LS, 3 * LS);
   if ('letterSpacing' in g) g.letterSpacing = '0px';
   if (sub) { g.font = SANS; g.fillStyle = 'rgba(233,237,244,.8)'; g.fillText(sub, (LABEL_W / 2) * LS, 18 * LS); }
@@ -245,7 +244,7 @@ class Race {
       const j = p.slot;
       this.k3.ink.setXYZW(j, p.lin.r, p.lin.g, p.lin.b, 1);
       p.label = this.k3.labels[j];
-      paint(p.label, p.nm.toUpperCase(), '', p.ink);
+      paint(p.label, p.nm, '', p.ink);
       p.smoke = SLOT0 + j < 1 + CREW_SIZE ? SLOT0 + j : -1;
       p.skill = 0.84 + 0.16 * this.brand();
       p.wob = this.brand() * TAU;
@@ -659,7 +658,7 @@ class Race {
     let place = 1;
     for (const q of this.A) if (q !== p && q.fin != null && (q.fin < p.fin || (q.fin === p.fin && q.seq < p.seq))) place++;
     p.place = place;
-    if (p.label) paint(p.label, p.nm.toUpperCase(), `${ORD[place]} · ${fmtT(p.fin)}`, p.ink);
+    if (p.label) paint(p.label, p.nm, `${ORD[place]} · ${fmtT(p.fin)}`, p.ink);
     if (p !== this.my && !this.busy()) this.say(`${p.nm} · ${ORD[place]}`, 1.6);
   }
 

@@ -72,7 +72,7 @@ function figures(p) {
 // ---------------------------------------------------------------- the names over them
 
 const LS = 2;
-const MONO = `500 ${10 * LS}px "IBM Plex Mono", ui-monospace, Menlo, monospace`;
+const MONO = `600 ${11 * LS}px Inter, -apple-system, "Helvetica Neue", sans-serif`;
 const SANS = `400 ${11.5 * LS}px Inter, -apple-system, "Helvetica Neue", sans-serif`;
 
 /** A name's sheet: one canvas and one texture for as long as the party is up (rewritten, never remade). */
@@ -97,7 +97,6 @@ function paint(L, title, sub, ink) {
   g.shadowColor = 'rgba(0,0,0,.7)'; g.shadowBlur = 10 * LS; g.shadowOffsetY = LS;
   const c = ink || [233, 237, 244], k = (i) => Math.round(lerp(c[i], 255, 0.35));
   g.font = MONO; g.fillStyle = `rgb(${k(0)},${k(1)},${k(2)})`;
-  if ('letterSpacing' in g) g.letterSpacing = `${1.6 * LS}px`;
   const tw = g.measureText(title).width / LS;
   g.fillText(title, (LABEL_W / 2) * LS, 3 * LS);
   if ('letterSpacing' in g) g.letterSpacing = '0px';
@@ -549,7 +548,7 @@ export class SkyParty {
 
     // The name over them (and, while their rift is open, the way in).
     const L = fl.label;
-    paint(L, p.name.toUpperCase(), R && R.open > 0.5 ? 'Fly through behind them' : null, p.ink);
+    paint(L, p.name, R && R.open > 0.5 ? 'Fly through behind them' : null, p.ink);
     L.at.copy(fl.g.position); L.at.y += 1.55 * fl.g.scale.y;
     L.a = u * smooth(150, 100, S.camera.position.distanceTo(L.at));
     k3.todo.push(L);

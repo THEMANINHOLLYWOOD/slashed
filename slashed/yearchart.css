@@ -23,16 +23,16 @@
 .yc { position: relative; }
 /* The bars, on a canvas: its height, its padding and its type are what the bars, the scale and the labels are drawn by. */
 .yc-plot {
-  position: relative; height: 190px; padding: 0 var(--pad); font: 500 9.5px/1 var(--mono);
+  position: relative; height: 190px; padding: 0 var(--pad); font: 500 10px/1 var(--sans);
   touch-action: pan-y; outline: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent;
-  cursor: pointer; transition: height .7s var(--ease-io);
+  cursor: pointer; transition: height .7s var(--ease-io); font-variant-numeric: tabular-nums;
 }
 .yc-plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .yc-plot:focus-visible { outline: 1px solid rgba(245, 239, 226, .22); outline-offset: 10px; border-radius: 2px; }
 /* A bar read out: when, how much, and the year before, over it. It glides from one bar to the next. */
 .yc-read {
   position: absolute; left: 0; top: 0; margin: 0; white-space: nowrap; pointer-events: none;
-  font: 500 10px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink);
+  font: 500 11.5px/1.2 var(--sans); letter-spacing: 0; color: var(--ink);
   opacity: 0; transition: opacity .25s var(--ease), translate .22s var(--ease);
 }
 .yc-read.on { opacity: 1; }
@@ -43,7 +43,7 @@
    is not kept at stay dim. The year before, on the right. */
 .yc-when { position: relative; display: flex; align-items: baseline; gap: 18px; padding: 4px var(--pad) 0; }
 .yc-when button {
-  flex: none; padding: 12px 0 10px; font: 500 10.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase;
+  flex: none; padding: 12px 0 10px; font: 500 12px/1 var(--sans); letter-spacing: 0;
   color: var(--ink-3); transition: color .45s var(--ease), opacity .45s var(--ease);
 }
 .yc-when button.on { color: var(--ink); }

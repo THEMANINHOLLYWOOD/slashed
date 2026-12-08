@@ -2,7 +2,8 @@
 
    Rules of the house:
    · The type is the graphic. A display serif for anything meant to be read as
-     a statement, Inter for small copy, a mono for labels and figures.
+     a statement (titles and big figures only, never under 28px), Inter for
+     everything else: copy, labels, figures, names. No mono, no tracked capitals.
    · Nothing gets a box. No pills, cards, outlines or panels around text or
      controls: hierarchy comes from size, weight, colour and space.
    · One accent. Everything is ink on black; gold is reserved for the number
@@ -25,7 +26,7 @@
   /* Ivy Presto is Slash's headline face (licensed); Instrument Serif stands in. */
   --display: "ivypresto-display", "IvyPresto Display", "Ivy Presto Display", "Instrument Serif", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --mono: var(--sans);   /* labels were IBM Plex Mono; they are plain Inter now (Slash sets everything but headlines in Inter) */
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --pad: 24px;
@@ -163,7 +164,7 @@ body.blade #intro { cursor: none; }
 #intro.cut .skip { opacity: 0; pointer-events: none; transition: opacity .4s; }
 .skip {
   position: absolute; right: 12px; top: calc(var(--sat) + 10px); height: 44px; padding: 0 12px; cursor: pointer;
-  font: 500 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3);
+  font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3);
   animation: rise 1s var(--ease) 1.6s both;
 }
 body.no-3d .slash-it { bottom: 46vh; }
@@ -192,7 +193,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .tick b { position: absolute; inset: 0; background: var(--gold); transform-origin: 50% 100%; transform: scaleY(0); }
 .tick.now i { height: 24px; }
 /* On a desk each slash shows its number (the key that goes there) once the cursor is on the row. */
-.tick::after { content: attr(data-n); position: absolute; top: 100%; left: 50%; transform: translate(-50%, -2px); font: 500 8.5px/1 var(--mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); opacity: 0; transition: opacity .35s var(--ease), transform .45s var(--ease); pointer-events: none; }
+.tick::after { content: attr(data-n); position: absolute; top: 100%; left: 50%; transform: translate(-50%, -2px); font: 500 9px/1 var(--sans); letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); opacity: 0; transition: opacity .35s var(--ease), transform .45s var(--ease); pointer-events: none; }
 @media (hover: hover) { .ticks:hover .tick::after { opacity: 1; transform: translate(-50%, 2px); } .ticks:hover .tick.now::after { color: var(--gold); } }
 /* The only other control is the slash in the top-right corner (menu.css), and the rail along the bottom. */
 
@@ -283,7 +284,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .ranks i { position: relative; height: 1px; background: var(--hair); }
 .ranks i::after { content: ""; position: absolute; left: 0; top: -1px; height: 3px; width: calc(var(--k) * 100%); background: rgba(245, 239, 226, .5); transform-origin: 0 50%; }
 .slide.on .ranks i::after { animation: draw .9s var(--ease) both; animation-delay: calc(1450ms + var(--i) * 120ms + var(--lead, 0ms)); }
-.ranks .amt { font: 500 11.5px/1 var(--mono); letter-spacing: .04em; color: var(--ink-2); }
+.ranks .amt { font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .ranks .lit { color: var(--gold); }
 .ranks .lit i::after { background: var(--gold); box-shadow: 0 0 14px rgba(var(--glow), .7); }
 .ranks .lit .amt { color: var(--gold); }
@@ -291,8 +292,8 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* 05 mix — labels hang beside their run of cards */
 .tags { position: absolute; inset: 0; }
 .tag { position: absolute; left: 0; top: 0; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; will-change: transform; }
-.tag b { font: 500 11.5px/1 var(--mono); letter-spacing: .06em; color: var(--ink-2); }
-.tag span { font: 400 clamp(19px, 5.4cqw, 26px)/1 var(--display); letter-spacing: -.01em; transition: font-size .6s var(--ease), color .4s var(--ease); }
+.tag b { font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.tag span { font: 500 clamp(16.5px, 4.64cqw, 22.5px)/1 var(--sans); letter-spacing: -.006em; transition: font-size .6s var(--ease), color .4s var(--ease); }
 .tag.top { flex-direction: column-reverse; align-items: flex-start; gap: 8px; }
 .tag.top span { font-size: 25cqw; line-height: .82; letter-spacing: -.025em; color: var(--gold); }
 .tag.top b { font-size: 13px; color: var(--gold); }
@@ -303,7 +304,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* 06 clock — the hour in the middle of the dial */
 .pin.centre { display: flex; align-items: baseline; gap: .5em; }
 .pin.centre .mega { font-size: 21cqw; line-height: 1; font-variant-numeric: lining-nums; }
-.pin.centre .unit { font: 500 12px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gold); }
+.pin.centre .unit { font: 500 13.5px/1 var(--sans); letter-spacing: 0; color: var(--gold); }
 .pin.centre { transition: opacity 1s; }
 #story.no3d .pin.centre { top: 30%; }
 
@@ -311,7 +312,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .split { display: flex; align-items: flex-end; justify-content: space-between; gap: 18px; }
 .split .fitbox { flex: 1; min-width: 0; }
 .s-map .mega { font-size: 34cqw; }
-.far { flex: none; padding-bottom: .6em; text-align: right; font: 500 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.far { flex: none; padding-bottom: .6em; text-align: right; font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); }
 .far li { display: flex; justify-content: flex-end; gap: 12px; padding: 5px 0; }
 .far li { transition: color .35s var(--ease); }
 .far li:first-child, .far li.on { color: var(--gold); }
@@ -330,7 +331,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .poster b { display: block; font-weight: 400; transform: translateY(112%); }
 .slide.on .poster b { animation: up .95s var(--ease) both; animation-delay: calc(450ms + var(--i) * 150ms + var(--lead, 0ms)); }
 .s-standing .line { margin-top: 18px; font-size: clamp(19px, 5.4cqw, 30px); }
-.chip { font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--gold); margin-top: 16px !important; }
+.chip { font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--gold); margin-top: 16px !important; }
 .chip::before { content: "/"; margin-right: .65em; opacity: .6; }
 .chip.rank { transition: opacity .3s ease; }
 .slide.probing .chip.rank { opacity: 0 !important; }
@@ -353,7 +354,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .twl.on { opacity: 1; }
 .twl b { font: 400 clamp(20px, 6cqw, 32px)/1 var(--display); letter-spacing: -.01em; color: var(--ink); min-height: 1em; transition: opacity .4s var(--ease); }
 .twl.bare b { opacity: 0; }
-.twl span { font: 500 9.5px/1.2 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); }
+.twl span { font: 500 11px/1.2 var(--sans); letter-spacing: 0; color: var(--ink-2); }
 
 /* thanks — a letter in a hand, written out and signed. One thought to a line; a line is never broken
    (story.js writeLetter sets the whole letter smaller if the widest will not fit). Each line is its own
@@ -401,7 +402,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .s-thanks.has-clip .clip-empty { display: none; }
 .clip-empty { max-width: 30ch; padding: 0 var(--pad); text-align: center; animation: rise 1s var(--ease) both; animation-delay: var(--lead, 0ms); }
 .clip-empty .note { margin: 12px auto 0; }
-.clip-empty b { font: 500 .92em/1 var(--mono); color: var(--ink); font-weight: 500; }
+.clip-empty b { font: 500 .92em/1 var(--sans); color: var(--ink); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* 10 returned — the words leave before the last frame */
 .s-returned .mega { font-size: 26cqw; }
@@ -414,7 +415,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* 04 vendors — pick a month */
 .cue {
   position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: none; will-change: transform;
-  font: 500 10px/1 var(--mono); letter-spacing: .2em; text-transform: uppercase; color: var(--ink-2);
+  font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2);
   transition: opacity .4s;
 }
 .cue span { display: inline-block; }
@@ -430,7 +431,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* 08 agents — the two counts are words you can press */
 .segs { display: flex; gap: 22px; pointer-events: auto; }
 .segs button {
-  padding: 8px 0; cursor: pointer; font: 500 11.5px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2);
+  padding: 8px 0; cursor: pointer; font: 500 13px/1 var(--sans); letter-spacing: 0; color: var(--ink-2);
   text-shadow: 0 0 22px #000, 0 0 40px #000; transition: color .2s;
 }
 .segs button::before { content: "/"; margin-right: .6em; opacity: .5; }
@@ -455,7 +456,7 @@ body.spatial .ghost { display: none; }
 
 .probe {
   position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; white-space: nowrap; opacity: 0; transition: opacity .18s;
-  font: 500 11px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--gold-hi);
+  font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--gold-hi);
   text-shadow: 0 0 12px rgba(0, 0, 0, 1), 0 0 24px rgba(0, 0, 0, .9);
 }
 .probe.on { opacity: 1; }
@@ -511,7 +512,7 @@ body.spatial .ghost { display: none; }
 }
 .cc .eng-s { fill: none; stroke: var(--etch); stroke-linecap: round; stroke-width: 1.5; filter: drop-shadow(0 -.5px 0 rgba(0, 0, 0, .9)); opacity: .82; }
 .cc-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.cc-k { display: flex; gap: .8em; min-width: 0; font: 500 clamp(8px, 5.4cqw, 11px)/1.25 var(--mono); letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
+.cc-k { display: flex; gap: .8em; min-width: 0; font: 500 clamp(9.12px, 6.16cqw, 12.54px)/1.25 var(--sans); letter-spacing: 0; white-space: nowrap; }
 .cc:not(.full) .cc-k { white-space: normal; }   /* party and index cards keep their two-line labels */
 /* A long label gets smaller print rather than a second line (a mono letter and its tracking are ~.74em). */
 .cc.full .cc-k { font-size: min(clamp(8px, 5.4cqw, 11px), calc(100cqw / (var(--kl, 10) + 4))); }
@@ -525,7 +526,7 @@ body.spatial .ghost { display: none; }
 .cc.full .cc-v { font: 500 min(19cqw, calc(132cqw / var(--len, 6)))/1.1 var(--sans); letter-spacing: .015em; font-variant-numeric: tabular-nums; padding-bottom: .04em; }
 .cc-foot { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font: 600 clamp(6.5px, 4.3cqw, 10px)/1 var(--sans); letter-spacing: .1em; text-transform: uppercase; white-space: nowrap; }
 .cc-foot > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.cc-yr { font-family: var(--mono); font-weight: 500; letter-spacing: .08em; }
+.cc-yr { font-family: var(--sans); font-weight: 500; letter-spacing: 0; font-variant-numeric: tabular-nums; }
 .cc-yr i { font-style: normal; margin-right: .5em; font-size: .78em; }
 /* On the overview they come up one after another. (`translate`, not `transform`: the lean owns transform.) */
 @keyframes cc-in { from { opacity: 0; translate: 0 16px; filter: blur(8px); } }
@@ -551,7 +552,7 @@ body.spatial .ghost { display: none; }
 .s-index .actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 26px; pointer-events: auto; animation: rise .9s var(--ease) calc(.9s + var(--in, 0ms)) both; }
 /* The year and the words under the case wait for the last chapter's words like everything else. */
 .slide.on.s-index .idx > .eyebrow, .slide.on.s-index .pick { animation: rise .9s var(--ease) var(--in, 0ms) both; }
-.s-index .actions .link { font-size: clamp(24px, 7cqw, 38px); }
+.s-index .actions .link { font-size: clamp(20px, 5.6cqw, 30px); white-space: nowrap; }
 #story.no3d.at-index::before { background: rgba(var(--scrim), .55); }
 
 /* With the stage up, the last screen is the cases themselves: the grid steps
@@ -567,10 +568,10 @@ body.spatial .ghost { display: none; }
 .pk-open { pointer-events: auto; cursor: pointer; padding: 4px 0; transition: transform .5s var(--spring); }
 .pk-open:active { transform: scale(.96); }
 .pk-r.none { visibility: hidden; }
-.pk-cue { font: 500 10px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); transition: opacity .6s ease; animation: rise 1s var(--ease) 2.4s both; }
+.pk-cue { font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); transition: opacity .6s ease; animation: rise 1s var(--ease) 2.4s both; }
 .s-index.touched .pk-cue { opacity: 0 !important; }
 #story:not(.no3d) .s-index .actions { justify-content: center; align-items: center; gap: 8px; margin-top: 20px; }
-#story:not(.no3d) .s-index .actions .link { font-size: clamp(20px, 5.9cqw, 30px); }
+#story:not(.no3d) .s-index .actions .link { font-size: clamp(17px, 4.8cqw, 24px); }
 #story:not(.no3d) .s-index .idx > .eyebrow { text-align: center; }
 
 /* ------------------------------------------------------------------- party */
@@ -583,7 +584,7 @@ body.spatial .ghost { display: none; }
 }
 .party { position: absolute; inset: 0; max-width: min(620px, 76vh); margin: 0 auto; container-type: inline-size; --top: calc(var(--sat) + 66px); --bottom: calc(var(--sab) + 34px); text-shadow: 0 1px 30px rgba(0, 0, 0, .8); }
 .party-top { position: absolute; z-index: 3; top: calc(var(--sat) + 11px); left: 12px; right: 68px; height: 44px; display: flex; align-items: center; justify-content: flex-start; }
-.party-step { padding-left: 12px; font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); }
+.party-step { padding-left: 12px; font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 
 /* One screen at a time. The one that is up leaves first (a short fade, sinking a little); then the next rises. */
 .party [data-phase] { display: none; transition: opacity .22s ease, transform .26s ease, filter .22s ease; }
@@ -597,10 +598,10 @@ body.spatial .ghost { display: none; }
 .party-roster::-webkit-scrollbar, .party-list::-webkit-scrollbar { display: none; }
 .party-name > *, .party-lobby > :not(.party-roster), .party-awards > :not(.party-list) { flex: none; }
 .party-h { font: 400 clamp(32px, 9.6cqw, 54px)/1.04 var(--display); letter-spacing: -.015em; animation: rise .9s var(--ease) .1s both; }
-.party .actions { display: flex; align-items: baseline; gap: 26px; margin-top: 8px; }
-.party .actions .link { font-size: clamp(26px, 7.8cqw, 40px); }
+.party .actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 22px; margin-top: 8px; }
+.party .actions .link { font-size: clamp(19px, 5.6cqw, 30px); white-space: nowrap; }
 .party-note { min-height: 2.8em; font: 400 13px/1.45 var(--sans); color: var(--ink-2); max-width: 36ch; }
-.party-link { display: block; margin-top: 6px; font: 400 11px/1.4 var(--mono); color: var(--ink); word-break: break-all; -webkit-user-select: all; user-select: all; }
+.party-link { display: block; margin-top: 6px; font: 400 11.5px/1.4 var(--sans); color: var(--ink); word-break: break-all; -webkit-user-select: all; user-select: all; font-variant-numeric: tabular-nums; }
 
 /* The name: a line to write on, and nothing around it. */
 .party-form { display: flex; flex-direction: column; gap: 4px; animation: rise .9s var(--ease) .24s both; }
@@ -617,13 +618,13 @@ body.spatial .ghost { display: none; }
 .party-roster li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 6px 14px; padding: 8px 0; animation: slide .7s var(--ease) both; animation-delay: calc(200ms + var(--i) * 90ms); }
 .pr-n { padding: 0; text-align: left; font: 500 clamp(15px, 4.2cqw, 17px)/1.2 var(--sans); color: var(--ink); }
 button.pr-n { color: var(--gold); cursor: pointer; }
-.pr-r { font: 500 10.5px/1 var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); }
+.pr-r { font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 /* Emblems: small plates of the dark metal the cards in the overview are made of, each with a mark cut in gold and a
    word or two. They are objects, like the cards, and that is why they have an edge. */
 .bdgs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .bdg {
   position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px; border-radius: 6px;
-  font: 500 8.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; color: rgba(245, 239, 226, .8); text-shadow: 0 1px 0 rgba(0, 0, 0, .6);
+  font: 500 9.5px/1 var(--sans); letter-spacing: 0; white-space: nowrap; color: rgba(245, 239, 226, .8); text-shadow: 0 1px 0 rgba(0, 0, 0, .6);
   background: linear-gradient(140deg, #26221f 0%, #121110 56%, #1d1a18 100%);
   box-shadow: inset 0 1px 0 rgba(240, 244, 255, .14), inset 0 0 0 .5px rgba(240, 244, 255, .08), 0 5px 14px rgba(0, 0, 0, .45);
 }
@@ -659,7 +660,7 @@ button.pr-n { color: var(--gold); cursor: pointer; }
 .pl { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 6px 4px; cursor: pointer; will-change: transform; opacity: 0; transition: opacity .5s; }
 .pl.placed { opacity: 1; }
 .pl-v { font: 400 clamp(10px, min(6.2cqw, 19cqw / var(--n, 3)), 34px)/1 var(--display); letter-spacing: -.01em; color: var(--ink); min-height: 1em; white-space: nowrap; transition: color .4s, opacity .24s, filter .24s; }
-.pl-n { width: min(27cqw, 90cqw / var(--n, 3) - 10px); text-align: center; font: 500 min(9.5px, calc(86cqw / var(--n, 3) / 7))/1.3 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); overflow-wrap: normal; overflow: hidden; text-overflow: ellipsis; max-height: 2.6em; transition: color .3s; }   /* (breaks between words, never inside one; two lines at most) */
+.pl-n { width: min(27cqw, 90cqw / var(--n, 3) - 10px); text-align: center; font: 500 min(10.83px, calc(98.04cqw / var(--n, 3) / 7))/1.3 var(--sans); letter-spacing: 0; color: var(--ink-2); overflow-wrap: normal; overflow: hidden; text-overflow: ellipsis; max-height: 2.6em; transition: color .3s; }   /* (breaks between words, never inside one; two lines at most) */
 /* Your pick: the name goes gold and a point of gold sits under it. (Nothing is added to the line, so a long name does not wrap.) */
 .party-labels.two .pl-n { min-height: 2.6em; display: flex; align-items: flex-end; justify-content: center; }
 .pl.picked .pl-n { color: var(--gold); }
@@ -675,7 +676,7 @@ button.pr-n { color: var(--gold); cursor: pointer; }
 
 /* Awards. */
 .party-list li { display: grid; grid-template-columns: 1fr; gap: 3px; padding: min(9px, 1.1vh) 0; animation: slide .7s var(--ease) both; animation-delay: calc(150ms + var(--i) * 120ms); }
-.aw-n { display: flex; align-items: center; gap: 10px; font: 500 10px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.aw-n { display: flex; align-items: center; gap: 10px; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 /* Titles shrink as the party grows, so a full table still fits a short screen. */
 .aw-t { font: 400 min(clamp(24px, 8cqw, 42px), calc((100vh - 300px) / var(--n, 3) * .42))/1 var(--display); letter-spacing: -.015em; }
 .aw-w { font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
@@ -684,7 +685,7 @@ button.pr-n { color: var(--gold); cursor: pointer; }
 .party-list.dense .aw-w { display: none; }
 .party-list .you .aw-t { color: var(--gold); font-style: italic; }
 .party-list .you .aw-n { color: var(--gold); }
-.party-score { font: 500 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.party-score { font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); }
 
 /* ----------------------------------------------------------------- spatial */
 /* The scene carries its own sky and floating captions, so the flat type

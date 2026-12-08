@@ -56,9 +56,9 @@
 
 .ag-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 16px 10px 0 20px; }
 .ag-id { min-width: 0; }
-.ag-k { margin: 2px 0 0; font: 500 10px/1.3 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); overflow-wrap: anywhere; }
-.ag-name { margin: 7px 0 0; font: 400 26px/1.04 var(--display); letter-spacing: -.012em; color: var(--ink); text-wrap: balance; }
-.aga .ag-name { font-size: 24px; }
+.ag-k { margin: 2px 0 0; font: 500 11.5px/1.3 var(--sans); letter-spacing: 0; color: var(--ink-3); overflow-wrap: anywhere; }
+.ag-name { margin: 7px 0 0; font: 500 22.5px/1.2 var(--sans); letter-spacing: -.006em; color: var(--ink); text-wrap: balance; }
+.aga .ag-name { font-size: 20.5px; }
 .ag-x {
   flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--ink-2);
   background: rgba(242, 246, 255, .05); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .18);
@@ -67,7 +67,7 @@
 .ag-x svg { width: 15px; height: 15px; }
 /* Put away (or Remove): a quiet word beside the close, as the list of agents had it. */
 .ag-away {
-  flex: none; margin-left: auto; height: 36px; padding: 0 6px; font: 500 9.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase;
+  flex: none; margin-left: auto; height: 36px; padding: 0 6px; font: 500 11px/1 var(--sans); letter-spacing: 0;
   color: var(--ink-3); transition: color .25s var(--ease);
 }
 @media (hover: hover) { .ag-away:hover { color: var(--ink); } }
@@ -85,7 +85,7 @@
 .agc-log::-webkit-scrollbar { display: none; }
 .agc-first { margin: 0; font: 400 15px/1.5 var(--sans); color: var(--ink); text-wrap: pretty; }
 .agc-turn { margin-top: 16px; }
-.agc-q { margin: 0 0 6px; font: italic 400 19px/1.2 var(--display); letter-spacing: -.004em; color: var(--ink); overflow-wrap: anywhere; }
+.agc-q { margin: 0 0 6px; font: 500 16.5px/1.2 var(--sans); letter-spacing: -.006em; color: var(--ink); overflow-wrap: anywhere; }
 .agc-a { margin: 0; font: 400 15px/1.5 var(--sans); color: var(--ink-2); white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
 .agc-a.err { color: var(--ink-3); }
 .agc-caret { display: inline-block; width: 1.5px; height: 1.05em; margin-left: 2px; vertical-align: -.16em; border-radius: 1px; background: var(--gold-hi); box-shadow: 0 0 8px rgba(var(--glow), .6); }
@@ -133,7 +133,7 @@
 .ag-form:focus-within { background: rgba(242, 246, 255, .07); box-shadow: inset 0 0 0 .5px rgba(var(--glow), .5), inset 0 1px 0 rgba(255, 255, 255, .08), 0 0 0 4px rgba(var(--glow), .06); }
 .ag-in {
   flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none;
-  font: italic 400 19px/1.2 var(--display); letter-spacing: -.004em; color: var(--ink); caret-color: var(--gold-hi);
+  font: 400 16.5px/1.2 var(--sans); letter-spacing: -.006em; color: var(--ink); caret-color: var(--gold-hi);
   -webkit-user-select: text; user-select: text; cursor: text; -webkit-appearance: none; appearance: none;
 }
 .ag-in::placeholder { color: var(--ink-3); opacity: 1; }
@@ -186,14 +186,14 @@
 .agb-row { display: flex; align-items: center; gap: 10px; pointer-events: auto; }
 .agb-all {
   display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 2px;
-  font: 500 10.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2);
+  font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--ink-2);
   text-shadow: 0 1px 10px rgba(0, 0, 0, .7); transition: color .25s var(--ease);
 }
 .agb-all b { font-weight: 600; color: var(--ink); }
 .agb-all i { width: 6px; height: 6px; margin: -3px 0 0 2px; border-right: 1px solid currentColor; border-bottom: 1px solid currentColor; transform: rotate(45deg); transition: transform .5s var(--ease), margin .5s var(--ease); }
 .agb.open .agb-all i { transform: rotate(-135deg); margin-top: 3px; }
 @media (hover: hover) { .agb-all:hover { color: var(--ink); } }
-.agb-add.lg { height: 34px; padding: 0 14px 0 12px; gap: 6px; font: 500 10.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink); }
+.agb-add.lg { height: 34px; padding: 0 14px 0 12px; gap: 6px; font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--ink); }
 .agb-add span { font: 400 15px/1 var(--sans); letter-spacing: 0; translate: 0 -1px; }
 
 /* The list: each agent by name (tap to talk), and what can be done with it. A soft shade behind, no edge. */
@@ -223,7 +223,7 @@
 .agb-it { display: flex; align-items: center; justify-content: space-between; gap: 22px; }
 .agb-name {
   display: inline-flex; align-items: center; gap: 11px; min-width: 0; padding: 8px 0;
-  font: italic 400 19px/1.1 var(--display); letter-spacing: -.004em; color: var(--ink); text-align: left;
+  font: 500 16.5px/1.2 var(--sans); letter-spacing: -.006em; color: var(--ink); text-align: left;
   text-shadow: 0 1px 12px rgba(0, 0, 0, .75); transition: color .25s var(--ease);
 }
 .agb-name span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -233,7 +233,7 @@
 .agb-it.away .agb-name { color: var(--ink-3); cursor: default; }
 .agb-it.away .agb-name i { width: 7px; height: 1px; border-radius: 0; background: var(--ink-3); box-shadow: none; }
 .agb-act {
-  flex: none; padding: 10px 0 10px 8px; font: 500 9.5px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3);
+  flex: none; padding: 10px 0 10px 8px; font: 500 11px/1 var(--sans); letter-spacing: 0; color: var(--ink-3);
   text-shadow: 0 1px 10px rgba(0, 0, 0, .7); transition: color .25s var(--ease);
 }
 .agb-it.away .agb-act { color: var(--gold); }
@@ -248,7 +248,7 @@
   .agb-act { min-height: 44px; padding: 0 0 0 14px; }
   .agb-all { height: 44px; }
 }
-.agb-sub { margin: 10px 0 2px; font: 500 9.5px/1 var(--mono); letter-spacing: .18em; text-transform: uppercase; color: var(--ink-3); }
+.agb-sub { margin: 10px 0 2px; font: 500 11px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 .agb-note { margin: 0; max-height: 0; overflow: hidden; font: 400 12.5px/1.4 var(--sans); color: var(--ink-2); text-shadow: 0 1px 10px rgba(0, 0, 0, .7); opacity: 0; transition: max-height .45s var(--ease-io), opacity .35s var(--ease), margin .45s var(--ease-io); }
 .agb-note.on { max-height: 40px; margin-top: 6px; opacity: 1; }
 /* One just up (added, or brought back) arrives with a breath of light on its mark. */

@@ -41,14 +41,14 @@ export function hourLabel(h) {
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Type system. Slash's own site sets headlines in Ivy Presto (a licensed
-// display serif) and everything else in Inter; the dashboard adds IBM Plex Mono
-// for figures. Ivy Presto is listed first so it takes over the moment a
-// licensed copy is loaded on the page; until then Instrument Serif stands in.
+// Type system, as Slash sets it: headlines and big figures in Ivy Presto (a licensed display serif), everything else
+// in Inter: labels, figures, names, buttons. Ivy Presto is listed first so it takes over the moment a licensed copy
+// is loaded on the page; until then Instrument Serif stands in. (`mono` was IBM Plex Mono for labels and figures; it
+// read as generic, so it is Inter now, set plain. The name stays so nothing that uses it has to change.)
 export const FONT = {
   display: '"ivypresto-display", "IvyPresto Display", "Ivy Presto Display", "Instrument Serif", ui-serif, "New York", "Iowan Old Style", Georgia, serif',
   sans: '"Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif',
-  mono: '"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace',
+  mono: '"Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif',
 };
 
 let fontsPromise = null;
@@ -62,7 +62,7 @@ export function fontsReady(timeout = 2500) {
     const want = [
       '400 32px "Instrument Serif"', 'italic 400 32px "Instrument Serif"',
       '400 32px Inter', '500 32px Inter', '600 32px Inter',
-      '400 32px "IBM Plex Mono"', '500 32px "IBM Plex Mono"', '400 32px "La Belle Aurore"',
+      '400 32px "La Belle Aurore"',
     ];
     const load = document.fonts && document.fonts.load
       ? Promise.all(want.map((f) => document.fonts.load(f).catch(() => null)))
