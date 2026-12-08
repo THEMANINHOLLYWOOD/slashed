@@ -82,6 +82,7 @@ import { TAU, CARD, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, glowMa
 import { FONT, num } from './util.js';
 import { spreads } from './spreads.js';
 import { makeWalker } from './walker.js';
+import { flats, trimTrain } from './railfuse.js';
 
 const GAP = 26;                 // track between two stops
 const LEVEL = 4.1;              // half of a stop's level: straight track, on a terrace of its own
@@ -1320,18 +1321,45 @@ const parapetAt = (path, s, n) => PARAPET * smooth(0.02, GIRDER, girderAt(path, 
 
 /** Paper that follows the line. Each strip is two edges, given as [towards the viewer, up] from the bed at s. */
 function strips(path, s0, s1, list, per = 1) {
-  const ds = 0.2, n = Math.ceil((s1 - s0) / ds), pos = [], uv = [], idx = [], o = {};
-  for (const [a, b] of list) {
-    const base = pos.length / 3;
-    for (let k = 0; k <= n; k++) {
-      const s = Math.min(s1, s0 + k * ds);
-      path.at(s, o);
-      const A = a(s), B = b(s), sx = Math.sin(o.psi), cz = Math.cos(o.psi);
-      pos.push(o.x + sx * A[0], o.y + A[1], o.z + cz * A[0], o.x + sx * B[0], o.y + B[1], o.z + cz * B[0]);
-      uv.push(s / per, 0, s / per, 1);
-      if (k < n) { const q = base + 2 * k; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
-    }
+  const ds = 0.2, n = Math.ceil((s1 - s0) / ds), o = {}, w = list.length * 6;
+  // Measured every 0.2 along the line, then only as often as the shape needs: a sample is left out wherever every
+  // edge of every strip passes within TOL of the straight line between the samples kept either side of it (on a
+  // terrace's straight that is almost all of them; round the tightest curve, about every half unit).
+  const TOL = 0.0015, S = new Float64Array(n + 1), at = new Float64Array((n + 1) * w);
+  for (let k = 0; k <= n; k++) {
+    const s = (S[k] = Math.min(s1, s0 + k * ds));
+    path.at(s, o);
+    const sx = Math.sin(o.psi), cz = Math.cos(o.psi);
+    list.forEach(([a, b], j) => {
+      const A = a(s), B = b(s), p = k * w + j * 6;
+      at[p] = o.x + sx * A[0]; at[p + 1] = o.y + A[1]; at[p + 2] = o.z + cz * A[0];
+      at[p + 3] = o.x + sx * B[0]; at[p + 4] = o.y + B[1]; at[p + 5] = o.z + cz * B[0];
+    });
   }
+  const fits = (i, j) => {
+    for (let m = i + 1; m < j; m++) {
+      const u = (S[m] - S[i]) / (S[j] - S[i]);
+      for (let c = 0; c < w; c++) if (Math.abs(at[m * w + c] - (at[i * w + c] + (at[j * w + c] - at[i * w + c]) * u)) > TOL) return false;
+    }
+    return true;
+  };
+  const keep = [0];
+  for (let i = 0; i < n;) {
+    let j = i + 1;
+    while (j < n && fits(i, j + 1)) j++;
+    keep.push(j);
+    i = j;
+  }
+  const pos = [], uv = [], idx = [], m = keep.length;
+  list.forEach((_, j) => {
+    const base = pos.length / 3;
+    keep.forEach((k, r) => {
+      const p = k * w + j * 6;
+      pos.push(at[p], at[p + 1], at[p + 2], at[p + 3], at[p + 4], at[p + 5]);
+      uv.push(S[k] / per, 0, S[k] / per, 1);
+      if (r < m - 1) { const q = base + 2 * r; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); }
+    });
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -1473,17 +1501,7 @@ function mountain(K, S, path, sites) {
     tallest = Math.max(tallest, cards * SLAB);
   }
 
-  // One card's outline, one unit deep, lying face up: its height is the stack's.
-  const { w, h, radius: r } = CARD, sh = new THREE.Shape();
-  sh.moveTo(-w / 2 + r, -h / 2);
-  sh.lineTo(w / 2 - r, -h / 2); sh.absarc(w / 2 - r, -h / 2 + r, r, -HALF, 0, false);
-  sh.lineTo(w / 2, h / 2 - r); sh.absarc(w / 2 - r, h / 2 - r, r, 0, HALF, false);
-  sh.lineTo(-w / 2 + r, h / 2); sh.absarc(-w / 2 + r, h / 2 - r, r, HALF, Math.PI, false);
-  sh.lineTo(-w / 2, -h / 2 + r); sh.absarc(-w / 2 + r, -h / 2 + r, r, Math.PI, Math.PI * 1.5, false);
-  const geo = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 3, steps: 1 });
-  const pos = geo.attributes.position, uv = geo.attributes.uv, lid = geo.groups[0];
-  for (let i = lid.start; i < lid.start + lid.count; i++) uv.setXY(i, (pos.getX(i) + w / 2) / w, 0.5 + ((pos.getY(i) + h / 2) / h) * 0.5);
-  geo.rotateX(-HALF);
+  const { w, h } = CARD, geo = stackGeo();
 
   // The face is the stage's own card: the same baked maps (borrowed, never disposed of here) on a material of its
   // own, because this shot keeps the room dim for the paper's sake and the metal has to take more of it.
@@ -1491,26 +1509,81 @@ function mountain(K, S, path, sites) {
   face.envMapIntensity = METAL;
   face.onBeforeCompile = S.cardMats[0].onBeforeCompile;          // (a clone is not given these: the printing stays silver)
   face.customProgramCacheKey = S.cardMats[0].customProgramCacheKey;
-  const mesh = new THREE.InstancedMesh(geo, [face, edge], count);
+  // Drawn in a few pieces, each a sector of the mountain (and its core), so that a lens or the key light's shadow
+  // that takes in only part of it draws only that part.
+  const SECT = 6, CORE = 12, of = (k) => (Math.hypot(list[k * 3], list[k * 3 + 1]) < CORE ? SECT : Math.floor(((Math.atan2(list[k * 3 + 1], list[k * 3]) + Math.PI) / TAU) * SECT) % SECT);
+  const sizes = new Array(SECT + 1).fill(0);
+  for (let k = 0; k < count; k++) sizes[of(k)]++;
+  const meshes = sizes.map((n) => { const m = new THREE.InstancedMesh(geo, [face, edge], Math.max(1, n)); m.count = 0; return m; });
   const m4 = new THREE.Matrix4(), col = new THREE.Color();
   for (let k = 0; k < count; k++) {
-    mesh.setMatrixAt(k, m4.makeScale(1, list[k * 3 + 2], 1).setPosition(list[k * 3], 0, list[k * 3 + 1]));
+    const mesh = meshes[of(k)], j = mesh.count++;
+    mesh.setMatrixAt(j, m4.makeScale(1, list[k * 3 + 2], 1).setPosition(list[k * 3], 0, list[k * 3 + 1]));
     // Polished a little brighter than the card on the reel, and no two stacks quite alike: lit by one lamp in a
     // dark room, bare metal would otherwise sit darker than the paper around it.
     // (Left as bare silver, a breath cool: this page is silver.)
     const v = 1.02 + 0.26 * rnd(k, 2);
-    mesh.setColorAt(k, col.setRGB(v * 0.97, v * 0.985, v));
+    mesh.setColorAt(j, col.setRGB(v * 0.97, v * 0.985, v));
   }
-  mesh.castShadow = mesh.receiveShadow = true;
-  mesh.frustumCulled = false;
-  K.root.add(mesh);
+  // What they cast: the same stacks in the same places (sharing them), each an octagon just inside its outline, 22
+  // triangles. It is drawn into the key light's shadow and nowhere else: in the picture it is asked for no stack.
+  const ghost = stackGeo(1);
+  const none = function () { this.count = 0; }, back = function () { this.count = this.userData.n; }, all = [];
+  for (const mesh of meshes) {
+    mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    if (!mesh.count) continue;
+    K.root.add(mesh);
+    all.push(mesh);
+    const cast = new THREE.InstancedMesh(ghost, edge, 1);
+    cast.instanceMatrix = mesh.instanceMatrix; cast.instanceColor = mesh.instanceColor;
+    cast.count = cast.userData.n = mesh.count;
+    cast.boundingSphere = mesh.boundingSphere;
+    cast.castShadow = cast.receiveShadow = true;
+    cast.onBeforeRender = none; cast.onAfterRender = back;
+    all.push(cast);
+    K.root.add(cast);
+  }
 
   /** How high the cards stand at a point (0 in a seam or on open ground). */
   const topAt = (x, z) => {
     const j = Math.round(z / PD), i = Math.round(x / PW - (j & 1) * 0.5);
     return Math.abs(x - (i + (j & 1) * 0.5) * PW) <= w / 2 && Math.abs(z - j * PD) <= h / 2 ? cells.get(i + ',' + j) || 0 : 0;
   };
-  return { mesh, face, edge, count, rad: rout + 5, peak: tallest, top: [px, tallest, pz], topAt, heightAt: (r) => road(clamp(r, rin, rout)) };
+  return { mesh: meshes[0], meshes: all, ghost, face, edge, count, rad: rout + 5, peak: tallest, top: [px, tallest, pz], topAt, heightAt: (r) => road(clamp(r, rin, rout)) };
+}
+
+/**
+ * One stack: a card's outline one unit tall, standing on the ground (its height is the stack's). Only its lid and its
+ * walls, since nothing ever sees under a stack, and each rounded corner in three facets shaded as one curve: 46
+ * triangles. The lid is printed with the card's face (the top half of its maps, as the reel's card has it).
+ */
+function stackGeo(SEG = 3) {
+  const { w, h, radius: r } = CARD, ring = [];
+  for (const [sx, sz, a0] of [[1, 1, 0], [-1, 1, HALF], [-1, -1, Math.PI], [1, -1, 3 * HALF]]) {
+    for (let k = 0; k <= SEG; k++) {
+      const a = a0 + (k / SEG) * HALF, c = Math.cos(a), s = Math.sin(a);
+      ring.push([sx * (w / 2 - r) + r * c, sz * (h / 2 - r) + r * s, c, s]);
+    }
+  }
+  const n = ring.length, P = [], N = [], U = [], I = [];
+  // The lid (vertices 0…n-1), a fan, facing up; then the walls, a ring at the foot and one at the top.
+  for (const [x, z] of ring) { P.push(x, 1, z); N.push(0, 1, 0); U.push((x + w / 2) / w, 0.5 + ((-z + h / 2) / h) * 0.5); }
+  for (let k = 1; k < n - 1; k++) I.push(0, k + 1, k);
+  const lid = I.length;
+  for (const y of [0, 1]) for (const [x, z, c, s] of ring) { P.push(x, y, z); N.push(c, 0, s); U.push(0, 0); }
+  for (let k = 0; k < n; k++) {
+    const a = n + k, b = n + ((k + 1) % n), at = a + n, bt = b + n;
+    I.push(a, at, bt, a, bt, b);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  geo.setIndex(I);
+  geo.addGroup(0, lid, 0);
+  geo.addGroup(lid, I.length - lid, 1);
+  return geo;
 }
 
 // ---------------------------------------------------------------- the air
@@ -2532,7 +2605,8 @@ function dropKit(S, st) {
   // The stacks' faces are the stage's own card: take the mountain out before the paper is thrown away.
   // (Materials are dropped, not disposed, so that their programs are still there the next time: kit.js `disposeTree`.)
   if (st.extras) { for (const e of st.extras) if (e.drop) e.drop(); st.extras = null; st.front = 0; st.footPad = 0; }
-  if (st.hill) { K.root.remove(st.hill.mesh); st.hill.mesh.geometry.dispose(); st.hill.mesh.dispose(); }
+  if (st.flats) st.flats.wake();
+  if (st.hill) { for (const m of st.hill.meshes) { K.root.remove(m); m.dispose(); } st.hill.mesh.geometry.dispose(); st.hill.ghost.dispose(); }
   S.world.remove(K.root);
   disposeTree(K.root, true);
   K.owned.forEach((t) => t.dispose());
@@ -2608,6 +2682,7 @@ export const rails = {
     K.into = null;
     land(K, path, st.site);
     Object.assign(st, buildTrain(K));
+    st.wheelSet = trimTrain(st, K);
     st.hill = mountain(K, S, path, st.site);
     st.piers = piers(K, path, st.n, st.hill);
     st.air = air(K, S, path, st.site, st.hill);
@@ -2621,6 +2696,8 @@ export const rails = {
       st.books[q.si].tops.forEach((list, p) => { if (q.pg < 0 || q.pg === p) list.push(c); });
     }
     st.tops = st.books.map((B) => B.tops[0]);
+    // What each hinge casts a shadow with while it stands (lying flat, its shadow falls under itself: not drawn).
+    for (const q of K.pops) { q.casts = []; q.down = null; q.g.traverse((o) => { if (o.isMesh && o.castShadow) q.casts.push(o); }); }
     st.drop = 0; st.fit = 0;
     st.pg = 0; st.pgAt = -1; st.read = false; st.poke = null; st.spots = []; st.spotN = 0; st.bowT = 0;
     st.out = false; st.foot = 0; st.walk = st.walkTo = null; st.tapAt = null; st.walkBy = 0;   // a visitor off the train (see `foot`)
@@ -2666,6 +2743,9 @@ export const rails = {
     S.key.shadow.camera.far = 320;
     S.key.shadow.camera.updateProjectionMatrix();
     this.update(S, 0, 0);
+    // Every page already lying shut is drawn as one from the first frame (made once, with the world).
+    if (!st.flats) st.flats = flats(st, K, GAP);
+    st.flats.ready(st.x);
   },
 
   update(S, dt) {
@@ -2698,6 +2778,7 @@ export const rails = {
       g.rotation.set(-O.bank + Math.sin(t * 2.6 + i * 1.9) * 0.009 * pace, O.psi, O.pitch + 0.009 * (kr - kf));
     });
     for (const w of st.wheels) w.rotation.y = -x / WHEEL;
+    if (st.wheelSet) st.wheelSet.update();
     // The rods: the crank pins go round with the drivers (0.045 out from the axle), the coupling rod rides them
     // level, and the main rod runs from the middle pin to the crosshead sliding on the cylinder's line.
     const ax = WHEEL + 0.047, crank = 0.045;
@@ -2742,6 +2823,8 @@ export const rails = {
       q.o += (openAt(q.r, K.reduced) - q.o) * k;
       const breathe = K.reduced ? 0 : Math.sin(t * 0.8 + q.ph) * 0.011 * clamp(q.o);
       q.g.rotation.x = q.dir * (HALF * (1 - q.o) - breathe + (q.kick + (q.bump || 0)) * clamp(q.o));
+      const down = q.o < 2e-3;
+      if (q.down !== down && q.casts) { q.down = down; for (const m of q.casts) m.castShadow = !down; }
     }
     // (An act, a flock or a wheel belongs to a page: its clock runs only while that page is the open one.)
     const now = (c) => (c.si < 0 ? 0 : c.pg < 0 || st.books[c.si].page === c.pg ? A[c.si] : 0);
@@ -2782,6 +2865,8 @@ export const rails = {
       if (c.pop) c.pop.kick = c.t < 4 && !K.reduced ? 0.42 * Math.exp(-2.2 * c.t) * Math.abs(Math.sin(6.5 * c.t)) : 0;
       if (c.fn && c.t < 4 && !K.reduced) c.fn(c.t, dt);
     }
+    // A shut page far from the train is drawn as one (railfuse.js); anything about to move on it, as itself.
+    if (st.flats) st.flats.update(x, dt);
 
     // Smoke. The engine chuffs with its drivers, four beats to a turn of them (and never more than six a second,
     // when the beats run together into one plume); standing, it lets go a slow round every second and a half. A
