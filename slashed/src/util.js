@@ -3,25 +3,31 @@
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 
+// The money sign. Dollars, unless someone's own file is in another currency (main.js sets it while that file is
+// open, and puts it back after): "€4.8M", "£186K".
+let SIGN = '$';
+export const setMoney = (sign) => { SIGN = sign || '$'; };
+export const moneySign = () => SIGN;
+
 export const usd = (n, { cents = false } = {}) =>
-  '$' + Number(n).toLocaleString('en-US', {
+  SIGN + Number(n).toLocaleString('en-US', {
     minimumFractionDigits: cents ? 2 : 0,
     maximumFractionDigits: cents ? 2 : 0,
   });
 
 export function usdCompact(n) {
   const a = Math.abs(n);
-  if (a >= 1e6) return '$' + (n / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M';
-  if (a >= 1e3) return '$' + (n / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K';
-  return '$' + Math.round(n);
+  if (a >= 1e6) return SIGN + (n / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M';
+  if (a >= 1e3) return SIGN + (n / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K';
+  return SIGN + Math.round(n);
 }
 
 /** The headline money format: $4.8M, $186K, $940. One decimal for millions, none for thousands. */
 export function usdShort(n) {
   const a = Math.abs(n);
-  if (a >= 999500) return '$' + (n / 1e6).toFixed(1) + 'M';
-  if (a >= 1e3) return '$' + Math.round(n / 1e3) + 'K';
-  return '$' + Math.round(n);
+  if (a >= 999500) return SIGN + (n / 1e6).toFixed(1) + 'M';
+  if (a >= 1e3) return SIGN + Math.round(n / 1e3) + 'K';
+  return SIGN + Math.round(n);
 }
 
 /** 23 → "11pm", 0 → "12am". */

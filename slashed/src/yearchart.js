@@ -22,7 +22,7 @@
 // It loads its own stylesheet, yearchart.css.
 
 import { MONTHS, MONTHS_LONG } from './data.js';
-import { usd, usdShort, num, pct, esc } from './util.js';
+import { usd, usdShort, num, pct, esc, moneySign } from './util.js';
 import { series, SCALES, BY } from './track.js';
 import { TimeChart } from './timechart.js';
 
@@ -88,7 +88,8 @@ export function reach(all, n) {
 /** A round figure on the scale: "$250K", "$1.5M", "40", "6h". */
 function tick(unit, v) {
   const t = (x) => String(+x.toFixed(2));
-  if (unit === 'usd') return v >= 1e6 ? `$${t(v / 1e6)}M` : v >= 1e3 ? `$${t(v / 1e3)}K` : `$${t(v)}`;
+  const $ = moneySign();
+  if (unit === 'usd') return v >= 1e6 ? `${$}${t(v / 1e6)}M` : v >= 1e3 ? `${$}${t(v / 1e3)}K` : `${$}${t(v)}`;
   return unit === 'hours' ? `${t(v)}h` : num(v);
 }
 const sum = (a) => a.reduce((s, v) => s + v, 0);
@@ -99,7 +100,7 @@ const dated = (when, scale, year) => (scale === 'quarter' ? when.replace(' · ',
 /** The chart's own part of the page, under the section's line (hub.js yearBody). Pure: returns HTML. */
 export function yearChartHtml(Y) {
   return `<div class="yc" data-rv>
-      ${Y ? `<p class="yc-yr">${Y.year} · Jan 1 – Dec 31</p>` : ''}
+      ${Y ? `<p class="yc-yr">${Y.own ? `Your data · ${Y.year} · ${esc(Y.span)}` : `${Y.year} · Jan 1 – Dec 31`}</p>` : ''}
       <div class="yc-plot" tabindex="0" role="slider" aria-label="Spend, month by month"></div>
       <div class="yc-when" role="group" aria-label="Timescale">${SCALES.map((s) => `<button type="button" data-scale="${s}" aria-pressed="false">${cap1(s)}</button>`).join('')}<i class="yc-line" aria-hidden="true"></i><button type="button" class="yc-vs" aria-pressed="false" hidden></button></div>
     </div>`;
@@ -133,7 +134,8 @@ export class YearChart {
     nav.className = 'yc-what';
     nav.setAttribute('aria-label', 'What the chart shows');
     const cs = [...Y.countries].sort((a, b) => b.amount - a.amount);
-    nav.innerHTML = `<b class="yc-slash" aria-hidden="true">/</b>${KINDS.map(([id, l]) => `<button type="button" data-id="${id}" aria-pressed="false">${l}</button>`).join('')}${
+    // (Only what this year has: someone's own file may have no cards, no hours in Slash, nothing abroad.)
+    nav.innerHTML = `<b class="yc-slash" aria-hidden="true">/</b>${KINDS.filter(([id]) => !Y.own || series(Y, id)).map(([id, l]) => `<button type="button" data-id="${id}" aria-pressed="false">${l}</button>`).join('')}${
       cs.map((c) => `<button type="button" data-id="country" data-name="${esc(c.name)}" aria-pressed="false" aria-label="Spend in ${esc(c.name)}">${esc(c.short || c.name)}</button>`).join('')}`;
     title.after(nav);
     title.hidden = true;

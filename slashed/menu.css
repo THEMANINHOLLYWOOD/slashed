@@ -4,6 +4,8 @@
 
 .slash-menu { position: fixed; inset: 0; z-index: 40; pointer-events: none; display: none; }
 .slash-menu.on { display: block; }
+/* While someone's own data is open (main.js, own.js): invitations to a party wait, unseen, until the demo is back. */
+body.own-on .slash-menu .mn-badge, body.own-on .slash-menu .mn-box { display: none !important; }
 
 /* The control: a glass disc with one slash in it, like the slashes along the top. Open, it is a ✕. A cursor on it
    leans the slash further over (open: turns the ✕ a quarter); pressed, the mark is squeezed. */

@@ -20,7 +20,7 @@ import { Journey, rideOf } from './journey.js';
 // goes there.
 import { Together, PREFIX, OLD_PREFIX, WORLDS } from './together.js';
 import { openShare } from './share.js';
-import { fontsReady } from './util.js';
+import { fontsReady, setMoney, esc } from './util.js';
 import { Sound } from './sound.js';
 import { Menu } from './menu.js';
 import { Ask } from './ask.js';
@@ -40,6 +40,24 @@ const state = {
   type: TYPES[params.get('type')] ? params.get('type') : null,   // ?type=rocket previews another type
   view: 'intro',
 };
+
+// Someone's own data (own.js reads it, ownsheet.js is where they bring it): their year, read on this device and
+// played in the demo's place. `Y` is theirs once they have brought it; `showing` says whether it is the year on screen
+// (they can go back to the demo and keep it to hand). Nothing of it is ever sent anywhere: while it is on screen Ask,
+// Party and Story are not offered, since each of those would carry it off this device (ownMode below).
+const O = { S: null, Y: null, showing: false, sign: '$', mod: null };
+const ownMod = () => O.mod || (O.mod = import('./own.js').catch((err) => { O.mod = null; throw err; }));
+/** The year on screen: theirs while it is showing, the demo's otherwise. */
+const cur = () => (O.showing && O.Y ? O.Y : getYear(state.year));
+// A link from the Slashed MCP server (mcp/slashed_mcp.py): `#src=http://127.0.0.1:PORT/TOKEN` (a summary handed over
+// once from this machine) or `#mine=…` (the summary in the link itself). Taken out of the address before anything
+// else runs, so it is not left in the bar to be copied on or shared; it is read once the page is up (the foot of this file).
+const handoff = (() => {
+  const h = location.hash, mine = /^#mine=([A-Za-z0-9_-]{8,})$/.exec(h), src = /^#src=(.{10,200})$/.exec(h);
+  if (!mine && !src) return null;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  return mine ? { mine: mine[1] } : { src: decodeURIComponent(src[1]) };
+})();
 
 // The room behind everything: silver dunes at night, rolling in from the horizon
 // (src/dunes.js). Each view sets where the horizon sits, how tall the dunes
@@ -165,7 +183,7 @@ const menu = new Menu($('#app'));
 // Each world's menu begins with the party (together.js), while one is on. While the plane is up the menu is the
 // flight's own (flight.menuModel(), once the flight has one) with the party at its head.
 const MENUS = {
-  story: () => together.wrap(story.menuModel()),
+  story: () => together.wrap(withOwn(story.menuModel())),
   journey: () => together.wrap(journey.menuModel()),
   party: () => together.wrap(party.menuModel()),
   flight: () => together.wrap(flightMenu()),
@@ -201,6 +219,7 @@ const ASK_ACTS = {
   angle: (name) => stage && stage.setAngle(name),
 };
 const askHere = () => {
+  if (O.showing) return;                           // (their own year is never put to the model: ownMode)
   const m = MENUS[state.view] ? MENUS[state.view]() : null;
   ask.show({ Y: getYear(state.year), pause: m && m.pause ? m.pause : null, acts: ASK_ACTS });
 };
@@ -246,14 +265,123 @@ const hub = new Hub($('#hub'), {
     : { title: 'Spatial', sub: matchMedia('(pointer: coarse)').matches
       ? 'Move your phone to look around your year. Fully immersive on Apple Vision Pro.'
       : 'Look around your year in 360°. Fully immersive on Apple Vision Pro.' }),
-  onYear: (y) => { setYear(y); hub.show(getYear(y)); },
+  onYear: (y) => { if (O.showing) ownMode(false); setYear(y); hub.show(getYear(y)); },
+  // Someone's own data, under the demo's years in the year menu (hub.js fill), and what each of those does.
+  ownMenu: () => ownMenu(),
+  onOwn: (id) => ownAct(id),
   // The page has drawn its hero (again): the wreath stands in it while the overview is what is showing.
   ring: (el) => { if (hubRing && state.view === 'hub') hubRing.show(el); },
 });
 // The overview's own ask (src/lens.js): the dock's name opens it, and the page reshapes round each answer. A quiz or a
 // line to someone goes to the Ask panel, which has the means for those. Removable: this line, its import and
 // `lens.leave()` in show(); the dock's name then plays the reel again.
-const lens = new Lens(hub, { acts: ASK_ACTS, panel: (q) => { askHere(); ask.send(q); } });
+const lens = new Lens(hub, { acts: ASK_ACTS, panel: (q) => { if (O.showing) return; askHere(); ask.send(q); } });
+const lensAsk = hub.cb.onAsk;                      // (the dock's ask: off while someone's own year is showing)
+
+// ---- someone's own data
+//
+// Brought with "Use your own data" (the reel's slash menu, the overview's year menu), from a link the Slashed MCP
+// server made (#src=… once, from this machine; #mine=… carries it in the link), or kept on this device because they
+// asked. Each becomes a Slashed summary (own.js), and the summary becomes the year the reel plays.
+
+/** Their year on screen (`on`), or the demo's with theirs still to hand. */
+function ownMode(on) {
+  O.showing = !!on && !!O.Y;
+  const own = O.showing;
+  document.body.classList.toggle('own-on', own);
+  setMoney(own ? O.sign : '$');
+  // What would carry it off this device is not offered while it is on screen.
+  story.cb.onAsk = own ? null : askHere;
+  story.cb.onParty = own ? null : () => showParty();
+  story.cb.onStory = own ? null : () => showJourney();
+  hub.cb.onAsk = own ? null : lensAsk;
+  const dockMain = hub.dockBar && hub.dockBar.querySelector('.dock-main');
+  if (dockMain) dockMain.setAttribute('aria-label', own ? 'Play the Highlight Reel' : 'Ask about your year');
+  if (own) {
+    ask.hide();
+    if (lens.on) lens.close();
+    if (together.on) together.leave(true);
+  }
+  together.off = own;                              // no Party row in any menu, and no room opens or is joined
+  introLine();
+}
+
+/** The pack's line: "Ana, this was your 2025." (or without a name), for whichever year is on screen. */
+function introLine() {
+  const Y = cur(), first = O.showing ? Y.first : account.first;
+  const p = $('#intro .intro-line');
+  if (p) p.innerHTML = first ? `<span id="intro-name">${esc(first)}</span>, this was your <em id="intro-year">${Y.year}</em>.` : `This was your <em id="intro-year">${Y.year}</em>.`;
+}
+
+/** A summary in hand: their year is made from it and goes on screen. `keep`: on this device, because they asked. */
+async function useOwn(S, { keep = null, go = true } = {}) {
+  const own = await ownMod();
+  await own.loadRules();
+  const Y = own.yearOf(S);
+  O.S = S; O.Y = Y; O.sign = own.moneyOf(S.currency);
+  if (keep === true) own.keep(S);
+  else if (keep === false) own.forget();
+  if (!go) return;                                 // (to hand in the menus, not on screen)
+  ownMode(true);
+  if (state.view === 'hub') hub.show(Y);
+  else if (state.view === 'intro') { if (stage) stage.go('pack', { year: Y.year }); }
+  else startReel();
+}
+
+/** Back to the demo, with their data still here (the menus offer it again). */
+function leaveOwn() {
+  if (!O.showing) return;
+  ownMode(false);
+  if (state.view === 'hub') hub.show(getYear(state.year));
+}
+
+/** Gone: from the page, and from this device if it was kept there. */
+async function forgetOwn() {
+  const wasOn = O.showing;
+  O.S = O.Y = null;
+  ownMode(false);
+  try { (await ownMod()).forget(); } catch (_) { try { localStorage.removeItem('slashed.own.v1'); } catch (__) { /* nothing kept */ } }
+  if (state.view === 'hub' || (wasOn && state.view === 'story')) showHub();
+  if (story.Y && story.Y.own && !story.active) story.Y = null;   // (the reel's hold on it goes too)
+}
+
+let ownSheet = null;
+/** The sheet where they bring a file (ownsheet.js), fetched the first time it is asked for. */
+function openOwn(note = '') {
+  if (ownSheet) return;
+  ownSheet = import('./ownsheet.js').then(({ openOwnSheet }) => {
+    menu.hide && menu.hide();
+    let keepOn = false;
+    try { keepOn = !!localStorage.getItem('slashed.own.v1'); } catch (_) { /* storage is off */ }
+    openOwnSheet({
+      keepOn, note,
+      onMake: (S, { keep }) => { useOwn(S, { keep }).then(() => { if (state.view !== 'story') startReel(); }).catch((err) => console.warn('[slashed] could not play that file:', err)); },
+    });
+  }).catch((err) => console.warn('[slashed] the upload sheet did not load:', err)).finally(() => { ownSheet = null; });
+}
+
+/** The rows the reel's slash menu adds for it: bring a file, or (with one brought) back to the demo, or forget it. */
+function withOwn(m) {
+  const rows = !O.Y
+    ? [{ label: 'Use your own data', hint: 'Upload a CSV', fn: () => openOwn() }]
+    : O.showing
+      ? [{ label: 'Back to the demo', fn: () => { leaveOwn(); startReel(); } }, { label: 'Forget my data', hint: 'Gone from this device', fn: () => forgetOwn() }, { label: 'Use another file', fn: () => openOwn() }]
+      : [{ label: 'Your data', hint: `${O.Y.year}, on this device`, fn: () => { ownMode(true); startReel(); } }, { label: 'Forget my data', hint: 'Gone from this device', fn: () => forgetOwn() }];
+  return { ...m, actions: [...(m.actions || []), ...rows] };
+}
+
+/** The same in the overview's year menu (hub.js fill): `{ id, label, on, sep }`. */
+function ownMenu() {
+  if (!O.Y) return [{ id: 'open', label: 'Use your own data', sep: true }];
+  if (O.showing) return [{ id: 'mine', label: `${O.Y.year}, your data`, on: true }, { id: 'open', label: 'Use another file', sep: true }, { id: 'demo', label: 'Back to the demo' }, { id: 'forget', label: 'Forget my data' }];
+  return [{ id: 'mine', label: `${O.Y.year}, your data`, sep: true }, { id: 'forget', label: 'Forget my data' }];
+}
+function ownAct(id) {
+  if (id === 'open') openOwn();
+  else if (id === 'mine') { if (!O.showing) { ownMode(true); hub.show(O.Y); } }
+  else if (id === 'demo') leaveOwn();
+  else if (id === 'forget') forgetOwn();
+}
 
 function setYear(y) {
   state.year = y;
@@ -281,7 +409,7 @@ function show(view) {
   if (view !== 'journey') { if (duo) duo.close(); journey.close(); }
   if (view === 'intro') {
     intro.classList.remove('cut', 'named');
-    if (stage) stage.go('pack', { year: state.year });
+    if (stage) stage.go('pack', { year: cur().year });
   }
   blade.arm(view === 'intro' && !!stage);
   if (hubRing && view === 'hub') hubRing.show($('#hub .ring-art'));
@@ -289,10 +417,14 @@ function show(view) {
 
 function startReel(opts = {}) {
   show('story');
-  story.open(getYear(state.year), { type: state.type, ...opts });
+  story.open(cur(), { type: state.type, ...opts });
 }
 
+// Party and Story are the demo's: shared with other people (and Story's own stops drafted by the model on the
+// server), they are never given someone's own year. Asked for while it is on screen (an invitation answered), the
+// demo comes back first; their data stays to hand in the menus.
 function showParty(opts = {}) {
+  if (O.showing) ownMode(false);
   show('party');
   party.open(getYear(state.year), opts);
 }
@@ -318,6 +450,7 @@ function showJourney() {
 /** Story opens. In a party the ride is the year's stops and nothing else, the same line on every screen: the `duo`
  *  class says so before the line is laid (journey.js `solo`), so a visitor's own stops never come and go.  (duo) */
 function openRide(o = {}) {
+  if (O.showing) ownMode(false);
   journey.root.classList.toggle('duo', together.on);
   journey.open(getYear(state.year), { arrive: true, type: state.type, ...o });
 }
@@ -335,7 +468,7 @@ function enterParty(id, el) {
 }
 
 function showHub() {
-  hub.show(getYear(state.year));
+  hub.show(cur());
   show('hub');
 }
 
@@ -345,7 +478,7 @@ function showHub() {
  * game's, the type in the middle of the types' as that type's card turning; anywhere else, the year.
  */
 function shareFrom(what) {
-  const Y = getYear(state.year);
+  const Y = cur();
   if (what && what.kind === 'party') {
     const g = savedGames().find((x) => x.id === what.id);
     if (g) return shareParty(partyFacts(g, Y.year));
@@ -380,7 +513,7 @@ function shareParty(facts) {
 }
 
 function share(type = null, spec = null) {
-  const Y = getYear(state.year);
+  const Y = cur();                                 // (someone's own year: the poster is its type and nothing named, chapters.js posterFacts)
   const ride = state.view === 'journey';
   sfx.duck(true);                                  // the sheet's loop has a score of its own
   story.frozen = true;                             // the reel waits under the sheet
@@ -718,7 +851,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     journey.attach(stage);
     // flight: the Fly button in Spatial, and "Fly the plane" among the seats in the reel's menu.
     // Its portals lead to Story (the train comes in, the lens coming down onto the line) and back to the overview.
-    flight = wireFlight({ stage, story, dim, frames, sfx, year: () => state.year, type: () => state.type || getYear(state.year).type, go: {
+    flight = wireFlight({ stage, story, dim, frames, sfx, year: () => state.year, type: () => state.type || cur().type, go: {
       journey: (o = {}) => leaveSpace(false, () => {
         show('journey');
         openRide(o);
@@ -737,8 +870,8 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     hubRing = new HubRing(stage, { reduced, shelves: () => hub.shelves() });
     hub.ring = hubRing;                               // the overview's shelves are turned and opened through it
     if (state.view === 'hub') hubRing.show($('#hub .ring-art'));
-    if (state.view === 'intro') { stage.go('pack', { year: state.year }); blade.arm(true); }
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, get duo() { return duo; }, together, travel, flight, menu, frame, pacer, dunes, blade, state, xr, share, sfx, year: () => getYear(state.year) };
+    if (state.view === 'intro') { stage.go('pack', { year: cur().year }); blade.arm(true); }
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, get duo() { return duo; }, together, travel, flight, menu, frame, pacer, dunes, blade, state, xr, share, sfx, year: () => cur(), own: { O, useOwn, leaveOwn, forgetOwn, openOwn, mod: ownMod } };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {
@@ -846,3 +979,27 @@ if (params.get('view') === 'story' && /^[a-z0-9]{6,12}$/.test(params.get('room')
 else if (params.get('view') === 'story') showJourney();
 else if (params.get('view') === 'hub') showHub();
 else if (params.get('view') === 'reel' || params.get('at')) startReel({ at: params.get('at') });
+
+// Someone's own data, at the start: from the link the page was opened with (read above, already out of the
+// address), or kept on this device because they asked. A party link opens the demo's party instead; theirs waits in
+// the menus.
+{
+  const partyLink = !!(params.get('room') || params.get('join')) || ['party', 'story'].includes(params.get('view'));
+  let kept = false;
+  try { kept = !!localStorage.getItem('slashed.own.v1'); } catch (_) { /* storage is off */ }
+  if (handoff || kept) {
+    ownMod().then(async (own) => {
+      await own.loadRules();
+      const S = handoff ? (handoff.mine ? await own.unpackMine(handoff.mine) : await own.fetchHandoff(handoff.src)) : own.kept();
+      if (S) await useOwn(S, { go: !partyLink });
+    }).catch((err) => {
+      console.warn('[slashed] your data could not be opened:', err && err.message);
+      // A link from the agent that did not open says so, where a file can be picked instead.
+      if (handoff && !partyLink) {
+        openOwn(handoff.src
+          ? 'That link was used already, or ran out. Ask for a new one, or pick the saved summary here.'
+          : 'That link couldn’t be read. Pick the saved summary here instead.');
+      }
+    });
+  }
+}

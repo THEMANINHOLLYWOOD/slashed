@@ -9,6 +9,10 @@
 //   agents  — needs 50+ customer-initiated calls
 //   twin    — needs a business that matches 85% or better (data.js twinOf)
 //
+// Someone's own file (own.js, `Y.own`) has only what the file says: cards need a card column, the mix needs merchants
+// that say what kind of spend they were, the clock needs times, the map a country column, and cashback has to be in
+// the file. What only Slash knows (rank, agents, time on Slash, the twin, a thank-you) is never there.
+//
 // Merchant names and wire amounts are private: they never reach the poster.
 
 import { usd, usdShort, num, pct, hourShort, clamp } from './util.js';
@@ -25,10 +29,20 @@ function clockLine(h) {
   return `Peak hour was ${at}. Dinner could wait.`;
 }
 
+const adsShare = (Y) => (Y.mix.find((c) => c.id === 'ads') || { share: 0 }).share;
+
 export function typeLine(Y, id) {
+  if (Y.own) {
+    // Someone's own file: a type whose figure is not in it says so, plainly.
+    if (id === 'globetrotter' && !Y.countries.length) return 'No countries in your file.';
+    if (id === 'admachine' && !Y.mixOk) return 'Your file doesn’t say which spend was ads.';
+    if (id === 'nightshift' && !Y.hours) return 'No times in your file.';
+    if (id === 'rocket' && Y.yoy === null) return `${usdShort(Y.spend)} in ${Y.year}. Add last year to see the climb.`;
+    if (id === 'operator') return 'Agent calls live in Slash, not in a file.';
+  }
   switch (id) {
     case 'globetrotter': return `Payments in ${Y.countries.length} countries. Your card has more stamps than your passport.`;
-    case 'admachine': return `${pct(Y.mix[0].share)} of your spend went to ads. The algorithm knows you by name.`;
+    case 'admachine': return `${pct(adsShare(Y))} of your spend went to ads. The algorithm knows you by name.`;
     case 'saas': return `${Y.software} software vendors. If there’s a tool for it, you’re paying for it.`;
     case 'nightshift': return clockLine(Y.peakHour >= 22 || Y.peakHour < 5 ? Y.peakHour : 23);
     case 'rocket': return Y.yoy === null ? 'Zero to here in one year. Straight up.' : `Up ${pct(Y.yoy)} on last year. Straight up.`;
@@ -55,8 +69,12 @@ export function typeCard(Y, id) {
 /** More to say about a type: one line for each tap on its card. */
 export function typeFacts(Y, id) {
   const nm = (m) => m.short || m.name;
+  if (Y.own) {
+    if (id === 'nightshift' && !Y.hours) return [`${Y.streak} days in a row with a payment.`];
+    if (id === 'operator') return ['Agent calls are counted inside Slash.', 'A file from your bank doesn’t have them.'];
+  }
   switch (id) {
-    case 'globetrotter': return Y.countries.slice(0, 5).map((c) => `Next stop: ${c.city}. ${num(c.miles)} miles from HQ.`);
+    case 'globetrotter': return Y.countries.slice(0, 5).map((c) => `Next stop: ${c.city}. ${num(c.miles)} miles from ${Y.own ? 'home' : 'HQ'}.`);
     case 'admachine': return Y.merchants.filter((m) => m.cat === 'ads').slice(0, 3).map((m) => `${nm(m)}: ${usdShort(m.amount)} this year.`);
     case 'saas': return [`${Y.software} software vendors on the books.`, ...Y.merchants.filter((m) => m.cat === 'saas').slice(0, 3).map((m) => `${nm(m)}: paid ${m.months} months out of 12.`)];
     case 'nightshift': return [`${pct(Y.lateShare)} of swipes landed between 10pm and 5am.`, `Busiest hour: ${hourShort(Y.peakHour)}.`, `${Y.streak} days in a row with a swipe.`];
@@ -208,10 +226,10 @@ export function fieldFeats(Y) {
     if (k) rest.push({ id: key, symbol, kicker, pct: k.pct, line: `${stat} More than ${100 - k.pct}% of ${k.own ? V : 'Slash'}.` });
   };
   add('issued', 'card', 'Cards issued', `${num(Y.cards)} cards.`);
-  if (Y.agents.total >= 50) add('agents', 'bolt', 'Agent calls', `${num(Y.agents.total)} calls.`);
+  if (Y.agents && Y.agents.total >= 50) add('agents', 'bolt', 'Agent calls', `${num(Y.agents.total)} calls.`);
   if (Y.countries.length >= 3) add('map', 'pin', 'Countries', `${Y.countries.length} countries.`);
   if (Y.streak >= 14) add('streak', 'flame', 'Longest streak', `${Y.streak} days in a row.`);
-  add('returned', 'coin', 'Money back', `${usd(Y.returned)} back.`);
+  if (Y.returned) add('returned', 'coin', 'Money back', `${usd(Y.returned)} back.`);
   if (Y.hoursIn) add('hours', 'clock', 'Time on Slash', `${num(Y.hoursIn)} hours.`);
   rest.sort((p, q) => p.pct - q.pct);
   return out.concat(rest).slice(0, 4);
@@ -242,11 +260,15 @@ const SETUP = {
 export function chapters(Y, { type = null } = {}) {
   const out = [];
   const T = type && TYPES[type] ? type : Y.type;
+  const own = !!Y.own;
 
   // 01 Volume
   out.push({
     id: 'volume', kicker: 'Volume', big: usdShort(Y.spend), value: Y.spend, fmt: usdShort,
-    line: `You moved ${usdShort(Y.spend)} through Slash this year.`,
+    // (a file of a few months says which months: "from Mar 1 to May 30")
+    line: own
+      ? `You moved ${usdShort(Y.spend)} ${!Y.span || Y.span === 'Jan 1 – Dec 31' ? 'this year' : `from ${Y.span.replace(' – ', ' to ')}`}.`
+      : `You moved ${usdShort(Y.spend)} through Slash this year.`,
     small: [`Average month: ${usdShort(Y.avgMonth)}.`, Y.wires ? `Biggest in, ${usdShort(Y.wires.in)}. Biggest out, ${usdShort(Y.wires.out)}.` : null].filter(Boolean),
     rank: rankOf(Y, 'volume'),
   });
@@ -255,25 +277,25 @@ export function chapters(Y, { type = null } = {}) {
   out.push({
     id: 'spike', kicker: 'Biggest day', big: usdShort(Y.spike.amount), value: Y.spike.amount, fmt: usdShort,
     line: `${Y.spike.label}. One day. ${usdShort(Y.spike.amount)}.`,
-    small: [`Your biggest single charge was ${usdShort(Y.charge)}.`],
+    small: Y.charge ? [`Your biggest single charge was ${usdShort(Y.charge)}.`] : [],
     rank: rankOf(Y, 'spike'),
   });
 
-  // 03 Issued
+  // 03 Issued (someone's own file: only when it names two cards or more)
   const n = Y.cards;
-  out.push({
+  if (!own || n >= 2) out.push({
     id: 'issued', kicker: 'Cards', big: num(n), value: n, fmt: num,
     line: n === 1 ? `One card. ${TIER_LINE[0]}` : `${num(n)} cards. ${TIER_LINE[Y.tier]}`,
-    small: [`Your first card went live in ${Y.firstCardMonth}.`, Y.since ? `On Slash since ${Y.since}.` : null].filter(Boolean),
+    small: [own ? (Y.firstCardMonth ? `The first one paid in ${Y.firstCardMonth}.` : null) : `Your first card went live in ${Y.firstCardMonth}.`, Y.since ? `On Slash since ${Y.since}.` : null].filter(Boolean),
     rank: rankOf(Y, 'issued'),
   });
 
   // 04 Vendors — the loyal merchant leads, unless it was paid in under 6 months
   const top = Y.top5[0];
-  const loyal = Y.loyal.months >= 6 ? Y.loyal : null;
+  const loyal = Y.loyal && Y.loyal.months >= 6 ? Y.loyal : null;
   const lead = loyal || top;
   const nm = (m) => m.short || m.name;
-  out.push({
+  if (!own || Y.top5.length >= 3) out.push({
     id: 'vendors', kicker: 'Top vendors',
     big: loyal ? `${loyal.months} months` : usdShort(top.amount),
     line: loyal ? `You kept ${nm(loyal)} on payroll. ${loyal.months} months.` : `${nm(top)} took the most. ${usdShort(top.amount)}.`,
@@ -282,9 +304,9 @@ export function chapters(Y, { type = null } = {}) {
     private: true,
   });
 
-  // 05 Mix
+  // 05 Mix (someone's own file: only when its merchants say what kind of spend they were)
   const fast = Y.fastest && Y.fastest.id !== Y.topCat.id && Y.fastest.growth > 0.15 ? Y.fastest : null;
-  out.push({
+  if (!own || Y.mixOk) out.push({
     id: 'mix', kicker: 'Spend mix', big: Y.topCat.label,
     line: `${Y.topCat.label} took the year.${fast ? ` ${fast.label} is catching up.` : ''}`,
     small: [],
@@ -292,7 +314,7 @@ export function chapters(Y, { type = null } = {}) {
   });
 
   // 06 Clock — dropped when no hour stands out
-  if (Y.peakShare >= 1.5 / 24) {
+  if (Y.hours && Y.peakShare >= 1.5 / 24) {
     out.push({
       id: 'clock', kicker: 'Peak hour', big: hourShort(Y.peakHour),
       line: clockLine(Y.peakHour),
@@ -305,7 +327,7 @@ export function chapters(Y, { type = null } = {}) {
     const far = Y.countries[0];
     out.push({
       id: 'map', kicker: 'Countries', big: String(Y.countries.length), value: Y.countries.length, fmt: num,
-      line: `Payments in ${Y.countries.length} countries. Farthest was ${num(far.miles)} miles from HQ.`,
+      line: `Payments in ${Y.countries.length} countries. Farthest was ${num(far.miles)} miles from ${own ? 'home' : 'HQ'}.`,
       small: [],
       far: Y.countries.slice(0, 3).map((c) => ({ name: c.short || c.name, miles: c.miles })),
       rank: rankOf(Y, 'map'),
@@ -313,7 +335,7 @@ export function chapters(Y, { type = null } = {}) {
   }
 
   // 08 Agents
-  if (Y.agents.total >= 50) {
+  if (Y.agents && Y.agents.total >= 50) {
     out.push({
       id: 'agents', kicker: 'Agents', big: num(Y.agents.total), value: Y.agents.total, fmt: num,
       line: `Your agents ran ${num(Y.agents.total)} calls. You didn’t.`,
@@ -369,17 +391,30 @@ export function chapters(Y, { type = null } = {}) {
     });
   }
 
-  // 10 Returned
-  out.push({
-    id: 'returned', kicker: Y.yield ? 'Cashback and yield' : 'Cashback', big: usd(Y.returned), value: Y.returned, fmt: usd,
-    line: Y.yield ? `${usd(Y.returned)} came back to you.` : `${usd(Y.cashback)} came back. Cashback.`,
-    small: Y.yield ? [`Cashback ${usd(Y.cashback)} plus treasury yield ${usd(Y.yield)}.`] : [],
-    rank: rankOf(Y, 'returned'),
-  });
+  // 10 Returned (someone's own file: only when cashback or interest is in it)
+  if (own && Y.returned > 0 && !Y.cashback) {
+    out.push({
+      id: 'returned', kicker: 'Interest', big: usd(Y.returned), value: Y.returned, fmt: usd,
+      line: `${usd(Y.yield)} came back. Interest.`, small: [], rank: null,
+    });
+  } else if (!own || Y.returned > 0) {
+    out.push({
+      id: 'returned', kicker: Y.yield ? 'Cashback and yield' : 'Cashback', big: usd(Y.returned), value: Y.returned, fmt: usd,
+      line: Y.yield ? `${usd(Y.returned)} came back to you.` : `${usd(Y.cashback)} came back. Cashback.`,
+      small: Y.yield ? [own ? `Cashback ${usd(Y.cashback)} plus interest ${usd(Y.yield)}.` : `Cashback ${usd(Y.cashback)} plus treasury yield ${usd(Y.yield)}.`] : [],
+      rank: rankOf(Y, 'returned'),
+    });
+  }
 
-  for (const c of out) { const su = SETUP[c.id]; if (su) c.setup = su; }
+  for (const c of out) { const su = (own && OWN_SETUP[c.id]) || SETUP[c.id]; if (su) c.setup = su; }
   return out;
 }
+
+// Someone's own file: the setups that would say "we" (Slash counted it) say it of the file instead.
+const OWN_SETUP = {
+  volume: ['All the money you moved.', 'Every row, added up.'],
+  issued: ['You paid with a few cards.', 'Here they are, stacked.'],
+};
 
 /** What the public poster may show: type, rank, cards issued, top category, cashback. */
 export function posterFacts(Y, type = null) {
@@ -387,10 +422,10 @@ export function posterFacts(Y, type = null) {
   return {
     year: Y.year, type: T, name: TYPES[T].name, chip: rankChip(Y),
     rows: [
-      { k: 'Cards issued', v: num(Y.cards) },
-      { k: 'Top category', v: Y.topCat.label },
-      { k: 'Cashback', v: usd(Y.cashback) },
-    ],
+      Y.cards != null && (!Y.own || Y.cards >= 2) ? { k: Y.own ? 'Cards' : 'Cards issued', v: num(Y.cards) } : null,
+      !Y.own || Y.mixOk ? { k: 'Top category', v: Y.topCat.label } : null,
+      Y.cashback != null && (!Y.own || Y.cashback > 0) ? { k: 'Cashback', v: usd(Y.cashback) } : null,
+    ].filter(Boolean),
   };
 }
 

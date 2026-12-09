@@ -18,7 +18,7 @@
 import { YEARS, getYear, MONTHS_LONG, DAYS_LONG, TYPES } from './data.js';
 import { usd, usdShort, num, pct, hourShort } from './util.js';
 
-const prevYear = (Y) => (YEARS.includes(Y.year - 1) ? getYear(Y.year - 1) : null);
+const prevYear = (Y) => (!Y.own && YEARS.includes(Y.year - 1) ? getYear(Y.year - 1) : null);   // (never the demo against someone's own year)
 const times = (a, b) => { const k = a / Math.max(1, b); return k >= 10 ? `${Math.round(k)}×` : `${k.toFixed(1)}×`; };
 const change = (a, b) => { const d = a / Math.max(1, b) - 1; return d >= 1 ? `${(d + 1).toFixed(1)}× ` : `${d >= 0 ? 'up' : 'down'} ${Math.round(Math.abs(d) * 100)}% on `; };
 const ord = (n) => `${n}${['th', 'st', 'nd', 'rd'][n % 100 > 10 && n % 100 < 14 ? 0 : Math.min(n % 10, 4) % 4]}`;

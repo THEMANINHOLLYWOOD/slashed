@@ -204,7 +204,7 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
         <div class="hero lay" data-act="play" role="button" tabindex="0" aria-label="Play the ${Y.year} Highlight Reel">
           <div class="hero-copy">
             <div class="ring-art" data-p style="--i:0" aria-hidden="true"></div>
-            <span class="hero-k" data-p style="--i:1">Highlight Reel</span>
+            <span class="hero-k" data-p style="--i:1">${Y.own ? 'Highlight Reel · Your data' : 'Highlight Reel'}</span>
             <h2 data-p style="--i:2">Your ${Y.year}, <b>Slashed.</b></h2>
             <span class="hero-play" data-p style="--i:3">${icon.play}<span>Play</span></span>
           </div>
@@ -215,7 +215,7 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
     <div class="part" data-part="chapters">
     ${sec('Chapters', String(list.length))}
     ${shelfHtml('chapters', 'Chapters', shelves.chapters)}
-    <div class="hub-cards flat-3d">${chapterCards(list, { holder: account.owner, year: Y.year })}</div>
+    <div class="hub-cards flat-3d">${chapterCards(list, { holder: Y.own ? Y.holder : account.owner, year: Y.year })}</div>
     </div>
     ${parties.length ? `<div class="part" data-part="parties">
     ${sec('Parties', String(parties.length))}
@@ -247,13 +247,18 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
 
     <div class="part" data-part="actions">
     <div class="hub-actions">
+      ${Y.own ? `
+      <button class="cta gold" data-act="share" data-rv><span>Share your type</span></button>
+      <button class="cta" data-act="space" data-rv style="--i:1" title="${esc(space.sub)}"><span>${esc(space.title)}</span></button>` : `
       <button class="cta" data-act="story" data-rv><span>Story</span></button>
       <button class="cta gold" data-act="party" data-rv style="--i:1"><span>Play Slashed Party</span></button>
       <button class="cta" data-act="share" data-rv style="--i:2"><span>Share your type</span></button>
-      <button class="cta" data-act="space" data-rv style="--i:3" title="${esc(space.sub)}"><span>${esc(space.title)}</span></button>
+      <button class="cta" data-act="space" data-rv style="--i:3" title="${esc(space.sub)}"><span>${esc(space.title)}</span></button>`}
     </div>
 
-    <p class="fine" data-rv>Demo data for ${esc(account.business)}. Calendar year ${Y.year}.</p>
+    ${Y.own
+    ? `<p class="fine" data-rv>Your own data, read in this browser and kept on this device only. ${esc(Y.year)}, ${esc(Y.span)}. Party, Story and Ask stay off while it is open: they would send it off this device.</p>`
+    : `<p class="fine" data-rv>Demo data for ${esc(account.business)}. Calendar year ${Y.year}.</p>`}
     </div>`;
 }
 
@@ -410,6 +415,7 @@ export class Hub {
     else if (a === 'story') this.cb.onStory && this.cb.onStory();
     else if (a === 'year-menu') this.toggleMenu(!this.menuOpen);
     else if (a === 'year-set') this.cb.onYear(Number(b.dataset.y));
+    else if (a === 'own') this.cb.onOwn && this.cb.onOwn(b.dataset.id);
     else if (a === 'month') this.pick(b.closest('.months') ? 'top' : 'chart', Number(b.dataset.m));
     else if (a === 'year') this.pick('top', null);
     else if (a === 'fold') { const at = b.closest('[data-home]'); if (at) this.pick(at.dataset.home, null); }
@@ -711,7 +717,9 @@ export class Hub {
     _.k.textContent = `${M.name} ${Y.year}`;
     _.delta.textContent = M.delta === null ? '' : `${M.delta >= 0 ? 'Up' : 'Down'} ${Math.abs(M.delta * 100).toFixed(0)}% on ${MONTHS_LONG[(M.index + 11) % 12]}`;
     _.chart.setAttribute('aria-label', `Daily spend in ${M.name}`);
-    _.cap.textContent = `Biggest day: ${M.biggestDay.label}, ${usdShort(M.biggestDay.amount)}.${M.isPeak ? ' Your biggest month of the year.' : ''}`;
+    _.cap.textContent = M.spend > 0
+      ? `Biggest day: ${M.biggestDay.label}, ${usdShort(M.biggestDay.amount)}.${M.isPeak ? ' Your biggest month of the year.' : ''}`
+      : 'Nothing paid this month.';
     _.rows.forEach((row, i) => {
       const m = M.merchants[i];
       row.hidden = !m;
@@ -965,7 +973,8 @@ export class Hub {
    */
   show(Y, month = null) {
     this.root.classList.remove('leaving');
-    const live = this.Y && this.Y.year !== Y.year && this.root.classList.contains('on') && !this.reduced && !!this.body.animate;
+    // (Another year, or the same year from someone's own file: a different year all the same.)
+    const live = this.Y && this.Y !== Y && this.root.classList.contains('on') && !this.reduced && !!this.body.animate;
     this.Y = Y;
     if (!live) {
       if (this.yearOut) { this.yearOut.onfinish = null; this.yearOut.cancel(); this.yearOut = null; }
@@ -989,6 +998,7 @@ export class Hub {
       if (this.yearOut !== out) return;
       this.yearOut = null;
       this.homes.top.month = this.homes.chart.month = null;
+      this.monthRow();
       this.fill(false);
       this.scroll.scrollTop = 0;
       this.root.classList.remove('scrolled');
@@ -1001,9 +1011,21 @@ export class Hub {
   chrome() {
     const Y = this.Y;
     for (const n of [this.pill.querySelector('span'), this.root.querySelector('.dock-text span')]) { n._next = String(Y.year); n.textContent = Y.year; }
-    this.monthsEl.innerHTML =
-      `<button data-act="year" class="on" aria-pressed="true">${Y.year}</button>` +
-      Y.spendM.map((_, m) => `<button data-act="month" data-m="${m}" aria-pressed="false" aria-label="${MONTHS_LONG[m]}">${MONTHS[m]}</button>`).join('');
+    this.monthsEl.innerHTML = `<button data-act="year" class="on" aria-pressed="true">${Y.year}</button>` + this.monthButtons();
+  }
+
+  /** The months in the row: all twelve, or (someone's own file) only those with something in them. */
+  monthsOf(Y = this.Y) { return Y.spendM.map((_, m) => m).filter((m) => !Y.own || Y.spendM[m] > 0); }
+  monthButtons() {
+    return this.monthsOf().map((m) => `<button data-act="month" data-m="${m}" aria-pressed="false" aria-label="${MONTHS_LONG[m]}">${MONTHS[m]}</button>`).join('');
+  }
+
+  /** The row of months after the year has changed under it: rewritten only when it has other months in it. */
+  monthRow() {
+    const have = [...this.monthsEl.querySelectorAll('[data-act="month"]')].map((b) => b.dataset.m).join();
+    if (have === this.monthsOf().join()) return;
+    this.monthsEl.querySelectorAll('[data-act="month"]').forEach((b) => b.remove());
+    this.monthsEl.insertAdjacentHTML('beforeend', this.monthButtons());
   }
 
   /**
@@ -1021,12 +1043,19 @@ export class Hub {
     // (Before the new page is written: drawn while the old one's reveals were still armed, its parts would start hidden.)
     if (this.rv) { this.rv.disconnect(); this.rv = null; }
     this.body.classList.remove('rv-on');
-    this.menu.innerHTML = YEARS.map((y, i) =>
-      `<button role="option" data-act="year-set" data-y="${y}" style="--i:${i}" aria-selected="${y === Y.year}">${y}${y === Y.year ? '<i>✓</i>' : ''}</button>`).join('');
+    // The demo's years, then someone's own data (main.js says what to offer: "Use your own data", or the year they
+    // brought, "Back to the demo" and "Forget my data").
+    const mine = this.cb.ownMenu ? this.cb.ownMenu() : [];
+    this.menu.innerHTML = [
+      ...(Y.own ? [] : YEARS.map((y) => ({ y, on: y === Y.year }))),
+      ...mine,
+    ].map((o, i) => o.y != null
+      ? `<button role="option" data-act="year-set" data-y="${o.y}" style="--i:${i}" aria-selected="${o.on}">${o.y}${o.on ? '<i>✓</i>' : ''}</button>`
+      : `<button role="option" data-act="own" data-id="${esc(o.id)}" class="own-opt${o.sep ? ' sep' : ''}" style="--i:${i}" aria-selected="${!!o.on}">${esc(o.label)}${o.on ? '<i>✓</i>' : ''}</button>`).join('');
 
     this.body.classList.toggle('still', still);
     this.body.classList.toggle('fresh', !still);
-    const games = savedGames();
+    const games = Y.own ? [] : savedGames();                   // (someone's own year has no parties: Party is off for it)
     this.shelf = shelfData(Y, games);
     this.opening = null;
     this.body.innerHTML = yearBody(Y, this.cb.space(), games, this.shelf);   // games played on this device sit with the chapters
@@ -1095,7 +1124,7 @@ export class Hub {
 
   /** Note what every card on the page says, and line them up to be struck. */
   dress() {
-    const Y = this.Y, list = chapters(Y), games = savedGames();
+    const Y = this.Y, list = chapters(Y), games = Y.own ? [] : savedGames();
     this.todo = [];
     this.lit.clear();
     this.hot = null;
@@ -1103,7 +1132,7 @@ export class Hub {
       let spec = this.specs.get(el) || null;
       if (!spec && el.dataset.act === 'chapter') {
         const i = list.findIndex((c) => c.id === el.dataset.id), c = list[i];
-        if (c) spec = { n: String(i + 1).padStart(2, '0'), kicker: c.kicker, big: c.big, left: account.owner, right: String(Y.year).slice(-2), rightSmall: 'FY', mark: (c.type && TYPE_MARK[c.type]) || CHAPTER_MARK[c.id] };
+        if (c) spec = { n: String(i + 1).padStart(2, '0'), kicker: c.kicker, big: c.big, left: Y.own ? Y.holder : account.owner, right: String(Y.year).slice(-2), rightSmall: 'FY', mark: (c.type && TYPE_MARK[c.type]) || CHAPTER_MARK[c.id] };
       } else if (!spec && el.dataset.act === 'replay') {
         const g = games.find((x) => x.id === el.dataset.id);
         if (g) spec = partySpec(g);

@@ -22,7 +22,7 @@ import { YEARS, getYear, MONTHS, MONTHS_LONG, DAYS_LONG } from './data.js';
 import { usd, usdShort, num, pct, hourShort, esc } from './util.js';
 import { logo } from './logos.js';   // each vendor's mark beside its name: remove this line and the `logo(` call below
 
-const prevYear = (Y) => (YEARS.includes(Y.year - 1) ? getYear(Y.year - 1) : null);
+const prevYear = (Y) => (!Y.own && YEARS.includes(Y.year - 1) ? getYear(Y.year - 1) : null);   // (never the demo against someone's own year)
 const sum = (a) => a.reduce((s, v) => s + v, 0);
 
 const FMT = {

@@ -1,0 +1,59 @@
+/* "Use your own data" (src/ownsheet.js): the share sheet's own sheet (hub.css), with a few lines of words and a
+   column of choices in it. Rows are the name row's in the menu (menu.css .mn-you): a small word, then the value,
+   over a hairline. Nothing here is a box. */
+
+.own-sheet .sheet { padding-bottom: calc(var(--sab) + 28px); }
+.own-body { margin-top: 14px; }
+.own-lede { font: 400 17px/1.4 var(--sans); color: var(--ink); overflow-wrap: anywhere; }
+.own-drop { margin-top: 6px; font: 400 14px/1.45 var(--sans); color: var(--ink-2); transition: color .35s var(--ease); }
+/* A file held over the sheet: the line that says where it goes turns gold. */
+.own-sheet.drag .own-drop { color: var(--gold); }
+.own-sheet.busy .sheet-actions { opacity: .45; pointer-events: none; transition: opacity .3s var(--ease); }
+.own-sheet .sheet-actions { flex-wrap: wrap; row-gap: 12px; margin-top: 22px; }
+.own-sheet .sheet-actions .cta[disabled] { opacity: .35; pointer-events: none; }
+.own-err { color: var(--ink) !important; }
+
+.own-fields { margin-top: 18px; }
+.own-f {
+  display: flex; align-items: baseline; gap: 14px; min-height: 48px; padding: 14px 0 10px;
+  border-bottom: .5px solid var(--hair);
+}
+.own-k { flex: none; width: 6.2em; font: 500 12.5px/1.2 var(--sans); letter-spacing: 0; color: var(--ink-3); }
+.own-sel { position: relative; flex: 1; min-width: 0; }
+.own-sel::after {
+  content: ""; position: absolute; right: 2px; top: 50%; width: 6px; height: 6px; margin-top: -5px;
+  border-right: 1.25px solid var(--ink-3); border-bottom: 1.25px solid var(--ink-3); transform: rotate(45deg); pointer-events: none;
+}
+.own-sel select {
+  width: 100%; padding: 0 20px 2px 0; border: 0; border-radius: 0; outline: 0; background: none;
+  -webkit-appearance: none; appearance: none; text-overflow: ellipsis;
+  font: 400 16px/1.25 var(--sans); color: var(--ink); cursor: pointer; transition: color .25s var(--ease);
+}
+.own-sel select:has(option[value="-1"]:checked) { color: var(--ink-3); }
+.own-sel select:focus-visible { color: var(--gold); }
+.own-sel option { color: #111; background: #f5efe2; }
+.own-in {
+  flex: 1; min-width: 0; padding: 0 0 2px; border: 0; border-radius: 0; outline: 0; background: none;
+  font: 400 16px/1.25 var(--sans); color: var(--ink); caret-color: var(--gold);
+}
+.own-in::placeholder { color: var(--ink-3); }
+
+.own-q { margin-top: 22px; font: 400 14px/1.4 var(--sans); color: var(--ink-2); }
+.own-seg { justify-content: flex-start; flex-wrap: wrap; column-gap: 22px; row-gap: 0; margin-top: 4px; }
+.own-seg button { font-size: 13px; padding: 10px 0; }
+.own-keep { margin-top: 18px; }
+
+.own-make { margin-top: 20px; min-height: 40px; }
+.own-can, .own-not { display: flex; gap: 14px; font: 400 14px/1.45 var(--sans); color: var(--ink); }
+.own-not { margin-top: 10px; color: var(--ink-2); }
+.own-can .own-k, .own-not .own-k { padding-top: 1px; }
+.own-make .own-err { font: 400 14px/1.45 var(--sans); }
+
+@media (hover: hover) {
+  .own-sel select:hover { color: var(--ink); }
+}
+@media (min-width: 700px) {
+  .own-k { width: 7em; }
+  /* (it floats 24px off the foot here: the same again clear of the top) */
+  .own-sheet .sheet { max-height: calc(100% - var(--sat) - 48px); }
+}
