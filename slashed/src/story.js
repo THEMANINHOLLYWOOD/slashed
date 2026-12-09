@@ -1740,6 +1740,21 @@ export class Story {
     };
   }
 
+  /**
+   * A tap from the flight over the reel (aloft.js, which has the pointer there: a drag flies the plane). It is the
+   * reel's own tap, seen through the plane's lens: on something on stage, that thing answers as it does in the reel
+   * (its label, "tap to keep it", Back to the year); on the empty sky nothing is moved on. Returns whether the stage
+   * took it.
+   */
+  tap(x, y) {
+    if (!this.active || this.diving || !this.free) return false;
+    if (performance.now() - (this.openedAt || 0) < 1200) return false;
+    const was = this.i;
+    if (this.stage && this.stage.tapAt(x, y)) { if (this.i === was) this.touched(3.2); return true; }
+    this.touched(1.6);
+    return false;
+  }
+
   /** Play the chapter on screen again from its start (the stage was lent out and has come back empty-handed). */
   replay() {
     if (this.active && this.i >= 0) this.go(this.i);

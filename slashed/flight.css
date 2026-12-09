@@ -105,3 +105,23 @@ body.flying > .slash-menu { z-index: 72; }
 @media (prefers-reduced-motion: reduce) {
   .fl-msg { filter: none; transform: none; }
 }
+
+/* ---- the flight over the reel (aloft.js): Spatial on a flat screen.                                       aloft
+   The reel's own chrome and words stay; the only additions are a line of words under the plane (what a drag does,
+   the view, the rings flown) and, while a finger flies it, where the drag began and how far it has gone. */
+body.aloft #story { touch-action: none; }
+.aloft-tag {
+  position: fixed; left: 0; top: 0; z-index: 3; pointer-events: none; white-space: nowrap;
+  font: 500 12px/1.2 var(--sans); letter-spacing: 0; color: var(--ink-2); text-shadow: 0 1px 14px rgba(0, 0, 0, .85);
+  opacity: 0; transition: opacity .5s var(--ease); will-change: transform, opacity;
+}
+.aloft-tag.on { opacity: 1; }
+.aloft-stick {
+  position: fixed; left: 0; top: 0; z-index: 3; width: 76px; height: 76px; margin: -38px 0 0 -38px; pointer-events: none;
+  border-radius: 50%; border: 1px solid rgba(245, 239, 226, .2); opacity: 0; transition: opacity .25s var(--ease);
+}
+.aloft-stick.on { opacity: 1; }
+.aloft-stick i {
+  position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+  background: var(--gold); box-shadow: 0 0 12px rgba(var(--glow), .55);
+}

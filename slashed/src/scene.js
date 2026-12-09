@@ -57,6 +57,11 @@ const HIGHLIGHTS = 0.7;
 // The look every shot starts from; a shot's `lens` overrides what it needs.
 /** How long the light takes to leave when one shot gives way to another. */
 export const DIP = 0.55;
+// In flight over the reel (aloft.js) there is no dark between chapters: the set folds into a gold seed at its foot
+// (FOLD seconds, the cards nearest its middle first) and the next set grows out of that seed like a tree (GROW: the
+// cards nearest the seed first, trunk before branches, winding up a little as they come), under the shot's own
+// build-in. `STAGGER`: how much of the move the order spreads over.
+const FOLD = 0.6, GROW = 1.2, STAGGER = 0.55;
 const LENS = {
   range: 3.2, near: 3.2, focus: 0, bloom: 0.5, streak: 0.42, threshold: 0.62, exposure: 0.9,
   tilt: 0, tiltY: 0.5, tiltBand: 0.12, fog: 0.03, haze: 1, dust: 1, par: 2.2,
@@ -387,6 +392,10 @@ export class CardScene {
     this.worldInv = new THREE.Matrix4();             // the room → the set (identity unless Spatial has moved the set)
     this.inputOn = true;
     this.handsOff = false;                       // the reel's first play of a chapter: nothing on the set answers a hand (story.js lock)
+    // Flying over the reel (aloft.js): `rig` has the lens (its `lens(S, dt)` runs after the reel's own camStep each
+    // frame), `grows` turns the dip between chapters into the fold and the growth (`sprout`), and `front` says how
+    // squarely the lens is in front of the set (1 in the reel), for the words pinned to it (story.js track).
+    this.rig = null; this.grows = false; this.sprout = null; this.front = 1;
 
     // Spatial state
     this.spatial = false;
@@ -670,11 +679,24 @@ export class CardScene {
   }
 
   flush() {
-    const n = this.used;
+    const n = this.used, sp = this.sprout;
     for (let i = 0; i < n; i++) {
       const s = this.S[i];
-      sv.set(s, s, s);
-      m1.compose(this.P[i], this.Q[i], sv);
+      if (sp) {
+        // (aloft) Each card on its way into the seed, or out of it: drawn there, never moved (the shot's own P and S
+        // are left as they are). Its turn comes by how far it is from the seed, and it winds about the seed's upright.
+        const p = this.P[i], o = sp.seed, dx = p.x - o.x, dy = p.y - o.y, dz = p.z - o.z;
+        const d = clamp(Math.hypot(dx, dy, dz) / sp.r), order = sp.dir > 0 ? d : 1 - d;
+        const g = clamp(sp.k * (1 + STAGGER) - STAGGER * order), w = g * g * g * (g * (g * 6 - 15) + 10);
+        const tw = (1 - w) * 1.1, c = Math.cos(tw), sn = Math.sin(tw);
+        v1.set(o.x + (dx * c + dz * sn) * w, o.y + dy * w, o.z + (-dx * sn + dz * c) * w);
+        sv.setScalar(s * w);
+        q1.setFromAxisAngle(AY, tw).multiply(this.Q[i]);
+        m1.compose(v1, q1, sv);
+      } else {
+        sv.set(s, s, s);
+        m1.compose(this.P[i], this.Q[i], sv);
+      }
       this.cards.setMatrixAt(i, m1);
       // A card a little lit stays the silver it is made of (a breath cool); one truly in the light (the one picked,
       // the one the reel points at, one that flashes, the wreath's lit edge) turns gold, and gold keeps under white.
@@ -1085,7 +1107,22 @@ export class CardScene {
     // Cuts: down to black, swap the set, back up — and the lens moves forward the whole way through. (In Spatial the
     // lens is the viewer's own eye: there it is the set that comes toward them through the dark instead, see below.)
     const travel = !this.reduced;
-    if (this.pending) {
+    if (this.pending && this.grows && this.shot && !this.reduced && !this.spatial) {
+      // (aloft) Folding into the seed; folded, the next set is cut in and grows out of it.
+      if (this.wait > 0) this.wait -= dt;
+      else {
+        let sp = this.sprout;
+        // (A fresh fold starts at this set's own foot; one asked for while the last set is still growing folds back
+        // into the seed it is growing from.)
+        if (!sp) { sp = this.sprout = { k: 1, dir: -1, seed: new THREE.Vector3(), to: new THREE.Vector3(), r: 3 }; this.footOf(sp.seed, sp); }
+        else if (sp.dir > 0 && sp.k >= 1) this.footOf(sp.seed, sp);
+        sp.dir = -1;
+        sp.k = Math.max(0, sp.k - dt / FOLD);
+        if (sp.k <= 0) { this.cut(); this.footOf(sp.to, sp); sp.dir = 1; }
+      }
+      this.fade = 1; this.push = 0; this.arriveT = null;
+    } else if (this.pending) {
+      if (this.sprout) this.sprout.dir = 1;                              // (a fold the dark has taken over: it grows back under it)
       if (this.wait > 0) this.wait -= dt; else this.fade -= dt / DIP;
       this.push = travel && this.shot ? 0.075 * ease.inOut(1 - Math.max(0, this.fade)) : 0;
       if (this.fade <= 0) { this.fade = 0; const had = !!this.shot; this.cut(); this.arriveT = had && travel ? 0 : null; }
@@ -1097,6 +1134,12 @@ export class CardScene {
     }
     if (!this.pending && this.fade < 1) {
       this.fade = Math.min(1, this.fade + dt / (this.fadeIn || (this.shot && this.shot.fadeIn) || 0.9));
+    }
+    if (this.sprout && this.sprout.dir > 0 && !(this.pending && this.grows)) {
+      const sp = this.sprout;
+      sp.k = Math.min(1, sp.k + dt / GROW);
+      sp.seed.lerp(sp.to, damp(5, dt));                                  // (the seed moves to the new set's foot as it sprouts)
+      if (sp.k >= 1) this.sprout = null;
     }
 
     const kp = damp(2.4, dt);
@@ -1152,6 +1195,7 @@ export class CardScene {
     } else {
       // (Flying in Spatial, flight.js: the shot flies the lens itself, under a sky of its own.)
       this.camStep(dt);
+      if (this.rig && !this.spatial) this.rig.lens(this, dt);           // aloft: the plane's lens, over the reel's
       this.applyCam();
     }
     this.applyRoom(dt);
@@ -1221,12 +1265,66 @@ export class CardScene {
     cam.setViewOffset(FW, FH, FW / 2 - W / 2 - N.dx, FH / 2 - H / 2 + N.dy, W, H);
   }
 
+  /**
+   * Where a set stands on the ground (into `out`): under the middle of its framing, at the floor if it has one, else
+   * at the foot of its lowest card, else a little under the framing's middle. `sp`, a sprout: how far its set reaches.
+   */
+  footOf(out, sp = null) {
+    const c = this.cam;
+    if (!c) return out.set(0, 0, 0);
+    const f = this.framing(c.dur > 0 ? c.t / c.dur : 1);
+    let lo = Infinity;
+    for (let i = 0; i < this.used; i++) if (this.S[i] > 0.05) lo = Math.min(lo, this.P[i].y - 0.5 * this.S[i]);
+    const y = this.floor.visible ? this.floor.position.y : Number.isFinite(lo) ? lo : f.at[1] - f.box[1] * 0.42;
+    out.set(f.at[0], y, f.at[2]);
+    if (sp) sp.r = Math.max(1.2, 0.5 * Math.hypot(f.box[0], f.box[1]));
+    return out;
+  }
+
+  /**
+   * (aloft) Everything the shot stands in the set besides the cards (its own groups, the hero) folded about the seed
+   * as the cards are, for this one picture only: put back as it was straight after (`fn` draws).
+   */
+  sprouted(fn) {
+    const sp = this.sprout;
+    const dot = this.seedDot;
+    if (!sp) { if (dot) dot.visible = false; return fn(); }
+    if (!dot) {
+      const m = new THREE.SpriteMaterial({ map: dotTexture(64), color: 0xe2ad55, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+      this.seedDot = new THREE.Sprite(m);
+      this.seedDot.renderOrder = 6;
+      this.scene.add(this.seedDot);
+    }
+    const g = sp.k, w = g * g * (3 - 2 * g), o = sp.seed, s = this.seedDot;
+    // The seed: a point of gold, brightest as the last of the set goes into it, going out as the next grows.
+    const glow = Math.sin(Math.PI * clamp(1 - sp.k)) * (sp.dir > 0 ? 1 - sp.k * 0.6 : 1);
+    s.visible = glow > 0.01;
+    s.position.copy(o);
+    s.scale.setScalar(0.18 + 0.5 * glow);
+    s.material.opacity = Math.min(1, glow * 1.4);
+    const keep = this.keepT || (this.keepT = []);
+    keep.length = 0;
+    for (const ch of this.world.children) {
+      if (ch === this.cards || ch === this.floor || ch === this.beam || ch === this.dust || ch.isLight || ch === this.key.target || !ch.visible) continue;
+      keep.push(ch, ch.position.x, ch.position.y, ch.position.z, ch.scale.x, ch.scale.y, ch.scale.z);
+      ch.position.set(o.x + (ch.position.x - o.x) * w, o.y + (ch.position.y - o.y) * w, o.z + (ch.position.z - o.z) * w);
+      ch.scale.multiplyScalar(Math.max(1e-4, w));
+    }
+    try { return fn(); } finally {
+      for (let j = 0; j < keep.length; j += 7) { keep[j].position.set(keep[j + 1], keep[j + 2], keep[j + 3]); keep[j].scale.set(keep[j + 4], keep[j + 5], keep[j + 6]); }
+    }
+  }
+
   /** One frame to the canvas: through the cinematic pass when it is available. */
   draw() {
+    return this.sprouted(() => this.paint());
+  }
+
+  paint() {
     if (this.post && this.post.enabled && !this.spatial) {
-      const L = this.look;
+      const L = this.look, deep = this.rig ? this.rig.deep || 1 : 1;   // (aloft: the plane and the set both sharp)
       this.post.render(this.scene, this.camera, {
-        focus: (this.camFocus || this.camDist) + L.focus, range: L.range, nearRange: L.near,
+        focus: (this.camFocus || this.camDist) + L.focus, range: L.range * deep, nearRange: L.near * deep,
         // Bloom is a seasoning: only what is genuinely hot spills, so a lit card still reads as a card.
         bloom: L.bloom * 0.45 * HIGHLIGHTS, streak: L.streak * 0.3 * HIGHLIGHTS, shoulder: 1 - HIGHLIGHTS,
         threshold: L.threshold + 0.38, exposure: L.exposure,

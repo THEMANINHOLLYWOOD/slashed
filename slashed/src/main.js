@@ -169,6 +169,7 @@ const MENUS = {
   journey: () => together.wrap(journey.menuModel()),
   party: () => together.wrap(party.menuModel()),
   flight: () => together.wrap(flightMenu()),
+  aloft: () => together.wrap(flight.aloft.menu()),             // aloft: the flight over the reel
 };
 function flightMenu() {
   const F = flight && flight.ctl;
@@ -455,7 +456,10 @@ let flight = null;                                   // flight (fly.js)
 function enterSpace() {
   if (!stage || state.spatial || swapping) return;
   state.spaceFrom = state.view === 'story' ? 'story' : 'hub';
-  if (!xr.mode) { const motion = askMotion(); enterPreview().then(() => motion.then((ok) => ok && state.spatial && stage.followMotion(true))); return; }
+  if (!xr.mode) {
+    if (flight && flight.aloft) { enterPreview(); return; }   // aloft: the plane takes the lens over the reel
+    const motion = askMotion(); enterPreview().then(() => motion.then((ok) => ok && state.spatial && stage.followMotion(true))); return;
+  }
   // Must be called directly from the tap: no awaits before requestSession.
   navigator.xr.requestSession(xr.mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] })
     .then(async (session) => {
@@ -477,9 +481,32 @@ function enterSpace() {
     });
 }
 
-// Spatial on a flat screen is the sky: the plane is up, flying itself round its loop, by the time the dark lifts
-// (fly.js; a headset keeps its seat). Should the flight not come up, it is the reel from Spatial's seat, as it was.
+// Spatial on a flat screen is the reel flown over: the reel plays on, words and all, and the lens glides out of its
+// frame into the plane's as the plane goes out round the set (aloft.js, through fly.js). Nothing goes dark from the
+// reel; from anywhere else the reel comes up first, in the page's dark. (A headset keeps its seat; and should the
+// flight not come up, it is the reel from Spatial's seat, as it was.)
 async function enterPreview() {
+  if (flight && flight.aloft) {                    // aloft
+    swapping = true;
+    const inReel = state.view === 'story' && story.active && story.i >= 0;
+    let up = false;
+    try {
+      if (!inReel) { await dim(true); if (hubRing) hubRing.hide(); startReel(); await frames(3); }
+      state.spatial = true;
+      document.body.classList.add('aloft');
+      const flying = flight.aloft.enter();
+      if (!inReel) dim(false);
+      await flying;
+      up = true;
+    } catch (err) {
+      console.warn('[slashed] could not fly over the reel:', err);
+      state.spatial = false;
+      document.body.classList.remove('aloft');
+      dim(false);
+    }
+    swapping = false;
+    if (up || !inReel) return;
+  }
   swapping = true;
   await dim(true);
   if (hubRing) hubRing.hide();                     // the stage stood in the overview's hero: back to the window first
@@ -495,6 +522,24 @@ async function enterPreview() {
 
 async function leaveSpace(ended = false, to = null) {   // flight: `to`, where a portal out of the sky leads instead
   if (!state.spatial || swapping) return;
+  if (flight && flight.aloft && flight.aloft.on) {    // aloft: the lens glides back into the reel's frame
+    swapping = true;
+    state.spatial = false;
+    if (to || state.spaceFrom === 'hub') {
+      await dim(true);
+      flight.aloft.drop();
+      document.body.classList.remove('aloft');
+      if (to) to(); else showHub();
+      await frames(3);
+      swapping = false;
+      dim(false);
+      return;
+    }
+    await flight.aloft.leave();
+    document.body.classList.remove('aloft');
+    swapping = false;
+    return;
+  }
   swapping = true;
   state.spatial = false;
   const session = xr.session;
@@ -680,6 +725,12 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
       }),
       hub: () => leaveSpace(false, showHub),
       leave: () => leaveSpace(),
+    },
+    // aloft: the dunes behind the reel follow the flight's lens (the horizon where its tilt puts it, the light leaning
+    // the way it has turned), and go back to the reel's own after.
+    mood: (o) => {
+      if (o) { dunes.mood({ horizon: Math.min(0.97, Math.max(0.35, MOODS.story.horizon + o.lift)) }); dunes.lean = o.lean; }
+      else { dunes.mood({ horizon: MOODS.story.horizon }); dunes.lean = 0; }
     } });
     story.cb.onFly = () => flight.enter();
     stageEl.classList.toggle('on', state.view !== 'hub');
@@ -731,7 +782,7 @@ const pacer = () => {
 };
 const pace = pacer();
 let last = performance.now();
-let flying = false;
+let flying = '';
 function frame(now) {
   const away = !document.hasFocus();
   if (!pace(now, away)) { requestAnimationFrame(frame); return; }
@@ -743,7 +794,7 @@ function frame(now) {
   try {
     if (booting) { if (!document.hidden) dunes.render(t, dt); }
     else if (!document.hidden && !xr.session) {
-      if (!state.spatial) dunes.render(t, dt); // spatial mode draws its own sky
+      if (!state.spatial || document.body.classList.contains('aloft')) dunes.render(t, dt); // spatial mode draws its own sky (aloft: the reel's dunes)
       blade.render(dt);
       if (stage) {
         // The stage only listens to the pointer while it is the thing on screen (on the overview: while it is over the
@@ -757,8 +808,8 @@ function frame(now) {
       else if (state.view === 'journey') { journey.tick(dt); if (duo) duo.tick(dt); sfx.ride(journey.rolling); }
       else if (state.view === 'hub') { hub.tick(t, dt); if (hubRing) hubRing.tick(dt); }
       // While the plane is up the slash is the flight's (and stands over it); down, it is the view's again.
-      const up = !!(flight && flight.on);
-      if (up !== flying) { flying = up; menu.over(up); menu.use(up ? MENUS.flight : MENUS[state.view] || null); }
+      const up = flight && flight.on ? 'flight' : flight && flight.aloft.on ? 'aloft' : '';     // aloft: the flight over the reel
+      if (up !== flying) { flying = up; menu.over(up === 'flight'); menu.use(up ? MENUS[up] : MENUS[state.view] || null); }
     }
     if (!booting) together.tick(dt);
   } catch (err) {

@@ -19,10 +19,11 @@ const PORTALS = false;
  * landing are the same one breath of dark as going into Spatial. `year()` and `type()` say whose year it is and who
  * flies (the figure from Story). `go`: the ways out of Spatial, { journey(), hub(), leave() } (main.js; each leaves
  * Spatial in its own dark and lands the plane on the way): Story, for the pilot who has jumped; the overview; and
- * back to wherever Spatial was opened from, which is what Esc and the menu's "Leave Spatial" do.
- * Returns { enter, land, on }.
+ * back to wherever Spatial was opened from, which is what Esc and the menu's "Leave Spatial" do. `mood(o)`: the dunes
+ * behind the reel told where the flight over it is looking (aloft.js, its `sky`).
+ * Returns { enter, land, on, aloft }.
  */
-export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, go = null }) {
+export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, go = null, mood = null }) {
   let F = null, on = false, busy = false, was = null;
 
   const btn = document.createElement('button');
@@ -34,7 +35,7 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
   btn.addEventListener('pointerdown', (e) => e.stopPropagation());     // a press on it is not a tap on the stage
   btn.addEventListener('click', (e) => { e.stopPropagation(); enter(); });
 
-  const can = () => document.body.classList.contains('spatial') && !document.body.classList.contains('in-xr');
+  const can = () => (document.body.classList.contains('spatial') || (A && A.on)) && !document.body.classList.contains('in-xr');
 
   function release() {
     if (was) { story.frozen = was.frozen; story.overlay = was.overlay; was = null; }
@@ -43,6 +44,7 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
   async function enter() {
     if (on || busy || !can()) return;
     busy = true;
+    if (A && A.on) await mountain();                // aloft: from over the reel to the mountain sky, in the dark
     await dim(true);
     try {
       if (!F) { const { Flight } = await import('./flight.js'); F = new Flight({ onLand: () => (go && go.leave ? go.leave() : land()), onPortal: (d) => through(d), onBail: go && go.journey ? () => bailOut() : null, sfx }); }
@@ -149,7 +151,43 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
     setTimeout(up, 600);
   }
 
-  const api = { enter, land, get on() { return on; }, get ctl() { return F; } };
+  // ---- Spatial on a flat screen: the flight over the reel (aloft.js). The mountain sky above is now only where
+  //      Travel to Story jumps from (and a sky party, and a race).                                       (aloft)
+  let A = null;
+  async function aloftEnter() {
+    if (!A) {
+      const { Aloft } = await import('./aloft.js');
+      A = new Aloft({ stage, story, sfx, type, sky: mood, onLeave: () => (go && go.leave ? go.leave() : A.leave()), onStory: go && go.journey ? () => toStory() : null });
+    }
+    await A.enter();
+  }
+
+  /** Off the reel and into the mountain sky (the page dark meanwhile): the stage becomes Spatial's, for flight.js. */
+  async function mountain() {
+    await dim(true);
+    if (A) A.drop();
+    document.body.classList.remove('aloft');
+    await stage.enterSpatial(null);
+    document.body.classList.add('spatial');
+  }
+
+  /** Travel to Story from over the reel: up into the mountain sky, and the pilot jumps (the chute, then Story). */
+  async function toStory() {
+    if (on || busy) return;
+    await enter();
+    if (on && F) setTimeout(() => { if (on && F) F.bail(); }, 900);
+  }
+
+  const aloft = {
+    enter: aloftEnter,
+    leave: () => (A ? A.leave() : Promise.resolve()),
+    drop: () => { if (A) A.drop(); },
+    menu: () => (A ? A.menu() : { actions: [], links: [] }),
+    get on() { return !!A && A.on; },
+    get ctl() { return A; },
+  };
+
+  const api = { enter, land, aloft, get on() { return on; }, get ctl() { return F; } };
   if (new URLSearchParams(location.search).has('debug')) window.__flight = api;
   return api;
 }
