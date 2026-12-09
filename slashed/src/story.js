@@ -484,7 +484,7 @@ const VIEW = {
             label.style.fontSize = px;
             // The tail of a "y" hangs out of this tight line, onto the share set under it: give it that much room.
             const k = reach(label);
-            label.style.marginBottom = k.under > 0 ? `${Math.ceil(k.under * (size / k.size) + size * 0.03)}px` : '';
+            label.style.marginBottom = k.under > 0 ? `${Math.ceil(k.under * (size / k.size) + size * 0.03 - size * 0.24)}px` : '';   // (less the metal's pad)
           }
         } else if (label.style.fontSize) { label.style.fontSize = ''; label.style.marginBottom = ''; }
       });
@@ -1465,8 +1465,9 @@ export class Story {
       t.style.fontSize = '';
       const keep = t.dataset.final != null ? t.innerHTML : null;
       if (keep != null) t.innerHTML = digitize(t.dataset.final);
-      let width = t.offsetWidth;
-      if (keep != null && t.dataset.from) { t.innerHTML = digitize(t.dataset.from); width = Math.max(width, t.offsetWidth); }
+      const cs = getComputedStyle(t), padX = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);   // (the metal's pad, styles.css)
+      let width = t.offsetWidth - padX;
+      if (keep != null && t.dataset.from) { t.innerHTML = digitize(t.dataset.from); width = Math.max(width, t.offsetWidth - padX); }
       const base = parseFloat(getComputedStyle(t).fontSize);
       let size = base;
       if (width > avail) size = (base * avail) / width;
@@ -1482,9 +1483,11 @@ export class Story {
       const text = (t.dataset.final != null ? t.dataset.final : t.textContent) + (t.hasAttribute('data-count') ? '0123456789,' : '');
       const key = `m${n}|${text}|${t.style.fontSize}|${win}`, had = memo.get(key);
       if (had) { t.style.marginBottom = had[0]; t.style.marginTop = had[1]; return; }
-      const k = reach(t, text), air = k.size * 0.035;
-      t.style.marginBottom = k.under > -air ? `${Math.ceil(k.under + air)}px` : '';
-      t.style.marginTop = k.over > 0 ? `${Math.ceil(k.over)}px` : '';
+      const k = reach(t, text), air = k.size * 0.035, cs = getComputedStyle(t);
+      // (Less the metal's pad, which its own negative margin gives back when nothing is set here: styles.css .mega.)
+      const pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+      t.style.marginBottom = k.under > -air ? `${Math.ceil(k.under + air - pb)}px` : '';
+      t.style.marginTop = k.over > 0 ? `${Math.ceil(k.over - pt)}px` : '';
       memo.set(key, [t.style.marginBottom, t.style.marginTop]);
     });
     // The index: tell the grid how many rows it has, so it can share out the height.

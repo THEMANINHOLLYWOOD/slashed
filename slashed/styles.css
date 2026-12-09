@@ -24,6 +24,11 @@
      are the two as r, g, b triplets, for light that spills: rgba(var(--glow), .4). */
   --gold: #e2ad55;
   --gold-hi: #f3d29a;
+  /* Gold as metal, not paint, for what is set large in it: Slash's figure gold (#E2AD55 > #C08A3A > #A3742E >
+     #B8843A) under a lit top edge and over a warm reflection at its foot (the stops allow for the pad round each
+     figure, .gm below). `--gold-sheen`: one band of light that crosses a figure once, as it lands. */
+  --gold-metal: linear-gradient(178deg, #f6d99c 0%, #fbe5b0 17%, #efc274 30%, #e2ad55 43%, #c08a3a 59%, #a3742e 70%, #b8843a 80%, #e3b665 90%, #f1cd85 100%);
+  --gold-sheen: linear-gradient(101deg, rgba(255, 246, 222, 0) 41%, rgba(255, 246, 222, .92) 50%, rgba(255, 246, 222, 0) 59%);
   --glow: 226, 173, 85;
   --silver: #d3d8e0;
   --silver-hi: #ffffff;
@@ -200,7 +205,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .tick { position: relative; width: 17px; height: 38px; display: grid; place-items: center; cursor: pointer; }
 @media (min-width: 700px) { .tick { width: 20px; } }
 .tick i { position: relative; display: block; width: 3px; height: 18px; border-radius: 2px; background: rgba(245, 239, 226, .2); transform: skewX(-22deg); overflow: hidden; transition: height .5s var(--spring), background .3s var(--ease); }
-.tick b { position: absolute; inset: 0; background: var(--gold); transform-origin: 50% 100%; transform: scaleY(0); }
+.tick b { position: absolute; inset: 0; background: linear-gradient(180deg, #fbe2aa, #e2ad55 42%, #b8843a); transform-origin: 50% 100%; transform: scaleY(0); }
 .tick.now i { height: 24px; }
 /* On a desk each slash shows its number (the key that goes there) once the cursor is on the row. */
 .tick::after { content: attr(data-n); position: absolute; top: 100%; left: 50%; transform: translate(-50%, -2px); font: 500 9px/1 var(--sans); letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); opacity: 0; transition: opacity .35s var(--ease), transform .45s var(--ease); pointer-events: none; }
@@ -237,6 +242,20 @@ body.no-3d .slash-it { bottom: 46vh; }
 
 /* Reel type: a label, one figure, one line, one line of detail. */
 .mega { display: inline-block; font: 400 30cqw/.86 var(--display); letter-spacing: -.025em; white-space: nowrap; color: var(--gold); }
+/* The large gold is lit metal (--gold-metal), and the sheen crosses it once when it lands. Painted through the
+   letters (background-clip: text), so each figure carries a pad its letters can reach into without being cut, given
+   back by an equal negative margin: the layout is the same as without it (story.js fit allows for it). The shade
+   under the type is a drop shadow: a text shadow would be drawn over the metal. */
+@property --sx { syntax: '<percentage>'; inherits: false; initial-value: 112%; }
+.mega, .tag.top span, .poster b {
+  background-image: var(--gold-sheen), var(--gold-metal);
+  background-size: 260% 100%, 100% 100%; background-position: var(--sx) 0, 0 0; background-repeat: no-repeat;
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 0 22px rgba(var(--glow), .2)) drop-shadow(0 1px 18px rgba(0, 0, 0, .72));
+}
+.mega { padding: .2em .07em .24em; margin: -.2em -.07em -.24em; }
+.slide.landed .mega, .slide.landed .tag.top span, .slide.landed .poster b { --sx: -12%; transition: --sx 2.4s cubic-bezier(.45, .05, .25, 1) .2s; }
 .line { font: 400 clamp(23px, 6.7cqw, 38px)/1.1 var(--display); letter-spacing: -.012em; max-width: 17em; text-wrap: balance; }
 .bc .line { margin-left: auto; margin-right: auto; }
 .note { font: 400 clamp(13px, 3.6cqw, 15.5px)/1.5 var(--sans); color: var(--ink-2); max-width: 34ch; }
@@ -276,7 +295,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 
 /* 02 spike — the figure rides the tallest bar */
 .pin { position: absolute; left: 0; top: 0; white-space: nowrap; opacity: 0; will-change: transform; transition: opacity .5s; }
-.pin .mega { font-size: 19cqw; line-height: .9; text-shadow: 0 0 34px rgba(var(--glow), .35), 0 1px 30px rgba(0, 0, 0, .8); }
+.pin .mega { font-size: 19cqw; line-height: .9; filter: drop-shadow(0 0 30px rgba(var(--glow), .3)) drop-shadow(0 1px 22px rgba(0, 0, 0, .8)); }
 #story.no3d .pin { left: 50%; top: 34%; opacity: 1; transform: translateX(-50%); }
 
 /* 03 issued */
@@ -312,7 +331,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .tag b { font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .tag span { font: 500 clamp(16.5px, 4.64cqw, 22.5px)/1 var(--sans); letter-spacing: -.006em; transition: font-size .6s var(--ease), color .4s var(--ease); }
 .tag.top { flex-direction: column-reverse; align-items: flex-start; gap: 8px; }
-.tag.top span { font-size: 25cqw; line-height: .82; letter-spacing: -.025em; color: var(--gold); }
+.tag.top span { font-size: 25cqw; line-height: .82; letter-spacing: -.025em; color: var(--gold); padding: .2em .06em .24em; margin: -.2em -.06em -.24em; }
 .tag.top b { font-size: 13px; color: var(--gold); }
 .slide.on .tag > * { animation: rise .9s var(--ease) both; animation-delay: calc(1500ms + var(--i) * 130ms + var(--lead, 0ms)); }
 #story.no3d .tags { top: 22%; left: var(--pad); display: flex; flex-direction: column; gap: 14px; }
@@ -345,7 +364,7 @@ body.no-3d .slash-it { bottom: 46vh; }
    exactly what it takes when a tail above would meet it ("Night" over "Shift"). */
 .poster { display: flex; flex-direction: column; font: italic 400 25cqw/.86 var(--display); letter-spacing: -.025em; color: var(--gold); }
 .poster span { display: block; overflow: hidden; padding: .04em .14em .12em 0; margin: 0 0 -.12em; }
-.poster b { display: block; font-weight: 400; transform: translateY(112%); }
+.poster b { display: block; font-weight: 400; transform: translateY(112%); padding: .14em 0 .2em; margin: -.14em 0 -.2em; }
 .slide.on .poster b { animation: up .95s var(--ease) both; animation-delay: calc(450ms + var(--i) * 150ms + var(--lead, 0ms)); }
 .s-standing .line { margin-top: 18px; font-size: clamp(19px, 5.4cqw, 30px); }
 .chip { font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--silver); margin-top: 16px !important; }
