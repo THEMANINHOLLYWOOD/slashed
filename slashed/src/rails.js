@@ -78,11 +78,12 @@
 // wider lens, and from there the picture can be turned a long way round.
 
 import * as THREE from 'three';
-import { TAU, CARD, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, glowMat, disposeTree, LIGHT_ONLY } from './kit.js';
+import { TAU, CARD, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, dotTexture, glowMat, disposeTree, LIGHT_ONLY } from './kit.js';
 import { FONT, num } from './util.js';
 import { spreads } from './spreads.js';
 import { makeWalker } from './walker.js';
 import { flats, trimTrain } from './railfuse.js';
+import { SKYLINE, skyRun } from './skyline.js';
 
 const GAP = 26;                 // track between two stops
 const LEVEL = 4.1;              // half of a stop's level: straight track, on a terrace of its own
@@ -107,6 +108,7 @@ const SLEEPER = 0.15;           // sleeper spacing (55 cm)
 const DECK = 0.5;               // half the deck's width, to the outside of its edge beams
 const PARAPET = 0.035;          // how far the edge beams stand above the deck
 const BANK = 0.1;               // the most the track leans into a curve (cant, 5.7°)
+const SKY_BANK = 0.24;          // …and the track in the air, which turns far tighter (`skyPath`)
 const SINK = 0.04;              // how far the deck lies lower where it leans, so the sleepers' inner ends keep their ballast
 const PIER = 2.2;               // between two piers
 const JOINT = 3.3;              // one length of rail (12 m): the wheels knock at every joint
@@ -1303,7 +1305,10 @@ function makePath(n) {
     Q[k] = Math.min(BANK, 0.8 * turn(i) * 6 * u * (1 - u) / arc) * smooth(LEVEL + 0.3, LEVEL + 1.1, between(s, n));
     x += Math.cos(A[k]) * ds; z -= Math.sin(A[k]) * ds;
   }
+  // (Before its start the line goes on up into the air: the track the train lays itself, coming in from the sky.)
+  let sky = null;
   const at = (s, o) => {
+    if (sky && s < s0) return sky.at(s0 - s, o);
     const f = clamp((s - s0) / ds, 0, N - 1.001), k = Math.floor(f), t = f - k;
     o.x = lerp(X[k], X[k + 1], t); o.y = lerp(Y[k], Y[k + 1], t); o.z = lerp(Z[k], Z[k + 1], t);
     o.psi = lerp(A[k], A[k + 1], t); o.pitch = lerp(B[k], B[k + 1], t); o.bank = lerp(Q[k], Q[k + 1], t);
@@ -1320,7 +1325,47 @@ function makePath(n) {
   }
   let rin = Infinity, rout = 0;
   for (let k = 0; k < N; k++) { X[k] -= cx; Z[k] -= cz; const r = Math.hypot(X[k], Z[k]); rin = Math.min(rin, r); rout = Math.max(rout, r); }
-  return { at, s0, s1, top, rin, rout };
+  sky = skyPath(X[0], Y[0], Z[0], A[0], ds);
+  return { at, s0, s1, top, rin, rout, sky };
+}
+
+/**
+ * The line before its start: the track in the air the train comes in from the sky on (skyline.js has its measures,
+ * and where the train is along it at each moment). Followed the way the train goes, it climbs out from beside the way
+ * in, away from the first stop over the mountain's open side; runs level and straight where the rider comes down to
+ * it; turns back towards the mountain, half a circle and leaning into it; and comes down straight onto the line's
+ * start, level and on its heading by the time it gets there, so the train rolls from the one onto the other without a
+ * kink in where it is, which way it points or how it is tilted. It is laid out backwards from the line's start (`d`
+ * back from it), like the line itself: a heading that turns smoothly, and a height.
+ */
+function skyPath(x0, y0, z0, psi0, ds) {
+  const { home, R, ease: e, meet, level, len, top, grade } = SKYLINE;
+  const L = len + 1.5, N = Math.ceil(L / ds) + 2;
+  const X = new Float32Array(N), Y = new Float32Array(N), Z = new Float32Array(N), A = new Float32Array(N), B = new Float32Array(N), Q = new Float32Array(N);
+  // The turn comes on and goes off as the line's own curves do; the way down is one eased fall from the level to the
+  // line, and the climb out eases into its grade over `vc`.
+  const curv = (d) => (smooth(home, home + e, d) * (1 - smooth(meet - e, meet, d))) / R;
+  const d0 = 0.6, d1 = meet - 0.4, c0 = meet + level, vc = 3.5;
+  let x = x0, z = z0, psi = psi0;
+  for (let k = 0; k < N; k++) {
+    const d = k * ds, t = clamp((d - d0) / (d1 - d0)), u = Math.max(0, d - c0), q = Math.min(1, u / vc);
+    const fall = u < vc ? grade * vc * (q * q * q - (q * q * q * q) / 2) : grade * (vc / 2 + u - vc);
+    X[k] = x; Z[k] = z; A[k] = psi;
+    Y[k] = y0 + top * t * t * t * (t * (t * 6 - 15) + 10) - fall;
+    // (As the train goes: down on the way home, up on the climb out.)
+    B[k] = Math.atan(-(top * 30 * t * t * (1 - t) * (1 - t)) / (d1 - d0) + grade * q * q * (3 - 2 * q));
+    Q[k] = -Math.min(SKY_BANK, 0.85 * curv(d));
+    const pm = psi + curv(d + ds / 4) * ds / 2;
+    x -= Math.cos(pm) * ds; z += Math.sin(pm) * ds;
+    psi += curv(d + ds / 2) * ds;
+  }
+  const at = (d, o) => {
+    const f = clamp(d / ds, 0, N - 1.001), k = Math.floor(f), t = f - k;
+    o.x = lerp(X[k], X[k + 1], t); o.y = lerp(Y[k], Y[k + 1], t); o.z = lerp(Z[k], Z[k + 1], t);
+    o.psi = lerp(A[k], A[k + 1], t); o.pitch = lerp(B[k], B[k + 1], t); o.bank = lerp(Q[k], Q[k + 1], t);
+    return o;
+  };
+  return { at, len: L };
 }
 
 /** Where stop i's page is set down: its place, its heading, and the group its cards are built into. */
@@ -1933,7 +1978,8 @@ function land(K, path, sites) {
   // The sleepers: no two quite alike, none quite square to the line.
   const list = [];
   for (let s = s0 + 0.04; s <= s1; s += SLEEPER) list.push(s);
-  const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.052, 0.011, 0.66), K.std({ map: timberTex(K), roughness: 0.86 }), list.length);
+  const timber = K.std({ map: timberTex(K), roughness: 0.86 });
+  const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.052, 0.011, 0.66), timber, list.length);
   const m4 = new THREE.Matrix4(), qt = new THREE.Quaternion(), eu = new THREE.Euler(0, 0, 0, 'YZX'), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), col = new THREE.Color();
   list.forEach((s, k) => {
     path.at(s + (rnd(k, 51) - 0.5) * 0.014, Q);
@@ -1956,8 +2002,204 @@ function land(K, path, sites) {
     const a = RAIL[j], b = RAIL[j + 1];
     (j === 6 ? head : body).push([leaned(z + a[0], a[1]), leaned(z + b[0], b[1])]);
   }
-  add(strips(path, s0, s1, head), K.std({ color: 0xe9edf5, metalness: 1, roughness: 0.16, envMapIntensity: 1.8 }));
-  add(strips(path, s0, s1, body), K.std({ color: 0x3d4149, metalness: 0.45, roughness: 0.68, envMapIntensity: 0.7 }));
+  const bright = K.std({ color: 0xe9edf5, metalness: 1, roughness: 0.16, envMapIntensity: 1.8 });
+  const rust = K.std({ color: 0x3d4149, metalness: 0.45, roughness: 0.68, envMapIntensity: 0.7 });
+  add(strips(path, s0, s1, head), bright);
+  add(strips(path, s0, s1, body), rust);
+  // (The track in the air is the same track: `skyTrack`.)
+  K.line = { timber, bright, rust, RAIL };
+}
+
+// ---------------------------------------------------------------- the track in the air
+
+const SKY_LAY = 0.4, SKY_FOLD = 0.46;      // (s) a sleeper turning down into place, and one folding away
+const SKY_FRONT = 1.62, SKY_REAR = -1.72;  // the train's two ends, from its middle
+const GLINT = '#E2AD55';                   // the page's gold (the wing's second sheet is the same: wing.js)
+const M4 = new THREE.Matrix4(), M4Q = new THREE.Quaternion(), M4R = new THREE.Quaternion(), M4P = new THREE.Vector3(), M4S = new THREE.Vector3();
+const AXZ = new THREE.Vector3(0, 0, 1), M40 = new THREE.Matrix4().makeScale(0, 0, 0);
+
+/**
+ * The track the train lays for itself, coming in from the sky (`skyPath`): the line's own sleepers and rails with
+ * nothing under them, and only ever as much of them as the train needs. Just ahead of the engine each sleeper comes
+ * tumbling down into its place and lands with a small gold glint, and the two rails draw on along the sleepers that
+ * are down; behind the last coach the rails draw back and the sleepers lift and fold away. Further ahead the faster
+ * it goes, so the wheels are always on finished track.
+ *
+ * All of it is made once, with the world: every sleeper there will ever be is an instance (most of them nothing, most
+ * of the time), and each rail is one strip along the whole way of which only a run is drawn, its two ends slid to
+ * exactly where the rail starts and stops this frame (so it draws on smoothly at a crawl, not a ring at a time).
+ * Nothing is built, and nothing new is asked of the GPU, while it runs.
+ */
+function skyTrack(K, path) {
+  const sk = path.sky, mats = K.line, s0 = path.s0, sMin = s0 - sk.len, O = {};
+  const g = new THREE.Group();
+  g.name = 'skytrack';
+  g.visible = false;
+  K.root.add(g);
+
+  // The sleepers, on in step with the line's own (so the last of these and the first of those are a pace apart).
+  const list = [];
+  for (let s = s0 + 0.04 - SLEEPER; s > sMin + 0.2; s -= SLEEPER) list.push(s);
+  const n = list.length, P = new Float32Array(n * 3), QT = new Float32Array(n * 4);
+  const sleepers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.052, 0.011, 0.66), mats.timber, n);
+  const eu = new THREE.Euler(0, 0, 0, 'YZX'), col = new THREE.Color();
+  list.forEach((s, k) => {
+    path.at(s + (rnd(k, 151) - 0.5) * 0.014, O);
+    const [lz, y] = lean((rnd(k, 152) - 0.5) * 0.01, 0.0185, O.bank);
+    P[k * 3] = O.x + Math.sin(O.psi) * lz; P[k * 3 + 1] = O.y + y; P[k * 3 + 2] = O.z + Math.cos(O.psi) * lz;
+    M4Q.setFromEuler(eu.set(-O.bank, O.psi + (rnd(k, 153) - 0.5) * 0.026, O.pitch)).toArray(QT, k * 4);
+    const tone = 0.7 + 0.38 * rnd(k, 154);
+    sleepers.setColorAt(k, col.setRGB(tone * 0.94, tone * 0.97, tone));
+    sleepers.setMatrixAt(k, M40);
+  });
+  sleepers.castShadow = sleepers.receiveShadow = true;
+  sleepers.frustumCulled = false;
+  g.add(sleepers);
+
+  // The rails: the line's own section (`land`), a ring of it every RS along the way, the last exactly on the line's start.
+  const M = Math.round(sk.len / 0.1) + 1, RS = sk.len / (M - 1);
+  const rail = (which, mat) => {
+    const pairs = [];
+    for (const z of [-GAUGE, GAUGE]) for (let j = 0; j < mats.RAIL.length - 1; j++) {
+      const a = mats.RAIL[j], b = mats.RAIL[j + 1];
+      if ((j === 6) === which) pairs.push([[z + a[0], a[1]], [z + b[0], b[1]]]);
+    }
+    const J = pairs.length, w = J * 6, pos = new Float32Array(M * w), idx = [];
+    for (let r = 0; r < M; r++) {
+      path.at(Math.min(s0, sMin + r * RS), O);
+      const sx = Math.sin(O.psi), cz = Math.cos(O.psi);
+      pairs.forEach(([a, b], j) => {
+        const A = lean(a[0], a[1], O.bank), B = lean(b[0], b[1], O.bank), p = r * w + j * 6;
+        pos[p] = O.x + sx * A[0]; pos[p + 1] = O.y + A[1]; pos[p + 2] = O.z + cz * A[0];
+        pos[p + 3] = O.x + sx * B[0]; pos[p + 4] = O.y + B[1]; pos[p + 5] = O.z + cz * B[0];
+        if (r < M - 1) { const q = (r * J + j) * 2, q2 = q + J * 2; idx.push(q, q + 1, q2, q + 1, q2 + 1, q2); }
+      });
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    geo.setDrawRange(0, 0);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    g.add(mesh);
+    K.owned.push(geo);
+    return { geo, mesh, pos, base: pos.slice(), w, moved: [] };
+  };
+  const rails = [rail(true, mats.bright), rail(false, mats.rust)];
+  // A rail from `a` to `b` (in rings, between two as often as not): the rings between drawn as they are, and the one
+  // at each end slid along to it.
+  const draw = (R, a, b) => {
+    const A = R.geo.attributes.position, w = R.w;
+    if (A.updateRanges.length > 48) A.clearUpdateRanges();       // (not drawn for a while: all of it goes up at once)
+    for (const r of R.moved) { R.pos.set(R.base.subarray(r * w, r * w + w), r * w); A.addUpdateRange(r * w, w); }
+    R.moved.length = 0;
+    A.needsUpdate = true;
+    if (b - a < 1e-3) { R.geo.setDrawRange(0, 0); return; }
+    const r0 = Math.min(M - 2, Math.floor(a)), r1 = Math.max(r0 + 1, Math.ceil(b));
+    const slide = (r, to, f) => {
+      for (let i = 0; i < w; i++) R.pos[r * w + i] = R.base[r * w + i] + (R.base[to * w + i] - R.base[r * w + i]) * f;
+      R.moved.push(r); A.addUpdateRange(r * w, w);
+    };
+    if (a > r0) slide(r0, r0 + 1, a - r0);
+    if (b < r1) slide(r1, r1 - 1, r1 - b);
+    R.geo.setDrawRange(r0 * w, (r1 - r0) * w);
+  };
+
+  // The glints: a few points of gold light, each lit for a moment where a sleeper has just landed.
+  const dot = dotTexture(64);
+  const gm = new THREE.SpriteMaterial({ map: dot, color: new THREE.Color(GLINT).multiplyScalar(2.6), transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY });
+  K.owned.push(dot, gm);
+  const glints = [];
+  for (let i = 0; i < 18; i++) { const sp = new THREE.Sprite(gm); sp.visible = false; sp.userData.t0 = -9; g.add(sp); glints.push(sp); }
+  let gi = 0;
+
+  // Each sleeper: not there yet, coming down, down, folding away, gone; and when it started on the way it is going.
+  const phase = new Uint8Array(n), since = new Float32Array(n);
+  const T = { g, on: false, t: 0, head: sMin, tail: sMin };
+  const put = (k, a, b) => {
+    // a: down into place (0 … 1); b: away again (0 … 1).
+    M4Q.fromArray(QT, k * 4);
+    M4P.fromArray(P, k * 3);
+    let turn = 0, fwd = 0, up = 0, sc = 1;
+    if (a < 1) {
+      const e = 1 - (1 - a) * (1 - a) * (1 - a), back = 1 + 2.2 * (a - 1) * (a - 1) * (a - 1) + 1.2 * (a - 1) * (a - 1);
+      turn = -2.5 * (1 - back); fwd = 0.2 * (1 - e); up = 0.26 * (1 - e) * (1 - a); sc = smooth(0, 0.4, a);
+    } else if (b > 0) {
+      const e = b * b;
+      turn = 2.1 * e; fwd = -0.12 * e; up = 0.16 * Math.sin(Math.PI * Math.min(1, b) * 0.5); sc = 1 - smooth(0.35, 1, b);
+    }
+    if (fwd || up) { M4P.addScaledVector(M4S.set(1, 0, 0).applyQuaternion(M4Q), fwd); M4P.y += up; }
+    if (turn) M4Q.multiply(M4R.setFromAxisAngle(AXZ, turn));
+    sleepers.setMatrixAt(k, sc <= 1e-3 ? M40 : M4.compose(M4P, M4Q, M4S.set(lerp(0.5, 1, sc), lerp(0.5, 1, sc), sc)));
+  };
+  const ahead = (v) => Math.max(2.3, 1.15 + 0.8 * v);
+  /** As the ride opens: with the train at x, going v, the track under it and a little way ahead already there (or, on the line, none of it). */
+  T.reset = (x, v = SKYLINE.v0) => {
+    T.t = 0;
+    T.on = x + SKY_REAR - 1.5 < s0;
+    g.visible = T.on;
+    for (const sp of glints) { sp.visible = false; sp.userData.t0 = -9; }
+    if (!T.on) return;
+    const head = Math.min(s0 + 0.2, x + SKY_FRONT + ahead(v)), tail = x + SKY_REAR - 0.6;
+    for (let k = 0; k < n; k++) {
+      const s = list[k];
+      if (s > head) { phase[k] = 0; sleepers.setMatrixAt(k, M40); continue; }
+      if (s < tail) { const b = (tail - s) / v / SKY_FOLD; phase[k] = b >= 1 ? 4 : 3; since[k] = -(tail - s) / v; if (b >= 1) sleepers.setMatrixAt(k, M40); else put(k, 1, b); continue; }
+      const a = (head - s) / v / SKY_LAY;
+      phase[k] = a >= 1 ? 2 : 1; since[k] = -(head - s) / v;
+      put(k, Math.min(1, a), 0);
+    }
+    sleepers.instanceMatrix.needsUpdate = true;
+    T.update(x, v, 0);
+  };
+  /** Each frame: the train's middle at x, going v. */
+  T.update = (x, v, dt) => {
+    if (!T.on) return;
+    T.t += dt;
+    const now = T.t, sp = Math.max(Math.abs(v), 0.25);
+    const head = Math.min(s0 + 0.2, x + SKY_FRONT + ahead(sp)), tail = x + SKY_REAR - 0.6;
+    T.head = head; T.tail = tail;
+    let live = false, busy = false;
+    for (let k = 0; k < n; k++) {
+      let ph = phase[k];
+      const s = list[k];
+      // (Started when the front passed it, which was part of the way through this frame.)
+      if (ph === 0 && s <= head) { ph = phase[k] = 1; since[k] = now - Math.min(dt, (head - s) / sp); }
+      else if (ph < 3 && s < tail) { ph = phase[k] = 3; since[k] = now - Math.min(dt, (tail - s) / sp); }
+      if (ph === 1) {
+        const a = (now - since[k]) / SKY_LAY;
+        put(k, Math.min(1, a), 0);
+        // (The glint a moment before it is quite down, at one rail's seat and then the other's.)
+        if (a >= 0.82 && (now - dt - since[k]) / SKY_LAY < 0.82) {
+          const q = glints[gi++ % glints.length], z = (k % 2 ? 1 : -1) * GAUGE;
+          M4S.set(0, 0.03, z).applyQuaternion(M4Q.fromArray(QT, k * 4));
+          q.position.set(P[k * 3] + M4S.x, P[k * 3 + 1] + M4S.y, P[k * 3 + 2] + M4S.z);
+          q.userData.t0 = now; q.userData.k = 0.75 + 0.5 * rnd(k, 155);
+        }
+        if (a >= 1) phase[k] = 2;
+        busy = true;
+      } else if (ph === 3) {
+        const b = (now - since[k]) / SKY_FOLD;
+        if (b >= 1) { phase[k] = 4; sleepers.setMatrixAt(k, M40); } else put(k, 1, b);
+        busy = true;
+      }
+      if (ph !== 4) live = true;
+    }
+    if (busy) sleepers.instanceMatrix.needsUpdate = true;
+    for (const q of glints) {
+      const u = (now - q.userData.t0) / 0.24;
+      q.visible = u >= 0 && u < 1;
+      if (q.visible) q.scale.setScalar(q.userData.k * (0.015 + 0.075 * Math.sin(Math.PI * Math.pow(u, 0.6))));
+    }
+    // The rails: on as far as the sleepers that are down, back as far as the last coach's wheels have left.
+    const a = clamp((tail + 0.22 - sMin) / RS, 0, M - 1), b = clamp((Math.min(s0, head - Math.max(0.36, 0.48 * sp + 0.06)) - sMin) / RS, 0, M - 1);
+    for (const R of rails) draw(R, a, b);
+    // (On the line, and the last of it folded away: nothing left to draw.)
+    if (!live) { T.on = false; g.visible = false; }
+  };
+  return T;
 }
 
 /**
@@ -2340,8 +2582,8 @@ function wide(st, tall, az, k, cap, lift = 0.35) {
 }
 
 /** A stop: three-quarters, from above, the set to the right of the words; it pushes in slowly while the train stands. */
-function master(S, st, i, tall) {
-  const o = st.site[i], d = clamp(st.x - i * GAP, -LEVEL, LEVEL);
+function master(S, st, i, tall, by = null) {
+  const o = st.site[i], d = by ?? clamp(st.x - i * GAP, -LEVEL, LEVEL);   // (`by`: stood by another place along its level: `sky`)
   const push = 1 - 0.06 * ease.out(clamp(st.cutT / 9)), arc = 3 * ease.inOut(clamp(st.cutT / 10)) - 1.5;
   const f = tall
     ? { box: [5.7 * push * (1 + st.fit), 11.2 * push * (1 + st.fit)], shift: [0, -0.27 - clamp((S.aspect - 0.47) * 1.3, 0, 0.16) - st.drop] }   // short phones: the set sits lower, clear of the caption (and a little smaller if it must: `st.fit`)
@@ -2441,58 +2683,90 @@ function follow(S, st, i, tall) {
   f.light = lamp3(o, clamp(w.x, -LEVEL, LEVEL));
   return f;
 }
-// In from the sky (journey.js `from: 'sky'`): the figure flies down to the train under a paper wing (walker.js
-// `fromSky`) and the lens comes down with it. Three framings, each eased into the next to the second derivative so
-// the lens never lurches: with the figure as it flies, from a little above it and to one side, the line far below;
-// then, as it comes round low onto its last leg, the two of them, it and the cab's doorway it is flying at, a frame
-// that closes in as they close on each other (so by the time it lets go of the wing and swings in, the lens is in
-// on the doorway); then, once it is in, the first stop's own composed shot, which the ride goes on from as the
-// descent's does. Where the first two look is the figure's own place followed on a spring, so the lens trails it a
-// little on the way down and comes level with it as it slows. (Taken on elsewhere before it is in, the lens glides
-// off from wherever it is, as from the descent.)
-const SKY_IN = 2.2, SKY_OUT = 2.8;
+// In from the sky (journey.js `from: 'sky'`): the figure flies down under a paper wing onto the train, which is out on
+// a track it lays itself in the air (walker.js `fromSky`, `skyTrack`), and the train brings it round and down onto
+// the line and in to the first stop. The lens goes with them through five framings, each eased into the next to the
+// second derivative so it never lurches:
+//   • with the figure as it flies, from behind it and a little above and to one side, the mountain ahead of it and
+//     the train coming up its track far below;
+//   • round to their side as they close: the two of them, the figure and the cab's doorway it is flying at, a frame
+//     as wide as they are apart (so it closes in as they do, and is in on the doorway as the figure swings through);
+//   • out again once the figure is aboard and the train pulls away: the train small in the air on the track
+//     unrolling ahead of it and folding away behind, round the turn back to the mountain;
+//   • and, as it comes down onto the line, the first stop's own composed shot, which the ride goes on from as the
+//     descent's does.
+// Where the first two look is the figure's own place followed on a spring, and the third the train's, so the lens
+// trails what it follows a little and comes level with it as it slows. All of it is in the world's terms: the place
+// they meet is nowhere near a stop. (The ride cannot be taken on elsewhere before it is over: journey.js `go`.)
+const SKY_IN = 2.6, SKY_OUT = 3.2;
 const smoother = (x) => x * x * x * (x * (x * 6 - 15) + 10);
-function sky(S, st, dt, tall) {
-  const o = st.site[0], F = st.fig, k = st.sky, fs = F.sky, tx = st.x, fall = !!fs && fs.ph === 'fall';
-  k.t += dt;
-  // (It is the figure and its wing that are followed: the middle of the two, and lower as it comes in low.)
-  // (How far above its feet goes over gently when it lets go of the wing, so what follows it is never moved at once.)
-  const low = fall ? smooth(1.9, 0.7, fs.h) : 1, up = fall ? lerp(0.62, 0.42, low) : 0.3;
-  k.o = k.o == null ? up : k.o + (up - k.o) * damp(5, dt);
-  const tg = [F.x, F.y + k.o, F.z];
-  if (!k.A) { k.A = tg.slice(); k.V = [0, 0, 0]; k.P = tg.slice(); k.U = [0, 0, 0]; }
-  // (Something moving steadily leaves a spring behind it by a fixed length: the spring is sent most of that length
-  // ahead, along how the figure is going, so it trails by a little and never lets it out of the frame.)
-  const w = 3.2, A = k.A, V = k.V, P = k.P, U = k.U;
+const SKP = new THREE.Vector3(), SKD = new THREE.Vector3();
+/** A lamp for something out in the air at `p`: the stops' own, stood `q` times as far off to light `q` times as much. */
+const lampAt = (p, q = 1) => ({ from: [p[0] - 6.5 * q, p[1] + 15 * q, p[2] + 9.5 * q], at: [p[0] + 0.6, p[1] - 0.35, p[2] - 1.2], angle: 25, power: 300 * q * q, haze: 0.5 });
+/** A point followed on a spring that is sent ahead along how the point is going, so it trails it only a little. */
+function trail(m, tg, dt, w = 3.2) {
+  if (!m.A) { m.A = tg.slice(); m.V = [0, 0, 0]; m.P = tg.slice(); m.U = [0, 0, 0]; }
+  const A = m.A, V = m.V, P = m.P, U = m.U;
   for (let j = 0; j < 3; j++) {
     if (dt > 0) U[j] += ((tg[j] - P[j]) / dt - U[j]) * damp(6, dt);
     P[j] = tg[j];
     V[j] += (w * w * (tg[j] + U[j] * (1.4 / w) - A[j]) - 2 * w * V[j]) * dt; A[j] += V[j] * dt;
   }
-  // (From high over it, looking down past it at the mountain, round and down to nearly level with it as it comes in
-  // over the line, the train drawing up beyond it.)
-  const u = fall ? smooth(2.4, 0.4, fs.h) : 1;
-  const a = { at: rel(o, A[0], A[1], A[2]), az: o.deg - 55 + 27 * u, el: lerp(34, 15, u), box: tall ? [1.6 + 0.5 * low, 2.9 + 0.9 * low] : [3.3 + 0.9 * low, 1.85 + 0.5 * low], shift: [0, 0], focus: 0, fov: 30, tilt: 0.5, band: 0.3, env: 0.3 };
-  a.aim = a.aim2 = rel(o, F.x, F.y + 0.3, F.z);
-  const g = rel(o, A[0], A[1] - 0.5, A[2]);
-  a.light = lamp3({ x: g[0], y: g[1], z: g[2], psi: o.psi }, 0);
-  // (The doorway at the back of the cab, on the lens's side; the frame is as wide as the two are apart, and a
-  // little more. Rounded off at both ends: the figure goes close by the doorway's point on its way in, and a frame
-  // sized straight off how far apart the two are would turn back on itself there, as it would where it stops
-  // growing.)
-  const door = [tx + 0.56, 0.5, 0.12], apart = Math.hypot(A[0] - door[0], A[1] - door[1], A[2] - door[2]), kk = 0.64 + 1.1 * Math.tanh(0.5 * (Math.hypot(apart, 0.3) - 0.3));
-  const b = { at: rel(o, (A[0] + door[0]) / 2, (A[1] + door[1]) / 2 + 0.1, (A[2] + door[2]) / 2), az: o.deg - 30 + 2 * Math.sin(k.t * 0.2), el: 17, box: tall ? [2.1 * kk, 3.7 * kk] : [4.2 * kk, 2.35 * kk], shift: [0, -0.04], focus: 0, fov: 30, tilt: 0.55, band: 0.24 };
-  b.aim = rel(o, F.x, F.y + 0.3, F.z);
-  b.aim2 = rel(o, door[0], door[1] - 0.1, door[2]);
-  b.light = lamp3(o, tx + 0.4);
-  // (Each move starts when the figure gets that far: low over the line on its way round, and in through the doorway.)
-  if (k.a == null && (!fall || fs.h < 1.25)) k.a = 0;
-  if (k.c == null && (!fs || fs.inGap)) k.c = 0;
+  return A;
+}
+function sky(S, st, dt, tall) {
+  const F = st.fig, k = st.sky, fs = F.sky, fall = !!fs && fs.ph === 'fall';
+  k.t += dt;
+  // The figure, in the world (it is in the terms of where it is met, and then the engine's: walker.js). What is
+  // followed is the middle of it and its wing; how far above its feet that is goes over gently when it lets go of
+  // the wing, so what follows it is never moved at once.
+  const up = fall ? 0.56 : 0.3;
+  k.o = k.o == null ? up : k.o + (up - k.o) * damp(5, dt);
+  const par = F.fig.root.parent;
+  par.updateWorldMatrix(true, false);
+  const tg = par.localToWorld(SKP.set(F.X + F.x, F.y + k.o, F.z)).toArray();
+  const A = trail(k.fig || (k.fig = {}), tg, dt);
+  // …the doorway at the back of the cab on the side it comes in by, and the train (a little ahead of its middle:
+  // where it is going is what there is to see).
+  // (Off the line, not the car: the car dips at every rail joint, and the lens is not to.)
+  const e = st.path.at(st.x + 1.05, TR), ce = Math.cos(e.psi), se = Math.sin(e.psi), cp = Math.cos(e.pitch), sp = Math.sin(e.pitch);
+  const door = [e.x + (-0.49 * cp - 0.5 * sp) * ce - 0.12 * se, e.y - 0.49 * sp + 0.5 * cp, e.z - (-0.49 * cp - 0.5 * sp) * se - 0.12 * ce];
+  const o = st.path.at(st.x + 0.9, TR), T = trail(k.train || (k.train = {}), [o.x, o.y + 0.55, o.z], dt, 2.4);
+
+  // With the figure, from behind.
+  const a = { at: A, az: -74 + 3 * Math.sin(k.t * 0.21), el: 15, box: tall ? [2.9, 5.2] : [5.4, 3.0], shift: [0, tall ? 0.16 : 0.12], focus: 0, fov: 30, tilt: 0.5, band: 0.3, env: 0.3 };
+  a.aim = a.aim2 = tg;
+  a.light = lampAt(A, 1.15);
+  // The two of them. (The frame's size is rounded off where they are close: the figure goes close by the doorway's
+  // point on its way in, and a frame sized straight off how far apart the two are would turn back on itself there.
+  // Far apart, it grows with them.)
+  const apart = Math.hypot(A[0] - door[0], A[1] - door[1], A[2] - door[2]), h = Math.hypot(apart, 0.3) - 0.3;
+  const kk = 0.64 + 1.1 * Math.tanh(0.5 * h) + 0.3 * Math.log1p(Math.exp(1.6 * (h - 4.5))) / 1.6;
+  const mid = [(A[0] + door[0]) / 2, (A[1] + door[1]) / 2 + 0.1, (A[2] + door[2]) / 2];
+  const b = { at: mid, az: -30 + 2 * Math.sin(k.t * 0.2), el: 17, box: tall ? [2.1 * kk, 3.7 * kk] : [4.2 * kk, 2.35 * kk], shift: [0, -0.04], focus: 0, fov: 30, tilt: 0.6, band: 0.2, env: 0.3 };
+  b.aim = tg;
+  b.aim2 = [door[0], door[1] - 0.1, door[2]];
+  b.light = lampAt(mid, 1 + 0.12 * Math.min(h, 6));
+  // The train on its track in the air.
+  const c = { at: T, az: -24 + 4 * Math.sin(k.t * 0.17), el: 21, box: tall ? [5.6, 9.9] : [11.2, 6.3], shift: [0, -0.02], focus: 0, fov: 30, tilt: 0.6, band: 0.22, env: 0.3 };
+  c.aim = [o.x, o.y + 0.35, o.z];
+  c.aim2 = door;
+  c.light = lampAt(T, 1.7);
+  // (Each move starts when they get that far: near enough to be one picture; aboard; and round the turn for home.)
+  if (k.a == null && (!fall || apart < 6.2)) k.a = 0;
+  if (k.c == null && (!fs || fs.inGap)) k.c = -0.7;
   if (k.a != null) k.a += dt;
   if (k.c != null) k.c += dt;
   const pa = smoother(clamp((k.a ?? 0) / SKY_IN)), pc = smoother(clamp((k.c ?? 0) / SKY_OUT));
-  const f = blend(blend(a, b, pa), master(S, st, 0, tall), pc);
-  k.done = pc >= 1 && F.mode === 'cab';
+  // (…and the last by where the train is, not when: it is on the stop's shot as the train rolls onto its level. That
+  // shot stands still until the train is on the level and goes with it from there, at once; come on to from a move,
+  // that would be a jolt. So here it is already going with the train as the lens arrives: it picks the train up
+  // gently on the way down the last straight, and is the stop's own shot, to the hair, from the level on.)
+  const x0 = -LEVEL - 5.2, w = 5, q = clamp((st.x - x0 + w) / (2 * w));
+  const by = Math.min(LEVEL, st.x > x0 + w ? st.x : x0 + 2 * w * q * q * q * (1 - q / 2));
+  const pd = smoother(clamp((st.x - (st.path.s0 - SKYLINE.home - 6.5)) / (-LEVEL - 0.05 - (st.path.s0 - SKYLINE.home - 6.5))));
+  const f = blend(blend(blend(a, b, pa), c, pc), master(S, st, 0, tall, by), pd);
+  k.done = pd >= 1 && st.x >= -LEVEL && F.mode === 'cab';
   return f;
 }
 /** Driving: from behind the cab and out to the side, the driver at its window and the line running on ahead. */
@@ -2811,6 +3085,12 @@ export const rails = {
     scenery(K, -10.25, -3.75, 0);
     K.into = null;
     land(K, path, st.site);
+    // The track in the air, for coming in from the sky; and where on it the rider is met (the figure flies in that
+    // frame's terms: walker.js `fromSky`).
+    st.skyTrack = skyTrack(K, path);
+    st.skyRig = new THREE.Group();
+    { const o = path.at(SKYLINE.at, {}); st.skyRig.position.set(o.x, o.y, o.z); st.skyRig.rotation.y = o.psi; }
+    K.root.add(st.skyRig);
     Object.assign(st, buildTrain(K));
     st.wheelSet = trimTrain(st, K);
     st.hill = mountain(K, S, path, st.site);
@@ -2869,6 +3149,10 @@ export const rails = {
     // …or from the sky (journey.js `from: 'sky'`): the figure comes down onto the train under a canopy, and the lens
     // with it (`sky`). With reduced motion it is any arrival: the ride fades up, the figure at the controls.
     st.sky = p.from === 'sky' && st.arrive != null && st.fig ? { t: 0, a: null, c: null, A: null, V: null, done: false } : null;
+    // (…and the train is not on the line yet but out on the track it lays itself, already under way: skyline.js.)
+    if (st.sky) { st.pos = skyRun(0) / GAP; st.x = st.pos * GAP; st.vel = SKYLINE.v0; }
+    if (st.sky) S.fadeIn = 1.5;               // (…and it fades up sooner: the flight it follows was already this picture.)
+    st.skyTrack.reset(st.x);
     if (st.fig) { if (st.sky) st.fig.fromSky(st); else if (st.fig.sky) st.fig.seat(); }
     // Start folded as this spot on the line would have it, so the first frame is already true.
     // (A card that waits for its stop's act starts down: the act has yet to play.)
@@ -2927,6 +3211,7 @@ export const rails = {
     }
     st.cars[0].updateMatrixWorld();
     if (st.extras) for (const e of st.extras) e.update(S, st, dt);    // more of the line, laid by another file (RAILKIT)
+    if (st.skyTrack) st.skyTrack.update(x, Math.max(Math.abs(v), Math.abs(st.vel)), dt);   // the track in the air, laid ahead of the train and folded away behind it
 
     // Where the train is decides which cards should stand; each then takes its
     // own time to get there, so a fast scrub still folds softly and a card caught

@@ -21,6 +21,7 @@
 import { account, MONTHS, MONTHS_LONG } from './data.js';
 import { usd, usdCompact, usdShort, num, pct, hourShort, esc, digitize, ease } from './util.js';
 import { loadOwn, saveOwn, rideFor, suggest, draft, draftOf, newUid, MAX_OWN, WORDS } from './ownstops.js';
+import { SKYLINE, skyRun, GAP } from './skyline.js';   // in from the sky: where the train is at each moment of it (the stage reads the same)
 import { rideBar } from './scrub.js';   // the line along the bottom as a timeline to drag the train along: remove this line and the `rideBar` one below for the plain line
 
 const DWELL = 8.6;            // seconds a stop holds before the train moves on: its words, then the lens goes in and its act plays out
@@ -632,7 +633,10 @@ export class Journey {
     this.type = type || Y.type || null;           // who climbs out at the stops (cast.js)
     this.n = this.line.length;
     this.active = true;
-    this.pos = this.goal = START;
+    // (In from the sky the train is not on the line yet: it is out on the track it lays itself in the air, and comes
+    // down onto the line's start with the rider aboard. With reduced motion it is the plain roll in.)
+    const fly = sky && !(this.stage && this.stage.reduced);
+    this.pos = this.goal = fly ? skyRun(0) / GAP : START;
     this.down = null;
     this.hinted = false; this.hintT = 0;
     this.letGo();
@@ -650,14 +654,17 @@ export class Journey {
     this.drawTicks();
     this.done = false;
     // Coming in from the overview the lens takes its time to come down, and the train takes as long to roll in.
-    // (From the sky the train is in sooner: the figure comes down onto it once it has drawn up.)
-    this.go(0, sky ? 4.4 : arrive ? 7.6 : 6.4);
+    // (From the sky it runs to a timetable, skyline.js, which the rider flying down onto it keeps too: up the track
+    // in the air, slow where they meet, round and down onto the line and in.)
+    this.move = null;                             // (opened again while still coming in from the sky: that arrival is over, and `go` is not to wait for it)
+    this.go(0, fly ? SKYLINE.dur : sky ? 4.4 : arrive ? 7.6 : 6.4);
     this.move.first = true; this.move.rate = 1;   // (rolling in: the figure comes down onto the train as it does)
+    if (fly) this.move.run = (t) => skyRun(t) / GAP;
     this.arrive = arrive;
     this.root.classList.toggle('arriving', arrive);
-    this.root.classList.toggle('sky', sky);
+    this.root.classList.toggle('sky', fly);
     clearTimeout(this.arriveT);
-    if (arrive) this.arriveT = setTimeout(() => this.root.classList.remove('arriving', 'sky'), sky ? 9000 : 4200);
+    if (arrive) this.arriveT = setTimeout(() => this.root.classList.remove('arriving', 'sky'), fly ? SKYLINE.dur * 1000 + 1200 : sky ? 9000 : 4200);
     if (this.stage) this.stage.go('rails', { stops: this.line, at: this.pos, arrive, from: this.from, type: this.type });
     if (this.cb.onOpen) this.cb.onOpen(this);     // (a shared ride, duo.js)
   }
@@ -1026,6 +1033,9 @@ export class Journey {
   go(i, dur) {
     if (!this.n) return;
     i = clamp(i, 0, this.n - 1);
+    // (In from the sky, the ride is not taken on anywhere until the rider is aboard and the train is down on the line
+    // and in: asked before that, it goes on from the first stop the moment it is. Nothing of the arrival is cut short.)
+    if (this.landing) { this.move.then = i; return; }
     this.at = i;
     this.dwell = 0;
     this.stay = 0;
@@ -1045,6 +1055,8 @@ export class Journey {
     this.mark();
     if (this.cb.onGo) this.cb.onGo(i);            // (a shared ride, duo.js: the other train goes too)
   }
+  /** In from the sky, and not down and in yet (the train on its timetable: `open`, `tick`). */
+  get landing() { return !!(this.move && this.move.run); }
   /** How many pages the stop the train is at has. */
   get pages() { const s = this.line[this.at]; return s && s.pages ? s.pages.length : 1; }
   /** Turn to page `p` of this stop. The stage does the turning; the words leave now and come back when it has landed. */
@@ -1245,7 +1257,7 @@ export class Journey {
     // A hand on the picture (pressed for more than a moment, or turning it), and a few seconds after it has gone. (Or
     // on the line along the bottom, scrub.js: the train goes where the knob takes it, and nothing else moves it.)
     const busy = (!!this.down && (this.down.drag || performance.now() - this.down.t > 220)) || this.scrubbing;
-    if (this.scrubbing) this.move = null;
+    if (this.scrubbing && !this.landing) this.move = null;
     // (Out of the train the lens stays where a hand has left it: that is where they are standing.)
     if (!this.down && this.hold > 0) { this.hold -= dt; if (this.hold <= 0 && !this.out) this.letGo(); }
     const held = busy || this.hold > 0;
@@ -1256,7 +1268,15 @@ export class Journey {
     // waits for the visitor too: out at a stop on its feet, or swinging in through the doorway off its wing, it is
     // back at the controls before the train moves, and is seen to get there: it runs back and climbs in, walker.js
     // `board`. Not while it is still in the air: the train rolls in under that.)
-    if (this.move) {
+    let then = null;
+    if (this.move && this.move.run) {
+      // In from the sky: the train keeps its timetable, to the moment (a hand does not hold it: the rider is in the
+      // air, flying down to where it will be), and it is where the timetable says, with no rolling up to it.
+      const m = this.move;
+      m.t += dt;
+      this.goal = this.pos = m.t >= m.dur ? m.to : m.run(m.t);
+      if (m.t >= m.dur) { this.move = null; then = m.then; }
+    } else if (this.move) {
       const m = this.move, fig = live && S.state.fig, stand = held || (!!fig && fig.afoot && !m.first);
       m.rate += ((stand ? 0 : m.fast) - m.rate) * (1 - Math.exp(-(stand ? 6 : 2.4) * dt));
       m.t += dt * m.rate;
@@ -1266,6 +1286,8 @@ export class Journey {
     }
     // …and where it is: it never jumps to its goal, it rolls there. (Closer behind a knob being dragged.)
     this.pos += (this.goal - this.pos) * (1 - Math.exp(-(this.scrubbing ? 12 : 7) * dt));
+    // (Asked to go on while it was still coming in from the sky: now.)
+    if (then != null && then !== this.at) this.go(then);
     if (live) {
       S.state.pos = this.pos;
       // The set keeps clear of the words above it (see `st.cap` in rails.js).
@@ -1273,7 +1295,7 @@ export class Journey {
       S.state.cap = this.capY;
       // What the camera needs to know: where the train is bound, how far this run goes, and whether the ride is over.
       S.state.to = this.at;
-      S.state.span = this.move ? Math.abs(this.move.to - this.move.from) : 0;
+      S.state.span = this.move && !this.move.run ? Math.abs(this.move.to - this.move.from) : 0;      // (in from the sky is not a run between stops)
       S.state.done = this.done;
       S.state.look = this.look;
       // The book: which page of this stop is wanted, and whether something touched is being read (the lens comes

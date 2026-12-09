@@ -17,6 +17,8 @@
 import * as THREE from 'three';
 import { TAU, clamp, lerp, smooth, damp, ease, canvas2d } from './kit.js';
 import { CAST, coatOf, printer, spring, BY, LEAN, ROLL, TWIST, SQ, HY, HZ, HIP, SPREAD, KNEE, ANK, SW, OUT, ELB, WIND, FWD, NP } from './cast.js';
+import { WING as WING_SHAPE, WING_SHEETS, buildWing, wingLines } from './wing.js';    // the paraglider's wing (the flight's too: one wing either side of the cut)
+import { SKYLINE, skyRun } from './skyline.js';                                       // the way in from the sky: where the train is met, and when
 
 const HALF = Math.PI / 2;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -48,23 +50,26 @@ const IN_DOOR = { h: 0.05, dur: 0.66, zAt: [0, 1], yAt: [0.4, 1] };
 const OUT_DOOR = { h: 0.03, dur: 0.66, zAt: [0, 1], yAt: [0.1, 0.7] };
 // What there is to walk on at a stop: the open page, to the edge of the ballast and to just short of the spine.
 const FRONT = -0.38, SIDE = 3.15;
-// Coming down from the sky (`fromSky`), flying a paraglider. `path` is where its wing goes, in the first stop's terms
-// as they are once the train has drawn up: high over the line ahead of the engine, round in a long turn out over the
-// lens's side (the outer side: the shots all keep to it), and in on a last leg straight at the cab's doorway at the
-// height of its footplate. The train is rolling in under it for most of the way, and the last of the path is carried
-// along with the train wherever it is (`glide`). It flies at `v`, and over the last `brake` of the way it flares,
-// slowing to `flare`; once its feet are `letGo` from the line, at the door, it lets go of the wing and swings in.
+// Coming in from the sky (`fromSky`), flying a paraglider onto the train, which is out on the track it lays itself in
+// the air (rails.js `skyTrack`, skyline.js). `path` is where its wing goes, in the terms of where it is met: the
+// train's own, as the train is the moment it lets go (along the track from the train's middle, up from the rails,
+// across; rails.js `st.skyRig`). It comes the other way to the train, high over the track ahead of the engine and
+// down along its outer side (the lens's: the shots all keep to it, with the mountain behind), turns in, and comes on
+// a last leg straight at the cab's doorway on that side at the height of its footplate (at `door`, in the engine's
+// terms: a little further in from the coach's end than it is climbed through on foot, `DOOR_X`, as it comes with its
+// arms and what it holds flung wider, and the widest of that still clears both sides). The train is climbing to
+// the place for most of that and crawling through it for the rest, so the last of the path is carried along with the
+// train wherever it is (`glide`). It flies at `v`, and over the last `brake` of the way it flares, slowing to
+// `flare`; once its feet are `letGo` from the track's middle, at the door, it lets go of the wing and swings in.
 const SKY = {
-  path: [[3.3, 3.75, 1.35], [2.15, 2.95, 2.5], [0.8, 2.12, 2.5], [0.44, 1.54, 1.6], [0.524, 1.2, 0.75], [0.524, 1.17, 0.1]],
-  v: 1.15, flare: 0.36, brake: 1.05, letGo: 0.34,
+  path: [[4.5, 4.55, -0.7], [3.3, 3.75, -1.35], [2.15, 2.95, -2.5], [0.8, 2.12, -2.5], [0.46, 1.54, -1.6], [0.542, 1.2, -0.75], [0.542, 1.17, -0.1]],
+  v: 1.15, flare: 0.36, brake: 1.05, letGo: 0.34, door: -0.508,
 };
-// The wing (`buildWing`): an arch of `n` cells, each a rib to rib of an aerofoil `chord` long, round an arc of radius
-// `R` and `A` either way of the top (its lines are all as long, down to the harness at the arc's middle); it hangs
-// from the wing `SK` over its feet, as a pendulum does, and swings like one (`swing`: how fast, and how soon it
-// settles). Where it comes to rest once let go of: lying along the engine's cab roof (`rest`, in the engine's terms).
-const WING = { R: 0.75, A: 0.72, n: 14, SK: 0.93, swing: [6.4, 0.3], roof: 0.668, cab: [-0.59, -0.07], rest: [-0.33, 0.69, 0] };
-// The aerofoil, from its nose over the top to its tail and back under, in the wing's terms (forward, up).
-const FOIL = [[0.12, 0], [0.104, 0.021], [0.058, 0.039], [-0.012, 0.046], [-0.092, 0.035], [-0.18, 0.004], [-0.092, -0.004], [0, -0.009], [0.078, -0.011]];
+// The wing is wing.js's (its shape, and its lines). What is this figure's own: it hangs from the wing `SK` over its
+// feet, as a pendulum does, and swings like one (`swing`: how fast, and how soon it settles); and where the wing
+// comes to rest once let go of: lying along the engine's cab roof (`rest`, in the engine's terms).
+// (`riser`: its lines are gathered this far out to either side, clear of the widest brim any of the cast wears.)
+const WING = { ...WING_SHAPE, swing: [6.4, 0.3], roof: 0.668, cab: [-0.59, -0.07], rest: [-0.33, 0.69, 0], riser: 0.09 };
 
 // A pose is every joint's angle in one row of numbers, so two can be mixed.
 const mixP = (P, Q, w) => { if (w <= 0) return; if (w >= 1) { P.set(Q); return; } for (let k = 0; k < NP; k++) P[k] += (Q[k] - P[k]) * w; };
@@ -72,7 +77,7 @@ const mixP = (P, Q, w) => { if (w <= 0) return; if (w >= 1) { P.set(Q); return; 
 const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), PJ = { x: 0, y: 0 }, PJ2 = { x: 0, y: 0 };
 const GA = new THREE.Vector3(), GB = new THREE.Vector3(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), B1 = new THREE.Box3();
 const RC = new THREE.Raycaster();
-const QI = new THREE.Quaternion(), VC = new THREE.Vector3();
+const QI = new THREE.Quaternion(), M2Q = new THREE.Quaternion(), VC = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0), QY = new THREE.Quaternion(), QID = new THREE.Quaternion(), HAND = [new THREE.Vector3(), new THREE.Vector3()];
 let SKY_PATH = null;
 const skyPath = () => SKY_PATH || (SKY_PATH = new THREE.CatmullRomCurve3(SKY.path.map((p) => new THREE.Vector3(p[0], p[1], p[2])), false, 'centripetal'));
@@ -164,71 +169,6 @@ function buildFigure(C, cast, owned) {
   return F;
 }
 
-/**
- * A paraglider's wing folded from paper: an arch of cells, cream and rust card by turns, each an aerofoil from rib to
- * rib whose top swells a little between them as a ram-air wing's does, narrowing and swept back a little to the tips,
- * with a crease along every fold as the figure has. Its lines: from four places along each half of its underside, two
- * deep, down to the harness on that side, and a brake line from the outer half of each side's tail to that hand. In
- * its own terms its nose is +x and the top of the arch is at the origin; the lines are drawn again each frame
- * (`wingPose`), in the figure's terms while it flies and the wing's own once let go of.
- */
-function buildWing(K, C, crease) {
-  const g = new THREE.Group();
-  g.name = 'wing';
-  const { R, A, n } = WING, N = FOIL.length;
-  // A point of the aerofoil `i` at angle `q` round the arch (`puff`: how much its top swells there).
-  const at = (q, i, puff) => {
-    const e = Math.abs(q) / A, cs = 1 - 0.38 * e * e, [ax, ay] = FOIL[i], r = R + (ay > 0 ? ay * puff : ay) * cs;
-    return [ax * cs - 0.05 * e * e, r * Math.cos(q) - R, r * Math.sin(q)];
-  };
-  const tri = [[], []], uvs = [[], []];
-  for (let j = 0; j < n; j++) {
-    const q0 = -A + (2 * A * j) / n, q1 = q0 + (2 * A) / n, rows = [[q0, 1], [(q0 + q1) / 2, 1.28], [q1, 1]], T = tri[j % 2], U = uvs[j % 2];
-    for (let r = 0; r < 2; r++) {
-      for (let i = 0; i < N; i++) {
-        const a = at(rows[r][0], i, rows[r][1]), b = at(rows[r][0], (i + 1) % N, rows[r][1]);
-        const c = at(rows[r + 1][0], (i + 1) % N, rows[r + 1][1]), d = at(rows[r + 1][0], i, rows[r + 1][1]);
-        T.push(...a, ...b, ...c, ...a, ...c, ...d);
-        const u0 = (j + r / 2) / n, u1 = (j + (r + 1) / 2) / n, v0 = i / N, v1 = (i + 1) / N;
-        U.push(u0, v0, u0, v1, u1, v1, u0, v0, u1, v1, u1, v0);
-      }
-    }
-    // (The tips closed, each with a rib of card.)
-    if (j === 0 || j === n - 1) {
-      const q = j ? q1 : q0, o = [0, 0, 0];
-      for (let i = 0; i < N; i++) { const p = at(q, i, 1); o[0] += p[0] / N; o[1] += p[1] / N; o[2] += p[2] / N; }
-      for (let i = 0; i < N; i++) { T.push(...o, ...at(q, i, 1), ...at(q, (i + 1) % N, 1)); U.push(0.5, 0.5, 0, 0, 1, 0); }
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute([...tri[0], ...tri[1]], 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute([...uvs[0], ...uvs[1]], 2));
-  geo.computeVertexNormals();
-  geo.addGroup(0, tri[0].length / 3, 0);
-  geo.addGroup(tri[0].length / 3, tri[1].length / 3, 1);
-  const two = (m) => { const c = m.clone(); c.side = THREE.DoubleSide; return c; };
-  const mats = [two(K.paper('cream')), two(K.paper('rust'))];
-  const w = new THREE.Mesh(geo, mats);
-  w.castShadow = w.receiveShadow = true;
-  const edges = new THREE.EdgesGeometry(geo, 14);
-  w.add(new THREE.LineSegments(edges, crease));
-  g.add(w);
-  // Where the lines meet the wing, in its own terms: along the underside (side by side, nose and back), and the tail.
-  const under = (f, x) => { const q = f * A, e = Math.abs(f), cs = 1 - 0.38 * e * e; return [x * cs - 0.05 * e * e, (R - 0.009) * Math.cos(q) - R, (R - 0.009) * Math.sin(q)]; };
-  const tops = [];
-  for (const f of [0.12, 0.37, 0.62, 0.88]) for (const s of [1, -1]) for (const x of [0.07, -0.07]) tops.push({ p: under(f * s, x), side: s, hand: false });
-  for (const f of [0.55, 0.85]) for (const s of [1, -1]) tops.push({ p: under(f * s, -0.175), side: s, hand: true });
-  const lp = new Float32Array(tops.length * 6), lg = new THREE.BufferGeometry();
-  lg.setAttribute('position', new THREE.BufferAttribute(lp, 3));
-  const lm = new THREE.LineBasicMaterial({ color: C.rust, transparent: true, opacity: 0.85 });
-  const lines = new THREE.LineSegments(lg, lm);
-  lines.frustumCulled = false;
-  g.add(lines);
-  K.owned.push(geo, edges, lg, ...mats, lm);
-  g.visible = false;
-  return { g, w, lines, lp, tops, low: null, loose: null };
-}
-
 /** Where a ray (from p, along d) first meets an axis-aligned box, or Infinity. */
 function rayBox(p, d, b) {
   let t0 = 0, t1 = Infinity;
@@ -266,10 +206,11 @@ class Walker {
     this.grid = null; this.gridT = 0;
     this.bumped = new Set();
     this.ghosts = new Set();
-    this.C = C; this.sky = null; this.wing = null; this.hangT = this.hangK = 0; this.roofY = 0.508;
+    this.C = C; this.sky = null; this.wing = null; this.hangT = this.hangK = 0; this.roofY = 0.508; this.aboard = false;
     this.tilt = new THREE.Quaternion();     // how far it hangs off upright, under its wing (`glide`)
     this.fitCab(C);
     this.fitMark(C);
+    this.fitWing();
     this.seat();
   }
   /** Off the train (out on the set, or on the way out or in). */
@@ -345,6 +286,7 @@ class Walker {
     this.blob = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.17).rotateX(-HALF), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 }));
     this.blob.visible = false;
     this.blob.renderOrder = 2;
+    this.K.root.add(this.blob);                     // (in the world from the start, for scene.js `warm`; put where it is wanted when it is)
   }
 
   /** At the controls: on the engine, wherever it is. */
@@ -360,7 +302,7 @@ class Walker {
     this.mark.m.visible = false;
     this.blob.visible = false;
     this.sky = null; this.hangT = this.hangK = 0; this.snug = false; this.snugK = 0;
-    this.tilt.identity(); this.sliding = false; this.slideK = 0; this.slideT = 0; this.upT = 1;
+    this.tilt.identity(); this.sliding = false; this.slideK = 0; this.slideT = 0; this.upT = 1; this.aboard = false;
     // (A wing it has let go of is the engine's by now, and finishes folding itself away: `settle`.)
     if (this.wing) this.wing.g.visible = false;
     this.unbump();
@@ -455,54 +397,81 @@ class Walker {
   // ------------------------------------------------------------------ from the sky
 
   /**
-   * In from the sky (journey.js `from: 'sky'`, rails.js `sky`), flying a paraglider: high over the line ahead of the
-   * engine, sat in its harness with its hands up on the brakes, it comes round in a long descending turn out over the
-   * lens's side as the train rolls in under it, and in on a last leg straight at the cab's doorway. Over the last of
-   * the way it flares (both brakes down, its legs down under it), slowing, and swings forward under the wing as it
-   * slows; at the doorway it lets go and swings on in through it feet first, leaning back with its knees up, onto the
-   * footplate, stands, turns to the cab's front and walks forward to the controls. The wing, let go of, settles over
-   * the cab's roof and folds itself away. It is in the first stop's terms all the way, its wing carried along with
-   * the train for the last of it.
+   * In from the sky (journey.js `from: 'sky'`, rails.js `sky`), flying a paraglider onto the train, which is out on
+   * the track it lays itself in the air. It is already flying as the ride opens (the wing opened over the flight's
+   * scene, the other side of the cut): sat in its harness with its hands up on the brakes, high over the track ahead
+   * of the engine and coming the other way, down along the train's outer side as the train climbs to meet it, round,
+   * and in on a last leg straight at the cab's doorway. Over the last of the way it flares (both brakes down, its
+   * legs down under it), slowing, and swings forward under the wing as it slows; at the doorway it lets go and swings
+   * on in through it feet first, leaning back with its knees up, onto the footplate, stands, turns to the cab's front
+   * and walks forward to the controls. The wing, let go of, settles over the cab's roof and folds itself away.
+   *
+   * The train is moving all the while (slowly, where it is met). So it flies in the terms of the place it is met at,
+   * which stands still, with the last of its path carried along with the train; and from the moment it lets go it is
+   * in the engine's own terms (`aboard`), as the cab is: whatever the train does then, it comes through the doorway
+   * and across the footplate exactly as it would if the train stood.
    */
+  fitWing() {
+    // Its two sheets are the flight's (wing.js): the paper world's own card, coloured to each. (Made with the figure
+    // and kept folded away on it: it is in the world when the world is made ready, scene.js `warm`, so opening it
+    // costs nothing.)
+    const K = this.K, base = new THREE.Color(this.C.cream);
+    const sheet = (hex) => { const m = K.paper('cream').clone(), c = new THREE.Color(hex); m.side = THREE.DoubleSide; m.color.setRGB(c.r / base.r, c.g / base.g, c.b / base.b); return m; };
+    const a = sheet(WING_SHEETS[0]), b = sheet(WING_SHEETS[1]);
+    K.owned.push(a, b);
+    this.wing = buildWing({ a, b, crease: this.fig.crease, line: 0xaab2c0, owned: K.owned });
+    this.wing.low = null; this.wing.loose = null;
+    this.fig.root.add(this.wing.g);
+  }
   fromSky(st) {
     this.seat();
     const body = st.cars[1] && st.cars[1].children.find((m) => m.name === 'fused');
     if (body) { if (!body.geometry.boundingBox) body.geometry.computeBoundingBox(); this.roofY = body.geometry.boundingBox.max.y; }
-    const c = this.wing || (this.wing = buildWing(this.K, this.C, this.fig.crease));
+    const c = this.wing;
     this.wingAway();
     if (c.g.parent !== this.fig.root) this.fig.root.add(c.g);
     c.g.visible = true;
-    this.standOn(0);
+    // In the terms of where it is met.
+    this.i = -1; this.X = 0;
+    st.skyRig.add(this.fig.root);
+    st.skyRig.add(this.blob);
     this.mode = 'sky';
-    this.sky = { ph: 'fall', t: 0, s: 0, L: skyPath().getLength(), h: 0, vy: 0, fl: 0, inGap: false, tx: st.x, vx: 0, vz: 0, wy: 0, ax: 0, az: 0, sx: 0, sz: 0, svx: 0, svz: 0, yawW: 0, fv: [0, 0, 0] };
+    this.sky = { ph: 'fall', t: 0, s: 0, L: skyPath().getLength(), h: 0, vy: 0, fl: 0, inGap: false, tx: null, vt: 0, vx: 0, vz: 0, wy: 0, ax: 0, az: 0, sx: 0, sz: 0, svx: 0, svz: 0, yawW: 0, fv: [0, 0, 0] };
     this.hangT = this.hangK = 1; this.landT = 9; this.landK = 0;
     this.v = 0; this.amt = 0; this.runK = 0; this.air = false;
     this.glide(st, 0);
   }
-  /** Each frame of it: flying, until it lets go; from there it is a script like any other (`play`). */
+  /** Each frame of it: flying, until it lets go; from there it is a script like any other (`play`), in the engine's terms. */
   skyStep(st, dt) {
-    this.sky.t += dt;
     if (this.mode === 'sky') this.glide(st, dt);
   }
   /**
-   * Flying. Its wing goes along `SKY.path` at its pace (slower in the flare, and slower again if the train it is
-   * flying onto is still held back up the line as it nears it), and it hangs from the wing as a pendulum does: pushed
-   * out from under it by how the wing speeds up, slows and turns (out of a turn, forward in the flare), and swinging
-   * back.
+   * Flying. Its wing goes along `SKY.path` at its pace (slower in the flare, and held back if the train it is flying
+   * onto is behind its time, so they still meet), and it hangs from the wing as a pendulum does: pushed out from
+   * under it by how the wing speeds up, slows and turns (out of a turn, forward in the flare), and swinging back.
    */
   glide(st, dt) {
-    const k = this.sky, tx = st.x, cur = skyPath(), SK = WING.SK;
-    const fl = smooth(SKY.brake, 0.15, k.L - k.s), slow = 1 - 0.7 * smooth(0.08, 1, Math.abs(tx)) * smooth(0.55, 0.8, k.s / k.L);
+    const k = this.sky, cur = skyPath(), SK = WING.SK, rig = st.skyRig;
+    // How far the train is from where it will be when it is let go for (along the track there, which is straight
+    // and level): from where the engine is, once it is on that stretch; from the timetable before that.
+    let tx = st.x - SKYLINE.at;
+    if (dt > 0) { rig.updateMatrixWorld(); tx = lerp(tx, rig.worldToLocal(st.cars[0].getWorldPosition(V1)).x - ENGINE, smooth(-2.5, -1.5, tx)); }
+    if (k.tx == null) k.tx = tx;
+    const late = skyRun(k.t) - st.x;
+    const fl = smooth(SKY.brake, 0.15, k.L - k.s), slow = 1 - 0.85 * smooth(0.3, 1.3, late) * smooth(0.45, 0.7, k.s / k.L);
     const v = lerp(SKY.v, SKY.flare, fl) * slow;
+    k.t += dt * slow;
     k.fl = fl;
     k.s = Math.min(k.L + 0.3, k.s + v * dt);
     const u = Math.min(1, k.s / k.L), W = GA, T = GB;
     cur.getPointAt(u, W); cur.getTangentAt(u, T);
     if (k.s > k.L) W.addScaledVector(T, k.s - k.L);
-    // (Carried with the train over the last of the way, so it comes in to the doorway wherever the train is.)
-    const w = smooth(0.62, 0.95, u);
+    // (Carried with the train over the last of the way, so it comes in to the doorway wherever the train is. It is
+    // going with the train well before the door: what that pulls it back by, as it hangs, has swung out by then.)
+    const w = smooth(0.5, 0.8, u);
     W.x += tx * w;
-    const vx = T.x * v + (dt > 0 ? ((tx - k.tx) / dt) * w : 0), vz = T.z * v;
+    k.vt = dt > 0 ? (tx - k.tx) / dt : k.vt;
+    const vx = T.x * v + k.vt * w, vz = T.z * v;
     k.tx = tx; k.wy = T.y * v;
     if (dt > 0) {
       k.ax += ((vx - k.vx) / dt - k.ax) * damp(14, dt);
@@ -516,8 +485,9 @@ class Walker {
       }
     }
     k.vx = vx; k.vz = vz;
-    // Its heading is the wing's.
-    const yw = Math.atan2(-vz, vx);
+    // Its heading is the wing's, along its own path (at the door that is square on to the cab, though the train is
+    // carrying both of them along).
+    const yw = Math.atan2(-T.z, T.x);
     k.yawW = dt > 0 ? k.yawW + wrap(yw - k.yawW) * damp(5, dt) : yw;
     this.yaw = k.yawW;
     // Its feet, out from under the wing as far as it has swung (never so far it would be over the top), and it
@@ -530,14 +500,15 @@ class Walker {
     this.floor = FLOOR;
     const hh = Math.max(0, fy - this.roofY);
     k.vy = dt > 0 ? (hh - k.h) / dt : 0; k.h = hh;
-    if (fz <= SKY.letGo || k.s >= k.L + 0.3) this.letGo(st);
+    if (dt > 0 && ((u > 0.8 && Math.abs(fz) <= SKY.letGo) || k.s >= k.L + 0.3)) this.letGo(st);
   }
   /**
-   * At the doorway: it lets go of the wing and swings on in on what it was going, down onto the footplate. The wing
-   * goes to the engine (and with it, if the train moves) to come down onto the cab's roof (`settle`).
+   * At the doorway: it lets go of the wing and swings on in on what it was going, down onto the footplate. From here
+   * both are the engine's, and go with it: the wing to come down onto the cab's roof (`settle`), the figure through
+   * the doorway and to the controls.
    */
   letGo(st) {
-    const k = this.sky, c = this.wing, car = st.cars[0], tx = st.x;
+    const k = this.sky, c = this.wing, car = st.cars[0], r = this.fig.root;
     k.ph = 'in'; k.inGap = true; k.fl = 1;
     // Where its lines end now, in the wing's own terms, to gather up to it from there.
     c.w.updateMatrix();
@@ -546,33 +517,37 @@ class Walker {
     for (let i = 0; i < c.tops.length; i++) c.low.push(V2.fromArray(c.lp, i * 6 + 3).applyMatrix4(M1).toArray());
     // (From where it is now, this frame, which `pose` has not drawn yet: handed over from where it was last drawn
     // it would stand still for a frame.)
-    this.fig.root.position.set(this.X + this.x, this.y, this.z);
-    this.fig.root.quaternion.copy(this.tilt).multiply(QY.setFromAxisAngle(UP, this.yaw));
-    this.fig.root.updateMatrixWorld(true);
+    r.position.set(this.X + this.x, this.y, this.z);
+    r.quaternion.copy(this.tilt).multiply(QY.setFromAxisAngle(UP, this.yaw));
+    st.skyRig.updateMatrixWorld(true);
     car.updateMatrixWorld(true);
     car.attach(c.w);
     c.w.add(c.lines);
-    // How it was going, in the engine's terms.
-    const inner = this.st.site[0].inner;
-    inner.getWorldQuaternion(QI);
-    V2.set(k.vx, k.wy, k.vz).applyQuaternion(QI);
-    car.getWorldQuaternion(QI).invert();
-    V2.applyQuaternion(QI);
-    // …and how it will lie: level along the roof, nose whichever way across it is nearer the way it faces now.
+    // How the wing was going, and how the figure was, as the engine sees them (it is going too), in its terms.
+    st.skyRig.getWorldQuaternion(QI);
+    car.getWorldQuaternion(M2Q).invert();
+    V2.set(k.vx - k.vt, k.wy, k.vz).applyQuaternion(QI).applyQuaternion(M2Q);
+    const fv = V1.set(k.fv[0] - k.vt, k.fv[1], k.fv[2]).applyQuaternion(QI).applyQuaternion(M2Q).toArray();
+    // …and how the wing will lie: level along the roof, nose whichever way across it is nearer the way it faces now.
     V1.set(1, 0, 0).applyQuaternion(c.w.quaternion);
     const yaw = Math.abs(wrap(Math.atan2(-V1.z, V1.x) - HALF)) < HALF ? HALF : -HALF;
     // (`s0`: as full as it was at that breath, which it goes on from.)
     c.loose = { t: 0, p: c.w.position.clone(), v: V2.clone(), q0: c.w.quaternion.clone(), q1: new THREE.Quaternion().setFromAxisAngle(UP, yaw), s0: c.w.scale.clone() };
-    const dx = tx + ENGINE + DOOR_X, cx = tx + ENGINE + CAB.x;
+    // The figure, into the engine's terms where it is (it turns no way it was not turned: the two point the same way).
+    car.attach(r);
+    car.add(this.blob);
+    this.aboard = true;
+    this.X = 0; this.x = r.position.x; this.y = r.position.y; this.z = r.position.z;
+    this.tilt.copy(r.quaternion).multiply(QY.setFromAxisAngle(UP, this.yaw).invert());
     this.mode = 'script';
     this.script = [
       // (Facing the doorway, feet first and leaning back: its head comes through under the doorway's head, which
       // standing it would not; there is room across for its shoulders with the gap behind the cab, and it lands at
-      // `DOOR_X`, where it can turn. Then up, round to the cab's front, and forward as climbing in from the ground is.)
-      { swing: [dx, CAB.y, 0], v0: k.fv.slice(), lean: 0.64 },
+      // `SKY.door`, where it can turn. Then up, round to the cab's front, and forward as climbing in from the ground is.)
+      { swing: [SKY.door, CAB.y, 0], v0: fv, lean: 0.64 },
       { wait: 0.2 },
       { face: 0, dur: 0.42 },
-      { walk: [cx, CAB.z], pace: WALK * 0.85, snug: true, soft: true },
+      { walk: [CAB.x, CAB.z], pace: WALK * 0.85, snug: true, soft: true },
       { fn: () => this.seat() },
     ];
   }
@@ -881,10 +856,11 @@ class Walker {
     if (this.wing && this.wing.loose && dt > 0) this.settle(dt);
     const flying = this.mode === 'sky';
     if (this.sky) {
-      // In from the sky, under the opening shot (or the first stop's, the moment the lens is down). The train waits
-      // for it (journey.js `tick`), so it is only ever put aboard where it is not seen to be: the ride taken on
-      // elsewhere before it is in, and the shot with it.
-      if ((st.key != null && st.key !== 'open' && st.key !== 'stop0') || (this.sky.ph !== 'fall' && !still)) this.seat();
+      // In from the sky, under the opening shot (or the first stop's, the moment the lens is down), onto a train
+      // that is under way: it flies in the terms of where it is met, and from letting go it is in the engine's own
+      // (`fromSky`). It is only ever put aboard where it is not seen to be: the ride taken on elsewhere before it is
+      // in, and the shot with it (the Journey makes a move wait until it is in: journey.js `go`).
+      if (st.key != null && st.key !== 'open' && st.key !== 'stop0') this.seat();
       else if (dt > 0) this.skyStep(st, dt);
     } else if (this.mode === 'cab') {
       if (st.out && st.zone >= 0 && still && dt > 0) this.alight(st.zone);
@@ -893,7 +869,7 @@ class Walker {
     } else if (!st.out && this.mode === 'out' && !this.boarding) this.board(st.to != null && st.to !== this.i);
     else if (st.out && this.boarding && this.mode === 'out') this.cancel(true);
     // (The frame it lets go of its wing it has already moved, flying.)
-    if (this.mode !== 'cab' && this.mode !== 'sky' && !flying && dt > 0) this.move(S, st, dt);
+    if (this.mode !== 'cab' && this.mode !== 'sky' && !flying && dt > 0) { if (this.aboard) { this.play(dt); this.vx = this.vz = 0; } else this.move(S, st, dt); }
     this.bump(dt);
     if (dt > 0) this.ghost(S, st, dt);
     // The mark where it was sent.
@@ -906,8 +882,13 @@ class Walker {
       if (k >= 1 || this.mode !== 'out') m.m.visible = false;
     }
     const b = this.blob, h = Math.max(0, this.y - this.floor);
-    b.visible = this.mode !== 'cab' && h < 0.3;
-    if (b.visible) {
+    // (Flying, there is no ground under it to throw one on. It is drawn all the same, clear and at the figure's feet:
+    // the first time a thing is drawn is the time it costs, and that is not to be the moment it lands.)
+    const fly = this.mode === 'sky';
+    b.visible = fly || (this.mode !== 'cab' && h < 0.3 && (this.i >= 0 || this.aboard));
+    b.frustumCulled = !fly;
+    if (fly) { b.position.set(this.X + this.x, this.y, this.z); b.scale.setScalar(1); b.material.opacity = 0; }
+    else if (b.visible) {
       b.position.set(this.X + this.x, this.floor + 0.002, this.z);
       b.scale.setScalar(1 + 1.4 * h);
       b.material.opacity = 0.6 * clamp(1 - 3.2 * h);
@@ -1120,7 +1101,8 @@ class Walker {
       }
       const T = s.T, k = clamp(s.t / T), k2 = k * k, k3 = k2 * k;
       const a = 2 * k3 - 3 * k2 + 1, b = (k3 - 2 * k2 + k) * T, c = 3 * k2 - 2 * k3, d = (k3 - k2) * T;
-      const z = a * s.z0 + b * clamp(v[2], -1.2, 0) + c * hz - d * 0.06, inside = smooth(0.3, 0.2, z);
+      // (`m`: which side of the train it comes from.)
+      const m = s.z0 < 0 ? -1 : 1, z = a * s.z0 + b * m * clamp(m * v[2], -1.2, 0) + c * hz - d * 0.06 * m, inside = smooth(0.3, 0.2, m * z);
       const x = a * s.x0 + b * clamp(v[0], -0.4, 0.4) + c * hx;
       this.x = lerp(x, clamp(x, hx - 0.02, hx + 0.02), inside); this.z = z;
       this.y = lerp(s.y0, hy + 0.014, smooth(0, 0.3, k)) - 0.014 * smooth(0.72, 1, k);
@@ -1337,16 +1319,8 @@ class Walker {
     w.updateMatrix();
     F.root.updateMatrixWorld(true);
     M1.copy(F.root.matrixWorld).invert();
-    const hy = F.body.position.y + 0.104, lp = c.lp;
     for (let j = 0; j < 2; j++) HAND[j].setFromMatrixPosition(F.arms[j].hand.matrixWorld).applyMatrix4(M1);
-    for (let i = 0; i < c.tops.length; i++) {
-      const a = c.tops[i], o = i * 6;
-      V2.fromArray(a.p).applyMatrix4(w.matrix);
-      lp[o] = V2.x; lp[o + 1] = V2.y; lp[o + 2] = V2.z;
-      if (a.hand) { const h = HAND[a.side > 0 ? 0 : 1]; lp[o + 3] = h.x; lp[o + 4] = h.y + 0.012; lp[o + 5] = h.z; }
-      else { lp[o + 3] = -0.012; lp[o + 4] = hy; lp[o + 5] = a.side * 0.062; }
-    }
-    c.lines.geometry.attributes.position.needsUpdate = true;
+    wingLines(c, -0.012, F.body.position.y + 0.104, WING.riser, HAND);
   }
   /** Its eyes: a blink every few seconds, now and then two together. */
   blinks(dt) {

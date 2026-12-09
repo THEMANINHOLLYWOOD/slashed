@@ -593,7 +593,7 @@ export function rideBar(J) {
     len: () => 0,
     label: (i) => name(J.line[i]),
     text: (i) => `${name(J.line[i])}, stop ${i + 1} of ${J.n}`,
-    blocked: () => !J.active || J.overlay || J.sharing || !!document.querySelector(BUSY),
+    blocked: () => !J.active || J.overlay || J.sharing || J.landing || !!document.querySelector(BUSY),      // (landing: in from the sky, not down yet)
     off: () => { const S = J.stage; if (S) S.ptr.on = false; },
     begin() {
       if (J.out) J.getIn();

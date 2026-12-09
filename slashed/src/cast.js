@@ -322,7 +322,7 @@ export const CAST = {
         F.root.add(m);
         return { m, a: (i / 6) * TAU, p: new THREE.Vector3(), sp: { x: 0, v: 0 } };
       });
-      X.spin = 0; X.room = 0.1;
+      X.spin = 0; X.room = 0.1; X.fly = null; X.by0 = F.body.position.y;
       return X;
     },
     fidgets: [
@@ -369,7 +369,12 @@ export const CAST = {
       X.room += (room - X.room) * Math.min(1, dt * 6);
       const run = W.amt, cab = W.mode === 'cab';
       X.spin += dt * lerp(0.9, 2.2, run) * (cab ? 0.6 : 1);
-      const R = cab ? 0.07 : X.room, grid = X.grid || 0, jug = X.juggle || 0, send = X.send;
+      // Flying in under the wing (walker.js `fromSky`) they are not round it: that is where the wing's lines come
+      // down to it, and its arms on the brakes. They ride in their grid before its face, as low as it sits in the
+      // harness, through the doorway ahead of it, and go round it again once it is at the controls.
+      const air = W.sky ? 1 : 0, sat = W.fig.body.position.y - X.by0;
+      X.fly = X.fly == null || dt <= 0 || (W.sky && W.sky.t < 0.05) ? air : X.fly + (air - X.fly) * Math.min(1, dt * 2.6);
+      const R = cab ? 0.07 : X.room, grid = Math.max(X.grid || 0, X.fly), jug = X.juggle || 0, send = X.send;
       X.tiles.forEach((T, i) => {
         const a = X.spin + T.a;
         // Round it: a ring at chest height that tilts with the stride, trailing a little when it goes.
@@ -377,7 +382,7 @@ export const CAST = {
         let face = HALF - a;                                  // (its printed face outwards)
         if (grid > 0) {
           // In a grid of three by two before its face, and moved along one place with each swipe.
-          const j = (i + Math.round(X.shift || 0)) % 6, gx = 0.115, gy = 0.29 - Math.floor(j / 3) * 0.032, gz = ((j % 3) - 1) * 0.032;
+          const j = (i + Math.round(X.shift || 0)) % 6, gx = 0.115, gy = 0.29 - Math.floor(j / 3) * 0.032 + sat * X.fly, gz = ((j % 3) - 1) * 0.032;
           x = lerp(x, gx, ease.inOut(grid)); y = lerp(y, gy, ease.inOut(grid)); z = lerp(z, gz, ease.inOut(grid)); face = alerp(face, -HALF, grid);
         }
         if (jug > 0 && i < 3) {
