@@ -754,11 +754,30 @@ class Walker {
     this.goTo(sx, sz, Math.hypot(sx - this.x, sz - this.z) > 1.3);
     return true;
   }
+  /**
+   * The page's activity (journey.js `ACTIVITY`): it goes up to the one thing on the page made to be played with and
+   * has a proper go at it, three moves running into one another (its own signature first, a jump at it, a kick to
+   * finish), and the thing answers every hit; the last throws the page's notes up into the air.
+   */
+  play(c, B) {
+    if (!this.use(c, B)) return false;
+    const A = this.act, sig = this.cast && this.cast.sig;
+    const first = sig ? 'sig' : 'push';
+    A.kind = first; A.end = first === 'sig' ? sig.end : 0.72;
+    A.combo = ['leap', 'kick'];
+    A.play = true;
+    return true;
+  }
+  /** The next move of the activity, from where the last one left it (already facing the thing). */
+  chain(A) {
+    const kind = A.combo.shift();
+    this.act = { c: A.c, B: A.B, kind, t: 0, fired: false, went: false, end: kind === 'leap' ? 0.62 : 0.72, combo: A.combo, play: true };
+  }
   fire(A) {
     A.fired = true;
     this.watch = { at: A.c.at, t: 0 };                    // the lens opens out to see the card answer (rails.js `follow`)
     A.c.t = 0;
-    if (A.c.burst && !this.K.reduced) A.B.burst = { at: A.c.at, t: 0 };
+    if ((A.c.burst || (A.play && !(A.combo && A.combo.length))) && !this.K.reduced) A.B.burst = { at: A.c.at, t: 0 };
     this.st.hits = (this.st.hits || 0) + 1;
   }
   /** Cards it brushes past give a little on their hinges. */
@@ -970,7 +989,10 @@ class Walker {
         if (A.kind === 'leap' && !A.went && A.t >= 0.02) { A.went = true; this.crouch = 0; this.jump(1.1); }
         const hit = A.kind === 'push' ? 0.25 : A.kind === 'kick' ? 0.21 : A.kind === 'sig' ? this.cast.sig.hit : -1;
         if (!A.fired && (hit > 0 ? A.t >= hit : A.went && this.air && this.vy <= 0)) this.fire(A);
-        if (A.t >= A.end && !this.air && this.crouch <= 0 && (A.kind !== 'leap' || this.landT > 0.2)) { this.gaze = { at: A.c.at, t: 1.6 }; this.act = null; }
+        if (A.t >= A.end && !this.air && this.crouch <= 0 && (A.kind !== 'leap' || this.landT > 0.2)) {
+          if (A.combo && A.combo.length) this.chain(A);
+          else { this.gaze = { at: A.c.at, t: 1.6 }; this.act = null; }
+        }
       }
     }
 

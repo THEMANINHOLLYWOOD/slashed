@@ -3109,7 +3109,7 @@ export const rails = {
     // What each hinge casts a shadow with while it stands (lying flat, its shadow falls under itself: not drawn).
     for (const q of K.pops) { q.casts = []; q.down = null; q.g.traverse((o) => { if (o.isMesh && o.castShadow) q.casts.push(o); }); }
     st.drop = 0; st.fit = 0;
-    st.pg = 0; st.pgAt = -1; st.read = false; st.poke = null; st.spots = []; st.spotN = 0; st.bowT = 0;
+    st.pg = 0; st.pgAt = -1; st.read = false; st.poke = null; st.play = null; st.spots = []; st.spotN = 0; st.bowT = 0;
     st.out = false; st.foot = 0; st.walk = st.walkTo = null; st.tapAt = null; st.walkBy = 0;   // a visitor off the train (see `foot`)
     // …who is a paper figure (walker.js): it drives the train, and gets out and walks about. What the Journey asks of
     // it: the keys held, a jump, the thing nearest it, back aboard (from a tap on the train), and Drive.
@@ -3121,7 +3121,7 @@ export const rails = {
   ready(S, p, st) {
     const K = st.K;
     st.drop = 0; st.fit = 0; st.dropV = 0; st.fitV = 0; st.dropW = 0; st.fitW = 0;
-    st.pg = 0; st.pgAt = -1; st.read = false; st.poke = null; st.spots = []; st.spotN = 0; st.bowT = 0;
+    st.pg = 0; st.pgAt = -1; st.read = false; st.poke = null; st.play = null; st.spots = []; st.spotN = 0; st.bowT = 0;
     st.out = false; st.foot = 0; st.walk = st.walkTo = null; st.tapAt = null; st.walkBy = 0;
     st.keys = null; st.jump = false; st.useNear = false; st.wantIn = false; st.drive = null; st.hits = 0;
     st.in = 0;                                // how far the lens has gone in at this stop (0 the composed shot … 1 in)
@@ -3233,6 +3233,13 @@ export const rails = {
         if (c && st.out && st.walk && !st.fig) st.walkTo = { x: clamp(c.at[0], -WALK.x, WALK.x), z: clamp(c.at[2], WALK.z[0], WALK.z[1]), k: 0.84 };
       }
       st.poke = null;
+    }
+    // The page's activity (journey.js, `play`): out of the train the figure goes over and plays with it (walker.js
+    // `play`); aboard, the thing answers by itself and throws its notes up.
+    if (st.play != null) {
+      const B = st.books[clamp(st.pgAt, 0, st.n - 1)], c = K.touches.find((q) => q.si === B.i && q.pg === B.page && q.key === st.play);
+      if (!(c && st.fig && st.fig.mode === 'out' && st.fig.play && st.fig.play(c, B)) && c) { c.t = 0; if (!K.reduced) B.burst = { at: c.at, t: 0 }; }
+      st.play = null;
     }
     for (let i = 0; i < st.n; i++) { const B = st.books[i]; if (B.burst && (B.burst.t += dt) > 1.7) B.burst = null; turnBook(st, i, dt, x); }
     const k = dt > 0 ? damp(14, dt) : 1;

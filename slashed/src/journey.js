@@ -47,6 +47,22 @@ const HINT_DRIVE = FINE ? 'Hold ↑ to drive · Let go to stop' : 'Hold to drive
 const DACC = 0.075, DMAX = 0.3, CRUISE = 0.12, DRAG = 0.012, DRIVE_IDLE = 10;
 // Where the link sent with a shared stop goes: the page of the reel's chapter on the same subject (share.js, `shareLink`).
 const LINKS = { depart: 'issued', volume: 'volume', spike: 'spike', vendors: 'mix', map: 'map', agents: 'agents', clock: 'clock', terminus: 'returned' };
+// A phone: a tap on the picture is a hand on the set, never a turn of the page (that is the cardboard tab's, `.jy-flip`,
+// or a flick), so reaching for something on the set can never send the train on by mistake.
+const COARSE = !FINE;
+// What each page is for, once you are out of the train: the one thing on it made to be played with, and what the
+// button at the foot calls it. A stop lists its pieces in the order they are preferred; the first that is on the open
+// page is the page's activity (`activity`). A numbered piece ('m3', 'shop1') is matched by its stem.
+const ACTIVITY = {
+  depart: [['signal', 'Drop the signal'], ['board', 'Flip the departures'], ['belt', 'Run the belt'], ['press', 'Work the press'], ['shed', 'Open the shed'], ['m', 'Punch a ticket'], ['hall', 'Ring at the hall']],
+  volume: [['balloon', 'Launch the balloon'], ['car', 'Ride the cable car'], ['vault', 'Crack the vault'], ['sun', 'Raise the sun'], ['m', 'Climb a tower'], ['bank', 'Knock at the bank'], ['last', 'Climb last year']],
+  spike: [['striker', 'Ring the bell'], ['wheel', 'Spin the wheel'], ['stars', 'Light the stars'], ['cal', 'Ring the day'], ['lights', 'Hit the lights'], ['tent', 'Open the tent'], ['board', 'Shake the board']],
+  vendors: [['lamps', 'Light the lamps'], ['shop', 'Knock at the shop'], ['s', 'Shop a stall'], ['houses', 'Wake the street'], ['hall', 'Open the market']],
+  map: [['globe', 'Spin the globe'], ['radar', 'Turn the radar'], ['tower', 'Climb the tower'], ['hangar', 'Open the hangar'], ['g', 'Read the sign'], ['term', 'Check in'], ['city', 'Light the city'], ['post', 'Read the post'], ['lights', 'Run the lights']],
+  agents: [['cogs', 'Throw the cogs'], ['arm', 'Run the robot arm'], ['crane', 'Work the crane'], ['reel', 'Spin the reels'], ['mast', 'Send a signal'], ['cog2', 'Turn the gears'], ['racks', 'Load the racks'], ['wire', 'Send a pulse'], ['stack', 'Stoke the stacks'], ['board', 'Patch the board']],
+  clock: [['office', 'Light the office'], ['run', 'Tip the dominoes'], ['tower', 'Wind the clock'], ['glass', 'Turn the hourglass'], ['fountain', 'Toss a coin'], ['tally', 'Add a mark'], ['lamp', 'Light the lamp'], ['house', 'Wake a house']],
+  terminus: [['mint', 'Run the mint'], ['coins', 'Stack the coins'], ['bank', 'Open the bank'], ['moon', 'Raise the moon'], ['t', 'Shake a tree'], ['dome', 'Open the glasshouse'], ['house', 'Knock at the house']],
+};
 const OUT_IDLE = 20;             // seconds a visitor off the train can stand untouched before they are brought back aboard
 const START = -0.4;           // the train rolls in along the summit, while the whole mountain is in view (rails.js has the same number)
 let skyAsked = false;         // whether the page's own link has been asked if it comes in from the sky (`open`)
@@ -456,7 +472,14 @@ export class Journey {
         <div class="jy-spots" aria-hidden="true"></div>
         <p class="jy-hint" aria-hidden="true">${HINT}</p>
         <button class="link quiet jy-again" data-act="again">Ride again</button>
+        <div class="jy-bar" role="group" aria-label="At this stop">
+          <button class="jy-b jy-b-out" data-act="out" tabindex="-1"><i class="jy-ico jy-ico-walk" aria-hidden="true"></i><span>Get out</span></button>
+          <button class="jy-b jy-b-play" data-act="play" tabindex="-1"><i class="jy-ico jy-ico-play" aria-hidden="true"></i><span class="jy-b-v">Go to the activity</span></button>
+          <button class="jy-b jy-b-in" data-act="in" tabindex="-1"><i class="jy-ico jy-ico-train" aria-hidden="true"></i><span>Get back on</span></button>
+        </div>
+        <button class="jy-flip" data-act="flip" tabindex="-1" aria-label="Turn the page"><span class="jy-flip-hole" aria-hidden="true"></span><span class="jy-flip-w">Flip</span><span class="jy-flip-n"></span></button>
         <div class="jy-own" role="group" aria-label="A stop of your own">
+          <button type="button" class="jo-close" data-act="own-close" aria-label="Close">Done</button>
           <div class="jo-body" aria-live="polite"></div>
           <form class="jo-form lg" autocomplete="off">
             <input class="jo-in" name="q" type="text" maxlength="${WORDS}" enterkeyhint="go" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Add a stop of your own">
@@ -466,7 +489,10 @@ export class Journey {
       </div>`;
     const q = (s) => root.querySelector(s);
     this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline'), spots: q('.jy-spots'), hint: q('.jy-hint'),
-      own: q('.jy-own'), ownBody: q('.jo-body'), ownForm: q('.jo-form'), ownIn: q('.jo-in'), ownSend: q('.jo-send') };
+      own: q('.jy-own'), ownBody: q('.jo-body'), ownForm: q('.jo-form'), ownIn: q('.jo-in'), ownSend: q('.jo-send'),
+      bar: q('.jy-bar'), playV: q('.jy-b-v'), flip: q('.jy-flip'), flipW: q('.jy-flip-w'), flipN: q('.jy-flip-n') };
+    this.ownWant = false;           // a stop of one's own was asked for, from the menu (the surface opens for it at this stop)
+    this.shown = { act: '', flip: '' };   // what the foot's buttons say right now (written only when it changes)
     this.keys = { up: false, down: false, left: false, right: false, run: false };
     this.drive = null;              // driving: { v (stops a second), press, hold, stopAt, b, halt, idle, auto }
     this.scrubbing = false;         // a hand on the line along the bottom: the train goes where it is taken (scrub.js)
@@ -531,6 +557,9 @@ export class Journey {
       const hit = this.spotAt(e.clientX, e.clientY, e.pointerType);
       if (hit) this.touch(hit);
       else if (this.out) this.walk(e.clientX, e.clientY);
+      // On a phone a tap on the picture is a hand reaching for the set: whatever is nearest answers it (or what can be
+      // touched is marked, and the train waits). It never turns the page or sends the train on: the tab does that.
+      else if (COARSE || e.pointerType === 'touch') { if (!this.move) this.answer(e.clientX, e.clientY); }
       else if (!this.move && this.onSet(e.clientX, e.clientY)) this.answer(e.clientX, e.clientY);
       else if (e.clientX > window.innerWidth * 0.34) this.next(); else this.prev();
     };
@@ -549,6 +578,11 @@ export class Journey {
       if (a === 'close') this.cb.onClose && this.cb.onClose();
       else if (a === 'tick') this.go(Number(b.dataset.i));
       else if (a === 'again') this.go(0);
+      else if (a === 'out') this.getOut();
+      else if (a === 'in') this.getIn();
+      else if (a === 'play') this.play();
+      else if (a === 'flip') this.flip();
+      else if (a === 'own-close') { this.ownWant = false; this.ownClose(); }
       else if (a.startsWith('own-')) this.ownAct(a.slice(4), Number(b.dataset.i));
       else if (a === 'line' && !this.bar) {
         // The rail along the bottom is the whole ride: a tap on it goes to the stop at that point. (As a timeline,
@@ -648,7 +682,8 @@ export class Journey {
     this.said.clear();
     this.$.cap.classList.add('out');
     this.$.cap.classList.remove('fact');
-    this.root.classList.remove('done', 'hint', 'grab', 'inside', 'point', 'canout', 'isout');
+    this.root.classList.remove('done', 'hint', 'grab', 'inside', 'point', 'canout', 'isout', 'barin', 'barout', 'canflip');
+    this.ownWant = false;
     this.inside = false;
     this.ownClose();
     this.drawTicks();
@@ -685,9 +720,10 @@ export class Journey {
     this.letGo();
     this.fact = null; this.glint = false; this.hot = null;
     this.out = false;
+    this.ownWant = false;
     this.ownClose();
     for (const el of this.$.spots.children) el.className = 'jy-spot';
-    this.root.classList.remove('hint', 'grab', 'inside', 'point', 'canout', 'isout');
+    this.root.classList.remove('hint', 'grab', 'inside', 'point', 'canout', 'isout', 'barin', 'barout', 'canflip');
   }
 
   /** Whether this is a ride alone (a shared ride, duo.js, is the year's stops and nothing else). */
@@ -988,6 +1024,64 @@ export class Journey {
     this.dwell = Math.min(this.dwell, (this.pg ? DWELL2 : DWELL) - AFTER);
     this.cb.onOut && this.cb.onOut(false);
   }
+  /** The open page's activity: `{ key, verb }`, the piece on it made to be played with (`ACTIVITY`), or null. */
+  activity() {
+    const s = this.line[this.at], P = s && s.pages && s.pages[this.pg];
+    if (!P || !P.facts) return null;
+    const keys = Object.keys(P.facts), S = this.stage, K = S && S.state && S.state.K, B = S && S.state && S.state.books && S.state.books[this.at];
+    // (Only a piece that is really standing on this page: the stage built it.)
+    const built = (k) => !K || !B || K.touches.some((q) => q.si === B.i && q.pg === B.page && q.key === k);
+    for (const [stem, verb] of ACTIVITY[s.id] || []) {
+      const k = keys.find((x) => (x === stem || (x.startsWith(stem) && /^\d+$/.test(x.slice(stem.length)))) && built(x));
+      if (k) return { key: k, verb };
+    }
+    const k = keys.find(built);
+    return k ? { key: k, verb: 'Have a go' } : null;
+  }
+  /** The activity, asked for at the foot: the figure goes over and plays with it, and it says what it is. */
+  play() {
+    const a = this.out && this.activity(), S = this.stage;
+    if (!a || !S || S.shotName !== 'rails') return;
+    S.state.play = a.key; S.state.pgAt = this.at;
+    this.cb.onTouch && this.cb.onTouch(a.key);
+    this.hinted = true;
+    this.idle = 0;
+    const s = this.line[this.at], P = s && s.pages[this.pg];
+    if (P && P.facts && P.facts[a.key]) { this.letGo(); this.fact = { key: a.key, t: 0 }; }
+  }
+  /** The cardboard tab: the next page, and after the last, the next stop (back aboard first). One press, one page. */
+  flip() {
+    if (this.move || this.done || this.cap.stop !== this.at || this.cap.pg !== this.pg) return;
+    this.idle = 0;
+    if (this.pg < this.pages - 1) { this.page(this.pg + 1); return; }
+    if (this.at < this.n - 1) { if (this.out) this.getIn(); this.go(this.at + 1); }
+  }
+  /**
+   * The foot of the screen at a stop: "Get out" while aboard; out, the page's activity and "Get back on". The
+   * cardboard tab at the right edge turns the page. Nothing stands there between stops, while a stop of one's own is
+   * being made, or while driving.
+   */
+  foot(at, landed) {
+    const R = this.root, out = this.out && at, own = this.own.on;
+    const a = out ? this.activity() : null;
+    R.classList.toggle('barin', at && !this.out && !own && !this.drive);
+    R.classList.toggle('barout', !!out && !own);
+    R.classList.toggle('hasplay', !!a);
+    const verb = a ? a.verb : '';
+    if (verb !== this.shown.act) { this.shown.act = verb; if (verb) this.$.playV.textContent = verb; }
+    const more = this.pg < this.pages - 1, on = at && landed && !own && !this.drive && (more || this.at < this.n - 1);
+    R.classList.toggle('canflip', on);
+    const f = on ? (more ? `p${this.pg + 2}/${this.pages}` : 'next') : this.shown.flip;
+    if (f !== this.shown.flip) {
+      this.shown.flip = f;
+      this.$.flipW.textContent = more ? 'Flip' : 'Next';
+      this.$.flipN.textContent = more ? `${this.pg + 2}/${this.pages}` : 'stop';
+      this.$.flip.setAttribute('aria-label', more ? 'Turn the page' : 'On to the next stop');
+      this.$.flip.classList.remove('flipped'); void this.$.flip.offsetWidth; this.$.flip.classList.add('flipped');
+    }
+    // (The featured piece is marked on the set, and the hint stands clear of the buttons.)
+    this.playKey = a ? a.key : null;
+  }
   /** Out of the train: walk over to what is under a point of the screen (the stage works out where that is). */
   walk(x, y) {
     const S = this.stage, o = this.root.getBoundingClientRect();
@@ -1115,7 +1209,7 @@ export class Journey {
    * yet), and the train waits.
    */
   answer(x, y) {
-    const S = this.stage, st = S.state, o = this.root.getBoundingClientRect(), R = 130;
+    const S = this.stage, st = S.state, o = this.root.getBoundingClientRect(), R = COARSE ? 150 : 130;
     let best = null, bd = R * R;
     for (let i = 0; i < (st.spotN || 0); i++) {
       const sp = st.spots[i], d = (sp.x + o.left - x) ** 2 + (sp.y + o.top - y) ** 2;
@@ -1129,7 +1223,7 @@ export class Journey {
   spotAt(x, y, type) {
     const S = this.stage;
     if (!this.glint || !S || S.shotName !== 'rails') return null;
-    const st = S.state, o = this.root.getBoundingClientRect(), R = type === 'mouse' ? 26 : 40;
+    const st = S.state, o = this.root.getBoundingClientRect(), R = type === 'mouse' ? 26 : 48;
     let best = null, bd = R * R;
     for (let i = 0; i < (st.spotN || 0); i++) {
       const sp = st.spots[i], d = (sp.x + o.left - x) ** 2 + (sp.y + o.top - y) ** 2;
@@ -1181,8 +1275,10 @@ export class Journey {
     return {
       actions: [
         // Out at a stop (and, riding alone, room to add one of your own), or back on the train and at its controls.
-        ...(canOut ? [{ label: 'Get out', hint: this.solo() ? 'Walk, or add your own stop' : 'And walk around', gold: true, fn: () => this.getOut() }] : []),
-        ...(this.out ? [{ label: 'Back on the train', gold: true, fn: () => this.swap() }] : []),
+        ...(canOut ? [{ label: 'Get out', hint: 'And walk around', gold: true, fn: () => this.getOut() }] : []),
+        ...(this.out ? [{ label: 'Back on the train', gold: true, fn: () => this.getIn() }, { label: 'Drive the train', hint: 'Hold to go', fn: () => this.swap() }] : []),
+        // Making the ride your own lives here, not at the foot of the screen: out at the stop, the surface opens.
+        ...((canOut || this.out) && this.solo() ? [{ label: 'Make your own stop', hint: 'After this one', fn: () => { if (!this.out) this.getOut(); this.ownWant = true; } }] : []),
         ...(this.done ? [{ label: 'Ride again', gold: true, fn: () => this.go(0) }] : []),
         ...(piece ? [{ label: 'Share this stop', gold: !canOut && !this.out, fn: () => cb.onShare(this.shareOf()) }] : []),
         ...(cb.onShare ? [{ label: 'Share your year', gold: !this.done && !piece && !canOut && !this.out, fn: () => cb.onShare() }] : []),
@@ -1359,7 +1455,9 @@ export class Journey {
         if (i < n) {
           const sp = S.state.spots[i];
           el.style.transform = `translate3d(${sp.x.toFixed(1)}px, ${sp.y.toFixed(1)}px, 0)`;
-          el.className = 'jy-spot on' + (this.fact && this.fact.key === sp.key ? ' lit' : '') + (this.hot === sp.key ? ' hot' : '');
+          const act = this.out && this.playKey === sp.key;
+          el.className = 'jy-spot on' + (this.fact && this.fact.key === sp.key ? ' lit' : '') + (this.hot === sp.key ? ' hot' : '') + (act ? ' act' : '');
+          if (act && el.dataset.v !== this.shown.act) el.dataset.v = this.shown.act;
         } else if (el.className !== 'jy-spot') el.className = 'jy-spot';
       }
       if (!this.glint && this.hot) { this.hot = null; this.root.classList.remove('point'); }
@@ -1373,8 +1471,11 @@ export class Journey {
     this.root.classList.toggle('canout', !this.move && !this.done && want === this.at && c.stop === this.at && off < 0.02);
     this.root.classList.toggle('isout', this.out);
     this.root.classList.toggle('driving', !!this.drive);
-    // Out at a stop, riding alone: the surface for a stop of one's own (and it goes as they get back in).
-    const ownOn = this.out && this.cap.stop === this.at && this.solo();
+    this.foot(want === this.at && !this.move && !this.done && c.stop === this.at && off < 0.02, landed);
+    // Out at a stop, riding alone, and asked for from the menu: the surface for a stop of one's own (and it goes as
+    // they get back in).
+    if (!this.out) this.ownWant = false;
+    const ownOn = this.ownWant && this.out && this.cap.stop === this.at && this.solo();
     if (ownOn !== this.own.on) { if (ownOn) this.ownOpen(); else this.ownClose(); }
     // (While the figure is still on its way back to the cab the train waits for it.)
     const away = live && S.state.fig && S.state.fig.away;

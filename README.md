@@ -533,6 +533,48 @@ reach or, with none near, marks what can be touched and holds the train
 Jumping is still there for anyone who means it: the slashes at the top, the
 number keys and the list in the menu go straight to a stop.
 
+**On a phone a tap on the picture never turns the page.** It is a hand on the
+set: the nearest thing that glints (within about a thumb and a half) answers
+and shows its fact, or, with nothing near, what can be touched is marked and
+the train waits. It never sends the train on, so reaching for something cannot
+skip a stop. The page is turned by the **page tab**: a cardboard tab standing
+in from the right edge with a hole punched through it for a thumb (`.jy-flip`,
+`flip()` in `journey.js`). Its corner lifts every few seconds so it reads as
+something that turns; a press turns one page (and only one), and after a
+stop's last page it says "Next stop" and goes on. A flick up or down still
+turns pages too. With a mouse, the right and left of the picture still turn
+the page as before.
+
+**The foot of a stop** (`foot()` in `journey.js`, `.jy-bar` in
+`journey.css`). Aboard at a stop there is one die-cut cardboard button, Get
+out. Out of the train there are two: the page's **activity** and **Get back
+on** (back aboard and the ride carries on by itself; driving is in the menu,
+Drive the train). Nothing else stands at the foot: making a stop of your own
+is in the menu (Make your own stop), and its surface opens at the foot with a
+Done to put it away.
+
+**Every page has an activity** (`ACTIVITY` in `journey.js`): the one thing on
+it made to be played with, named on the button and marked on the set with a
+larger gold light and its name. Pressed, the figure goes over to it and has a
+proper go, three moves running into one another (its own signature, a jump at
+it, a kick), the piece answering every hit and the last throwing the page's
+notes into the air (`play()` and `chain()` in `walker.js`, `st.play` in
+`rails.js`); the caption gives its fact.
+
+| Stop | Page 1 | Page 2 | Page 3 |
+| --- | --- | --- | --- |
+| Departure | Drop the signal | Flip the departures | Run the belt |
+| Volume | Raise the sun | Launch the balloon | Ride the cable car |
+| Biggest day | Spin the wheel | Ring the bell | Light the stars |
+| Main street | Knock at the shop | Shop a stall | Light the lamps |
+| Airfield | Climb the tower | Spin the globe | Turn the radar |
+| The works | Throw the cogs | Spin the reels | Run the robot arm |
+| Peak hour | Wind the clock | Tip the dominoes | Light the office |
+| Terminus | Stack the coins | Run the mint | Shake a tree |
+
+(A page swapped for another by the year's figures takes the first piece on its
+list that is on it.)
+
 **Each stop performs.** A stop is not a still pop-up: while the train stands
 at it, it plays a short act of its own, timed from the cut to its shot
 (`act`, `on`, `climb` and the `after` of a hinge in `rails.js`; the clock is
@@ -609,11 +651,11 @@ composed shot while a fact is read, so the words always have their room, and
 the page holds at least 3.6 s longer after one.
 
 **Getting out of the train** (`getOut()` / `swap()` in `journey.js`, the figure
-in `walker.js`, its cast in `cast.js`). At a stop one round button stands on the
-row of the slashes beside the menu: a little figure while you ride, a train
-while you are out. Pressed at a stop, a paper figure climbs down from the cab
-and the lens follows it; pressed again, it walks back, gets in and drives (key
-G gets out and back in without driving). Out there:
+in `walker.js`, its cast in `cast.js`). At a stop the Get out button at the
+foot (or the menu) sends a paper figure down from the cab and the lens follows
+it; Get back on walks it back and it gets in, and the ride goes on (Drive the
+train, in the menu, puts it at the controls; key G gets out and back in).
+Out there:
 
 - a tap on the ground walks there (twice runs); on a computer W A S D or the
   arrows walk, Shift runs, the space bar jumps and E goes to whatever is
@@ -641,7 +683,7 @@ preview another). Each has its own walk, gear, idle habits and signature:
 | Rocket | Helmet and goggles, a jetpack | Bounces and hovers on a puff of flame; stretches | Lunges on the jet |
 | Operator | Hard hat with a lamp, vest, a cog on its back, clipboard and wrench | Ticks the list and taps its hat; checks its watch | Three taps of the wrench |
 
-**Driving.** Back in by the train button, the figure is at the controls: hold
+**Driving.** Drive the train (in the menu, while out): the figure is at the controls: hold
 ↑ (W, or the space bar; on a phone, hold anywhere) to open the regulator, let
 go and the train draws up. Ten seconds at a stop with no hand on it and the
 ride takes itself back over.
