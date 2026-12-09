@@ -758,8 +758,9 @@ class Walker {
    * The page's activity (journey.js `ACTIVITY`): it goes up to the one thing on the page made to be played with and
    * has a proper go at it, three moves running into one another (its own signature first, a jump at it, a kick to
    * finish), and the thing answers every hit; the last throws the page's notes up into the air.
+   * (Not `play`: that name is the climb in and out, `play(dt)` below, which a second method of the same name replaced.)
    */
-  play(c, B) {
+  playAt(c, B) {
     if (!this.use(c, B)) return false;
     const A = this.act, sig = this.cast && this.cast.sig;
     const first = sig ? 'sig' : 'push';

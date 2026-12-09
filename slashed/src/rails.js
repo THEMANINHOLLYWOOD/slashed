@@ -3238,7 +3238,7 @@ export const rails = {
     // `play`); aboard, the thing answers by itself and throws its notes up.
     if (st.play != null) {
       const B = st.books[clamp(st.pgAt, 0, st.n - 1)], c = K.touches.find((q) => q.si === B.i && q.pg === B.page && q.key === st.play);
-      if (!(c && st.fig && st.fig.mode === 'out' && st.fig.play && st.fig.play(c, B)) && c) { c.t = 0; if (!K.reduced) B.burst = { at: c.at, t: 0 }; }
+      if (!(c && st.fig && st.fig.mode === 'out' && st.fig.playAt && st.fig.playAt(c, B)) && c) { c.t = 0; if (!K.reduced) B.burst = { at: c.at, t: 0 }; }
       st.play = null;
     }
     for (let i = 0; i < st.n; i++) { const B = st.books[i]; if (B.burst && (B.burst.t += dt) > 1.7) B.burst = null; turnBook(st, i, dt, x); }
