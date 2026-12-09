@@ -31,6 +31,16 @@ tracked.)
 The server listens on all interfaces, so a phone on the same Wi-Fi can open
 `http://<this-mac's-ip>:4173`.
 
+## Deploy
+
+A push to `main` on GitHub deploys the site: the Vercel project `slashed` is
+connected to this repository, with its Root Directory set to `slashed/` (so
+`slashed/vercel.json` and `slashed/api/` are what Vercel sees). It goes live on
+https://slashed-tau.vercel.app and https://slashed.inchipala.com about a minute
+later. Vercel reports each deploy back as a commit status, so
+`gh api repos/THEMANINHOLLYWOOD/slashed/commits/<sha>/status` says when it is
+up (or why it failed). This repository is public: never commit a key.
+
 ## Using it
 
 - **The pack.** Draw a quick line across it with a finger or the cursor. It is
