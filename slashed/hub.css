@@ -86,7 +86,12 @@
   -webkit-mask-image: radial-gradient(closest-side, #000 80%, transparent 100%);
   mask-image: radial-gradient(closest-side, #000 80%, transparent 100%);
 }
-#stage.in-hub { position: absolute; inset: 0; width: 100%; height: 100%; z-index: auto; opacity: 1; transition: none; }
+/* Set into a box it comes up over it, once it has drawn there (hubring.js `lit`): a breath of light out of the box's
+   own dark, on the page's clock. Back in a box it left a picture in, it is there at once (`snap`). */
+#stage.in-hub { position: absolute; inset: 0; width: 100%; height: 100%; z-index: auto; opacity: 0; transform: scale(.965); transition: none; }
+#stage.in-hub.lit { opacity: 1; transform: none; transition: opacity .6s var(--ease), transform 1.2s var(--ease); }
+#stage.in-hub.lit.snap { transition: none; }
+@media (prefers-reduced-motion: reduce) { #stage.in-hub { transform: none; } #stage.in-hub.lit { transition: opacity .3s linear; } }
 body.no-3d .ring-art { display: none; }
 body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
 .hero-art {

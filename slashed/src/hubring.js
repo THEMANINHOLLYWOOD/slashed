@@ -9,6 +9,15 @@
 // case): the live frame and the picture are the same, and the box simply comes alive again. A shelf seen for the
 // first time arrives instead, its arc turning into place out of the dark, and keeps the stage until it has.
 //
+// Nothing half made is ever seen in a box. The wreath is never brought up out of the dark there (its first frames
+// were a grey ghost of itself, an outline, while the light came up): it is lit from its very first frame, and it
+// makes its own entrance. It comes in at the end of its round (ENTRY), with its two halves gone up into the top and
+// the card alone: the card is knocked round, the halves race out from the top both ways and meet under it, and a
+// ring of light goes out; from there it goes round as ever. And a box the canvas goes into fresh shows it only once two frames have been drawn at the
+// box's own size (the first, where the cinematic pass is made again at a new size, can stall): then the canvas comes
+// up over the box on the page's own clock (`lit`, hub.css), so a slow frame can never be what is seen. A box it comes
+// back to shows it at once: the picture it left there is that very frame.
+//
 // A shelf answers a hand the way the reel's last screen does: drag or swipe runs along it, a tap on a case to one
 // side brings it to the middle, a tap on the middle one opens it (what that does is the page's: hub.js `shelves`).
 // The arrow keys and Enter do the same. It never stands still: it goes round for ever, slowing as each case passes
@@ -39,6 +48,7 @@ const SPIN = 0.5;      // a shelf left alone turns this many cases a second at i
 const IDLE = 2.4;      // …and starts again this long after a hand was last on it
 const ARRIVE = 2.8;    // a shelf seen for the first time keeps the stage this long while its arc turns into place
 const STAY = 0.6;      // any box keeps it at least this long: scrolling past does not make the canvas jump about
+const ENTRY = 7.2;     // where in its round the wreath comes in: the card alone, just before the hit (wreath.js)
 
 export class HubRing {
   /** `shelves()`: what the page says its shelves are now (hub.js), [{ el, items, year, at, onCentre, onOpen }]. */
@@ -234,19 +244,24 @@ export class HubRing {
     this.want = null;
     to.at = performance.now();
     to.clock = 0;
+    const back = to.mem != null;
+    this.drawn = 0;
+    S.canvas.classList.toggle('lit', back);
+    S.canvas.classList.toggle('snap', back);                 // (no fade: it is the picture that was there)
     to.el.appendChild(S.canvas);
     S.canvas.classList.add('in-hub');
     this.fit(false);
-    const back = to.mem != null;
     to.arriving = !back && to.kind === 'shelf' && !this.reduced;
     S.pending = to.kind === 'ring'
       ? { name: 'wreath', params: { frame: RING } }
       : { name: 'cases', params: { year: to.spec.year, items: to.spec.items, at: back ? to.mem.at : to.spec.at || 0, pos: back ? to.mem.pos : null, frame: SHELF, back: back || this.reduced, loop: true, hold: !!to.spec.hold } };
     S.cut();
     S.arriveT = null; S.push = 0;
-    if (to.kind === 'ring') { if (this.reduced) S.state.tau = 0; else if (back) S.el = to.mem.el; }
-    if (back) { S.fade = 1; S.look.fade = 1; }                // the picture it left is this very frame
-    else { S.fade = 0; S.look.fade = 0; }                    // coming up out of the dark
+    if (to.kind === 'ring') { if (this.reduced) S.state.tau = 0; else S.el = back ? to.mem.el : ENTRY; }
+    // The picture it left is this very frame; the wreath is lit from its first frame; a shelf seen for the first time
+    // comes up out of the dark as its arc turns in.
+    if (back || to.kind === 'ring') { S.fade = 1; S.look.fade = 1; }
+    else { S.fade = 0; S.look.fade = 0; }
     to.fresh = false;
     S.inputOn = this.input();
     // Its first frame now, in the same task, so the box never shows a frame of the box before it (or a blank one).
@@ -345,6 +360,7 @@ export class HubRing {
       this.auto(cur, dt);
       S.update(dt);
       drew = true;
+      if (++this.drawn === 2) S.canvas.classList.add('lit');   // drawn at its size, and running: it comes up
       if (cur.arriving && performance.now() - cur.at > ARRIVE * 1000) cur.arriving = false;
     }
     const next = this.choose(performance.now());
@@ -360,7 +376,7 @@ export class HubRing {
     this.on = false; this.held = false;
     this.want = this.hover = this.press = null;
     this.cur = null;
-    S.canvas.classList.remove('in-hub');
+    S.canvas.classList.remove('in-hub', 'lit', 'snap');
     this.home.insertBefore(S.canvas, this.next);
     S.giveBack();
     S.dark();
