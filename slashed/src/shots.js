@@ -558,6 +558,7 @@ const tower = {
 // slide within their own plane (in, up, or back).
 
 const ROW = { pitch: 0.5, back: 1.35 };
+const RISE = 0.3;                                                    // how far the picked month stands up out of the row
 const UNPAID = [7, 1, 9, 4, 11, 2, 6, 0, 10, 3, 5, 8];        // which months go missing first
 
 const months = {
@@ -585,8 +586,13 @@ const months = {
     st.B = B; B.mesh.visible = true; B.mesh.count = 12; B.lit.visible = false;
     S.floorAt(-0.5);
     S.light({ from: [-9, 10, 6], at: [0.3, 0.1, 0], angle: 22, power: 1000, haze: 0.7, rim: 1.4, rimFrom: [8, -1, -6], fill: 0.2 });
-    // The tall box only matters on wide screens: it keeps the row in the top third, clear of the words.
-    S.shoot({ at: [0, 0, 0], az: -66, el: 8, box: [2.9, 4.6], shift: [0, 0.56] }, { at: [0, 0, 0], az: -54, el: 12, box: [3.6, 5.3], shift: [0, 0.6] }, 9, ease.out);
+    // The tall box only matters on wide screens: it keeps the row in the top third, clear of the words. The band holds
+    // the row, from the floor to the top of a card that has risen all the way (RISE, with the spring's overshoot), in
+    // the room between the slashes along the top and the words: a picked month never reaches the bar.
+    // (The foot is taken lower than the floor: January stands nearest the lens, so its foot is lower on screen than
+    // the floor under the middle of the row, where the band is measured.)
+    const band = [-0.9, 0.5 + RISE * 1.15];
+    S.shoot({ at: [0, 0, 0], az: -66, el: 8, box: [2.9, 4.6], shift: [0, 0.56], band }, { at: [0, 0, 0], az: -54, el: 12, box: [3.6, 5.3], shift: [0, 0.6], band }, 9, ease.out);
     st.q = new THREE.Quaternion().setFromAxisAngle(AY, -Math.PI / 2);   // standing, face toward the lens side
   },
   update(S, dt, el) {
@@ -594,16 +600,23 @@ const months = {
     const hot = st.live ? overSheets(S, st.q, 12, st.rest, 1, null, st.lift) : -1;   // card i is month i; picked from where it stands, not where it has risen to
     if (hot !== st.hot) { st.hot = hot; S.emit('probe', hot < 0 ? null : { month: hot }); }   // story.js says what it is, and what a tap does
     if (st.hop) { st.hop.t += dt; if (st.hop.t > 2.2) st.hop = null; }
+    // The slashes along the top are a ceiling: the band (setup) leaves room for a full rise, and where a window is
+    // too short for that, a card rises only as far as the bar allows (its top 10 px under it, the spring's overshoot
+    // included). Not in Spatial, which has no bar, nor in a frame lent to a film.
+    const bar = S.lee && !S.lent && !S.spatial ? (Math.max(S.lee.top * S.h_, S.chrome.top) + 10) / S.h_ : -1;
     st.slots.forEach((c, m) => {
       // The picked month stands tall; a touched one starts to rise; a pick sends a hop down the row.
-      let want = m === st.pick ? 0.4 : m === hot ? 0.2 : 0;
+      let want = m === st.pick ? RISE : m === hot ? RISE / 2 : 0;
       if (st.hop) {
         const d = Math.abs(m - st.hop.m) - st.hop.t * 9;
-        if (d < 0 && d > -3 && m !== st.pick) want += 0.22 * Math.sin((-d / 3) * Math.PI);
+        if (d < 0 && d > -3 && m !== st.pick) want += RISE * 0.55 * Math.sin((-d / 3) * Math.PI);
       }
+      const room = bar < 0 ? RISE : Math.max(0, S.heightAt(bar, c.x, st.z ? st.z[m] : 0) - 0.5);
+      want = Math.min(want, RISE, room / 1.15);
       st.v[m] += (want - st.lift[m]) * 130 * dt;
       st.v[m] *= Math.exp(-13 * dt);
       st.lift[m] += st.v[m] * dt;
+      if (st.lift[m] > room) { st.lift[m] = room; st.v[m] = Math.min(st.v[m], 0); }
       const a = ease.outQuint(span(el, 0.25 + m * 0.075, 0.9));     // sliding in from the left, one month at a time
       const back = c.on || m === st.pick ? 0 : ROW.back;
       st.z = st.z || new Float32Array(12);
