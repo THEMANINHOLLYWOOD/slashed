@@ -321,7 +321,7 @@ export class Together {
 
   /** Start a party here. Already in one: nothing. */
   start(w = this.cb.where()) {
-    if (this.on) return;
+    if (this.on || this.off) return;
     this.begin();
     this.w = okW(w);
     this.seq = 0;
@@ -356,7 +356,7 @@ export class Together {
    * the link was for, where this device goes once in.
    */
   async join(name, { prefixes = null, w = '' } = {}) {
-    if (!okName(name)) return false;
+    if (!okName(name) || this.off) return false;
     if (this.on && this.s && this.s.name === name) return true;
     if (this.on) this.leave(true);
     this.begin();
@@ -1197,7 +1197,7 @@ export class Together {
 
   /** A view's menu with the Party section at its head (not in one: a way to start one, among what can be done here). */
   wrap(model) {
-    if (!model) return model;
+    if (!model || this.off) return model;        // (`off`: someone's own year is on screen, main.js; nothing of it leaves the device)
     if (!this.on) return { ...model, actions: [...(model.actions || []), { label: 'Party', hint: 'Bring people here', fn: () => { this.start(); this.invite(); } }] };
     return { ...model, party: this.section() };
   }

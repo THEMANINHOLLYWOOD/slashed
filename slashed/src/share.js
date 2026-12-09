@@ -478,9 +478,11 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
   const rg = !ch && !party && !pic && ring && ring.stage ? { L: null } : null;
   const formats = pic ? PIC_FORMATS : loop || ch || rg ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
   const stem = `slashed-${facts.year}-${pic ? pic.id : party ? 'party' : ch ? ch.spec.id : facts.type}`;
+  // (Someone's own year, own.js, was not on Slash: it is their year, Slashed.)
+  const whose = Y && Y.own ? `My ${facts.year}, Slashed` : `My ${facts.year} on Slash`;
   const caption = pic ? pic.caption : party ? `${SLASHED} ${party.head} #Slashed${facts.year}` : ch
-    ? ch.spec.caption || `${ch.spec.kicker}: ${ch.spec.big}. My ${facts.year} on Slash. #Slashed${facts.year}`
-    : `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}`;
+    ? ch.spec.caption || `${ch.spec.kicker}: ${ch.spec.big}. ${whose}. #Slashed${facts.year}`
+    : `${whose}: ${facts.name}. #Slashed${facts.year}`;
   const site = shareLink({ party: !!party, chapter: pic ? pic.chapter : ch ? ch.spec.link || ch.spec.id : null, type: pic ? null : facts.type });
   const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   // The chapter's piece: one player for its stills and its loop.

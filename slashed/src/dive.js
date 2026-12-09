@@ -57,10 +57,11 @@ const BOOKS = {
           id: m, name: MONTHS_LONG[m], value: usdShort(v), bar: v / max,
           sub: M.delta != null ? `${signed(M.delta)} on ${MONTHS_LONG[(m + 11) % 12]}` : null,
           tag: m === Y.peakMonth ? 'Peak' : null,
+          // (Someone's own file can have a month with nothing in it, and no cards at all.)
           facts: [
-            { k: 'Biggest day', v: usdShort(M.biggestDay.amount), s: M.biggestDay.label },
-            { k: 'Top vendor', v: top.short || top.name, s: usdShort(top.amount) },
-            { k: 'Cards issued', v: num(M.cards) },
+            ...(v > 0 ? [{ k: 'Biggest day', v: usdShort(M.biggestDay.amount), s: M.biggestDay.label }] : []),
+            ...(top ? [{ k: 'Top vendor', v: top.short || top.name, s: usdShort(top.amount) }] : []),
+            ...(M.cards != null ? [{ k: 'Cards issued', v: num(M.cards) }] : []),
             { k: 'Share of the year', v: pct(v / Y.spend, 1) },
           ],
           spark: {
@@ -83,7 +84,7 @@ const BOOKS = {
       sum: [
         { k: 'Biggest day', v: usdShort(Y.spike.amount), s: Y.spike.label },
         { k: 'Ordinary day', v: usdShort(median) },
-        { k: 'Biggest charge', v: usd(Y.charge) },
+        ...(Y.charge ? [{ k: 'Biggest charge', v: usd(Y.charge) }] : []),
         { k: 'Days with spend', v: num(days.length) },
       ],
       rows: top.map((i, k) => ({
@@ -127,7 +128,7 @@ const BOOKS = {
         { k: 'Vendors paid', v: num(Y.uniqueMerchants) },
         { k: 'Software', v: plural(Y.software, 'subscription', 'subscriptions') },
         { k: 'Most loyal', v: Y.loyal.short || Y.loyal.name, s: `Paid in ${Y.loyal.months} of 12 months` },
-        { k: 'Top five', v: pct(five), s: 'Of all card spend' },
+        { k: 'Top five', v: pct(five), s: Y.own ? 'Of all spend' : 'Of all card spend' },
       ],
       rows: Y.merchants.map((m) => ({
         id: m.id, name: m.name, mark: m, value: usdShort(m.amount), bar: m.amount / max,
@@ -192,13 +193,13 @@ const BOOKS = {
         id: p.id, name: p.name, value: usdShort(p.amount), bar: p.amount / max, tag: p.isNew ? 'New' : null,
         sub: `${p.city} · ${plural(p.payments, 'payment', 'payments')}`,
         facts: [
-          { k: `Paid in ${p.cur}`, v: local(p) },
+          ...(p.local != null ? [{ k: `Paid in ${p.cur}`, v: local(p) }] : []),
           { k: 'Biggest payment', v: usd(p.biggest.amount), s: p.biggest.label },
           { k: 'First payment', v: p.first.label },
           { k: 'Average payment', v: usd(p.ticket) },
           { k: 'Time difference', v: tzFmt(p.tz) },
-          ...(p.asleep > 0 ? [{ k: `Paid while ${Y.hq.city} slept`, v: pct(p.asleep) }] : []),
-          { k: 'From HQ', v: `${num(p.miles)} mi`, s: `About ${p.flight} h by air` },
+          ...(p.asleep > 0 ? [{ k: Y.own ? 'Paid while you slept' : `Paid while ${Y.hq.city} slept`, v: pct(p.asleep) }] : []),
+          { k: Y.own ? 'From home' : 'From HQ', v: `${num(p.miles)} mi`, s: `About ${p.flight} h by air` },
           { k: 'Mostly', v: p.catLabel },
           { k: 'Vendors there', v: num(p.vendors) },
           { k: 'Of the money abroad', v: pct(p.share) },
@@ -247,6 +248,7 @@ const BOOKS = {
   },
 
   standing(c, Y) {
+    if (!Y.rank) return null;                                  // (someone's own file: no ranking to show)
     const NAMES = { volume: 'Volume', spike: 'Biggest day', issued: 'Cards issued', map: 'Countries', agents: 'Agents', hours: 'Time on Slash', streak: 'Streak', returned: 'Cashback' };
     const rows = Object.keys(NAMES).filter((k) => Y.ranks[k]).map((k) => {
       const [all, mine] = Y.ranks[k];

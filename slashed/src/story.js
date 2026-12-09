@@ -104,7 +104,13 @@ const KEEP = 'tap to keep it', AGAIN = 'tap again for the year';
 const hint = (text, d = 3400) =>
   `<p class="hint"><span class="h-do r" style="--d:${d}">${esc(text)}</span><button class="h-back" data-act="back">Back to the year</button></p>`;
 /** Which calendar the chapter's figures are from: the whole of it, January 1 to December 31. */
-const yearLine = (Y, d = 260) => `<p class="yr r" style="--d:${d}">${Y.year} · Jan 1 – Dec 31</p>`;
+const yearLine = (Y, d = 260) => `<p class="yr r" style="--d:${d}">${Y.own ? ownLine(Y) : `${Y.year} · Jan 1 – Dec 31`}</p>`;
+/** Someone's own year, as short as the demo's line: "Your data · 2025", or the months it covers ("· Mar – May"). */
+const ownLine = (Y) => {
+  const [a, b] = String(Y.span || '').replace(/ \d+/g, '').split(' – ');
+  const months = !a || (a === 'Jan' && b === 'Dec') ? '' : a === b || !b ? ` · ${a}` : ` · ${a} – ${b}`;
+  return esc(`Your data · ${Y.year}${months}`);
+};
 /** Whether two things a hand can touch are the same one (a month, a day, an hour, a part, a card). */
 const sameThing = (a, b) => !!a && !!b && ['month', 'day', 'idx', 'part', 'card'].some((k) => a[k] != null && a[k] === b[k]);
 /** The clock's figure as it counts round the dial: the hour, with am / pm written beside it as it goes. */
@@ -191,9 +197,9 @@ function vendorsMonth(Y, M, c) {
   return `
     <p class="eyebrow">${esc(M.name)} ${Y.year} · top vendors</p>
     <div class="fitbox"><span class="mega" data-fit data-max="27" data-final="${esc(big)}">${digitize(big)}</span></div>
-    <p class="line">${esc(nm(top[0]))} led ${esc(M.name)}. ${usdShort(top[0].amount)}.</p>
-    ${ranks(top.map((m) => ({ name: nm(m), logo: m.logo, amount: m.amount, k: m.amount / top[0].amount, lit: !!lead && nm(m) === lead.name })))}
-    <p class="note"><span>Biggest day: ${esc(M.biggestDay.label)}, ${usdShort(M.biggestDay.amount)}.</span> <span>${num(M.cards)} cards issued.</span></p>`;
+    <p class="line">${top.length ? `${esc(nm(top[0]))} led ${esc(M.name)}. ${usdShort(top[0].amount)}.` : `Nothing paid in ${esc(M.name)}.`}</p>
+    ${top.length ? ranks(top.map((m) => ({ name: nm(m), logo: m.logo, amount: m.amount, k: m.amount / top[0].amount, lit: !!lead && nm(m) === lead.name }))) : ''}
+    <p class="note">${M.spend > 0 ? `<span>Biggest day: ${esc(M.biggestDay.label)}, ${usdShort(M.biggestDay.amount)}.</span>` : ''}${M.cards != null ? ` <span>${num(M.cards)} cards issued.</span>` : ''}</p>`;
 }
 
 /** One line of a letter: the words (which the ink sweeps across) and the point of the pen. */
@@ -236,13 +242,20 @@ const SEALED = { first: 5.2, step: 2.9 };
 
 /** What came back, a part at a time, then the whole of it. The words leave a little after the last. */
 function returnedBeats(c, Y) {
+  // Someone's own file has what it has: cashback, interest, or both (own.js), and its spend is all spend, not card spend.
+  const own = Y.own ? (Y.cashback && Y.yield ? [
+    { kicker: 'Cashback', count: { to: Y.cashback, fmt: usd }, line: `On ${usdShort(Y.spend)} of spend.`, cue: 1 },
+    { kicker: 'Interest', count: { to: Y.yield, fmt: usd }, line: 'Just for sitting there.', cue: 1 },
+  ] : Y.cashback ? [
+    { kicker: 'On every dollar', big: pct(Y.cashback / Math.max(1, Y.spend), 1), line: `Back on ${usdShort(Y.spend)} of spend.`, cue: 1 },
+  ] : []) : null;
   return [
-    ...(Y.yield ? [
+    ...(own || (Y.yield ? [
       { kicker: 'Cashback', count: { to: Y.cashback, fmt: usd }, line: `On ${usdShort(Y.spend)} of card spend.`, cue: 1 },
       { kicker: 'Treasury yield', count: { to: Y.yield, fmt: usd }, line: 'Just for sitting there.', cue: 1 },
     ] : [
       { kicker: 'On every dollar', big: pct(Y.cashback / Math.max(1, Y.spend), 1), line: `Back on ${usdShort(Y.spend)} of card spend.`, cue: 1 },
-    ]),
+    ])),
     // (The words stay until they have been read, `dwell`, and leave then; the lens goes in on the wordmark a little
     // before, and not before: it is told from here, on the words' own clock, so a hand that holds the reel still
     // never has the card come up behind the figure.)
@@ -370,7 +383,7 @@ const VIEW = {
     landAt: 5.5, mood: 0.07,
     html: (c, Y) => `
       <div class="tl">${kicker(c)}${yearLine(Y)}${figure(c, 'data-fit data-max="46"')}</div>
-      <div class="bl narrow"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('Every card you issued, January at the foot. Tap one to keep it.', 600)}</div>`,
+      <div class="bl narrow"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint(Y.own ? 'Every card in your file, January at the foot. Tap one to keep it.' : 'Every card you issued, January at the foot. Tap one to keep it.', 600)}</div>`,
     probe(d, c, Y, kept) { const k = cardOf(Y, d); return { label: `Card ${num(k.nth)} · ${MONTHS[k.m]} ${Y.year}`, hint: kept ? AGAIN : KEEP }; },
     enter: (el, ctx, c) => ctx.follow(el.querySelector('[data-count]'), c.value, c.fmt, { dur: 5200, delay: 1900 }),
     // The tower opens at the month that issued the most, then at its foot, where the year's first card is.
@@ -399,7 +412,7 @@ const VIEW = {
 
   // 04 — a ranked column under a row of months. Pick a month and the column becomes that month.
   vendors: {
-    shot: (c, Y) => ['months', { months: Y.loyal.months >= 6 ? Y.loyal.months : Y.top5[0].months, year: Y.year }], beatAt: 3.4, gap: 2.6, mood: 0.07,
+    shot: (c, Y) => ['months', { months: Y.loyal && Y.loyal.months >= 6 ? Y.loyal.months : Y.top5[0].months, year: Y.year }], beatAt: 3.4, gap: 2.6, mood: 0.07,
     // The reel picks the two biggest months itself (a column of five takes a little longer to read), then the year.
     beats(c, Y) {
       const by = Y.spendM.map((_, i) => i).sort((a, b) => Y.spendM[b] - Y.spendM[a]);
@@ -544,7 +557,7 @@ const VIEW = {
       const far = (name) => (el) => el.querySelectorAll('.far li').forEach((li) => li.classList.toggle('on', li.dataset.name === name));
       return [
         ...Y.countries.slice(0, 3).map((p) => ({
-          kicker: p.city === (p.short || p.name) ? p.city : `${p.city}, ${p.short || p.name}`, count: { to: p.miles, fmt: num }, line: `Miles from HQ in ${Y.hq.city}.`, cue: p.short || p.name, place: p.short || p.name, run: far(p.short || p.name),
+          kicker: p.city === (p.short || p.name) ? p.city : `${p.city}, ${p.short || p.name}`, count: { to: p.miles, fmt: num }, line: Y.own ? 'Miles from home.' : `Miles from HQ in ${Y.hq.city}.`, cue: p.short || p.name, place: p.short || p.name, run: far(p.short || p.name),
         })),
         { ...yearBeat(c), place: null, run: far(null) },
       ];
@@ -570,8 +583,8 @@ const VIEW = {
       if (!d) return ui.say(el, ui.base(c));
       const P = d.place, where = P.city === (P.short || P.name) ? P.city : `${P.city}, ${P.short || P.name}`;
       // From the deep dive the figure is what went there; from a hand on the globe, how far it is.
-      if (d.dive && P.amount != null) return ui.say(el, { kicker: where, count: { to: P.amount, fmt: usdShort }, line: `${num(P.payments)} payments, ${num(P.miles)} miles from HQ.` });
-      ui.say(el, { kicker: where, count: { to: P.miles, fmt: num }, line: `${num(P.miles)} miles from HQ in ${Y.hq.city}.` });
+      if (d.dive && P.amount != null) return ui.say(el, { kicker: where, count: { to: P.amount, fmt: usdShort }, line: `${num(P.payments)} payments, ${num(P.miles)} miles from ${Y.own ? 'home' : 'HQ'}.` });
+      ui.say(el, { kicker: where, count: { to: P.miles, fmt: num }, line: Y.own ? `${num(P.miles)} miles from home.` : `${num(P.miles)} miles from HQ in ${Y.hq.city}.` });
     },
   },
 
@@ -746,8 +759,8 @@ const VIEW = {
       if (!d || d.face == null) return;
       const faces = [
         { kicker: c.kicker, to: Y.returned, line: c.line },
-        { kicker: 'Cashback', to: Y.cashback, line: `${usd(Y.cashback)} in cashback, on ${usdShort(Y.spend)} of card spend.` },
-        ...(Y.yield ? [{ kicker: 'Treasury yield', to: Y.yield, line: `${usd(Y.yield)} in yield, just for sitting there.` }] : []),
+        ...(Y.cashback ? [{ kicker: 'Cashback', to: Y.cashback, line: `${usd(Y.cashback)} in cashback, on ${usdShort(Y.spend)} of ${Y.own ? '' : 'card '}spend.` }] : []),
+        ...(Y.yield ? [{ kicker: Y.own ? 'Interest' : 'Treasury yield', to: Y.yield, line: `${usd(Y.yield)} in ${Y.own ? 'interest' : 'yield'}, just for sitting there.` }] : []),
       ];
       const f = faces[d.face % faces.length];
       ui.say(el, { kicker: f.kicker, count: { to: f.to, fmt: usd }, line: f.line });
@@ -1546,7 +1559,7 @@ export class Story {
       `<article class="slide s-${c.id}${c.setup ? ' has-setup' : ''}" data-i="${i}" aria-hidden="true">${setup(c)}${VIEW[c.id].html(c, Y)}</article>`).join('') + `
       <article class="slide s-index" aria-hidden="true">
         <div class="idx">
-          <p class="eyebrow">Slashed ${Y.year}</p>
+          <p class="eyebrow">${Y.own ? `Your data · ${Y.year}` : `Slashed ${Y.year}`}</p>
           ${chapterCards(this.list)}
           <div class="pick">
             <p class="eyebrow pk-k"></p>
@@ -1555,9 +1568,9 @@ export class Story {
             <p class="pk-cue">Swipe. Tap a card to open it.</p>
           </div>
           <div class="actions">
-            <button class="link gold" data-act="party">Party</button>
-            <button class="link" data-act="journey">Story</button>
-            <button class="link" data-act="share">Share</button>
+            ${this.cb.onParty ? '<button class="link gold" data-act="party">Party</button>' : ''}
+            ${this.cb.onStory ? '<button class="link" data-act="journey">Story</button>' : ''}
+            <button class="link${this.cb.onParty ? '' : ' gold'}" data-act="share">Share</button>
             <button class="link" data-act="explore">Overview</button>
           </div>
         </div>

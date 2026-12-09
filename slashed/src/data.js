@@ -6,7 +6,8 @@
 // merchants → spend). A value that does not exist is `null`, and the slide (or
 // the line) that reads it drops out — see `chapters.js`.
 //
-// To wire up real data, replace `build()` and keep the returned shape.
+// To wire up real data, replace `build()` and keep the returned shape. Someone's own file is read into the same
+// shape by own.js (`yearOf`), with `own: true` and nulls for what only Slash knows.
 
 export const YEARS = [2026, 2025, 2024];
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -441,7 +442,7 @@ function build(year) {
 }
 
 /** How strongly a business is each type. A score of 1 means "meets the bar for this type". */
-function typeScores(f) {
+export function typeScores(f) {
   return {
     globetrotter: (f.countries / 8 + f.crossBorder / 0.2) / 2,
     admachine: f.ads / 0.55,
@@ -451,7 +452,7 @@ function typeScores(f) {
     operator: (f.agents / 1500 + f.automation / 0.6) / 2,
   };
 }
-const bestType = (s) => TYPE_IDS.reduce((a, b) => (s[b] > s[a] ? b : a));
+export const bestType = (s) => TYPE_IDS.reduce((a, b) => (s[b] > s[a] ? b : a));
 
 // ---------------------------------------------------------------- twins
 //

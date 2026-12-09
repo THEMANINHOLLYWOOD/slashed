@@ -73,6 +73,8 @@ const fact = (f) => (f && typeof f === 'object' ? `${plain(f.k)} ${plain(f.v)}${
 
 /** Everything the page says about one year, in words, for the model to answer from. */
 export function contextOf(Y) {
+  // Someone's own year (own.js) never leaves the device: there is no context of it to send.
+  if (Y && Y.own) throw new Error('own data stays on this device');
   const L = [];
   const hq = Y.hq || account.hq;
   L.push(`Business: ${plain(account.business)}, ${plain(Y.vertical || account.vertical)}${hq ? `, headquartered in ${plain(hq.city)}, ${plain(hq.country)}` : ''}.`);
@@ -278,7 +280,7 @@ export class Ask {
 
   /** Open on a year: `{ Y, pause }`, where pause(on) holds the view underneath while it is open. */
   show({ Y, pause = null, acts = null } = {}) {
-    if (!Y) return;
+    if (!Y || Y.own) return;                         // (someone's own year: Ask is off, main.js)
     this.acts = acts;
     if (this.year !== Y.year) {                      // another year: another conversation
       this.Y = Y;

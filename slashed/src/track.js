@@ -24,7 +24,8 @@ import { YEARS, getYear, MONTHS, MONTHS_LONG } from './data.js';
 export const SCALES = ['day', 'week', 'month', 'quarter'];
 export const BY = { day: 'day by day', week: 'week by week', month: 'month by month', quarter: 'quarter by quarter' };
 
-const prevYear = (Y) => (YEARS.includes(Y.year - 1) ? getYear(Y.year - 1) : null);
+// (Someone's own year, own.js, is never set against the demo's.)
+const prevYear = (Y) => (!Y.own && YEARS.includes(Y.year - 1) ? getYear(Y.year - 1) : null);
 const twelve = (f) => Array.from({ length: 12 }, (_, m) => f(m));
 const quarters = (m12) => [0, 1, 2, 3].map((q) => m12[q * 3] + m12[q * 3 + 1] + m12[q * 3 + 2]);
 const tenth = (v) => Math.round(v * 10) / 10;
@@ -53,7 +54,7 @@ const dateOf = (Y, d) => { const t = new Date(Y.year, 0, 1 + d); return { m: t.g
 function spans(Y, scale) {
   const D = daysOf(Y);
   if (scale === 'day') return Array.from({ length: D }, (_, d) => [d, d + 1]);
-  if (scale === 'week') { const n = Y.weeks.length; return Array.from({ length: n }, (_, i) => [i * 7, i < n - 1 ? i * 7 + 7 : D]); }
+  if (scale === 'week') { const n = Y.weeks ? Y.weeks.length : Math.ceil(D / 7); return Array.from({ length: n }, (_, i) => [i * 7, i < n - 1 ? i * 7 + 7 : D]); }
   if (scale === 'quarter') return [0, 1, 2, 3].map((q) => [Y.monthStart[q * 3], monthEnd(Y, q * 3 + 2)]);
   return twelve((m) => [Y.monthStart[m], monthEnd(Y, m)]);
 }
@@ -101,16 +102,19 @@ const KINDS = {
   cards: {
     re: /\bcards?\b|issued|issuing/, title: 'Cards issued', unit: 'count', chapter: 'issued', sums: true, noun: 'cards',
     scales: ['month', 'quarter'], values: monthly((Y) => Y.cardsM), cap: (p) => `cards issued ${p.at}`,
+    has: (Y) => !!Y.cardsM,
   },
   abroad: {
     re: /abroad|international|overseas|cross.?border|foreign|other countries|outside the (us|u\.s\.|states)/, title: 'Spend abroad', unit: 'usd', chapter: 'map', sums: true, noun: 'abroad',
     scales: ['month', 'quarter'], values: monthly(abroadM), cap: (p) => `spent abroad ${p.at}`,
+    has: (Y) => Y.countries.length > 0,
   },
   hours: {
     re: /hours? (in|on) slash|time (in|on) slash|\bhours\b|time spent|logged in|sessions?/, title: 'Hours in Slash', unit: 'hours', chapter: 'hours', sums: true, noun: 'in Slash',
     scales: ['week', 'month', 'quarter'],
     values: (Y, scale) => (scale === 'week' ? Y.weeks.slice() : scale === 'quarter' ? quarters(hoursM(Y)).map(tenth) : hoursM(Y)),
     cap: (p) => `hours in Slash ${p.at}`,
+    has: (Y) => !!Y.weeks,
   },
   bigday: {
     re: /biggest day|best day|busiest day|top day|peak day|largest day/, title: 'Biggest day', unit: 'usd', chapter: 'spike', sums: false, noun: '',
@@ -152,7 +156,7 @@ export function series(Y, id, name = '', scale = 'month') {
       cap: (p) => `paid into ${c.name} ${p.at}`, none: !pc,
     };
   }
-  if (!K) return null;
+  if (!K || (K.has && !K.has(Y))) return null;               // (not in this year: someone's own file has no hours in Slash)
   const sc = nearest(K.scales, scale);
   const values = K.values(Y, sc), periods = periodsOf(Y, sc);
   return {

@@ -85,7 +85,7 @@ const TYPEQ = /\b(my|our|your) type\b|\bwhat type\b|\bpersonality\b|\barchetype\
 
 const argmax = (a) => a.reduce((b, v, i) => (v > a[b] ? i : b), 0);
 const sum = (a) => a.reduce((s, v) => s + v, 0);
-const prevYear = (Y) => (YEARS.includes(Y.year - 1) ? getYear(Y.year - 1) : null);
+const prevYear = (Y) => (!Y.own && YEARS.includes(Y.year - 1) ? getYear(Y.year - 1) : null);   // (never the demo against someone's own year)
 const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const quiet = () => {};
 /** How far an element is moved by what is animating it now (its place in the layout is this much above). */
@@ -224,7 +224,8 @@ export class Lens {
   /** The dock's words become an ask: they evaporate a letter at a time, and the box comes up where they were. */
   open() {
     const Y = this.hub.Y;
-    if (!Y) return;
+    // (Someone's own year, own.js, is never put to the model on the server: the ask stays shut while it is open.)
+    if (!Y || Y.own) return;
     // The keyboard comes up in the same tap (a phone only raises it for a focus made in the tap itself).
     this.input.tabIndex = 0;
     this.input.focus({ preventScroll: true });
@@ -391,7 +392,7 @@ export class Lens {
     if (PANEL.test(low)) return { panel: true };
     const sf = seriesFor(q, Y);
     if (sf) { await new Promise((r) => setTimeout(r, 360)); return { track: { series: sf.id, name: sf.name, against: AGAINST.test(low), scale: sf.scale } }; }
-    if (!this.offline) {
+    if (!this.offline && !Y.own) {
       try {
         if (!this.ctx || this.ctx.year !== Y.year) this.ctx = { year: Y.year, text: contextOf(Y) };
         const msgs = [...this.rec.msgs, { role: 'user', content: q }];

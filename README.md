@@ -1420,3 +1420,52 @@ add up. That includes the vertical and every percentile rank: they are written
 by hand per demo year, not measured. The returned object follows the spec's "data to pull" list; a value
 that does not exist is `null` and its line or chapter drops out. To wire up
 real data, replace `build()` and keep the shape.
+
+## Your own data
+
+Anyone can play their own year: **Use your own data** in the overview's year
+menu (or the reel's slash menu) takes a CSV from any bank or card, an .xlsx, or
+a Slashed summary, shows how it read each column, says which chapters it can
+make and which drop out, and plays the same reel from it. The file is read in
+the browser and sent nowhere; Party, Story and Ask are off while it is on
+screen; it is kept on the device only if they turn that on, and **Forget my
+data** clears it. `src/own.js` reads files and makes the year,
+`src/ownsheet.js` is the sheet, and `assets/own-rules.json` holds the merchant
+and country rules the page and the MCP server share. Try it with
+`docs/sample-transactions.csv`.
+
+The full account, with the security model, the "Slashed summary v1" format and
+what drops out with a thin file, is in `docs/own-data.md`.
+
+### Through an agent
+
+`mcp/slashed_mcp.py` is an MCP server (Python 3 standard library, nothing to
+install) that loads a file you name, lets an agent look at it and tidy it, and
+hands the result to the site. It runs locally over stdio and makes no network
+calls.
+
+Claude Code:
+
+```bash
+claude mcp add slashed -- python3 /abs/path/to/repo/slashed/mcp/slashed_mcp.py
+```
+
+Claude Desktop, in `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "slashed": {
+      "command": "python3",
+      "args": ["/abs/path/to/repo/slashed/mcp/slashed_mcp.py"]
+    }
+  }
+}
+```
+
+Add `"env": { "SLASHED_DATA_DIR": "/path/to/statements" }` to confine it to
+one folder. Its tools: `load_transactions`, `describe`, `set_mapping`, `query`,
+`edit`, `summary`, `save_summary` (a file only you can read, to open with Use
+your own data), `open_reel` (a one-time link served from 127.0.0.1 for 60
+seconds), `reel_link` (a link with the data inside it: not for sharing) and
+`forget`.
