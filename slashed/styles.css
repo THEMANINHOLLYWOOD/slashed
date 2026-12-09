@@ -482,6 +482,8 @@ body.spatial .ghost { display: none; }
 .h-back::before { content: "←"; margin-right: .45em; }
 .h-back:hover { color: var(--ink); }
 .slide.pinned .h-do { opacity: 0 !important; filter: blur(4px); }
+/* The first play of a chapter is watched whole (story.js lock): its "tap one" waits until the stage answers a hand. */
+#story.locked .hint .h-do { opacity: 0 !important; filter: blur(4px); }
 .slide.pinned .h-back { opacity: 1; filter: none; transform: none; pointer-events: auto; }
 .bc .hint, .mid .hint { justify-items: center; }
 #story.no3d .hint .h-do { display: none; }

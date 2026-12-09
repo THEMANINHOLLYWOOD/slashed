@@ -386,6 +386,7 @@ export class CardScene {
     this.caster = new THREE.Raycaster();             // …and in the room's, for anything that walks the scene graph
     this.worldInv = new THREE.Matrix4();             // the room → the set (identity unless Spatial has moved the set)
     this.inputOn = true;
+    this.handsOff = false;                       // the reel's first play of a chapter: nothing on the set answers a hand (story.js lock)
 
     // Spatial state
     this.spatial = false;
@@ -432,6 +433,7 @@ export class CardScene {
         if (p.down) { this.yawT += dx * 1.2; this.pitchT = clamp(this.pitchT - dy * 0.8, -1.2, 1.2); }
         return;
       }
+      if (this.handsOff) { p.on = false; return; }
       if (this.shot && this.shot.move) this.shot.move(this, dx, dy, e);
       if (p.down && this.shot && this.shot.drag) this.shot.drag(this, dx, dy, e);
     };
@@ -442,6 +444,7 @@ export class CardScene {
       p.px = e.clientX; p.py = e.clientY;
       p.down = true; p.on = true; p.vx = p.vy = 0; p.t = performance.now();
       p.touch = e.pointerType === 'touch';
+      if (this.handsOff && !this.spatial) { p.on = false; return; }
       this.updateRay();
       if (!this.spatial && this.shot && this.shot.down) this.shot.down(this, e);
     };
@@ -465,7 +468,7 @@ export class CardScene {
   /** A tap at client coordinates. Returns true when something on stage took it. */
   tapAt(cx, cy) {
     // (In Spatial too: there a drag looks round, and a tap is for the things in front of you.)
-    if (this.flying || !this.shot || !this.shot.tap || this.pending) return false;
+    if (this.flying || this.handsOff || !this.shot || !this.shot.tap || this.pending) return false;
     this.rayAt(cx, cy);
     this.shot.update(this, 0, this.el);          // let the shot see where the tap landed before it answers
     if (this.shot.tap(this)) return true;

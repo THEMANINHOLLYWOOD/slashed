@@ -769,6 +769,11 @@ export class Story {
     this.ghostEl = root.querySelector('.ghost');
     this.ghost = null;                                      // the reel's own touch, while it is showing (see ghostStep)
     this.touch = 0;                                         // seconds the clock still waits after a hand was last on the scene
+    // The first time a chapter plays it plays whole: nothing on stage answers a hand (and nothing a hand does holds
+    // the clock) until its last beat has landed (`free`, tick). Then it is theirs to explore. A chapter seen before,
+    // and one the scrub or the last screen opened, is free from the start. (The slashes, the keys, the line, the menu
+    // and leaving always work.)
+    this.seen = new Set(); this.free = true; this.lastBeatAt = 0;
     tiltCards(this.slidesEl);
     this.bind();
     this.dive = typeof Dive === 'function' ? new Dive(this) : null;   // the deep dive (dive.js)
@@ -798,18 +803,18 @@ export class Story {
       down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
       // Holding still pauses the year, but on the last screen there is no clock to pause: a slow press on a case
       // there is a press on the case, and nothing dims under the finger.
-      if (!this.atIndex) holdTimer = setTimeout(() => { this.paused = true; r.classList.add('held'); }, 260);
+      if (!this.atIndex && this.free) holdTimer = setTimeout(() => { this.paused = true; r.classList.add('held'); }, 260);
     });
     r.addEventListener('pointermove', (e) => {
       if (this.probeEl.classList.contains('on')) this.placeProbe(e.clientX, e.clientY);
       // A cursor resting on the words holds the reel for as long as it is there (tick): reading is not hurried.
-      if (e.pointerType === 'mouse') { const m = this.mouse; m.on = true; m.x = e.clientX; m.y = e.clientY; this.reading = this.onWords(m.x, m.y); }
+      if (e.pointerType === 'mouse') { const m = this.mouse; m.on = true; m.x = e.clientX; m.y = e.clientY; this.reading = this.free && this.onWords(m.x, m.y); }
       if (!down || down.moved) return;
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) {
         // A drag is for the things on stage: keep the chapter where it is meanwhile.
         down.moved = true;
         clearTimeout(holdTimer);
-        this.paused = true;
+        if (this.free) this.paused = true;
       }
     });
     r.addEventListener('pointerup', (e) => {
@@ -827,6 +832,7 @@ export class Story {
         return;
       }
       if (held || dtm > (this.atIndex ? 900 : 420)) return;
+      if (!this.free) return;                                   // the chapter is still playing through: it has the stage
       if (performance.now() - (this.openedAt || 0) < 1200) return;   // the second click of a double click on a case: the chapter it opened stays
       // Something on stage took it. If what it did was open a chapter (a case on the last screen), that chapter starts
       // on its own clock: the hand was on the case, not on it.
@@ -900,6 +906,7 @@ export class Story {
     stage.on('probe', (d) => this.hovered(d));               // only under the hand: the label beside it, the words stay
     stage.on('focus', (d) => this.focus(d));
     stage.on('pin', (d) => this.pinTo(d));                     // a tap kept something (null: let it go)
+    stage.handsOff = !this.free;
     if (!this.active) return;
     if (this.want) { stage.words = this.wantWords || null; stage.go(...this.want); }
     if (this.caption) stage.setCaption(this.caption);
@@ -1027,9 +1034,26 @@ export class Story {
     return false;
   }
 
+  /** Lock the stage to the hand while a chapter plays through for the first time (`on`), or let it go. */
+  lock(on) {
+    this.free = !on;
+    this.root.classList.toggle('locked', on);
+    if (this.stage) this.stage.handsOff = on;
+  }
+
+  /**
+   * Whether the chapter on screen has played through: its last beat has come and had a breath to land (SETTLE), or,
+   * with no beats, its own words and figure are in and have had that breath.
+   */
+  landed() {
+    const SETTLE = 1.2;
+    if (this.beats) return this.beatK >= this.beats.length - 1 && this.elapsed - this.lastBeatAt >= SETTLE;
+    return this.elapsed >= this.lead + this.landGuess(this.i) + SETTLE;
+  }
+
   /** A hand was on the scene: the clock waits `s` seconds from now (each touch renews it). */
   touched(s) {
-    if (!this.active || this.atIndex || this.frozen) return;
+    if (!this.active || this.atIndex || this.frozen || !this.free) return;
     this.touch = Math.max(this.touch, s);
     this.root.classList.add('touching');
   }
@@ -1264,6 +1288,7 @@ export class Story {
     }
     this.said = null;
     const k = ++this.beatK, b = this.beats[k];
+    this.lastBeatAt = this.elapsed;
     this.beatNext = k + 1 < this.beats.length ? this.elapsed + this.step(this.i, k) : Infinity;   // (when these have been read)
     const words = {};
     for (const key of Object.keys(b)) if (key !== 'cue' && key !== 'rank' && key !== 'seg' && key !== 'run') words[key] = b[key];
@@ -1766,8 +1791,10 @@ export class Story {
       clearTimeout(this.leapT);
       this.leapT = setTimeout(() => this.root.classList.remove('leap'), 1000);
     }
+    if (this.i >= 0 && this.i < this.list.length && this.i !== i) this.seen.add(this.i);
     this.i = i;
     this.elapsed = 0;
+    this.lock(!(quick || i >= this.list.length || this.seen.has(i)));
     this.hold = 0; this.seg = 0; this.feat = 0; this.focused = false; this.handOn = false; this.durOverride = 0;
     this.pin = null; this.hover = null; this.handHover = null; this.said = null;
     this.touch = 0; this.ghost = null; this.ghostEl.style.opacity = '0'; this.root.classList.remove('touching');
@@ -1956,7 +1983,8 @@ export class Story {
     this.ghostStep(dt);
     this.feel(dt);
     // (A cursor that rests where the words are changing, or have gone: whether it is still on them.)
-    if (this.mouse.on && performance.now() - this.wordsAt > 250) this.reading = this.onWords(this.mouse.x, this.mouse.y);
+    if (!this.free && this.landed()) this.lock(false);
+    if (this.mouse.on && performance.now() - this.wordsAt > 250) this.reading = this.free && this.onWords(this.mouse.x, this.mouse.y);
     if (this.diving || this.overlay || held) { this.cue(null); return; }   // diving: the deep dive is open over it; overlay: the menu or Ask
     // A hand holds the reel, and the line over the bar says so: a finger held down (or turning something), a cursor
     // resting on the words (bind), something on stage being held (and a while after, not for ever).
