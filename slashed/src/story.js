@@ -138,13 +138,17 @@ const base = (c) => ({
 // How wide a word is in the display face, in ems. Measured once per word.
 const widths = new Map();
 let ruler = null;
-function emWidth(text) {
-  if (!widths.has(text)) {
+function emWidth(text, el = null) {
+  // Measured in the face the words are really drawn in (the element's own, when given: the labels are Inter now, and
+  // measured in the display serif they came out a third too big and ran off the side), at 100px.
+  const cs = el && getComputedStyle(el), face = cs ? `${cs.fontWeight} 100px ${cs.fontFamily}` : `400 100px ${FONT.display}`;
+  const key = face + '|' + text;
+  if (!widths.has(key)) {
     ruler = ruler || document.createElement('canvas').getContext('2d');
-    ruler.font = `400 100px ${FONT.display}`;
-    widths.set(text, ruler.measureText(text).width / 100);
+    ruler.font = face;
+    widths.set(key, ruler.measureText(text).width / 100);
   }
-  return widths.get(text);
+  return widths.get(key);
 }
 
 /** The figure that sits in the middle of a dial follows its centre on screen. */
@@ -159,7 +163,21 @@ function trackCentre(el, S, st) {
 
 // Vendors: the whole block is rebuilt when a month is picked. Each vendor's mark stands before its name (logos.js).
 const ranks = (rows) => `<ol class="ranks">${rows.map((r, i) =>
-  `<li class="${r.lit ? 'lit' : ''}" style="--i:${i};--k:${r.k.toFixed(3)}"><span class="nm">${logo(r)}${esc(r.name)}</span><i></i><span class="amt">${usdShort(r.amount)}</span></li>`).join('')}</ol>`;
+  `<li class="${r.lit ? 'lit' : ''}" style="--i:${i};--k:${r.k.toFixed(3)}"><span class="nm">${r.rest ? '<span class="logo none" aria-hidden="true"></span>' : logo(r)}${esc(r.name)}</span><i></i><span class="amt">${usdShort(r.amount)}</span></li>`).join('')}</ol>`;
+/**
+ * Spend mix: who the money in category `k` (an index of Y.mix) went to. The named vendors in it, biggest first (up to
+ * `n`), then everything else in it as one quiet line (when that is more than a sliver). Rows for `ranks`.
+ */
+function mixVendors(Y, k, n = 3) {
+  const cat = Y.mix[k];
+  if (!cat) return [];
+  const top = Y.merchants.filter((m) => m.cat === cat.id).sort((a, b) => b.amount - a.amount).slice(0, n);
+  const rows = top.map((m) => ({ name: m.short || m.name, logo: m.logo, amount: m.amount }));
+  const rest = cat.amount - top.reduce((a, m) => a + m.amount, 0);
+  if (rest > cat.amount * 0.03) rows.push({ name: top.length ? 'Smaller vendors' : 'Many smaller vendors', amount: rest, rest: true });
+  const most = Math.max(1, ...rows.map((r) => r.amount));
+  return rows.map((r, i) => ({ ...r, k: r.amount / most, lit: i === 0 && !r.rest }));
+}
 const vendorsYear = (c, Y) => `
   <p class="eyebrow r" style="--d:120">${esc(c.kicker)} · ${Y.year}</p>${figure(c, 'data-fit data-max="27"')}
   <p class="line r" style="--d:700">${esc(c.line)}</p>
@@ -422,7 +440,7 @@ const VIEW = {
 
   // 05 — each label hangs beside its run of cards; the biggest one is the headline.
   mix: {
-    shot: (c) => ['ribbon', { parts: c.parts }], beatAt: 3.4, mood: 0.14,
+    shot: (c, Y) => ['ribbon', { parts: c.parts.map((p, k) => ({ ...p, vend: mixVendors(Y, k).map((r) => r.amount) })) }], beatAt: 3.4, mood: 0.14,
     // The next two runs take the headline in turn (their cards fan out), then the biggest has it back.
     beats(c, Y) {
       const top = c.parts.findIndex((p) => p.top);
@@ -433,12 +451,14 @@ const VIEW = {
       ];
       function headline(el, ui) { VIEW.mix.focus(el, null, c, Y, ui); }
     },
-    html: (c) => `
+    html: (c, Y) => `
       <div class="tl">${kicker(c)}</div>
       <div class="tags">
         ${c.parts.map((p, i) => `<div class="tag${p.top ? ' top' : ''}" data-tag="${i}" style="--i:${i}"><b>${pct(p.share)}</b><span>${esc(p.label)}</span></div>`).join('')}
       </div>
-      <div class="bl"><p class="line r" style="--d:2400">${esc(c.line)}</p>${hint('Each run of cards is one kind of spend. Tap one to keep it.', 3000)}</div>`,
+      <div class="bl"><p class="line r" style="--d:2400">${esc(c.line)}</p>
+        <div class="mixv" data-k="${c.parts.findIndex((p) => p.top)}">${ranks(mixVendors(Y, c.parts.findIndex((p) => p.top)))}</div>
+        ${hint('Each run is one kind of spend, parted by vendor. Tap one to keep it.', 3000)}</div>`,
     probe: (d, c, Y, kept) => ({ label: `${c.parts[d.part].label} · ${pct(c.parts[d.part].share)}`, hint: kept ? AGAIN : KEEP }),
     track(el, S, st) {
       if (!st.anchors) return;
@@ -457,7 +477,7 @@ const VIEW = {
           const room = off.width - x - 22;
           const up = i > 0 ? p.y - at[i - 1].y - 20 : Infinity, down = i < tags.length - 1 ? at[i + 1].y - p.y - 20 : Infinity;
           const tallest = 2 * Math.min(up, down);
-          let size = Math.max(20, Math.min(off.width * 0.25, room / emWidth(label.textContent)));
+          let size = Math.max(20, Math.min(off.width * 0.25, room / emWidth(label.textContent, label)));
           if (Number.isFinite(tallest)) size = Math.max(20, Math.min(size, (tallest - 22) / 0.95));
           const px = `${size.toFixed(1)}px`;
           if (label.style.fontSize !== px) {
@@ -476,6 +496,9 @@ const VIEW = {
       el.querySelectorAll('.tag').forEach((t, i) => t.classList.toggle('top', i === k));
       const part = c.parts[k];
       ui.say(el, { line: d ? `${part.label}: ${pct(part.share)} of spend, ${usdShort(Y.mix[k].amount)}.` : rest.line });
+      // …and the vendors under it are that category's.
+      const box = el.querySelector('.mixv');
+      if (box && box.dataset.k !== String(k)) { box.dataset.k = k; box.classList.add('quick'); box.innerHTML = ranks(mixVendors(Y, k)); }
     },
   },
 

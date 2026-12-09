@@ -299,6 +299,12 @@ body.no-3d .slash-it { bottom: 46vh; }
 .ranks .lit { color: var(--gold); }
 .ranks .lit i::after { background: var(--gold); box-shadow: 0 0 14px rgba(var(--glow), .7); }
 .ranks .lit .amt { color: var(--gold); }
+.logo.none { background: none; -webkit-mask: none; mask: none; }
+/* 05 mix — the headline category's vendors, under the line; a pick redraws them quickly */
+.s-mix .mixv .ranks { margin-top: 12px !important; }
+.s-mix .mixv .ranks li { padding: 4px 0; font-size: clamp(13px, 3.6cqw, 15px); }
+.s-mix .mixv.quick .ranks li { animation-delay: calc(var(--i) * 45ms); }
+.s-mix .mixv.quick .ranks i::after { animation-delay: calc(90ms + var(--i) * 45ms); }
 
 /* 05 mix — labels hang beside their run of cards */
 .tags { position: absolute; inset: 0; }

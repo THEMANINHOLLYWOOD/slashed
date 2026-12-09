@@ -663,7 +663,7 @@ const months = {
 // the sheets are parallel with two card-thicknesses of air between them. They
 // only ever slide within their own plane, or spread further apart.
 
-const RIB = { s: 0.72, tilt: 0.42, pitch: 0.056, wide: 0.09, gap: 0.11, x: -0.95, y: 0.15 };
+const RIB = { s: 0.72, tilt: 0.42, pitch: 0.056, wide: 0.09, gap: 0.11, x: -0.95, y: 0.15, seam: 0.13 };   // seam: the air between two vendors' cards
 
 const ribbon = {
   lens: { range: 2.8, near: 3, bloom: 0.55, streak: 0.45, fog: 0.022, haze: 0.8, par: 2.6 },
@@ -677,7 +677,17 @@ const ribbon = {
     st.parts = parts.map((x, k) => ({ ...x, n: counts[k] }));
     st.seg = new Uint8Array(M); st.j = new Uint16Array(M);
     let i = 0;
-    st.parts.forEach((x, k) => { for (let j = 0; j < x.n; j++) { st.seg[i] = k; st.j[i] = j; i++; } });
+    // Within its run, each card belongs to one of that part's vendors (biggest first), in proportion to what each was
+    // paid: `vk`. A run that is talked about parts at those seams (`split`, update).
+    st.vk = new Uint8Array(M);
+    st.parts.forEach((x, k) => {
+      const v = (x.vend || []).filter((a) => a > 0);
+      const per = v.length > 1 && x.n >= v.length ? allocate(x.n - v.length, v).map((c) => c + 1) : [x.n];
+      x.nv = per.length;
+      let j = 0;
+      per.forEach((c, q) => { for (let e = 0; e < c; e++, j++) { st.seg[i] = k; st.j[i] = j; st.vk[i] = q; i++; } });
+    });
+    st.split = new Float32Array(parts.length);
     st.out = new Float32Array(M); st.v = new Float32Array(M);
     st.rest = new Float32Array(M * 3); st.live = false;
     st.fan = null; st.hot = -1; st.grow = 0; st.pinK = -1;
@@ -689,7 +699,9 @@ const ribbon = {
     // These are flat sheets read as a chart: they take no shadow here. (The stage puts it back at the next cut.)
     S.cards.receiveShadow = false;
     S.light({ from: [-11, 4, 5], at: [RIB.x, 0.2, 0], angle: 20, power: 330, haze: 0.5, rim: 1.2, rimFrom: [7, 1, -7], fill: 0.16 });
-    S.shoot({ at: [0.05, 0.1, 0], az: 16, el: 3, box: [4.3, 8.6] }, { at: [0.05, 0.1, 0], az: 10, el: 5, box: [4.5, 9.0] }, 9, ease.out);
+    // The column is held in the room the words leave (a vendor list sits under the line), seams and all.
+    const band = [RIB.y - st.total / 2 - 0.55, RIB.y + st.total / 2 + 0.45];
+    S.shoot({ at: [0.05, 0.1, 0], az: 16, el: 3, box: [4.3, 8.6], band }, { at: [0.05, 0.1, 0], az: 10, el: 5, box: [4.5, 9.0], band }, 9, ease.out);
   },
   update(S, dt, el) {
     const st = S.state, n = st.n;
@@ -701,13 +713,17 @@ const ribbon = {
     }
     if (st.fan) { st.fan.t += dt; if (st.fan.t > 2) st.fan = null; }
     st.grow = ease.inOut(span(el, 2.3, 1.1));                    // the biggest part takes more room
+    // The run that is being talked about (under the hand, kept, or the reel's) parts at its vendors' seams.
+    const on = hot >= 0 ? st.seg[hot] : st.pinK >= 0 ? st.pinK : st.cue ?? -1;
+    for (let k = 0; k < st.parts.length; k++) st.split[k] = lerp(st.split[k], k === on && st.parts[k].nv > 1 ? 1 : 0, damp(6, dt));
     // Lay the parts out top to bottom.
     let y = RIB.y + st.total / 2 + st.grow * 0.3;
     const tops = [];
     st.parts.forEach((x, k) => {
       const pitch = x.top ? lerp(RIB.pitch, RIB.wide, st.grow) : RIB.pitch;
-      tops.push({ y, pitch });
-      const height = (x.n - 1) * pitch + st.face;
+      const seam = RIB.seam * st.split[k];
+      tops.push({ y, pitch, seam });
+      const height = (x.n - 1) * pitch + st.face + seam * (x.nv - 1);
       st.anchors[k][0] = RIB.x + (CARD.w * RIB.s) / 2 + 0.3;
       st.anchors[k][1] = y - height / 2;
       st.anchors[k][2] = x.top ? 0.4 * st.grow : 0;
@@ -725,7 +741,7 @@ const ribbon = {
       st.v[i] *= Math.exp(-12 * dt);
       st.out[i] += st.v[i] * dt;
       const a = ease.outQuint(span(el, 0.2 + (i / n) * 1.25, 0.8)); // dealt top to bottom, in from the left
-      const cy = T.y - st.face / 2 - st.j[i] * T.pitch;
+      const cy = T.y - st.face / 2 - st.j[i] * T.pitch - st.vk[i] * T.seam;
       const cz = x.top ? 0.4 * st.grow : 0;                        // the biggest part steps forward
       const rx = RIB.x - (1 - a) * 4.5;
       st.rest[i * 3] = rx; st.rest[i * 3 + 1] = cy; st.rest[i * 3 + 2] = cz;
