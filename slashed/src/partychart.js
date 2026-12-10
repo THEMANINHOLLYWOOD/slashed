@@ -17,7 +17,7 @@
 
 import * as THREE from 'three';
 import { RAILKIT } from './rails.js';
-import { clamp, damp, canvas2d } from './kit.js';
+import { clamp, damp, canvas2d, regroup } from './kit.js';
 
 const Z = 1.0;                   // the row's hinge, out from the middle of the line
 const STEP = 0.5;                // between two columns
@@ -46,10 +46,9 @@ function column(std) {
   const [cv, g] = canvas2d(PX, Math.round(PX * TAB_H / TAB_W));
   const tex = new THREE.CanvasTexture(cv);
   tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
-  const tab = new THREE.Mesh(new THREE.BoxGeometry(TAB_W, TAB_H, T * 0.6), [
-    std({ color: 0xe4e7ee, roughness: 0.9 }), std({ color: 0xe4e7ee, roughness: 0.9 }), std({ color: 0xe4e7ee, roughness: 0.9 }),
-    std({ color: 0xe4e7ee, roughness: 0.9 }), std({ map: tex, roughness: 0.9 }), std({ color: 0xe4e7ee, roughness: 0.9 }),
-  ]);
+  // (One paper for the five plain sides, and the sides gathered by paper: two draws a tab where there were six, kit.js.)
+  const plain = std({ color: 0xe4e7ee, roughness: 0.9 });
+  const tab = new THREE.Mesh(...regroup(new THREE.BoxGeometry(TAB_W, TAB_H, T * 0.6), [plain, plain, plain, plain, std({ map: tex, roughness: 0.9 }), plain]));
   hinge.add(tab);
   const flag = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.17, 0.06, 0, 0, 0.12, 0], 3)),
     std({ color: 0xf4f5f8, emissive: 0xd0853f, emissiveIntensity: 0.55, side: THREE.DoubleSide, roughness: 0.8 }));

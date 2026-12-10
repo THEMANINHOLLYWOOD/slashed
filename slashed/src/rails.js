@@ -78,7 +78,7 @@
 // wider lens, and from there the picture can be turned a long way round.
 
 import * as THREE from 'three';
-import { TAU, CARD, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, dotTexture, glowMat, disposeTree, LIGHT_ONLY } from './kit.js';
+import { TAU, CARD, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, dotTexture, glowMat, disposeTree, regroup, LIGHT_ONLY } from './kit.js';
 import { FONT, num } from './util.js';
 import { spreads } from './spreads.js';
 import { makeWalker, figure as paperFigure, posed as posedFigure } from './walker.js';
@@ -491,7 +491,7 @@ const CUTS = {
     g.fillStyle = C.slate; for (const x of [42, 214]) { g.fillRect(x - 9, 34, 18, 5); g.fillRect(x - 9, 77, 18, 5); }
     fibre(g, 256, 116, 0.6);
     const face = K.std({ map: sheetTex(K, c) });
-    return [new THREE.BoxGeometry(0.21, 0.0045, 0.095), [K.edgeI, K.edgeI, face, face, K.edgeI, K.edgeI]];
+    return regroup(new THREE.BoxGeometry(0.21, 0.0045, 0.095), [K.edgeI, K.edgeI, face, face, K.edgeI, K.edgeI]);   // (two draws, not six: kit.js)
   },
   // A card as it leaves the station, 0.3 long: foil stock, its chip, its slash.
   slip(K) {
@@ -501,7 +501,7 @@ const CUTS = {
     g.strokeStyle = C.coal; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(198, 126); g.lineTo(224, 78); g.stroke();
     fibre(g, 256, 162, 0.6);
     const face = K.std({ map: sheetTex(K, c), roughness: 0.66, metalness: 0.28 });
-    return [new THREE.BoxGeometry(0.3, 0.006, 0.19), [K.edgeI, K.edgeI, face, face, K.edgeI, K.edgeI]];
+    return regroup(new THREE.BoxGeometry(0.3, 0.006, 0.19), [K.edgeI, K.edgeI, face, face, K.edgeI, K.edgeI]);
   },
   // A paper dart, folded: two wings off a keel, 0.68 long and 0.62 across. (Its keel hangs 0.115 under its back.)
   dart(K) {
@@ -2334,7 +2334,8 @@ function buildTrain(K) {
   const train = new THREE.Group();
   const wheels = [];
   const WID = 0.38, BASE = 0.12;
-  const box = (l, h, w, x, y, mats) => { const m = new THREE.Mesh(new THREE.BoxGeometry(l, h, w), mats); m.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; train.add(m); return m; };
+  // (A body's sides are gathered by paper, kit.js regroup: two draws a box where there were six, for every coach of a party's train too.)
+  const box = (l, h, w, x, y, mats) => { const m = new THREE.Mesh(...regroup(new THREE.BoxGeometry(l, h, w), mats)); m.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; train.add(m); return m; };
   const flat = (l, w, x, y, spec, t = 0.028) => { const m = K.card(rect(l, w, 0, -w / 2), spec, t); m.rotation.x = -HALF; m.position.set(x, y, 0); train.add(m); return m; };
 
   // A side is printed once and lit from inside: the windows are the only part that glows.
@@ -2359,8 +2360,9 @@ function buildTrain(K) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; K.owned.push(t);
     return t;
   })();
-  const wheelMats = [K.edgeI, K.std({ map: wheelTex }), K.std({ map: wheelTex })];   // (edgeI: the wheels are drawn as instances, railfuse.js)
-  const wheelGeo = new THREE.CylinderGeometry(WHEEL, WHEEL, 0.03, 22);
+  // (edgeI: the wheels are drawn as instances, railfuse.js. Both faces are the one paper, so a wheel is two draws.)
+  const wheelFace = K.std({ map: wheelTex });
+  const [wheelGeo, wheelMats] = regroup(new THREE.CylinderGeometry(WHEEL, WHEEL, 0.03, 22), [K.edgeI, wheelFace, wheelFace]);
   // A wheel each side, each on its rail (GAUGE): the tread on the head, the flange just inside it.
   const wheel = (x) => {
     for (const z of [1, -1]) { const m = new THREE.Mesh(wheelGeo, wheelMats); m.position.set(x, WHEEL + 0.047, z * (WID / 2 + 0.022)); m.rotation.x = HALF; m.castShadow = true; train.add(m); wheels.push(m); }

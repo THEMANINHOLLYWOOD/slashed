@@ -24,6 +24,28 @@ export const ease = {
 /** 0 → 1 over [t0, t0 + d], clamped. */
 export const span = (t, t0, d) => clamp((t - t0) / d);
 
+/**
+ * The same shape and the same materials, with one group for each material: three.js draws every group of a shape
+ * by itself, so a box with one paper on four of its sides and another on two was six draws a pass (and six more for
+ * its shadow) where two do. Returns [geometry, materials] to hand to a Mesh; the geometry is changed in place.
+ */
+export function regroup(geo, mats) {
+  if (!Array.isArray(mats) || !geo.index || geo.groups.length < 2) return [geo, mats];
+  const uniq = [...new Set(geo.groups.map((g) => mats[g.materialIndex]))];
+  if (uniq.length === geo.groups.length) return [geo, mats];
+  const src = geo.index.array, out = new src.constructor(src.length), groups = [];
+  let at = 0;
+  uniq.forEach((m, i) => {
+    const start = at;
+    for (const g of geo.groups) if (mats[g.materialIndex] === m) { out.set(src.subarray(g.start, g.start + g.count), at); at += g.count; }
+    groups.push([start, at - start, i]);
+  });
+  geo.setIndex(new THREE.BufferAttribute(at === out.length ? out : out.slice(0, at), 1));
+  geo.clearGroups();
+  for (const [start, count, i] of groups) geo.addGroup(start, count, i);
+  return [geo, uniq];
+}
+
 // The card is the brand's real one: a bead-blasted silver CR80 metal card. Its
 // faces are maps baked from the Blender asset by tools/bake_card.py (front in
 // the top half of each map, back in the bottom half) and the slab they wrap
