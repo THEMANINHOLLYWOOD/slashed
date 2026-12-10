@@ -20,9 +20,11 @@
 import * as THREE from 'three';
 import { CARD, TAU, AZ, lerp, smooth, damp, ease, span, canvas2d } from './kit.js';
 import { FONT, faceIn, whenFace } from './util.js';
+import { GOLD } from './gold.js';
 import { plasticMat, crinkleNormal, Sparks } from './plastic.js';
 
 const PW = 1.34, PH = 2.06;
+const INK = '#f5efe2', SILVER = '#dde2ea';   // the share picture's cream and silver
 const CARD_S = 1.0;
 const NAME_S = 1.9;                       // how big the card is once it is out
 const HOLD = 0.11;                        // the held instant after the blade lands, in seconds
@@ -83,6 +85,58 @@ function packGeometry() {
  * ribbed silver, a matte band across the front carries the title, and a dotted
  * line shows where to cut.
  */
+/** The Slashed mark, centred on cx: the serif word, the gold stroke through it, and the year after it. */
+function mark(g, cx, y, size, year) {
+  const yy = `\u2019${String(year).slice(-2)}`;
+  g.font = `400 ${size}px ${FONT.display}`;
+  const w = g.measureText('Slashed').width;
+  g.font = `italic 400 ${size * 0.62}px ${FONT.display}`;
+  const wy = year ? g.measureText(yy).width + size * 0.2 : 0;
+  const x = cx - (w + wy) / 2;
+  g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.font = `400 ${size}px ${FONT.display}`;
+  g.fillStyle = INK; g.fillText('Slashed', x, y);
+  g.strokeStyle = GOLD; g.lineWidth = Math.max(2, size * 0.035); g.lineCap = 'round';
+  g.beginPath(); g.moveTo(x - size * 0.1, y - size * 0.1); g.lineTo(x + w + size * 0.1, y - size * 0.44); g.stroke();
+  if (year) {
+    g.font = `italic 400 ${size * 0.62}px ${FONT.display}`;
+    g.fillStyle = SILVER; g.fillText(yy, x + w + size * 0.2, y);
+  }
+  return w + wy;
+}
+
+/** Caps, spaced out, centred on cx. */
+function caps(g, text, cx, y, size, track) {
+  g.font = `500 ${size}px ${FONT.mono}`;
+  g.textAlign = 'left';
+  let x = cx - (g.measureText(text).width + (text.length - 1) * track) / 2;
+  for (const ch of text) { g.fillText(ch, x, y); x += g.measureText(ch).width + track; }
+}
+
+/** One face's tape: a dark band with silver edges, the mark big on the front, small on the back. */
+function tape(g, x0, w, b0, b1, aspect, front, year) {
+  g.fillStyle = '#0b0b0d'; g.fillRect(x0, b0, w, b1 - b0);
+  g.fillStyle = '#d3d8e0'; g.fillRect(x0, b0, w, 2); g.fillRect(x0, b1 - 2, w, 2);
+  g.save();
+  g.translate(x0 + w / 2, 0);
+  g.scale(1 / aspect, 1);                  // from here on, one unit across is as long on the pack as one unit down
+  const room = w * aspect;                 // the band's true width in those units
+  if (front) {
+    g.font = `400 100px ${FONT.display}`;
+    const at100 = g.measureText('Slashed').width
+      + (g.font = `italic 400 62px ${FONT.display}`, g.measureText('\u201926').width) + 20;
+    const size = Math.min(132, (room - 84) / at100 * 100);
+    const mid = (b0 + b1) / 2;
+    mark(g, 0, mid + size * 0.22, size, year);
+    g.fillStyle = 'rgba(211,216,224,.72)';
+    caps(g, 'YOUR YEAR IN REVIEW', 0, b1 - 30, 15, 5);
+    g.fillStyle = GOLD; g.fillRect(-18, b1 - 58, 36, 1.5);
+  } else {
+    mark(g, 0, (b0 + b1) / 2 + 16, 56, year);
+  }
+  g.restore();
+}
+
 function drawPack(g, bump, year) {
   const W = 1024, H = 1024, half = 512;
   g.clearRect(0, 0, W, H);
@@ -92,39 +146,17 @@ function drawPack(g, bump, year) {
     gr.addColorStop(0, '#c9ccd2'); gr.addColorStop(0.5, '#8d9097'); gr.addColorStop(1, '#bfc2c8');
     g.fillStyle = gr; g.fillRect(0, y0, W, H * 0.085);
   }
-  // front: the band
+  // The faces are half the texture wide but most of the pack's height, so a texture pixel is wider on the pack than
+  // it is tall. Everything lettered is drawn squeezed by ASPECT, so it lands on the film in its true shape.
+  const ASPECT = (PW / half) / (PH / H);
   const b0 = H * 0.52, b1 = H * 0.8;
-  g.fillStyle = '#0b0b0d'; g.fillRect(0, b0, half, b1 - b0);
-  g.fillStyle = '#d3d8e0'; g.fillRect(0, b0, half, 2); g.fillRect(0, b1 - 2, half, 2);
-  g.save();
-  g.textAlign = 'center'; g.textBaseline = 'alphabetic';
-  g.fillStyle = '#d3d8e0';
-  g.font = `400 124px ${FONT.display}`;
-  g.fillText('Wrapped', half / 2, b0 + 138);
-  g.font = `italic 400 56px ${FONT.display}`;
-  g.fillText(String(year), half / 2, b0 + 204);
-  g.font = `500 14px ${FONT.mono}`;
-  g.fillStyle = 'rgba(211,216,224,.75)';
-  const label = 'YOUR YEAR IN REVIEW';
-  let x = half / 2 - (g.measureText(label).width + (label.length - 1) * 4) / 2;
-  g.textAlign = 'left';
-  for (const ch of label) { g.fillText(ch, x, b1 - 22); x += g.measureText(ch).width + 4; }
+  for (const x0 of [0, half]) tape(g, x0, half, b0, b1, ASPECT, x0 === 0, year);
   // where to cut
   g.fillStyle = '#d3d8e0';
   for (let k = 0; k <= 30; k++) {
     const t = k / 30;
-    g.beginPath(); g.arc(lerp(46, half - 46, t), lerp(H * 0.31, H * 0.2, t), 2.6, 0, TAU); g.fill();
+    g.beginPath(); g.ellipse(lerp(46, half - 46, t), lerp(H * 0.31, H * 0.2, t), 2.6 / ASPECT, 2.6, 0, 0, TAU); g.fill();
   }
-  g.restore();
-  // back: the same band (so the two line up through the film), and an address
-  g.fillStyle = '#0b0b0d'; g.fillRect(half, b0, half, b1 - b0);
-  g.fillStyle = '#d3d8e0'; g.fillRect(half, b0, half, 2); g.fillRect(half, b1 - 2, half, 2);
-  g.save();
-  g.textAlign = 'center';
-  g.font = `500 15px ${FONT.mono}`;
-  g.fillStyle = 'rgba(211,216,224,.8)';
-  g.fillText('', half + half / 2, (b0 + b1) / 2 + 5);
-  g.restore();
 
   // relief: fine ribs across the sealed ends
   bump.fillStyle = '#808080'; bump.fillRect(0, 0, W, H);
