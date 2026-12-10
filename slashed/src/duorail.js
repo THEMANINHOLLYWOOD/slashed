@@ -1,4 +1,8 @@
-// Slashed — the second line of a ride in a party (duo.js). Removable: without this file a shared ride still works,
+// Slashed — the party's train (duo.js). Now one train: everyone on the ride has a coach coupled into yours, and each
+// glides down under a canopy in their colour and lands in place as they join (`couple`). The second line below is no
+// longer laid (duo.js hands it nobody); it is kept for now in case a ride ever wants it back.
+//
+// The second line of a ride in a party. Removable: without this file a shared ride still works,
 // with everyone else shown by their name and figure only.
 //
 // When anyone rides with you, a second track is laid beside yours on its outer side, Z2 out: the viaduct becomes a
@@ -36,6 +40,7 @@ const TAIL = -1.125;             // where your own train's last car stands behin
 const MID = -0.075;              // …and its middle one: your group's coaches are coupled in after it
 const LEG = 0.34;                // a pier's legs, either side of the second track
 const DS = 0.2;
+const S_REDUCED = (r) => !!(r.S && r.S.reduced);
 
 /** Paper that follows the second line: as rails.js's `strips`, with each point's place along the line kept (`aS`). */
 function strips(path, s0, s1, list, per = 1) {
@@ -364,11 +369,18 @@ export class DuoRail {
     const x = st.x || 0, path = st.path, O = this.O;
     const acc = dt > 0 ? ((st.vel || 0) - (this.mv0 || 0)) / dt : 0, pace = clamp(Math.abs(st.vel || 0) / 3);
     this.mv0 = st.vel || 0;
+    let fresh = 0;
     this.mc.forEach((c, j) => {
       const want = j < m ? 1 : 0;
-      c.s += (want - c.s) * damp(want ? 3 : 6, dt);
+      // Joining: the coach glides down out of the sky under a canopy in its rider's colour and lands in its place
+      // (several at once come down one after another). Leaving: it sinks away as before.
+      if (want && c.fly == null) { c.fly = -0.22 * fresh++; c.s = Math.max(c.s, 0.004); c.bump = -1; }
+      if (!want) c.fly = null;
+      if (want && c.fly < 1) { c.fly = Math.min(1, c.fly + dt / (S_REDUCED(this) ? 0.2 : 1.6)); c.s = c.fly >= 1 ? 1 : Math.max(0.004, c.s); if (c.fly >= 1) c.bump = 0; }
+      else c.s += (want - c.s) * damp(want ? 3 : 6, dt);
       if (c.s < 0.003 && !want) c.s = 0;
-      c.g.visible = c.s > 0.003;
+      c.g.visible = c.s > 0.003 && !(c.fly != null && c.fly <= 0);
+      if (c.canopy) c.canopy.visible = false;
       if (!c.g.visible) return;
       if (j < m) this.dress(c, M[j].ink);
       const sp = c.slack;
@@ -377,14 +389,47 @@ export class DuoRail {
         sp.v += ((wantS - sp.x) * 70 - sp.v * 7) * Math.min(dt, 1 / 30);
         sp.x += sp.v * Math.min(dt, 1 / 30);
       }
-      // (coming in, it rises onto the rails in its place; going, it sinks away)
-      const k = smooth(0, 1, c.s);
       path.at(x + MID - CAR * (j + 1) + sp.x, O);
-      c.g.position.set(O.x, O.y - 0.25 * (1 - k), O.z);
-      c.g.rotation.set(-O.bank + Math.sin(t * 2.6 + (j + 2) * 1.9) * 0.009 * pace, O.psi, O.pitch);
-      c.g.scale.setScalar(Math.max(0.001, k));
+      if (c.fly != null && c.fly < 1) {
+        // in the air: down from high on the outer side, swinging a little under the canopy, slowing as it lands
+        const u = clamp(c.fly), e = 1 - Math.pow(1 - u, 2.4), off = 1 - e;
+        const side = 1.8 * off * off, up = 3.4 * off;
+        c.g.position.set(O.x + Math.sin(O.psi) * side, O.y + up, O.z + Math.cos(O.psi) * side);
+        c.g.rotation.set(-O.bank + Math.sin(t * 2.2 + j) * 0.12 * off, O.psi + Math.sin(t * 1.3 + j) * 0.25 * off, O.pitch + Math.cos(t * 1.9 + j) * 0.06 * off);
+        c.g.scale.setScalar(Math.min(1, 0.35 + u * 3));
+        this.canopyOf(c, M[j] ? M[j].ink : null, 1 - smooth(0.82, 1, u));
+      } else {
+        // (on the rails: a little squash as it lands; going, it sinks away)
+        const k = smooth(0, 1, c.s);
+        let sq = 1;
+        if (c.bump != null && c.bump >= 0) { c.bump += dt; sq = 1 - 0.16 * Math.exp(-7 * c.bump) * Math.cos(16 * c.bump); if (c.bump > 1) c.bump = null; }
+        c.g.position.set(O.x, O.y - 0.25 * (1 - k), O.z);
+        c.g.rotation.set(-O.bank + Math.sin(t * 2.6 + (j + 2) * 1.9) * 0.009 * pace, O.psi, O.pitch);
+        c.g.scale.set(Math.max(0.001, k) * (2 - sq), Math.max(0.001, k) * sq, Math.max(0.001, k) * (2 - sq));
+      }
     });
     for (const w of this.mwheels) w.rotation.y = -x / R.WHEEL;
+  }
+
+  /** The canopy over a coach coming down: a dome of paper in its rider's colour on four lines, folded away as it lands. */
+  canopyOf(c, ink, k) {
+    if (!c.canopy) {
+      const g = new THREE.Group();
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(0.5, 16, 6, 0, TAU, 0, Math.PI / 2.4), new THREE.MeshStandardMaterial({ color: 0xf4efe6, roughness: 0.85, side: THREE.DoubleSide }));
+      dome.scale.set(1.25, 0.55, 0.85);
+      dome.position.y = 1.55;
+      g.add(dome);
+      const pts = [];
+      for (const [a, b] of [[0.42, 0.28], [-0.42, 0.28], [0.42, -0.28], [-0.42, -0.28]]) pts.push(a * 0.9, 0.52, b * 0.7, a * 1.2, 1.62, b * 0.85);
+      const lg = new THREE.BufferGeometry();
+      lg.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+      g.add(new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0xd8d2c6, transparent: true, opacity: 0.7 })));
+      c.g.add(g);
+      c.canopy = g; c.dome = dome;
+    }
+    if (ink) { const key = ink.join(); if (c.domeInk !== key) { c.domeInk = key; c.dome.material.color.setRGB(0.96, 0.94, 0.9); tint(c.dome.material.color, ink, 0.55); } }
+    c.canopy.visible = k > 0.01;
+    c.canopy.scale.set(Math.max(0.01, k), Math.max(0.01, k * k), Math.max(0.01, k));
   }
 
   update(S, st, dt) {
@@ -524,7 +569,7 @@ export class DuoRail {
       for (const q of this.train.tail.mats) q.c.dispose();
       for (const q of this.train.puffs) K.root.remove(q.m);
     }
-    for (const c of this.mc) { K.root.remove(c.g); for (const q of c.mats) q.c.dispose(); }
+    for (const c of this.mc) { K.root.remove(c.g); for (const q of c.mats) q.c.dispose(); if (c.canopy) c.canopy.traverse((m) => { if (m.geometry) m.geometry.dispose(); if (m.material) m.material.dispose(); }); }
     if (st.cars && st.cars[2]) st.cars[2].userData.at = TAIL;
     for (const q of this.tufts || []) { if (q.x0 != null) q.x = q.x0; q.g.visible = true; }
     st.front = 0;

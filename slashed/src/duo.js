@@ -158,10 +158,11 @@ export class Duo {
     }
     for (const id of [...this.byId.keys()]) if (!next.some((r) => r.id === id)) this.byId.delete(id);
     this.riders = next;
-    this.mates = next.filter((r) => r.mate);
-    this.others = next.filter((r) => !r.mate);
+    // One train: everyone on the ride has a coach coupled into yours (your group's first), and nobody needs a second
+    // line. (Who waits for whom still goes by group: `mate`.)
+    this.mates = next;
+    this.others = [];
     this.mates.forEach((r, j) => { r.slot = j; });
-    this.others.forEach((r, j) => { r.slot = j; });
     this.pinKey = '';
   }
 
@@ -312,7 +313,7 @@ export class Duo {
     const list = this.order;
     let m = 0;
     for (let k = 0; k <= n; k++) {
-      const P = pool[k], rr = k === 0 ? null : R[k - 1], q = k === 0 ? w.me : rr.mate ? w.mates[rr.slot] : w.them[rr.slot];
+      const P = pool[k], rr = k === 0 ? null : R[k - 1], q = k === 0 ? w.me : w.mates[rr.slot];
       P.ok = !!(q && q.ok && q.x > -40 && q.x < W + 40 && q.y > 60 && q.y < H);
       if (!P.ok) continue;
       P.x = Math.max(P.w / 2 + 8, Math.min(W - P.w / 2 - 8, q.x)); P.y = q.y; P.row = 0;
