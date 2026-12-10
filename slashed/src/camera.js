@@ -322,6 +322,7 @@ export class CamMode {
     window.removeEventListener('keydown', this.onKey, true);
     window.removeEventListener('keyup', this.offKey, true);
     window.removeEventListener('resize', this.onResize);
+    if (this.keys && this.keys.clear) this.keys.clear();   // (a key held through Escape must not drive the next opening)
     this.el.classList.remove('on');
     document.body.classList.remove('cam-on');
     this.hold(false);
@@ -787,16 +788,24 @@ export class CamMode {
 
   async photo() {
     this.busy = true;
-    await fontsReady();
-    const { w, h } = this.out, S = this.S;
-    const out = layer(w, h), g = out.getContext('2d');
-    const Q = this.cutFor(w), dn = this.dunesFor(Q.W, Q.H);
-    if (dn) { dn.d.mood(this.dunesMood(this.cur, this.screenFov(this.cur.mm)), true); dn.d.render(performance.now() / 1000, 0); }
-    this.lendFor(w);
-    try { this.frameInto(g, w, h, this.cur, 0, dn); } finally { S.giveBack(); if (dn) dn.d.destroy(); }
-    this.sign(g, w, h);
-    const blob = await toBlob(out, 'image/jpeg', 0.93);
-    this.busy = false;
+    let blob = null, out = null;
+    // (A shot that fails must still let go of the camera: busy held on would leave the shutter and the close dead.)
+    try {
+      await fontsReady();
+      const { w, h } = this.out, S = this.S;
+      out = layer(w, h); const g = out.getContext('2d');
+      const Q = this.cutFor(w), dn = this.dunesFor(Q.W, Q.H);
+      if (dn) { dn.d.mood(this.dunesMood(this.cur, this.screenFov(this.cur.mm)), true); dn.d.render(performance.now() / 1000, 0); }
+      this.lendFor(w);
+      try { this.frameInto(g, w, h, this.cur, 0, dn); } finally { S.giveBack(); if (dn) dn.d.destroy(); }
+      this.sign(g, w, h);
+      blob = await toBlob(out, 'image/jpeg', 0.93);
+    } catch (err) {
+      console.warn('[slashed] the picture could not be made:', err);
+      blob = null;
+    } finally {
+      this.busy = false;
+    }
     if (!blob) { this.say('The picture could not be made here.'); return; }
     this.result({ kind: 'photo', blob, still: out });
   }
@@ -891,6 +900,9 @@ export class CamMode {
       } finally {
         S.giveBack();
         if (dn) dn.d.destroy();
+        // Safari keeps a canvas's memory until it is sized to nothing, and caps the total: ten held frames are ~80 MB.
+        for (const k of first) k.width = k.height = 0;
+        tmp.width = tmp.height = 0; canvas.width = canvas.height = 0;
       }
       this.busy = false;
       this.el.classList.remove('making');

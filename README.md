@@ -31,8 +31,9 @@ tracked.)
 
 The live site is built, though you never have to build it yourself. On every push
 Vercel runs `slashed/build.mjs` (`node build.mjs`, from `slashed/`), which copies
-the site into `dist/`, links `src/main.js` and all it imports into one minified
-file (`b/app-<hash>.js`), joins the stylesheets `index.html` names into one, and
+the site into `dist/`, links `src/main.js` and what the first screen needs into one minified file
+(`b/app-<hash>.js`) and what loads later into chunks (`b/c-<hash>.js`, the first screen's preloaded; three.js is
+only ever imported by a chunk, so the 2D year still starts without it), joins the stylesheets `index.html` names into one, and
 points the page at both. Nothing in the source changes, and the plain files are
 still served beside the bundle (`/src/…`, `/dev/…`). `/build.json` on the site
 says what is live: `"mode": "bundle"` and the commit, or `"mode": "plain"` with
@@ -52,6 +53,13 @@ https://slashed-tau.vercel.app and https://slashed.inchipala.com about a minute
 later. Vercel reports each deploy back as a commit status, so
 `gh api repos/THEMANINHOLLYWOOD/slashed/commits/<sha>/status` says when it is
 up (or why it failed). This repository is public: never commit a key.
+
+## Before a push
+
+`REVIEW.md` says what a review of a change here should flag (and skip), from the breaks this site has shipped.
+`node tools/review-checks.mjs` checks the ones a script can (import map first, no unapproved public page or route,
+no keys, every start module preloaded), and `tools/party-test.mjs` plays a party out with simulated phones (see its
+header for how to run it).
 
 ## Using it
 

@@ -134,11 +134,13 @@ function skyTrack(o) {
 // ---------------------------------------------------------------- smoke: puffs of card-white cotton
 
 /** Smoke you can walk round: low-poly puffs that rise (or hang), swell and shrink away, all one draw. */
+// The smoke's material, made once and kept: a disposed material's program is compiled again at the next stop.
+const puffMat = () => new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, flatShading: true, envMapIntensity: 0.4 });
+
 class Puffs {
-  constructor(parent, n, reduced) {
+  constructor(parent, n, reduced, mat = puffMat()) {
     this.n = n; this.reduced = reduced;
     const geo = new THREE.IcosahedronGeometry(1, 1);
-    const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, flatShading: true, envMapIntensity: 0.4 });
     this.m = new THREE.InstancedMesh(geo, mat, n);
     this.m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3);
@@ -861,6 +863,13 @@ export class Garage {
     this.inner().add(g);
     this.own = [];
     const keep = (o) => { this.own.push(o); return o; };
+    // The materials stay from stop to stop (only the shapes are let go): each one dropped would compile again.
+    const MT = this.mats || (this.mats = {
+      road: new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 }),
+      dash: new THREE.MeshBasicMaterial({ color: 0xd9dee8, transparent: true, opacity: 0.55, depthWrite: false }),
+      dot: new THREE.MeshBasicMaterial({ color: 0xffd38a }),
+      puff: puffMat(),
+    });
     // the track: a road of card laid along the front of the page, a dashed line down its middle
     const T = this.ground, n = T.n, w = TRACK.w / 2, pos = new Float32Array((n + 1) * 2 * 3), idx = [];
     for (let k = 0; k <= n; k++) {
@@ -872,10 +881,10 @@ export class Garage {
     }
     const rg = keep(new THREE.BufferGeometry());
     rg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); rg.setIndex(idx); rg.computeVertexNormals();
-    const road = new THREE.Mesh(rg, keep(new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.95, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1 })));
+    const road = new THREE.Mesh(rg, MT.road);
     road.receiveShadow = true;
     g.add(road);
-    const dashG = keep(new THREE.PlaneGeometry(0.07, 0.008)), dashM = keep(new THREE.MeshBasicMaterial({ color: 0xd9dee8, transparent: true, opacity: 0.55, depthWrite: false }));
+    const dashG = keep(new THREE.PlaneGeometry(0.07, 0.008)), dashM = MT.dash;
     const dashes = new THREE.InstancedMesh(dashG, dashM, Math.ceil(T.len / 0.16));
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), Sc = new THREE.Vector3(1, 1, 1);
     let c = 0;
@@ -884,7 +893,7 @@ export class Garage {
     g.add(dashes);
     // the routes in the sky: a line of small lights, shown while you fly that one
     this.dots = {};
-    const dotG = keep(new THREE.SphereGeometry(0.012, 6, 4)), dotM = keep(new THREE.MeshBasicMaterial({ color: 0xffd38a }));
+    const dotG = keep(new THREE.SphereGeometry(0.012, 6, 4)), dotM = MT.dot;
     for (const k of ['plane', 'balloon']) {
       const R = this.sky[k], m = new THREE.InstancedMesh(dotG, dotM, Math.ceil(R.len / 0.3));
       let j = 0;
@@ -893,7 +902,7 @@ export class Garage {
       g.add(m);
       this.dots[k] = m;
     }
-    this.puffs = new Puffs(this.inner(), 260, !!(st.K && st.K.reduced));
+    this.puffs = new Puffs(this.inner(), 260, !!(st.K && st.K.reduced), MT.puff);
     this.used.clear();
     // The road's and the smoke's programs are made off the frame, and they are on the page once they are (scene.js
     // `ready`): made as they were first drawn, they held the frame you got out on.
@@ -917,7 +926,7 @@ export class Garage {
     if (this.own) for (const o of this.own) o.dispose && o.dispose();
     if (this.g) this.g.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
     this.own = [];
-    if (this.puffs) { this.puffs.m.parent && this.puffs.m.parent.remove(this.puffs.m); this.puffs.m.geometry.dispose(); this.puffs.m.material.dispose(); this.puffs.m.dispose(); this.puffs = null; }
+    if (this.puffs) { this.puffs.m.parent && this.puffs.m.parent.remove(this.puffs.m); this.puffs.m.geometry.dispose(); this.puffs.m.dispose(); this.puffs = null; }
     this.g = null; this.i = -1; this.dots = null;
     this.tray(false);
   }

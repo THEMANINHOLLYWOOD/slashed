@@ -187,13 +187,13 @@ let court = null, courtP = null;
 const needCourt = () => courtP || (courtP = import('./court.js').then(({ Court }) => {
   court = new Court(journey, { stage: () => stage, sfx, year: () => getYear(state.year), together });
   return court;
-}).catch((err) => { courtP = null; console.warn('[slashed] no games at the stops:', err); return null; }));
+}).catch((err) => { console.warn('[slashed] no games at the stops:', err); setTimeout(() => { courtP = null; }, 10000); return null; }));   // (tried again in ten seconds, not every frame)
 // …and things to ride there (src/vehicles.js): a balloon, a plane, a buggy, a scooter, a skateboard.       (vehicles)
 let garage = null, garageP = null;
 const needGarage = () => garageP || (garageP = import('./vehicles.js').then(({ Garage }) => {
   garage = new Garage(journey, { stage: () => stage, sfx, together });
   return garage;
-}).catch((err) => { garageP = null; console.warn('[slashed] nothing to ride:', err); return null; }));
+}).catch((err) => { console.warn('[slashed] nothing to ride:', err); setTimeout(() => { garageP = null; }, 10000); return null; }));   // (likewise)
 // Party and Story reach the rest of the year from the slash menu too.
 party.cb.onReel = () => startReel();
 party.cb.onStory = () => showJourney();
@@ -392,7 +392,7 @@ const ASK_ACTS = {
   spatial: () => enterSpace(),
   overview: () => showHub(),
   angle: (name) => stage && stage.setAngle(name),
-  // The people hereed now (presence.js), to name, to bring into a party, and to say something to in one.
+  // The people online now (presence.js), to name, to bring into a party, and to say something to in one.
   people: () => (presence ? presence.people : []),
   bring: (id) => together.bringPerson(id),
   say: (id, text) => { if (!together.on || !together.person(id)) return false; together.say(text); return true; },
@@ -483,7 +483,7 @@ function ownMode(on) {
     if (together.on) together.leave(true);
   }
   together.off = own;                              // no Party row in any menu, and no room opens or is joined
-  if (presence) presence.hide(own);                // …and this page is not among the people hereed now
+  if (presence) presence.hide(own);                // …and this page is not among the people online now
   introLine();
 }
 

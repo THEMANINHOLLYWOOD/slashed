@@ -125,7 +125,7 @@ function starters() {
 }
 
 /** What is kept as the answer when something was done and nothing said. */
-const ACTED = { online: 'Here is who is hereed right now.', message: 'Said.', invite: 'Bringing them into a party.' };
+const ACTED = { online: 'Here is who is on Wrapped right now.', message: 'Said.', invite: 'Bringing them into a party.' };
 
 /** What a note from the server may ask for, checked before anything is drawn or done with it. */
 function vet(f) {

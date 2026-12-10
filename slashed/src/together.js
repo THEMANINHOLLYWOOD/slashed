@@ -400,6 +400,7 @@ export class Together {
     this.back = null;                              // (its own party: leaving it takes nobody anywhere)
     this.w = okW(w);
     this.seq = 0;
+    this.log = []; this.took = false; this.gone = null;   // (a new party: nothing of the last one's history)
     this.s = { v: 0, name: keptName(), host: this.id, lead: this.id, people: [], trip: null, tour: null };
     this.s.people.push({ ...this.mine(), ink: Math.max(0, myInk()), bot: false, n: this.seq++ });
     this.openHost(this.s.name, 0);
@@ -441,7 +442,7 @@ export class Together {
    */
   async join(name, { prefixes = null, w = '' } = {}) {
     if (!okName(name) || this.off) return false;
-    if (this.on && this.s && this.s.name === name) return true;
+    if (this.on && this.s && this.s.name === name && this.room) return true;
     // Where this device is now, to come back to on leaving (from one party into another: where it was before the first).
     // (A page opened from a party link is nowhere yet: leaving that party leaves it where the party took it.)
     const back = this.on ? this.back : this.cb.spot ? this.cb.spot() : null;
@@ -538,24 +539,30 @@ export class Together {
     if (!p && this.humans().length >= MAX) { this.room.to(id, { t: 'full' }); return; }
     if (p) Object.assign(p, { name: P.name, yr: P.yr, wear: P.wear, w: P.w, at: P.at });
     else {
-      // A real person: the bots make room.
-      this.s.people = this.s.people.filter((q) => !q.bot);
+      // Someone whose line dropped a moment ago (a phone that slept, a tunnel) is back: their group and their place
+      // in line stay theirs, and the bots someone asked for stay. Only a new person makes the bots make room.
+      const old = this.gone && this.gone.get(id);
+      if (old) this.gone.delete(id);
+      const back = old && Date.now() - old.t < 120000;
+      if (!back) this.s.people = this.s.people.filter((q) => !q.bot);
       clearTimeout(this.botT);
       const want = hello && hello.player && hello.player.ink != null ? int(hello.player.ink, 0, INKS.length - 1) : -1;
-      p = { ...P, ink: want >= 0 ? want : this.freeInk(), n: this.seq++ };
+      p = { ...P, ink: want >= 0 ? want : this.freeInk(), n: back ? old.n : this.seq++ };
+      if (back && old.g && this.s.people.some((q) => q.g === old.g)) p.g = old.g;
       this.s.people.push(p);
       if (this.s.tour) this.s.tour.pts[id] = this.s.tour.pts[id] || 0;
     }
     this.room.to(id, { t: 'hi', s: this.s, you: id });
     // What the party has done so far: theirs to keep too.
     if (this.log && this.log.length) this.room.to(id, { t: 'b', a: this.log.map((e) => ({ t: 'lg', e })) });
-    if (!this.log || !this.log.length) this.note(`${this.person(this.id) ? this.person(this.id).name : 'Someone'} started the party`);
+    if (!this.took && (!this.log || !this.log.length)) this.note(`${this.person(this.id) ? this.person(this.id).name : 'Someone'} started the party`);
     this.note(`${p.name} joined`);
     this.dirty();
   }
 
   left(id) {
     if (!this.host || !this.s || !this.person(id)) return;
+    { const q = this.person(id); if (!q.bot) (this.gone || (this.gone = new Map())).set(id, { g: q.g || '', n: q.n, t: Date.now() }); }
     if (!this.person(id).bot) this.note(`${this.person(id).name} left`);
     this.s.people = this.s.people.filter((p) => p.id !== id);
     if (this.s.lead === id) this.s.lead = this.id;
@@ -618,7 +625,9 @@ export class Together {
     const Q = this.outQ || (this.outQ = new Map());
     let q = Q.get(id);
     if (!q) Q.set(id, (q = new Map()));
-    q.set(`${msg.from}|${msg.w}|${msg.m.t}|${msg.m.k != null ? msg.m.k : ''}`, msg);
+    // One slot per sender and kind, and the newest always goes last, so a stale pose never lands after a fresh one.
+    const key = `${msg.from}|${msg.w}|${msg.m.t}`;
+    q.delete(key); q.set(key, msg);
     if (!this.outT) this.outT = setTimeout(() => this.flushQ(), 100);
   }
 
@@ -721,6 +730,7 @@ export class Together {
       S.host = this.id;
       this.seq = S.people.reduce((n, p) => Math.max(n, p.n + 1), 0);
       this.host = true;
+      this.log = []; this.took = true; this.gone = null;   // (it did not start this party: say nobody started it)
       // Whoever does not knock again within half a minute has gone too.
       const was = new Set(S.people.filter((p) => !p.bot && p.id !== this.id).map((p) => p.id));
       this.openHost(S.name, 30000).then(() => {
@@ -813,7 +823,7 @@ export class Together {
     if (!this.s || m.k !== 'sp') return;
     const by = this.person(from);
     if (!by) return;
-    this.s.lead = from;
+    // (The owner leads: flying everyone does not hand the lead to whoever asked; the plane's pilot is `by`.)
     const msg = { t: 'all', k: 'sp', on: !!m.on, one: !!(m.on && m.one), by: from };
     this.note(m.on ? `${by.name} is flying everyone ${msg.one ? 'in one plane' : 'together'}` : `${by.name} took everyone out of Spatial`);
     for (const q of this.s.people) {
@@ -916,7 +926,11 @@ export class Together {
   }
 
   /** Whether this device speaks for that bot: its world's driver, or (nobody in its world) the host. */
-  botMine(p) { return p && p.bot && (p.w && this.driver(p.w) ? this.drives(p.w) : this.host); }
+  botMine(p) {
+    if (!p || !p.bot) return false;
+    const d = p.w ? this.driver(p.w, p.g || '') : '';   // (the driver of the bot's own group, not of this device's)
+    return d ? this.on && d === this.id : this.host;
+  }
 
   /** You said something, or reacted: a bot beside you answers, as someone would (the ride and the table have their own). */
   botsAnswer(kind, e = '') {
@@ -1360,7 +1374,7 @@ export class Together {
       if (this.trip && !this.trip.going) { if (performance.now() >= this.trip.end - 120) this.tripDue(); else { this.trip = null; this.showTrip(); } }
       return;
     }
-    if (this.trip && this.trip.id === T.id) return;
+    if ((this.trip && this.trip.id === T.id) || this.tripSeen === T.id) return;   // (a move already taken or stayed out of)
     if (T.to === this.spot()) return;                                  // already there (the owner, who went first)
     if (!T.tour && (T.g || '') !== this.group()) return;              // another group's move
     const by = this.person(T.by);
@@ -1378,7 +1392,7 @@ export class Together {
   tripDue() {
     const T = this.trip;
     if (!T || T.going || !this.on) return;
-    T.going = true;
+    T.going = true; this.tripSeen = T.id;
     this.trip = null; this.showTrip();
     this.goPlace(T.to);
   }
@@ -1395,6 +1409,7 @@ export class Together {
     if (T.mine) { if (this.host) this.tripFrom({ cancel: 1 }, this.id); else if (this.room) this.room.send({ t: 'trip', cancel: T.id }); }
     else this.line('You stayed.');
     if (this.host) this.ledTo = this.spot();       // (the owner stayed: where it is, is where it leads from)
+    this.tripSeen = T.id;
     this.trip = null;
     this.showTrip();
   }

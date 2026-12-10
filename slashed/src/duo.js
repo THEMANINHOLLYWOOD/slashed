@@ -165,7 +165,7 @@ export class Duo {
       if (!r) {
         r = { id: p.id, bot: p.bot, pos: J.pos - (p.bot ? 0.5 : 0), at: J.at, pg: J.pg, busy: false, out: false, seen: this.now, vals: vary(stops, seedOf(p), this.base) };
         this.byId.set(p.id, r);
-        if (p.bot && T.drives('ride') && this.riders.length) this.later(2.4 + Math.random() * 2, () => { if (this.byId.get(r.id) === r) T.botSay(r.id, say('hello')); });
+        if (p.bot && T.driver('ride', p.g || '') === T.id && this.riders.length) this.later(2.4 + Math.random() * 2, () => { if (this.byId.get(r.id) === r) T.botSay(r.id, say('hello')); });
       }
       r.name = p.name; r.ink = INKS[p.ink] || INKS[0]; r.bot = p.bot; r.mate = T.mate(p.id); r.type = p.yr && p.yr.type ? p.yr.type : 'operator';
       next.push(r);
@@ -523,7 +523,7 @@ export class Duo {
   depart(i, dur) {
     if (!this.on || !this.live() || this.inbound || this.leaving) return false;
     // (Someone off the train at the stop it is going to is not left behind by it.)
-    const off = this.mates.some((r) => !r.bot && r.out && r.at !== i && this.now - r.seen < 3);
+    const off = this.mates.some((r) => r.mate && !r.bot && r.out && r.at !== i && this.now - r.seen < 3);   // (your group's riders only)
     if (!off) return false;
     if (this.dep && this.dep.mine) { this.dep.to = i; this.dep.dur = dur; }
     else this.dep = { to: i, dur, end: this.now + DEPART, mine: true, by: this.T.id };
@@ -551,7 +551,7 @@ export class Duo {
   depTick() {
     const J = this.J, T = this.T, D = this.dep;
     // (Everyone aboard before the count is out: no one is left to wait for, so it goes.)
-    if (D && D.mine && this.now < D.end && D.end - this.now < DEPART - 0.8 && !J.out && !this.mates.some((r) => !r.bot && r.out && r.at !== D.to && this.now - r.seen < 3)) D.end = this.now;
+    if (D && D.mine && this.now < D.end && D.end - this.now < DEPART - 0.8 && !J.out && !this.mates.some((r) => r.mate && !r.bot && r.out && r.at !== D.to && this.now - r.seen < 3)) D.end = this.now;
     if (D && this.now >= D.end) {
       if (D.mine) this.go(D.to, D.dur);
       else if (this.now >= D.end + 4) this.dep = null;          // (whoever sent it off has gone: nothing to wait for)

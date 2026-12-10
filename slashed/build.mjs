@@ -4,12 +4,18 @@
 // What the build does, into dist/:
 //   1. copies the site as it is (so /src/, /dev/, the stylesheets that load themselves and every asset keep their
 //      addresses);
-//   2. links src/main.js and everything it imports, now or later, into ONE minified file, b/app-<hash>.js. One file
-//      means one request where there were eighty, and a page that is open while a new version goes live never
-//      mixes old modules with new ones;
+//   2. links src/main.js and what it needs to start into one minified file, b/app-<hash>.js, and what it imports later
+//      (import('./x.js'): Story's games, the camera, flight…) into chunks, b/c-<hash>.js, fetched when first wanted.
+//      The page preloads the entry and every chunk the first screen needs (scene, types, hubring), so the start is
+//      still one round of requests. Splitting keeps two things the single file lost: a phone downloads ~385 KB
+//      (gzipped) less before the first screen, and the 3D stage stays optional (three.js is only imported by chunks,
+//      so with no import map or no CDN the page still starts, in 2D, as the plain site does; checked below);
 //   3. joins the stylesheets index.html names into one, app-<hash>.css, in the same order;
 //   4. points dist/index.html at those two.
 // The names carry a hash of their contents, so they can be cached for good (vercel.json).
+//
+// A page that is open while a new version goes live still asks for its own chunks: the chunks the last two live
+// builds had are copied into this one from the live site (build.json lists them), so they keep answering.
 //
 // It can never leave the site worse off than no build: if any step from 2 on fails, dist/ is the plain copy, which
 // is the site exactly as it was served before there was a build, and /build.json says so ("mode": "plain", and
@@ -69,14 +75,30 @@ async function bundle() {
   const js = await esbuild.build({
     entryPoints: [path.join(ROOT, 'src/main.js')],
     bundle: true, format: 'esm', minify: true, target: 'es2022', legalComments: 'none',
-    external, outdir: path.join(OUT, 'b'), entryNames: 'app-[hash]',
+    external, outdir: path.join(OUT, 'b'), entryNames: 'app-[hash]', chunkNames: 'c-[hash]', splitting: true,
     sourcemap: 'linked', sourcesContent: false,
     metafile: true, logLevel: 'warning',
   });
-  const outs = Object.keys(js.metafile.outputs).filter((f) => f.endsWith('.js'));
-  if (outs.length !== 1) throw new Error(`expected one bundle, got ${outs.length}`);
-  const app = `b/${path.basename(outs[0])}`;
+  const O = js.metafile.outputs, rel = (f) => path.relative(OUT, path.resolve(f)).split(path.sep).join('/');
+  const entries = Object.keys(O).filter((f) => /(^|\/)src\/main\.js$/.test(O[f].entryPoint || '') && f.endsWith('.js'));
+  if (entries.length !== 1) throw new Error(`expected one entry, got ${entries.length}`);
+  const app = rel(entries[0]);
   const appBytes = (await stat(path.join(OUT, app))).size;
+  const chunks = Object.keys(O).filter((f) => f.endsWith('.js')).map(rel).filter((f) => f !== app);
+  // What the first screen needs: the entry's static imports, and the chunks main.js loads at once (scene, types,
+  // hubring) with theirs. All preloaded, in that order.
+  const closure = (starts) => {
+    const seen = new Set(), q = [...starts];
+    while (q.length) { const f = q.shift(); if (seen.has(f)) continue; seen.add(f); for (const i of O[f].imports) if (i.kind === 'import-statement' && !i.external) q.push(i.path); }
+    return seen;
+  };
+  const stat0 = closure(entries);
+  // The 3D stage is optional: nothing the entry needs to start may import three (or any other site's module).
+  for (const f of stat0) { const ext = O[f].imports.filter((i) => i.external); if (ext.length) throw new Error(`${rel(f)}, needed to start, imports ${ext[0].path}: the page would not start without it`); }
+  const bootSrc = /src\/(scene|types|hubring)\.js$/;
+  const bootStarts = Object.keys(O).filter((f) => bootSrc.test(O[f].entryPoint || ''));
+  if (bootStarts.length !== 3) throw new Error(`expected the 3 boot chunks (scene, types, hubring), got ${bootStarts.length}`);
+  const boot = [...new Set([...stat0, ...closure(bootStarts)])].map(rel).filter((f) => f !== app);
 
   // 3. The stylesheets index.html names, in its order.
   const sheets = [...html.matchAll(/^[ \t]*<link rel="stylesheet" href="([^":]+\.css)">[ \t]*\r?\n/gm)];
@@ -94,7 +116,8 @@ async function bundle() {
   let page = html;
   const pre = page.match(/^[ \t]*<link rel="modulepreload" href="src\/[^"]+">[ \t]*\r?\n/gm) || [];
   if (!pre.length) throw new Error('index.html preloads no module of its own');
-  pre.forEach((line, i) => { page = page.replace(line, i ? '' : `  <link rel="modulepreload" href="${app}">\n`); });
+  const preTags = [app, ...boot].map((f) => `  <link rel="modulepreload" href="${f}">\n`).join('');
+  pre.forEach((line, i) => { page = page.replace(line, i ? '' : preTags); });
   sheets.forEach((m, i) => { page = page.replace(m[0], i ? '' : `  <link rel="stylesheet" href="${cssName}">\n`); });
   const entry = '<script type="module" src="src/main.js"></script>';
   if (page.split(entry).length !== 2) throw new Error('index.html does not start src/main.js exactly once');
@@ -103,7 +126,23 @@ async function bundle() {
   page = page.replace('<head>', `<head>\n  <meta name="slashed-build" content="bundle${SHA ? ` ${SHA}` : ''}">`);
   await writeFile(path.join(OUT, 'index.html'), page);
 
-  return { app, appBytes, css: cssName, cssBytes: Buffer.byteLength(css), modules: Object.keys(js.metafile.inputs).length, sheets: sheets.map((m) => m[1]) };
+  return { app, appBytes, chunks: chunks.length, bootChunks: boot.length, files: chunks.map((f) => path.basename(f)), css: cssName, cssBytes: Buffer.byteLength(css), modules: Object.keys(js.metafile.inputs).length, sheets: sheets.map((m) => m[1]) };
+}
+
+// The chunks of the last two live builds, copied in so a page opened before this one goes live keeps working. Only on
+// a production build, and never a reason to fail it: whatever cannot be fetched is simply not carried.
+async function carry(files) {
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (process.env.VERCEL_ENV !== 'production' || !host) return [];
+  const get = async (u) => { const r = await fetch(u, { signal: AbortSignal.timeout(8000) }); if (!r.ok) throw new Error(`${r.status}`); return r; };
+  let live;
+  try { live = await (await get(`https://${host}/build.json`)).json(); } catch (_) { return []; }
+  const want = [...new Set([...(live.files || []), ...(live.prev || [])])].filter((f) => /^c-[A-Z0-9]+\.js$/.test(f) && !files.includes(f)).slice(0, 400);
+  const got = [];
+  await Promise.all(want.map(async (f) => {
+    try { await writeFile(path.join(OUT, 'b', f), Buffer.from(await (await get(`https://${host}/b/${f}`)).arrayBuffer())); got.push(f); } catch (_) {}
+  }));
+  return { prev: live.files || [], got };
 }
 
 const t0 = Date.now();
@@ -111,7 +150,9 @@ await copySite();
 let info;
 try {
   info = { mode: 'bundle', ...(await bundle()) };
-  console.log(`[build] bundle: ${info.modules} modules -> ${info.app} (${kb(info.appBytes)}), ${info.sheets.length} stylesheets -> ${info.css} (${kb(info.cssBytes)})`);
+  const c = await carry(info.files);
+  if (c.prev) info.prev = c.prev;
+  console.log(`[build] bundle: ${info.modules} modules -> ${info.app} (${kb(info.appBytes)}) + ${info.chunks} chunks (${info.bootChunks} preloaded at start)${c.got ? `, ${c.got.length} chunks kept from the live build` : ''}, ${info.sheets.length} stylesheets -> ${info.css} (${kb(info.cssBytes)})`);
 } catch (err) {
   if (STRICT) { console.error('[build] failed:', err); process.exit(1); }
   console.error('[build] the bundle failed, so the site goes out as plain files (as it did before the build):', err);

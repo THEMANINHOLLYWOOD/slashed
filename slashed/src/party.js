@@ -1281,7 +1281,7 @@ export class Party {
     else if (first) coach(first, 'lobby-bring');
     else coach(inv, 'lobby-invite');
   }
-  /** The people hereed changed (main.js, from presence.js). */
+  /** The people online changed (main.js, from presence.js). */
   peopleChanged() { if (this.active && this.phase === 'lobby') this.drawPeople(); }
 
   /** Bring someone from the row to this table: their page joins this party (together.js `bringPerson`). */
