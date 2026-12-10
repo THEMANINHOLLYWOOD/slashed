@@ -38,7 +38,7 @@ const tidy = (s) => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').repl
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
 function clean(o, id) {
   if (!o || typeof o !== 'object' || !id) return null;
-  return { id, name: tidy(o.name) || 'Guest', ink: hash(id) % 6, at: PLACES.includes(o.at) ? o.at : '', room: okRoom(o.room), n: Math.max(0, Math.min(6, Math.round(Number(o.n) || 0))) };
+  return { id, name: tidy(o.name) || 'Guest', ink: hash(id) % 6, at: PLACES.includes(o.at) ? o.at : '', room: okRoom(o.room), n: Math.max(0, Math.min(20, Math.round(Number(o.n) || 0))) };
 }
 
 export class Presence {

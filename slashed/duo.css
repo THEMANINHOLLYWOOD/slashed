@@ -127,3 +127,56 @@
   .jg-call.num.on { opacity: .2; }
   .jg-score i.bump { animation: none; }
 }
+
+/* ------------------------------------------------------------------ the stop's sport (src/court.js)
+   Out of the train: the sport's name and score at the top, a toast for what just happened, and two round buttons
+   over the right thumb: the big one does the sport's one thing (hold, let go when the ring reaches the gold mark),
+   the small one is your power, its ring filling as it comes back. Names float over everyone else out there. */
+.ct { position: fixed; inset: 0; z-index: 6; pointer-events: none; font-family: var(--sans); color: var(--ink); }
+.ct[hidden] { display: none; }
+.ct-top {
+  position: absolute; left: 50%; top: calc(var(--sat, 0px) + 60px); transform: translateX(-50%);
+  display: flex; gap: 10px; align-items: baseline; padding: 7px 14px; border-radius: 999px; white-space: nowrap;
+  background: rgba(12, 14, 18, .55); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, .12); font-size: 13px; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis;
+}
+.ct-top b { font-weight: 650; color: var(--gold, #e9c46a); }
+.ct-score { color: var(--ink-2, rgba(255,255,255,.8)); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.ct-toast {
+  position: absolute; left: 50%; top: calc(var(--sat, 0px) + 104px); transform: translate(-50%, 6px); margin: 0;
+  font: 600 15px/1.2 var(--sans); text-shadow: 0 1px 14px rgba(0, 0, 0, .9); opacity: 0; transition: opacity .25s, transform .25s;
+  max-width: calc(100vw - 32px); text-align: center;
+}
+.ct-toast.on { opacity: 1; transform: translate(-50%, 0); }
+.ct-pads {
+  position: absolute; right: max(14px, var(--sar, 0px)); bottom: calc(var(--sab, 0px) + 108px);
+  display: flex; align-items: flex-end; gap: 12px; pointer-events: none;
+}
+.ct-pads button {
+  pointer-events: auto; position: relative; border: 0; padding: 0; background: none; color: var(--ink); cursor: pointer;
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.ct-pads svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ct-pads circle { fill: none; stroke-width: 4; }
+.ct-pads .bg { fill: rgba(12, 14, 18, .55); stroke: rgba(255, 255, 255, .16); }
+.ct-go { width: 84px; height: 84px; }
+.ct-go .fill { stroke: #fff; stroke-dasharray: 226; stroke-dashoffset: 226; stroke-linecap: round; }
+.ct-go .sweet { stroke: var(--gold, #e9c46a); stroke-dasharray: 10 216; stroke-dashoffset: -172; stroke-width: 6; }
+.ct-go b { position: absolute; inset: 0; display: grid; place-items: center; font: 650 14px/1 var(--sans); text-align: center; padding: 0 8px; }
+.ct-go.hot .fill { stroke: var(--gold, #e9c46a); }
+.ct-go.go b { font-size: 12.5px; color: var(--ink-2, rgba(255,255,255,.85)); }
+.ct-go:active { transform: scale(.96); }
+.ct-pw { width: 52px; height: 52px; margin-bottom: 4px; }
+.ct-pw .fill { stroke: var(--gold, #e9c46a); stroke-dasharray: 113; stroke-dashoffset: 113; stroke-linecap: round; transition: stroke-dashoffset .2s linear; }
+.ct-pw i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 20px; opacity: .45; }
+.ct-pw.ready i { opacity: 1; }
+.ct-pw.armed .bg { fill: rgba(233, 196, 106, .35); }
+.ct-pw-t { position: absolute; right: 0; bottom: calc(100% + 6px); display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; text-shadow: 0 1px 12px rgba(0, 0, 0, .9); }
+.ct-pw-t b { font: 650 12px/1.2 var(--sans); color: var(--gold, #e9c46a); }
+.ct-pw-t small { font: 400 11px/1.2 var(--sans); color: var(--ink-2, rgba(255,255,255,.8)); }
+.ct-tag {
+  position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; padding: 2px 8px; border-radius: 999px;
+  font: 600 11px/1.4 var(--sans); color: #0c0e12; background: rgb(var(--c)); white-space: nowrap; transition: opacity .2s;
+}
+html.in-court #journey .jy-flip, html.in-court #journey .jy-hint, html.in-court #journey .jd-play { opacity: 0 !important; pointer-events: none !important; }
+@media (min-width: 900px) { .ct-pads { right: 40px; bottom: calc(var(--sab, 0px) + 120px); } }

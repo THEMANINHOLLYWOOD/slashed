@@ -20,6 +20,8 @@ import { Journey, rideOf } from './journey.js';
 // goes there.
 import { Together, PREFIX, OLD_PREFIX, WORLDS, WORLD, myId } from './together.js';
 import { Presence } from './presence.js';
+import { Crew } from './crew.js';
+import { Cursors } from './cursors.js';
 import { openShare } from './share.js';
 import { fontsReady, setMoney, esc } from './util.js';
 import { Sound } from './sound.js';
@@ -173,6 +175,13 @@ const needDuo = () => duoP || (duoP = import('./duo.js').then(({ Duo }) => {
   duo = new Duo(journey, { stage: () => stage, sfx, year: () => getYear(state.year), together });
   return duo;
 }).catch((err) => { duoP = null; console.warn('[slashed] no ride together:', err); return null; }));
+// Out of the train, each stop's page is a court (src/court.js): hoops, soccer, mini golf or bowling, with everyone out
+// there. Fetched the first time Story is open.                                                            (court)
+let court = null, courtP = null;
+const needCourt = () => courtP || (courtP = import('./court.js').then(({ Court }) => {
+  court = new Court(journey, { stage: () => stage, sfx, year: () => getYear(state.year), together });
+  return court;
+}).catch((err) => { courtP = null; console.warn('[slashed] no games at the stops:', err); return null; }));
 // Party and Story reach the rest of the year from the slash menu too.
 party.cb.onReel = () => startReel();
 party.cb.onStory = () => showJourney();
@@ -828,6 +837,9 @@ const together = new Together({
   },
 });
 party.together(together);
+// The party's own page (groups, friends, invite, leave, who you see) and everyone's pointer on shared screens.
+new Crew(together, menu);
+new Cursors(together);
 
 // Who else has Slashed open right now (presence.js): they are listed in every slash menu, each with Join (go into
 // their party) and Bring (their page comes into yours). For trying parties out: it asks nobody first. Removable: this
@@ -1014,8 +1026,9 @@ function frame(now) {
       }
       if (state.view === 'story') story.tick(dt);
       else if (state.view === 'party') party.tick(dt);
-      else if (state.view === 'journey') { journey.tick(dt); if (duo) duo.tick(dt); sfx.ride(journey.rolling); }
+      else if (state.view === 'journey') { journey.tick(dt); if (duo) duo.tick(dt); if (court) court.tick(dt); else needCourt(); sfx.ride(journey.rolling); }
       else if (state.view === 'hub') { hub.tick(t, dt); if (hubRing) hubRing.tick(dt); }
+      if (court && state.view !== 'journey') court.off();
       // While the plane is up the slash is the flight's (and stands over it); down, it is the view's again.
       const up = flight && flight.on ? 'flight' : flight && flight.aloft.on ? 'aloft' : '';     // aloft: the flight over the reel
       if (up !== flying) { flying = up; menu.over(up === 'flight'); menu.use(up ? MENUS[up] : MENUS[state.view] || null); }

@@ -1722,3 +1722,23 @@ function gait(P, ph, a, r, S = PLAIN) {
 export function makeWalker(K, st, C, GAP, type) {
   return new Walker(K, st, C, GAP, type);
 }
+
+/**
+ * Someone else's figure, posed from what is known of it (court.js: the others out at a stop): standing (`amt` 0) or
+ * walking and running (`amt` 1, `runK` how much of a run), at stride `phase`; `act` (0…1) has its arms up, as for a
+ * shot. Fills `P` (cast.js joints) for `posed`.
+ */
+export function strideOf(P, t, amt, runK, phase, act = 0) {
+  rest(P, t);
+  const idle = 1 - amt;
+  P[ROLL] += 0.022 * Math.sin(t * 0.7) * idle;
+  P[HIP] += 0.03 * Math.sin(t * 0.7) * idle; P[HIP + 1] -= 0.03 * Math.sin(t * 0.7) * idle;
+  gait(P, phase, amt, runK, PLAIN);
+  if (act > 0) {
+    P[SW] = lerp(P[SW], 2.6, act); P[SW + 1] = lerp(P[SW + 1], 2.6, act);
+    P[ELB] = lerp(P[ELB], 0.5, act); P[ELB + 1] = lerp(P[ELB + 1], 0.5, act);
+    P[LEAN] -= 0.1 * act;
+  }
+}
+/** Its two paces and the stride each covers, the page's face, and the set's walls (court.js). */
+export const PACE = { WALK, RUN, STRIDE, FLOOR, SIDE, FRONT };

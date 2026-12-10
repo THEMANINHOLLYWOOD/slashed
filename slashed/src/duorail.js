@@ -31,7 +31,9 @@ import { clamp, smooth, damp, lerp, ease, rnd, TAU } from './kit.js';
 const Z2 = 1.0;                  // the second track's middle, out from the first's
 const LAG = 1.3;                 // with two coaches the train stands this far up the line from yours, so both are seen
 const CAR = 1.05;                // a car's length
-const COACHES = 5;               // the most: you and five others
+const COACHES = 19;              // the most: you and nineteen others (coaches are made as they are wanted)
+const TAIL = -1.125;             // where your own train's last car stands behind its engine (rails.js buildTrain)
+const MID = -0.075;              // …and its middle one: your group's coaches are coupled in after it
 const LEG = 0.34;                // a pier's legs, either side of the second track
 const DS = 0.2;
 
@@ -98,9 +100,12 @@ export class DuoRail {
     this.x2 = null;               // where the train is, in units along the line
     this.come = 0;                // the train arriving: 0 … 1
     this.away = 0;                // …and leaving
-    this.riders = null;           // [{ pos, ink }] in coach order: set by duo.js each frame
+    this.riders = null;           // [{ pos, ink }] in coach order: set by duo.js each frame (the other groups' riders)
+    this.mates = null;            // [{ ink }]: your own group's riders, each a coach of your own train
+    this.mc = [];                 // those coaches (made as they are wanted, kept for the ride)
+    this.grow = 0;                // how many of them are coupled in, eased
     // Screen points over your train and over each coach (where()): made once, filled each frame.
-    this.pts = { me: { x: 0, y: 0, ok: false }, them: Array.from({ length: COACHES }, () => ({ x: 0, y: 0, ok: false })) };
+    this.pts = { me: { x: 0, y: 0, ok: false }, them: Array.from({ length: COACHES }, () => ({ x: 0, y: 0, ok: false })), mates: Array.from({ length: COACHES }, () => ({ x: 0, y: 0, ok: false })) };
     this.V = new THREE.Vector3(); this.P = {}; this.O = {}; this.V2 = new THREE.Vector3();
     this.build();
   }
@@ -181,7 +186,7 @@ export class DuoRail {
     this.tufts = K.pops.filter((q) => q.name === 'tuft');
     // (Sent far down the line, each to a place of its own, so nothing ever raises them and nothing reads them as meeting.)
     this.tufts.forEach((q, k) => { q.x0 = q.x; q.x = 1e6 + k * 10; });
-    st.front = O2 - 0.05;
+    this.front = O2 - 0.05;
   }
 
   /** Where there is daylight under the second deck: a bent of two legs, braced, on the cards under each foot. */
@@ -267,13 +272,16 @@ export class DuoRail {
     const coach = (g, src = g) => ({ g, mats: own(g), wheels: src.children.map((m, i) => (wheelSet.has(m) ? g.children[i] : null)).filter(Boolean), ink: '', s: 0, slack: { x: 0, v: 0 } });
     T.engine = { g: T.cars[0], s: 0, slack: { x: 0, v: 0 } };
     T.mids = [coach(mid)];
-    for (let k = 1; k < COACHES - 1; k++) {
+    // Another coach like the middle one (for the second train, or coupled into yours), made the first time it is wanted.
+    this.make = (wheels = T.wheels) => {
       const g = mid.clone();
       this.K.root.add(g);
       const c = coach(g, mid);
-      T.mids.push(c);
-      for (const w of c.wheels) T.wheels.push(w);
-    }
+      for (const w of c.wheels) wheels.push(w);
+      g.visible = false;
+      return c;
+    };
+    this.mwheels = [];
     T.tail = coach(tail);
     T.slots = [];                 // the coaches in use, in order (the tail last)
     for (const g of [T.cars[0], ...T.mids.map((c) => c.g), tail]) g.visible = false;
@@ -322,6 +330,14 @@ export class DuoRail {
       const d = Math.abs(P.x - w * 0.55) + (fit ? 0 : 1e5);
       if (d < far) { far = d; out.me.x = P.x; out.me.y = P.y; out.me.ok = !P.behind; }
     }
+    for (const q of out.mates) q.ok = false;
+    this.mc.forEach((c, j) => {
+      if (j >= out.mates.length || c.s < 0.6 || !c.g.visible) return;
+      c.g.localToWorld(V.set(0, 0.95, 0));
+      S.project(V.x, V.y, V.z, P);
+      const q = out.mates[j];
+      q.x = P.x; q.y = P.y; q.ok = !P.behind;
+    });
     const T = this.train;
     if (!T || !T.engine.g.visible || this.come < 0.5 || this.away > 0.3) return out;
     T.slots.forEach((c, j) => {
@@ -332,6 +348,43 @@ export class DuoRail {
       q.x = P.x; q.y = P.y; q.ok = !P.behind;
     });
     return out;
+  }
+
+  /**
+   * Your own group's coaches, coupled into your own train behind its middle coach (its last car stands back to make
+   * room, as many cars as there are of them, eased): one train for the group, however many are on it.
+   */
+  couple(st, dt, t) {
+    const M = this.mates || [], m = Math.min(M.length, COACHES);
+    while (this.mc.length < m) this.mc.push(this.make(this.mwheels));
+    this.grow += (m - this.grow) * damp(2.2, dt);
+    if (Math.abs(this.grow - m) < 0.002) this.grow = m;
+    const tail = st.cars && st.cars[2];
+    if (tail) tail.userData.at = TAIL - CAR * this.grow;
+    const x = st.x || 0, path = st.path, O = this.O;
+    const acc = dt > 0 ? ((st.vel || 0) - (this.mv0 || 0)) / dt : 0, pace = clamp(Math.abs(st.vel || 0) / 3);
+    this.mv0 = st.vel || 0;
+    this.mc.forEach((c, j) => {
+      const want = j < m ? 1 : 0;
+      c.s += (want - c.s) * damp(want ? 3 : 6, dt);
+      if (c.s < 0.003 && !want) c.s = 0;
+      c.g.visible = c.s > 0.003;
+      if (!c.g.visible) return;
+      if (j < m) this.dress(c, M[j].ink);
+      const sp = c.slack;
+      if (dt > 0) {
+        const wantS = (j + 2) * clamp(-acc * 0.004, -0.03, 0.03);
+        sp.v += ((wantS - sp.x) * 70 - sp.v * 7) * Math.min(dt, 1 / 30);
+        sp.x += sp.v * Math.min(dt, 1 / 30);
+      }
+      // (coming in, it rises onto the rails in its place; going, it sinks away)
+      const k = smooth(0, 1, c.s);
+      path.at(x + MID - CAR * (j + 1) + sp.x, O);
+      c.g.position.set(O.x, O.y - 0.25 * (1 - k), O.z);
+      c.g.rotation.set(-O.bank + Math.sin(t * 2.6 + (j + 2) * 1.9) * 0.009 * pace, O.psi, O.pitch);
+      c.g.scale.setScalar(Math.max(0.001, k));
+    });
+    for (const w of this.mwheels) w.rotation.y = -x / R.WHEEL;
   }
 
   update(S, st, dt) {
@@ -354,6 +407,9 @@ export class DuoRail {
     const T = this.train, rd = this.riders;
     if (!T) return;
     const n = rd ? Math.min(rd.length, COACHES) : 0;
+    while (T.mids.length < n - 1) T.mids.push(this.make());
+    this.couple(st, dt, t);
+    st.front = this.reach > 0.5 ? this.front : 0;
     // The coaches in use: the middle ones, then the tail; each in its rider's colour. (Nobody left: the train leaves
     // as it was.)
     if (n && T.slots.length !== n) {
@@ -468,6 +524,8 @@ export class DuoRail {
       for (const q of this.train.tail.mats) q.c.dispose();
       for (const q of this.train.puffs) K.root.remove(q.m);
     }
+    for (const c of this.mc) { K.root.remove(c.g); for (const q of c.mats) q.c.dispose(); }
+    if (st.cars && st.cars[2]) st.cars[2].userData.at = TAIL;
     for (const q of this.tufts || []) { if (q.x0 != null) q.x = q.x0; q.g.visible = true; }
     st.front = 0;
     if (st.extras) st.extras = st.extras.filter((e) => e !== this);

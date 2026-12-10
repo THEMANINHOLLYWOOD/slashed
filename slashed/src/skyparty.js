@@ -28,7 +28,7 @@ import { setPortals, underBand } from './portals.js';
 import { party, INKS, PREFIX, OLD_PREFIX } from './together.js';
 
 const BEAT = 0.125;                                      // where you are, eight times a second
-const MAX = 5;                                           // others in one sky, at most
+const MAX = 19;                                          // others in one sky, at most (a party of twenty)
 const WAKE = 10;                                         // a rift stands this far behind whoever it leads to
 const NEAR = 42;                                         // close behind someone, within this: their rift opens
 const SHEAR = 0.42;                                      // how the slash leans (x per y)
@@ -190,7 +190,7 @@ export class SkyParty {
     if (me) { this.me.ink = INKS[me.ink]; this.me.name = me.name; this.me.world = me.yr; }
     const here = new Set();
     for (const q of T.here('sky')) {
-      if (q.id === T.id) continue;
+      if (q.id === T.id || !T.sees(q.id)) continue;            // (who you see: the Party page)
       here.add(q.id);
       let p = this.players.get(q.id);
       if (p && p.gone) { this.players.delete(q.id); p = null; }

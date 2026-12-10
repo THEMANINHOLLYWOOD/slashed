@@ -31,7 +31,13 @@
 //   host → all    hi    { s, you }             welcome, with the whole state
 //                 s     { s }                  the state, whenever it changes (coalesced to one per 80 ms)
 //                 say / emo / w                as above, with `from`
-//                 full  {}                     six people is the most
+//                 full  {}                     twenty people is the most
+//                 b     { a: [msg…] }          many small messages at once (positions, pointers: `VOL`), ten a second
+//                 lg    { e }                  a line for the party's log (every device keeps it: `history`)
+//                 fr    { k: ask|yes, from }   a friend request, or its answer (to one person)
+//   guest → host  grp   { op: make|join|leave, g }   a group within the party (a sub-party); `g` on each person
+//                 lg    { text }               a line for the log
+//                 fr    { to, k }              a friend request to someone, or the answer
 //   state s       { v, name, host, lead, people: [{ id, name, ink, w, at, bot, yr, n }], trip, tour }
 //                 trip { id, by, to, tour }    tour { id, leg, ph: move|play|done, pts: { id: n }, seed, got, in }
 //   Positions go as world messages ({ t: 'at', … }) only to the people in the same world, 5–8 a second.
@@ -64,13 +70,17 @@ export const WORLD = {
   reel: { label: 'Reel', to: 'the reel', at: 'Watching the reel', is: 'is watching the reel too', glyph: G('<rect x="3.5" y="5.5" width="17" height="13" rx="2.6"/><path d="M10.4 9.4v5.2l4.4-2.6z"/>') },
 };
 // The inks people wear in a party: their name in the chat, their mark in the menu, their coach, their plane's trail.
-export const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96]];
+export const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96], [90, 214, 236], [236, 226, 92], [255, 150, 170], [150, 236, 110]];
 export const EMOS = ['🔥', '👏', '😂', '😮', '💸'];
 const FACES = new Set([...EMOS, '💀', '🫡', '👀']);
-const MAX = 6;                  // people in a party, bots included
+export const MAX = 20;          // people in a party, bots included (the train grows a coach for each: duorail.js)
 const SAY_MAX = 80;
 const NAME_MAX = 18;
 const RING = 3;                 // seconds a proposed move waits before it goes
+// What a host bundles (`queue`): where people are and what their hands do, many times a second.
+const VOL = new Set(['here', 'at', 'fg', 'cur', 'cb']);
+// How much of other people this device shows (`sees`): everyone, your group, your friends, or no one.
+export const SEE = { all: 'Everyone', crew: 'My group', friends: 'Friends', none: 'No one' };
 const BOTS = 0;                 // bots a party seats by itself: none (they come only from Add a bot, in the menu)
 // The tour: quiz rounds at the table, a ring race in the sky, a game at a stop of the ride, and the podium.
 export const LEGS = [{ k: 'quiz', w: 'table', name: 'Quiz' }, { k: 'race', w: 'sky', name: 'Ring race' }, { k: 'stop', w: 'ride', name: 'Stop game' }, { k: 'final', w: 'table', name: 'Podium' }];
@@ -108,12 +118,12 @@ function cleanPerson(o) {
   const id = okId(o.id);
   if (!id) return null;
   // (a bot: who it follows, `f`, and whether it has been told to stay where it is, `st`)
-  return { id, name: tidy(o.name) || 'Guest', ink: int(o.ink, 0, INKS.length - 1), w: okW(o.w), at: cleanAt(o.at), bot: !!o.bot, yr: cleanYr(o.yr), n: int(o.n, 0, 1e6), ...(o.bot ? { f: okId(o.f) || '', st: !!o.st } : {}) };
+  return { id, name: tidy(o.name) || 'Guest', ink: int(o.ink, 0, INKS.length - 1), w: okW(o.w), at: cleanAt(o.at), bot: !!o.bot, yr: cleanYr(o.yr), n: int(o.n, 0, 1e6), g: okId(o.g) || '', ...(o.bot ? { f: okId(o.f) || '', st: !!o.st } : {}) };
 }
 function cleanState(s) {
   if (!s || typeof s !== 'object') return null;
   const people = (Array.isArray(s.people) ? s.people : []).slice(0, MAX).map(cleanPerson).filter(Boolean);
-  const T = s.trip && typeof s.trip === 'object' && okW(s.trip.to) ? { id: okId(s.trip.id) || 'x', by: okId(s.trip.by) || '', to: s.trip.to, tour: !!s.trip.tour } : null;
+  const T = s.trip && typeof s.trip === 'object' && okW(s.trip.to) ? { id: okId(s.trip.id) || 'x', by: okId(s.trip.by) || '', to: s.trip.to, tour: !!s.trip.tour, g: okId(s.trip.g) || '' } : null;
   let tour = null;
   if (s.tour && typeof s.tour === 'object') {
     const pts = {}, got = {};
@@ -133,6 +143,8 @@ const tabId = () => {
   try { let t = sessionStorage.getItem('slashed.tab'); if (!t) { t = Math.random().toString(36).slice(2, 6); sessionStorage.setItem('slashed.tab', t); } return t; } catch (_) { return 'x'; }
 };
 export const myId = () => `u-${seed()}-${tabId()}`;
+/** The device a person's id is from (its seed): what a friend is kept by, whichever tab they come back in. */
+export const seedOfId = (id) => { const m = /^u-([a-z0-9]+)-/.exec(String(id || '')); return m ? m[1] : ''; };
 /** The room name this device hosts under (kept, so a link sent yesterday still finds it). */
 function keptName() {
   let n = raw('slashed.room');
@@ -335,7 +347,8 @@ export class Together {
   }
 
   async openHost(name, claim) {
-    const room = this.room = new Room({
+    const RoomC = this.cb.Room || Room;
+    const room = this.room = new RoomC({
       message: (m, from) => this.fromGuest(m, from),
       joined: (id, hello) => this.joined(id, hello),
       left: (id) => this.left(id),
@@ -369,7 +382,8 @@ export class Together {
     this.host = false;
     this.s = null;
     this.want = okW(w);
-    const room = this.room = new Room({
+    const RoomC = this.cb.Room || Room;
+    const room = this.room = new RoomC({
       message: (m) => this.fromHost(m),
       dropped: (bye) => this.dropped(bye),
       lost: () => { if (this.room === room) this.end('The party ended.'); },
@@ -444,11 +458,16 @@ export class Together {
       if (this.s.tour) this.s.tour.pts[id] = this.s.tour.pts[id] || 0;
     }
     this.room.to(id, { t: 'hi', s: this.s, you: id });
+    // What the party has done so far: theirs to keep too.
+    if (this.log && this.log.length) this.room.to(id, { t: 'b', a: this.log.map((e) => ({ t: 'lg', e })) });
+    if (!this.log || !this.log.length) this.note(`${this.person(this.id) ? this.person(this.id).name : 'Someone'} started the party`);
+    this.note(`${p.name} joined`);
     this.dirty();
   }
 
   left(id) {
     if (!this.host || !this.s || !this.person(id)) return;
+    if (!this.person(id).bot) this.note(`${this.person(id).name} left`);
     this.s.people = this.s.people.filter((p) => p.id !== id);
     if (this.s.lead === id) this.s.lead = this.id;
     if (this.humans().length < 2) this.botsSoon(4);
@@ -478,6 +497,10 @@ export class Together {
       case 'trip': return this.tripFrom(m, from);
       case 'bot': return m.op === 'drop' ? this.dropBot(okId(m.id)) : m.op === 'add' || !m.op ? this.addBot(false, okId(m.id), from) : this.botDo(String(m.op), okId(m.id), okW(m.w), from);
       case 'tour': return this.tourFrom(m, from);
+      case 'grp': return this.groupFrom(m, from);
+      case 'cu': if (m.m && typeof m.m === 'object' && (m.m.t === 'cur' || m.m.t === 'ck')) this.handFrom(m.m, from); return;
+      case 'lg': { const x = words(m.text); if (x) this.note(x); return; }
+      case 'fr': { const to = okId(m.to); if (!to || !this.person(to) || (m.k !== 'ask' && m.k !== 'yes')) return; if (to === this.id) this.heardFriend({ t: 'fr', k: m.k, from }); else this.route({ t: 'fr', k: m.k, from }, { to }); return; }
       default: return undefined;
     }
   }
@@ -488,10 +511,31 @@ export class Together {
    */
   route(msg, { w = null, to = null, except = null } = {}) {
     if (!this.s) return;
+    // Positions and pointers (`VOL`) wait a moment and go ten a second, many in one, only the latest of each kind
+    // from each person: with twenty people a host would otherwise pass on thousands of small messages a second.
+    const vol = msg.t === 'w' && msg.m && VOL.has(msg.m.t);
     for (const p of this.s.people) {
       if (p.bot || p.id === except || (to && p.id !== to) || (w && p.w !== w)) continue;
-      if (p.id === this.id) this.hear(msg); else if (this.room) this.room.to(p.id, msg);
+      if (p.id === this.id) this.hear(msg);
+      else if (this.room) { if (vol) this.queue(p.id, msg); else this.room.to(p.id, msg); }
     }
+  }
+
+  /** Host: a small message held for the next bundle to one person (the latest of its kind from its sender wins). */
+  queue(id, msg) {
+    const Q = this.outQ || (this.outQ = new Map());
+    let q = Q.get(id);
+    if (!q) Q.set(id, (q = new Map()));
+    q.set(`${msg.from}|${msg.w}|${msg.m.t}|${msg.m.k != null ? msg.m.k : ''}`, msg);
+    if (!this.outT) this.outT = setTimeout(() => this.flushQ(), 100);
+  }
+
+  flushQ() {
+    this.outT = 0;
+    const Q = this.outQ;
+    if (!Q || !this.room) return;
+    for (const [id, q] of Q) { if (q.size) this.room.to(id, q.size === 1 ? q.values().next().value : { t: 'b', a: [...q.values()] }); }
+    Q.clear();
   }
 
   /** Host: a line or a reaction, passed on. A bot's goes only to its own world. */
@@ -523,7 +567,11 @@ export class Together {
       this.changed();
       return;
     }
-    if (m.t === 'full') { this.end('That party is full: six is the most.'); return; }
+    if (m.t === 'full') { this.end('That party is full: twenty is the most.'); return; }
+    if (m.t === 'b') { if (Array.isArray(m.a)) for (const x of m.a.slice(0, 400)) if (x && typeof x === 'object' && x.t !== 'b') this.fromHost(x); return; }
+    if (m.t === 'lg') { this.logged(m.e); return; }
+    if (m.t === 'cu') { this.hearHand(m); return; }
+    if (m.t === 'fr') { this.heardFriend(m); return; }
     this.hear(m);
   }
 
@@ -543,6 +591,7 @@ export class Together {
         if (!w || !m.m || typeof m.m !== 'object') return;
         if (w === 'reel' && m.m.t === 'rl') return this.heardReel(m.m, from);
         if (m.m.t === 'gm') return this.heardGame(m.m, from);
+        if (this.ears) for (const E of this.ears) if (E.w === w) try { E.fn(m.m, from); } catch (err) { console.warn('[slashed]', err); }
         if (A && A.hear) A.hear(m.m, from);
         return;
       }
@@ -644,7 +693,7 @@ export class Together {
     if (!this.on) return false;
     if (!this.host) { this.room && this.room.send({ t: 'bot', op: 'add', id: cid || undefined }); return true; }
     const S = this.s;
-    if (S.people.length >= MAX) { if (!quiet) this.line('Six is the most.'); return false; }
+    if (S.people.length >= MAX) { if (!quiet) this.line('Twenty is the most.'); return false; }
     const ids = new Set(S.people.map((p) => p.id));
     const c = (cid && !ids.has(cid) && crowd.people.find((x) => x.id === cid)) || crowd.online().find((x) => !x.busy && !ids.has(x.id)) || crowd.people.find((x) => !ids.has(x.id));
     if (!c) return false;
@@ -694,6 +743,7 @@ export class Together {
     for (const p of S.people) {
       if (!p.bot || p.st) continue;
       const to = (p.f && this.person(p.f)) || lead;
+      if (to && !to.bot && (p.g || '') !== (to.g || '')) { p.g = to.g || ''; moved = true; }
       if (!to || to.bot || !to.w) continue;
       const i = to.at ? to.at.i : -1;
       if (p.w !== to.w) { p.w = to.w; p.at = to.at ? { i } : null; moved = true; }
@@ -749,17 +799,189 @@ export class Together {
   /** Everyone in world `w` (bots too), in the order they joined. */
   here(w) { return this.s ? this.s.people.filter((p) => p.w === w).sort((a, b) => a.n - b.n) : []; }
 
-  /** The device that runs world `w` for everyone in it (its bots, its clock): the leader if they are in it, else whoever joined first. */
-  driver(w) {
+  /**
+   * The device that runs world `w` for a group in it (its bots, its clock, its reel, its ride): the leader if they are
+   * in it with that group, else whoever of the group joined first. `g`: the group (yours, if not said).
+   */
+  driver(w, g = this.group()) {
     const S = this.s;
     if (!S) return '';
     const lead = this.person(S.lead);
-    if (lead && !lead.bot && lead.w === w) return lead.id;
-    const h = this.here(w).find((p) => !p.bot);
+    if (lead && !lead.bot && lead.w === w && (lead.g || '') === g) return lead.id;
+    const h = this.here(w).find((p) => !p.bot && (p.g || '') === g);
     return h ? h.id : '';
   }
 
   drives(w) { return this.on && this.driver(w) === this.id; }
+
+  // ---------------------------------------------------------------- groups within the party (sub-parties)
+
+  /** Someone's group ('' : the party at large). */
+  group(id = this.id) { const p = this.person(id); return p ? p.g || '' : ''; }
+  /** Whether someone is in your group (or, with no group, in the party at large with you). */
+  mate(id) { return this.on && this.group(id) === this.group(); }
+  /** Everyone in world `w` in your group, in the order they joined. */
+  crew(w) { const g = this.group(); return this.here(w).filter((p) => (p.g || '') === g); }
+  /** The groups of the party now: [{ g, people }], the party at large first. */
+  groups() {
+    const M = new Map([['', []]]);
+    for (const p of this.s ? this.s.people : []) { const g = p.g || ''; if (!M.has(g)) M.set(g, []); M.get(g).push(p); }
+    return [...M].map(([g, people]) => ({ g, people }));
+  }
+  /** A group's name: whoever started it ('' : the whole party). */
+  groupName(g) {
+    if (!g) return 'Main party';
+    const first = this.s && this.s.people.filter((p) => p.g === g).sort((a, b) => a.n - b.n)[0];
+    return first ? `${first.id === this.id ? 'Your' : `${first.name.split(' ')[0]}’s`} group` : 'A group';
+  }
+  /** Start a group of your own, join one, or go back to the party at large (`op`: make | join | leave). */
+  regroup(op, g = '') {
+    if (!this.on) return;
+    if (this.host) this.groupFrom({ op, g }, this.id); else if (this.room) this.room.send({ t: 'grp', op, g });
+  }
+
+  /** Host: someone moved between groups. Their bots go with them (`follow`). */
+  groupFrom(m, from) {
+    const p = this.person(from);
+    if (!p || p.bot) return;
+    const was = p.g || '';
+    if (m.op === 'make') p.g = rand(5);
+    else if (m.op === 'join') { const g = okId(m.g) || ''; if (g && !this.s.people.some((q) => q.g === g)) return; p.g = g; }
+    else if (m.op === 'leave') p.g = '';
+    else return;
+    if ((p.g || '') === was) return;
+    this.follow();
+    this.note(p.g ? `${p.name} ${m.op === 'make' ? 'started a group' : `joined ${this.groupName(p.g)}`}` : `${p.name} went back to the main party`);
+    this.dirty();
+  }
+
+  // ---------------------------------------------------------------- who you see
+
+  /** How much of other people this device shows (kept on it): all | crew | friends | none. */
+  get see() { const v = raw('slashed.see').replace(/"/g, ''); return SEE[v] ? v : 'all'; }
+  set see(v) {
+    if (!SEE[v]) return;
+    write('slashed.see', v);
+    for (const w of WORLDS) { const A = this.worlds[w]; if (A && A.change) A.change(); }
+    for (const f of this.seeHooks || []) try { f(v); } catch (_) { /* gone */ }
+    this.line(v === 'none' ? 'You see no one now. The party is still on.' : `You see ${SEE[v].toLowerCase()} now.`);
+  }
+  /** Something to be told when who you see changes (cursors, the court). */
+  onSee(fn) { (this.seeHooks || (this.seeHooks = [])).push(fn); }
+  /** Whether this device shows someone (their train, their figure, their pointer, their plane). Bots follow the one they follow. */
+  sees(id) {
+    if (!this.on || id === this.id) return true;
+    const v = this.see;
+    if (v === 'all') return true;
+    if (v === 'none') return false;
+    const p = this.person(id);
+    if (!p) return false;
+    const who = p.bot ? this.person(p.f) || p : p;
+    if (who.id === this.id) return true;
+    if (v === 'crew') return this.mate(who.id);
+    return this.isFriend(who.id);
+  }
+
+  // ---------------------------------------------------------------- friends (kept on this device, by the other device's seed)
+
+  friends() { const L = read('slashed.friends', []); return Array.isArray(L) ? L.filter((f) => f && okId(f.s)).slice(0, 200) : []; }
+  isFriend(id) { const sd = seedOfId(id); return !!sd && this.friends().some((f) => f.s === sd); }
+  /** Ask someone in the party to be friends (they see it and say yes or not). Asked by them already: you are now. */
+  befriend(id) {
+    const p = this.person(id);
+    if (!p || p.bot || id === this.id) return;
+    if (this.isFriend(id)) return;
+    const asked = this.askedBy || (this.askedBy = new Set());
+    const k = asked.has(id) ? 'yes' : 'ask';
+    if (k === 'yes') { this.keepFriend(p); asked.delete(id); }
+    else (this.asking || (this.asking = new Set())).add(id);
+    if (this.host) this.route({ t: 'fr', k, from: this.id }, { to: id }); else if (this.room) this.room.send({ t: 'fr', to: id, k });
+    this.line(k === 'yes' ? `You and ${p.name} are friends now.` : `Asked ${p.name} to be friends.`);
+    if (this.cb.menu && this.cb.menu.open) this.cb.menu.refresh();
+  }
+  heardFriend(m) {
+    const p = this.person(okId(m.from));
+    if (!p) return;
+    if (m.k === 'yes') { if (this.asking && this.asking.has(p.id)) { this.asking.delete(p.id); this.keepFriend(p); this.line(`You and ${p.name} are friends now.`); } }
+    else if (m.k === 'ask') {
+      if (this.isFriend(p.id)) { this.befriendBack(p); return; }
+      if (this.asking && this.asking.has(p.id)) { this.asking.delete(p.id); this.keepFriend(p); this.befriendBack(p); this.line(`You and ${p.name} are friends now.`); return; }
+      (this.askedBy || (this.askedBy = new Set())).add(p.id);
+      this.line(`${p.name} wants to be friends. Say yes in the Party page (the slash menu).`);
+    }
+    if (this.cb.menu && this.cb.menu.open) this.cb.menu.refresh();
+  }
+  befriendBack(p) { if (this.host) this.route({ t: 'fr', k: 'yes', from: this.id }, { to: p.id }); else if (this.room) this.room.send({ t: 'fr', to: p.id, k: 'yes' }); }
+  keepFriend(p) {
+    const sd = seedOfId(p.id);
+    if (!sd) return;
+    const L = this.friends().filter((f) => f.s !== sd);
+    L.unshift({ s: sd, name: p.name, at: Date.now() });
+    write('slashed.friends', L.slice(0, 200));
+    this.note(`${p.name} and ${this.person(this.id) ? this.person(this.id).name : 'you'} became friends`);
+  }
+  unfriend(sd) { write('slashed.friends', this.friends().filter((f) => f.s !== sd)); }
+  /** Whether someone has asked you to be friends and waits. */
+  asked(id) { return !!(this.askedBy && this.askedBy.has(id)); }
+  pending(id) { return !!(this.asking && this.asking.has(id)); }
+
+  // ---------------------------------------------------------------- the party's log, kept by everyone in it
+
+  /** Something happened in the party worth keeping (a goal, a game, who came): everyone hears it and keeps it. */
+  note(text) {
+    text = words(text);
+    if (!this.on || !text) return;
+    if (!this.host) { if (this.room) this.room.send({ t: 'lg', text }); return; }
+    const e = { t: Date.now(), x: text };
+    const L = this.log || (this.log = []);
+    L.push(e);
+    if (L.length > 120) L.splice(0, L.length - 120);
+    this.logged(e);
+    if (this.room) this.room.send({ t: 'lg', e });
+  }
+
+  /** A line of the log reached this device: kept with the party's record, on this device. */
+  logged(e) {
+    if (!e || typeof e !== 'object' || !this.s || !this.s.name) return;
+    const x = words(e.x), t = Number(e.t) || Date.now();
+    if (!x) return;
+    const all = read('slashed.parties', []);
+    const list = Array.isArray(all) ? all.filter((r) => r && typeof r === 'object' && okName(r.name)) : [];
+    let r = list.find((q) => q.name === this.s.name);
+    if (!r) { r = { name: this.s.name, from: t, to: t, people: [], log: [] }; list.unshift(r); }
+    r.to = Math.max(r.to || 0, t);
+    r.people = [...new Set([...(r.people || []), ...this.s.people.filter((p) => !p.bot).map((p) => (p.id === this.id ? 'You' : p.name))])].slice(0, 40);
+    if (!(r.log || []).some((q) => q.t === t && q.x === x)) (r.log = r.log || []).push({ t, x });
+    r.log.sort((a, b) => a.t - b.t);
+    if (r.log.length > 120) r.log.splice(0, r.log.length - 120);
+    list.sort((a, b) => (b.to || 0) - (a.to || 0));
+    write('slashed.parties', list.slice(0, 24));
+  }
+
+  /** The parties this device has been in, newest first: [{ name, from, to, people, log }]. */
+  history() { const L = read('slashed.parties', []); return Array.isArray(L) ? L.filter((r) => r && okName(r.name) && Array.isArray(r.log)) : []; }
+
+  // ---------------------------------------------------------------- hands (cursors.js): to whoever looks at the same thing
+
+  sendHand(m) {
+    if (!this.on) return;
+    if (this.host) this.handFrom(m, this.id); else if (this.room) this.room.send({ t: 'cu', m });
+  }
+  /** Host: a pointer moved or tapped; to the others where its owner is (the overview counts: '' ). */
+  handFrom(m, from) {
+    const p = this.person(from);
+    if (!p || !this.s) return;
+    const msg = { t: 'cu', w: p.w || '', m, from };
+    for (const q of this.s.people) {
+      if (q.bot || q.id === from || q.w !== p.w) continue;
+      if (q.id === this.id) this.hearHand(msg);
+      else if (this.room) { if (m.t === 'cur') this.queue(q.id, msg); else this.room.to(q.id, msg); }
+    }
+  }
+  hearHand(m) { if (this.cursors && m && m.m && typeof m.m === 'object') this.cursors.hear(m.m, okId(m.from)); }
+
+  /** More ears for a world's messages (the court at a stop listens on the ride's). */
+  listen(w, fn) { (this.ears || (this.ears = [])).push({ w, fn }); }
 
   /** A world's own message to the others in it (or to one of them). */
   send(w, m, to = null) {
@@ -892,7 +1114,7 @@ export class Together {
   together(w) {
     w = okW(w);
     if (!this.on || !w) return this.go(w);
-    if (this.humans().length < 2) {
+    if (this.humans().filter((p) => this.mate(p.id)).length < 2) {
       // Only bots here: they simply come along (those not told to stay).
       if (this.host) { this.s.lead = this.id; this.dirty(); }
       return this.go(w);
@@ -908,8 +1130,9 @@ export class Together {
     if (m.cancel) { if (S.trip && (S.trip.by === from || from === this.id)) { S.trip = null; this.dirty(); } return; }
     const to = okW(m.to);
     if (!to) return;
-    S.trip = { id: rand(6), by: tour ? '' : from, to, tour };
+    S.trip = { id: rand(6), by: tour ? '' : from, to, tour, g: tour ? '' : this.group(from) };
     if (!tour && !(this.person(from) || {}).bot) S.lead = from;
+    { const by = this.person(from); if (by && !tour) this.note(`${by.name} took ${S.trip.g ? 'their group' : 'everyone'} to ${WORLD[to].to}`); }
     this.dirty();
     const id = S.trip.id;
     clearTimeout(this.tripT);
@@ -922,6 +1145,7 @@ export class Together {
     if (!T) { if (this.trip && !this.trip.going) { this.trip = null; this.showTrip(); } return; }
     if (this.trip && this.trip.id === T.id) return;
     if (T.to === this.w && T.by !== this.id) return;                   // already there
+    if (!T.tour && (T.g || '') !== this.group()) return;              // another group's move
     const by = this.person(T.by);
     // (on the wall clock, as the ring is: a slow frame rate must not make the move outlast the host's patience)
     this.trip = { id: T.id, to: T.to, end: performance.now() + RING * 1000, mine: T.by === this.id, going: false };
@@ -1108,7 +1332,7 @@ export class Together {
   playHere() {
     const k = this.w === 'sky' ? 'race' : this.w === 'ride' ? 'stop' : '';
     if (!this.on || !k || this.game) return;
-    const players = this.here(this.w).map((p) => p.id);
+    const players = this.crew(this.w).map((p) => p.id);
     const id = rand(6), at = this.cb.at ? this.cb.at(this.w) : -1;
     const m = { t: 'gm', k: 'go', id, kind: k, seed: id, players, stop: at };
     this.send(this.w, m);
@@ -1120,6 +1344,7 @@ export class Together {
       const kind = m.kind === 'race' || m.kind === 'stop' ? m.kind : '';
       const players = (Array.isArray(m.players) ? m.players : []).map(okId).filter(Boolean).slice(0, MAX);
       if (!kind || !players.length || (this.game && this.game.id === m.id)) return;
+      if (!players.includes(this.id) && !this.mate(from)) return;          // another group's game
       const A = this.worlds[this.w];
       // Not among the players (here after it began): watch (the ride's stop game, and the race, which catches up
       // from its host's `state`).
@@ -1236,6 +1461,7 @@ export class Together {
     }));
     const n = S.people.filter((p) => p.id !== me).length;
     const acts = [
+      { label: 'Party page', stay: true, fn: () => this.panel && this.panel.page() },
       { label: 'Say something', sync, fn: () => this.openBar() },
       { label: 'Invite', sync: true, fn: () => this.invite() },
     ];
@@ -1423,7 +1649,9 @@ export class Together {
       this.pollT = 0.5;
       this.poll();
       if (this.on) this.place();
+      if (this.panel) this.panel.tick();
     }
+    if (this.cursors) this.cursors.tick(dt);
     if (!this.on) return;
     const T = this.trip;
     if (T && !T.going) {

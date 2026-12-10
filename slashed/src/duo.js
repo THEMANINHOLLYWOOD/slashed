@@ -20,7 +20,10 @@ import { persona } from './crowd.js';
 import { INKS } from './together.js';
 
 const BEAT = 0.2;                            // where you are, five times a second
-const PINS = 6;                              // you and five more
+// The sport at each stop (court.js has the same list).
+const SPORT_AT = (i) => ['Hoops', 'Soccer', 'Mini golf', 'Bowling'][((i % 4) + 4) % 4];
+const PINS = 8;                              // you and seven more (your group's first)
+const MOST = 19;                             // riders shown, at most
 // The game played at each stop, about its number.
 export const GAMES = { depart: 'count', volume: 'hoops', spike: 'dunk', vendors: 'hoops', map: 'plane', agents: 'count', clock: 'count', terminus: 'dunk' };
 export const GAME_NAME = { hoops: 'Hoops', dunk: 'Dunk tank', plane: 'Paper plane', count: 'Stop the count' };
@@ -80,7 +83,8 @@ export class Duo {
     this.T = cb.together || null;
     this.on = false;                 // the ride is the party's (a party is on and the ride is open here)
     this.me = null;                  // { id, name, ink, vals }
-    this.riders = [];                // everyone else on the ride, in the order they joined it
+    this.riders = [];                // everyone else on the ride, in the order they joined it (your group first)
+    this.mates = []; this.others = [];   // …your group's (coaches of your train), and the rest (the train beside yours)
     this.byId = new Map();
     this.base = null;                // the year's own headlines, put back when the ride is no longer the party's
     this.game = null;                // a stop game running here (duogames.js)
@@ -139,19 +143,25 @@ export class Duo {
     if (me) { this.me.name = 'You'; this.me.ink = INKS[me.ink] || INKS[0]; }
     const stops = J.stops || [], list = T.w === 'ride' ? T.here('ride') : [];
     const next = [];
+    // Your group first (they ride your train), then everyone else you see (the train beside yours).
+    list.sort((a, b) => (T.mate(b.id) ? 1 : 0) - (T.mate(a.id) ? 1 : 0) || a.n - b.n);
     for (const p of list) {
-      if (p.id === T.id || next.length >= PINS - 1) continue;
+      if (p.id === T.id || next.length >= MOST || !T.sees(p.id)) continue;
       let r = this.byId.get(p.id);
       if (!r) {
         r = { id: p.id, bot: p.bot, pos: J.pos - (p.bot ? 0.5 : 0), at: J.at, pg: J.pg, busy: false, out: false, seen: this.now, vals: vary(stops, seedOf(p), this.base) };
         this.byId.set(p.id, r);
         if (p.bot && T.drives('ride') && this.riders.length) this.later(2.4 + Math.random() * 2, () => { if (this.byId.get(r.id) === r) T.botSay(r.id, say('hello')); });
       }
-      r.name = p.name; r.ink = INKS[p.ink] || INKS[0]; r.bot = p.bot;
+      r.name = p.name; r.ink = INKS[p.ink] || INKS[0]; r.bot = p.bot; r.mate = T.mate(p.id);
       next.push(r);
     }
     for (const id of [...this.byId.keys()]) if (!next.some((r) => r.id === id)) this.byId.delete(id);
     this.riders = next;
+    this.mates = next.filter((r) => r.mate);
+    this.others = next.filter((r) => !r.mate);
+    this.mates.forEach((r, j) => { r.slot = j; });
+    this.others.forEach((r, j) => { r.slot = j; });
     this.pinKey = '';
   }
 
@@ -174,7 +184,7 @@ export class Duo {
     this.base = null;
     if (this.game) this.game.abort();
     this.game = null;
-    this.riders = []; this.byId.clear();
+    this.riders = []; this.mates = []; this.others = []; this.byId.clear();
     J.waitFor = false;
     if (this.rail) this.rail.begin(false);
     this.$pins.classList.remove('on');
@@ -228,7 +238,7 @@ export class Duo {
       r.pos = num(m.pos, -2, 99); r.at = num(m.at, 0, 99) | 0; r.pg = num(m.pg, 0, 99) | 0; r.busy = !!m.busy; r.out = !!m.out; r.seen = this.now;
       return;
     }
-    if (!r) return;
+    if (!r || !r.mate) return;                         // (another group's ride goes its own way)
     if (m.t === 'go') {
       const i = num(m.i, -1, 99) | 0;
       // (Two of you may have set off for the same stop at once: one going already is not sent again.)
@@ -302,7 +312,7 @@ export class Duo {
     const list = this.order;
     let m = 0;
     for (let k = 0; k <= n; k++) {
-      const P = pool[k], q = k === 0 ? w.me : w.them[k - 1];
+      const P = pool[k], rr = k === 0 ? null : R[k - 1], q = k === 0 ? w.me : rr.mate ? w.mates[rr.slot] : w.them[rr.slot];
       P.ok = !!(q && q.ok && q.x > -40 && q.x < W + 40 && q.y > 60 && q.y < H);
       if (!P.ok) continue;
       P.x = Math.max(P.w / 2 + 8, Math.min(W - P.w / 2 - 8, q.x)); P.y = q.y; P.row = 0;
@@ -334,28 +344,27 @@ export class Duo {
 
   // ---------------------------------------------------------------- the stop's game (duogames.js)
 
-  /** The stop the ride stands at, if its game can be played now. */
+  /** The stop the ride stands at, while you can get out there and play its sport (court.js). */
   playable() {
-    const J = this.J, T = this.T;
-    if (!this.on || !this.riders.length || this.game || J.move || J.done || J.cap.stop !== J.at) return null;
-    if (T && (T.game || (T.s && T.s.tour && T.s.tour.ph !== 'done'))) return null;
+    const J = this.J;
+    if (!this.on || !this.riders.length || this.game || J.out || J.move || J.done || J.cap.stop !== J.at) return null;
     const s = J.stops[J.at];
-    return s && GAMES[s.id] ? s : null;
+    return s || null;
   }
 
-  /** The chip under a stop's words: this stop's game, for everyone on the ride. */
+  /** The chip under a stop's words: get out and play this stop's sport, with whoever is out there. */
   drawPlay() {
     const p = this.chip, s = this.playable();
     const on = !!s && !this.J.fact;          // (on every page of the stop; not over something touched)
     if (p.classList.contains('on') !== on) p.classList.toggle('on', on);
     p.classList.toggle('asked', on && this.asked > this.now);
     if (!on) return;
-    const R = this.riders, label = `Play ${GAME_NAME[GAMES[s.id]]} ${R.length === 1 ? `with ${first(R[0].name)}` : `with all ${R.length + 1} of you`}`;
+    const label = `Get out and play ${SPORT_AT(this.J.at)}`;
     const span = p.querySelector('span');
     if (span.textContent !== label) { span.textContent = label; p.setAttribute('aria-label', label); }
   }
 
-  tapPlay() { if (this.playable() && this.T) { this.asked = 0; this.T.playHere(); } }
+  tapPlay() { if (this.playable()) { this.asked = 0; this.J.getOut(); } }
 
   /**
    * together.js starts a stop game here (anyone's, or the tour's): `stop` the stop it is about (everyone's the same),
@@ -451,12 +460,14 @@ export class Duo {
     // The second line: laid while anyone rides with you, taken up once nobody does.
     if (live && this.rails) {
       const want = this.on && R.length > 0;
-      if (want && (!this.rail || this.rail.dropped || this.rail.st !== S.state)) { this.rail = this.rails.duoRail(S); if (this.rail) this.rail.begin(true); }
+      if (want && (!this.rail || this.rail.dropped || this.rail.st !== S.state)) { this.rail = this.rails.duoRail(S); if (this.rail && this.others && this.others.length) this.rail.begin(true); }
       if (this.rail && this.rail.st === S.state) {
-        if (want) this.rail.begin(true);
+        const lay = want && this.others && this.others.length > 0;
+        if (lay) this.rail.begin(true);
         else if (!this.rail.gone) this.rail.begin(false);
-        this.rail.riders = want ? R : null;
-        if (!want && this.rail.gone && this.rail.reach <= 0 && !this.rail.x2) { this.rail.remove(); this.rail = null; }
+        this.rail.riders = lay ? this.others : null;
+        this.rail.mates = want ? this.mates : null;
+        if (!want && this.rail.gone && this.rail.reach <= 0 && !this.rail.x2 && this.rail.grow < 0.01) { this.rail.remove(); this.rail = null; }
       }
     }
     if (!this.on) { if (this.$pins.classList.contains('on')) this.$pins.classList.remove('on'); return; }
@@ -464,7 +475,7 @@ export class Duo {
     let wait = !!this.game;
     for (const r of R) {
       if (r.bot) { r.pos += (J.pos - r.pos) * (1 - Math.exp(-1.6 * dt)); r.at = J.at; r.pg = J.pg; }
-      else if (r.busy && this.now - r.seen < 3) wait = true;
+      else if (r.mate && r.busy && this.now - r.seen < 3) wait = true;
     }
     // Five times a second, where you are and whether to wait for you (only while someone else is here to hear it).
     if ((this.beatT -= dt) <= 0) {
