@@ -680,8 +680,10 @@ export class CardScene {
 
   flush() {
     const n = this.used, sp = this.sprout;
+    const bore = !sp && this.rig && this.rig.parting && this.rig.part ? this.rig : null;   // aloft: the cards part round the plane
     for (let i = 0; i < n; i++) {
       const s = this.S[i];
+      let lift = 0;
       if (sp) {
         // (aloft) Each card on its way into the seed, or out of it: drawn there, never moved (the shot's own P and S
         // are left as they are). Its turn comes by how far it is from the seed, and it winds about the seed's upright.
@@ -693,6 +695,10 @@ export class CardScene {
         sv.setScalar(s * w);
         q1.setFromAxisAngle(AY, tw).multiply(this.Q[i]);
         m1.compose(v1, q1, sv);
+      } else if (bore && s > 0.01) {
+        sv.set(s, s, s);
+        lift = bore.part(i, this.P[i], this.Q[i], v1, q1);
+        m1.compose(v1, q1, sv);
       } else {
         sv.set(s, s, s);
         m1.compose(this.P[i], this.Q[i], sv);
@@ -700,7 +706,7 @@ export class CardScene {
       this.cards.setMatrixAt(i, m1);
       // A card a little lit stays the silver it is made of (a breath cool); one truly in the light (the one picked,
       // the one the reel points at, one that flashes, the wreath's lit edge) turns gold, and gold keeps under white.
-      const G = this.G[i], k = smooth(this.goldAt, this.goldAt + 0.6, G), c = Math.min(1, G) * (1 - k), g = 1 + G * (1 - 0.7 * k);
+      const G = Math.max(this.G[i], lift), k = smooth(this.goldAt, this.goldAt + 0.6, G), c = Math.min(1, G) * (1 - k), g = 1 + G * (1 - 0.7 * k);
       this.cards.setColorAt(i, c1.setRGB(g * (1 - 0.1 * c), g * (1 - 0.05 * c - 0.38 * k), g * (1 - 0.88 * k)));
     }
     this.cards.visible = n > 0;
@@ -1097,7 +1103,7 @@ export class CardScene {
         if (now - G.up < 30000) G.ceil = Math.max(1, at - 0.25);          // it went up and could not hold it: stay below
         if (at > 1) { this.dpr = Math.max(1, at - 0.25); this.resize(); }
         else if (this.post && this.post.enabled && ++G.low >= 3) this.post.enabled = false;
-      } else if (G.fast > 540 && G.hold <= 0 && this.dpr < G.ceil && !(this.px < this.dpr)) {   // (held by the budget: more would not show)
+      } else if (G.fast > 540 && G.hold <= 0 && this.dpr < G.ceil && !(this.px < this.dpr) && !(this.rig && this.rig.w > 0.05)) {   // (never sharper mid-flight: the change shows)   // (held by the budget: more would not show)
         G.fast = 0; G.hold = 12; G.up = now;
         this.dpr = Math.min(G.ceil, this.dpr + 0.25);
         this.resize();

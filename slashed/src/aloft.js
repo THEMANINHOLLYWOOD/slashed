@@ -27,10 +27,12 @@ const PS = 0.42;                 // the plane, against the mountain flight's: a 
 const CLEAR = 1.05;              // how far outside the set the loop runs
 const LAP = 15;                  // seconds round, about: slow across the front (0.75), quicker round the back (1.45)
 const TURN = 1.25, CLIMB = 0.85; // the most the stick turns and climbs it, a second
-const IDLE = 3, HAND_IN = 0.35, HAND_OUT = 1.6;   // the autopilot: back after IDLE s without a hand, in that long
+const IDLE = 1.1, HAND_IN = 0.35, HAND_OUT = 2.2; // the autopilot: back after IDLE s without a hand, in that long
 const ENTER = 1.6, LEAVE = 1.3, BLEND = 1.8;      // the lens out of the reel, back into it, from one view to the next
 const VIEWS = ['auto', 'chase', 'cockpit', 'wing', 'reel', 'orbit'];
-const NAMES = { auto: 'Auto', chase: 'Chase', cockpit: 'Cockpit', wing: 'Wing', reel: 'Reel', orbit: '360', wide: 'Wide' };
+const NAMES = { auto: 'Auto', chase: 'Chase', cockpit: 'Cockpit', wing: 'Wing', reel: 'Reel', orbit: '360', wide: 'Wide', thru: 'Through' };
+const PASS_EVERY = 13, PASS_FIRST = 5.5;           // the autopilot's fly-through: after this long round the loop (the first sooner)
+const BORE = { r: 0.9, push: 1.15 };               // the cards part this far round the way the plane (and the lens behind it) go
 // The lens's own cut: each chapter opens wide, to see the set grow; then round the plane, and back to the reel's frame.
 const AUTO = ['wide', 'chase', 'wing', 'reel', 'chase', 'cockpit'];
 const RINGS = 6, RING_R = 0.62;
@@ -60,6 +62,46 @@ function arc(a, b, s, m, out) {
   return out;
 }
 
+/** A smooth way through points (Catmull-Rom), laid out as a fine line with its length so far at each point. */
+function curve(pts, step = 0.06, pre = null) {
+  // Centripetal Catmull-Rom (never a cusp or a loop where the points bunch or spread), sampled densely.
+  // `pre`: where it came from, before the first point, so it leaves the first point the way it was already going.
+  const P = [], n = pts.length, V = THREE.Vector3;
+  const ghost = (a, b) => new V().subVectors(a, b).add(a);
+  const tj = (a, b, t) => t + Math.max(1e-4, Math.sqrt(a.distanceTo(b)));
+  const q1 = new V(), q2 = new V(), q3 = new V(), r1 = new V(), r2 = new V(), o = new V();
+  for (let i = 0; i < n - 1; i++) {
+    const p1 = pts[i], p2 = pts[i + 1];
+    const p0 = i > 0 ? pts[i - 1] : pre || ghost(p1, p2), p3 = i + 2 < n ? pts[i + 2] : ghost(p2, p1);
+    const t0 = 0, t1 = tj(p0, p1, t0), t2 = tj(p1, p2, t1), t3 = tj(p2, p3, t2);
+    const m = Math.max(2, Math.ceil(p1.distanceTo(p2) / step));
+    for (let j = 0; j < m; j++) {
+      const t = t1 + ((t2 - t1) * j) / m;
+      q1.copy(p0).multiplyScalar((t1 - t) / (t1 - t0)).addScaledVector(p1, (t - t0) / (t1 - t0));
+      q2.copy(p1).multiplyScalar((t2 - t) / (t2 - t1)).addScaledVector(p2, (t - t1) / (t2 - t1));
+      q3.copy(p2).multiplyScalar((t3 - t) / (t3 - t2)).addScaledVector(p3, (t - t2) / (t3 - t2));
+      r1.copy(q1).multiplyScalar((t2 - t) / (t2 - t0)).addScaledVector(q2, (t - t0) / (t2 - t0));
+      r2.copy(q2).multiplyScalar((t3 - t) / (t3 - t1)).addScaledVector(q3, (t - t1) / (t3 - t1));
+      o.copy(r1).multiplyScalar((t2 - t) / (t2 - t1)).addScaledVector(r2, (t - t1) / (t2 - t1));
+      P.push(o.clone());
+    }
+  }
+  P.push(pts[n - 1].clone());
+  const L = new Float32Array(P.length);
+  for (let i = 1; i < P.length; i++) L[i] = L[i - 1] + P[i].distanceTo(P[i - 1]);
+  return { P, L, len: L[P.length - 1] };
+}
+function along(Cv, s, out) {
+  const { P, L } = Cv, n = P.length;
+  // (Past either end: on along the way it ran there, so what rides a little behind or ahead never stops dead.)
+  if (s <= 0) return out.subVectors(P[1], P[0]).multiplyScalar(s / ((L[1] - L[0]) || 1)).add(P[0]);
+  if (s >= L[n - 1]) return out.subVectors(P[n - 1], P[n - 2]).multiplyScalar((s - L[n - 1]) / ((L[n - 1] - L[n - 2]) || 1)).add(P[n - 1]);
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m] <= s) lo = m; else hi = m; }
+  return out.lerpVectors(P[lo], P[hi], (s - L[lo]) / ((L[hi] - L[lo]) || 1));
+}
+const w1 = new THREE.Vector3(), w2 = new THREE.Vector3(), w3 = new THREE.Vector3(), qs = new THREE.Quaternion();
+
 export class Aloft {
   /**
    * `stage`, `story`: the page's. `type()`: who flies (the figure from Story). `sky(o)`: the dunes behind the stage
@@ -82,6 +124,11 @@ export class Aloft {
     this.measT = 0; this.floorY = -Infinity;
     this.F = { p: new THREE.Vector3(), fw: new THREE.Vector3(), psi: 0, th: 0, ph: 0, phV: 0, speed: 2, sx: 0, sy: 0, ax: 0, ay: 0, auto: 1, idle: 99, t: 0 };
     this.ringsOn = false; this.lit = 0; this.litT = 0;
+    this.A = { mode: 'loop', t: 0, next: PASS_FIRST, C: null, s: 0, v: 0, ch: -1, roll: 0 };   // the autopilot's own flying: round the loop, or a pass through
+    this.bore = { a: new THREE.Vector3(), b: new THREE.Vector3(), t: new THREE.Vector3(0, 1, 0), amt: 0 };
+    this.bk = null; this.bd = null; this.boreShot = null; this.eOpen = 0; this.eClose = 0; this.parting = false;
+    this.pops = []; this.handV = false; this.cardy = false; this.sroll = 0;
+    this.tipsT = -1; this.tipsDone = [false, false, false]; this.tipsXY = null;
     this.tagT = 0; this.tagText = '';
     this.box = new THREE.Box3();
     this.build();
@@ -98,6 +145,7 @@ export class Aloft {
     K.plane = plane(K);
     bakePlane(K);
     K.plane.g.scale.setScalar(PS);
+    this.ghost(K.plane.g);
     this.seat(this.type());
     // The rings (an option): upright ovals of silver, leaning like the slash, lit gold when flown through.
     const geo = new THREE.TorusGeometry(1, 0.045, 8, 56);
@@ -127,7 +175,7 @@ export class Aloft {
     K.figType = type;
     K.plane.mount.add(K.fig.root);
     for (const L of K.fig.legs) L.hip.visible = false;
-    K.fig.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+    this.ghost(K.fig.root);
     this.pose = new Float32Array(NP);
   }
 
@@ -138,7 +186,15 @@ export class Aloft {
     this.stick = document.createElement('div');
     this.stick.className = 'aloft-stick';
     this.stick.innerHTML = '<i></i>';
-    document.body.append(this.tag, this.stick);
+    this.tips = document.createElement('ol');
+    this.tips.className = 'aloft-tips';
+    this.tips.setAttribute('aria-live', 'polite');
+    const coarse = matchMedia('(pointer: coarse)').matches;
+    this.tips.innerHTML = [coarse ? 'Drag anywhere to fly' : 'Drag, or W A S D, to fly', 'Let go for the best view', 'Tap the animation. Have fun exploring']
+      .map((t, i) => `<li><b>${i + 1}</b><span>${t}</span></li>`).join('');
+    this.lock = document.createElement('div');
+    this.lock.className = 'aloft-lock';
+    document.body.append(this.tag, this.stick, this.tips, this.lock);
   }
 
   // ---------------------------------------------------------------- in and out
@@ -177,7 +233,9 @@ export class Aloft {
     this.autoCh = this.story.i; this.blendK = 1;
     for (const R of this.K.rings) { R.lit = false; R.glow = 0; R.side = 0; }
     this.lit = 0;
-    this.say(matchMedia('(pointer: coarse)').matches ? 'Drag to fly · Tap the set' : 'Drag to fly · Tap the set · V to look', 6);
+    const A = this.A; A.mode = 'loop'; A.t = 0; A.next = PASS_FIRST; A.C = null; this.handV = false;
+    this.tipsT = -1; this.tipsDone = [false, false, false]; this.tipsXY = null;
+    try { const seen = Number(localStorage.getItem('slashed.flytips') || 0); if (seen < 3) { this.tipsT = 0; localStorage.setItem('slashed.flytips', String(seen + 1)); } } catch (_) { this.tipsT = 0; }
     return new Promise((r) => setTimeout(r, ENTER * 1000));
   }
 
@@ -213,12 +271,15 @@ export class Aloft {
     if (this.sky) this.sky(null);
     this.tag.classList.remove('on');
     this.stick.classList.remove('on');
+    this.tips.classList.remove('on'); this.lock.classList.remove('on');
+    this.clearPops(); this.parting = false; this.A.mode = 'loop'; this.A.C = null;
   }
 
   // ---------------------------------------------------------------- each frame (scene.js calls it after the reel's lens)
 
   lens(S, dt) {
     if (!this.attached) return;
+    dt = Math.min(dt, 1 / 24);
     this.dt = dt;
     // (A frame lent to a film, the share sheet's: the reel's own lens, as it was cut.)
     if (S.lent) { if (S.camera.fov !== this.fov0) { S.camera.fov = this.fov0; S.camera.updateProjectionMatrix(); } return; }
@@ -252,12 +313,28 @@ export class Aloft {
     mid.set(L.c.x, (L.ylo + L.yhi) / 2, L.c.z);
 
     this.fly(S, dt);
+    // (How it is really moving, whoever flies it: a pass takes off from this, so its speed and way carry straight on.)
+    const pv = this.pPrev || (this.pPrev = this.F.p.clone()), vel = this.vel || (this.vel = new THREE.Vector3());
+    vel.subVectors(this.F.p, pv).divideScalar(Math.max(dt, 1e-3)); pv.copy(this.F.p);
     this.place(dt);
     if (this.ringsOn || this.K.rings[0].mesh.visible) this.ringStep(dt);
 
     // ---- the lens: the view (eased from the last), and the reel's own frame eased into it
-    if (this.view === 'auto' && this.live) this.autoStep(S, dt);
+    // The lens's own cut, but never while a hand flies it (then it is behind the plane, steady) nor while it flies
+    // through the set (then it rides in behind it); let go, and it goes wide, to see the whole of what is playing.
+    const F = this.F, A = this.A;
+    if (this.view === 'auto' && this.live) {
+      if (A.mode === 'pass' && A.C) { if (this.cur !== 'thru') this.useView('thru'); this.handV = false; }
+      else if (F.idle === 0) { if (!this.handV) { this.handV = true; if (this.cur !== 'chase') this.useView('chase'); } this.autoT = 0; }
+      else if (this.handV) { if (F.idle > IDLE) { this.handV = false; this.autoI = 0; this.cut(S); } }
+      else if (this.cur === 'thru') { this.autoI = 0; this.cut(S); }
+      else this.autoStep(S, dt);
+    } else if (this.cur === 'thru' && !(A.mode === 'pass' && A.C)) this.useView(this.view === 'auto' ? 'chase' : this.view);
+    this.frameN = (this.frameN || 0) + 1;
     this.viewPose(S, this.cur, this.P);
+    this.soft(this.cur, this.P, dt);
+    // (The view it is leaving goes on moving as it would have, so the glide from it starts at its pace, not from rest.)
+    if (this.blendK < 1 && this.prevLive) { this.posingPrev = true; this.viewPose(S, this.prev, this.from); this.soft(this.prev, this.from, dt); this.posingPrev = false; }
     if (this.blendK < 1) {
       this.blendK = Math.min(1, this.blendK + dt / BLEND);
       arc(this.from, this.P, smoother(this.blendK), mid, this.V);
@@ -282,6 +359,9 @@ export class Aloft {
       const half = Math.tan((o.fov * Math.PI) / 360);
       this.sky({ lift: clamp(-(tC - tR) * 0.5 / half, -0.5, 0.3), lean: clamp(wrap(Math.atan2(dC.x, dC.z) - Math.atan2(dR.x, dR.z)) / 1.4, -1, 1) * k });
     }
+    this.boreStep(S, dt, o);
+    this.popStep(S, dt);
+    this.tipsStep(S, dt);
     this.tagStep(S, dt);
   }
 
@@ -324,6 +404,9 @@ export class Aloft {
       reach = Math.max(reach, Math.hypot(rx, rz) * 0.85);
       lo = Math.min(lo, B.min.y); hi = Math.max(hi, B.max.y);
     }
+    let nc = 0;
+    for (let i = 0; i < S.used && nc < 8; i++) if (S.S[i] > 0.05) nc++;
+    this.cardy = nc >= 8;              // a set of cards: the plane may fly through it, and they part
     const b0 = f.box[0], b1 = f.box[1];
     if (!Number.isFinite(lo)) { lo = f.at[1] - b1 * 0.45; hi = f.at[1] + b1 * 0.45; }
     this.floorY = S.floor.visible ? S.floor.position.y : -Infinity;
@@ -344,7 +427,7 @@ export class Aloft {
 
   /** The plane: on its loop by itself, in a hand while there is one, away out of the frame once Spatial is left. */
   fly(S, dt) {
-    const F = this.F, L = this.L, I = this.I;
+    const F = this.F, L = this.L, I = this.I, A = this.A;
     F.t += dt;
     const ix = clamp(I.x + (this.keys.has('d') ? 1 : 0) - (this.keys.has('a') ? 1 : 0), -1, 1);
     const iy = clamp(I.y + (this.keys.has('w') ? 1 : 0) - (this.keys.has('s') ? 1 : 0), -1, 1);
@@ -352,7 +435,10 @@ export class Aloft {
     F.idle = hand ? 0 : F.idle + dt;
     const off = !this.live;
     F.auto = clamp(F.auto + (off || F.idle > IDLE ? dt / HAND_OUT : -dt / HAND_IN));
-    F.sx = lerp(F.sx, hand ? ix : 0, damp(7, dt)); F.sy = lerp(F.sy, hand ? iy : 0, damp(7, dt));
+    // (The stick is gentle near its middle and full at its edge, and eased: the plane answers a finger, never twitches.)
+    const cx = Math.sign(ix) * Math.pow(Math.abs(ix), 1.5), cy = Math.sign(iy) * Math.pow(Math.abs(iy), 1.5);
+    F.sx = lerp(F.sx, hand ? cx : 0, damp(5, dt)); F.sy = lerp(F.sy, hand ? cy : 0, damp(5, dt));
+    if (this.passStep(S, dt, hand, off)) return;
     let tx = F.sx, ty = F.sy;
 
     // ---- where it is making for: a point a little ahead of it on the loop (or, leaving, out away from the set and up)
@@ -379,7 +465,7 @@ export class Aloft {
         tx = lerp(tx, clamp(-wrap(back - F.psi) * 1.4, -1, 1), smooth(bound, bound * 1.25, hd));
       }
       const inR = L.r + 0.3, top = L.yhi + 0.35;
-      if (hd < inR + 0.9 && F.p.y < top) ty = Math.max(ty, smooth(inR + 0.9, inR, hd) * 0.95);
+      if (!this.cardy && hd < inR + 0.9 && F.p.y < top) ty = Math.max(ty, smooth(inR + 0.9, inR, hd) * 0.95);
       const ce = L.yhi + 3.5;
       if (F.p.y > ce - 1) ty = Math.min(ty, -smooth(ce - 1, ce, F.p.y) * 0.95);
     }
@@ -387,7 +473,7 @@ export class Aloft {
     if (F.p.y < fl + 0.6) ty = Math.max(ty, smooth(fl + 0.6, fl, F.p.y) * 0.95);
     // ---- and round any card in its way, hand or no hand: a set's cards can reach out past the loop (the Volume
     // streams fall across the back of it). It looks a second and a bit ahead, and turns or climbs off the nearest.
-    if (!off) {
+    if (!off && !this.cardy) {
       const fw0 = v4.set(-Math.sin(F.psi) * Math.cos(F.th), Math.sin(F.th), -Math.cos(F.psi) * Math.cos(F.th));
       const ahead = Math.min(2.6, F.speed * 1.2 + 0.4);
       let best = null, bd = Infinity, bt = 0;
@@ -406,15 +492,19 @@ export class Aloft {
         const ax = F.p.x + fw0.x * bt - best.x, ay = F.p.y + fw0.y * bt - best.y, az = F.p.z + fw0.z * bt - best.z;
         const rx = -fw0.z, rz = fw0.x, rn = Math.max(1e-3, Math.hypot(rx, rz));
         const side = (ax * rx + az * rz) / rn, up = ay + 0.25;
-        tx = clamp(tx + Math.sign(side || 1) * u * 1.4 * Math.min(1, Math.abs(side) * 2 + 0.3), -1, 1);
+        // (Which side, it keeps while the same card is in its way: dead ahead, it never flips from one to the other.)
+        const av = this.avoid || (this.avoid = { card: null, side: 1 });
+        if (av.card !== best || Math.abs(side) > 0.35) { av.card = best; av.side = Math.sign(side || av.side); }
+        tx = clamp(tx + av.side * u * 1.4 * Math.min(1, Math.abs(side) * 2 + 0.3), -1, 1);
         ty = clamp(ty + Math.sign(up) * u * 1.6, -1, 1);
       }
     }
 
     F.psi = wrap(F.psi - tx * TURN * dt);
-    F.th = clamp(F.th + ty * CLIMB * dt, -0.6, 0.6);
+    F.th += ty * CLIMB * dt;
+    if (Math.abs(F.th) > 0.6) F.th -= Math.sign(F.th) * Math.min(Math.abs(F.th) - 0.6, 0.9 * dt);   // (out of a climb through a stack: eased back)
     if (Math.abs(ty) < 0.05) F.th += -F.th * damp(0.9, dt) * (1 - w);
-    F.phV += ((-tx * 0.75 - F.ph) * 32 - F.phV * 9.5) * dt;
+    F.phV += ((-tx * 0.75 - F.ph) * 30 - F.phV * 11) * dt;          // (critically damped: banks, and never wobbles)
     F.ph += F.phV * dt;
     this.stX = tx; this.stY = ty;
 
@@ -429,14 +519,15 @@ export class Aloft {
     F.p.addScaledVector(fw, F.speed * dt);
     // (And if a hand has put it against the set anyway, it is held outside: it slides round, never through. So with a
     // card that has come at it.)
-    if (!off) {
-      const inR = L.r + 0.2, h2 = Math.hypot(F.p.x - L.c.x, F.p.z - L.c.z);
-      if (h2 < inR && F.p.y < L.yhi + 0.25 && h2 > 1e-3) { const k = inR / h2; F.p.x = L.c.x + (F.p.x - L.c.x) * k; F.p.z = L.c.z + (F.p.z - L.c.z) * k; }
+    if (!off && !this.cardy) {
+      // (Softly: eased out, never snapped, so a lens behind it never jolts.)
+      const inR = L.r + 0.2, h2 = Math.hypot(F.p.x - L.c.x, F.p.z - L.c.z), e = damp(10, dt);
+      if (h2 < inR && F.p.y < L.yhi + 0.25 && h2 > 1e-3) { const k = 1 + (inR / h2 - 1) * e; F.p.x = L.c.x + (F.p.x - L.c.x) * k; F.p.z = L.c.z + (F.p.z - L.c.z) * k; }
       for (let i = 0; i < S.used; i++) {
         const s = S.S[i];
         if (!(s > 0.05)) continue;
         const P = S.P[i], c = 0.95 * s + 0.4, d = F.p.distanceTo(P);
-        if (d < c && d > 1e-3) F.p.sub(P).multiplyScalar(c / d).add(P);
+        if (d < c && d > 1e-3) F.p.sub(P).multiplyScalar(1 + (c / d - 1) * e).add(P);
       }
     }
     F.p.y = Math.max(F.p.y, fl);
@@ -469,6 +560,390 @@ export class Aloft {
     const F = this.F, L = this.L;
     const to = Math.atan2(-(L.c.x - F.p.x), -(L.c.z - F.p.z));
     return clamp(wrap(to - F.psi), -1.1, 1.1);
+  }
+
+  // ---------------------------------------------------------------- the plane as a ghost
+
+  /** Made of light more than card: see-through, its folds drawn bright, so the set shows through it. */
+  ghost(root) {
+    const keep = this.ghostMats || (this.ghostMats = []);
+    root.traverse((o) => {
+      if (o.isMesh) {
+        const one = (m) => {
+          if (!m || m.userData.ghost) return m;
+          const g = m.clone();
+          g.userData.ghost = true;
+          g.transparent = true;
+          g.opacity = m.transparent ? m.opacity * 0.5 : 0.3;
+          g.depthWrite = false;
+          if (g.emissive) { g.emissive.setRGB(0.55, 0.66, 0.85); g.emissiveIntensity = 0.32; }
+          keep.push(g);
+          return g;
+        };
+        o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
+        o.renderOrder = 3;
+        o.castShadow = false;
+      } else if (o.isLineSegments || o.isLine) {
+        const g = o.material.clone();
+        g.userData.ghost = true;
+        g.color && g.color.setRGB(0.9, 0.94, 1);
+        g.transparent = true; g.opacity = 0.85; g.depthWrite = false;
+        keep.push(g);
+        o.material = g;
+        o.renderOrder = 4;
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------- the autopilot's fly-through
+
+  /**
+   * Each turn round the loop or so, the autopilot flies through the set: up through a stack from its foot, along a
+   * row through every card. The way is laid out smooth (from where the plane is and the way it is going, back out
+   * onto the loop the way it goes round), and flown exactly; a hand takes it back at any moment.
+   * Returns true while it is flying a pass (the plane is placed: nothing else moves it this frame).
+   */
+  passStep(S, dt, hand, off) {
+    const F = this.F, A = this.A;
+    A.t += dt;
+    if (A.mode !== 'pass') {
+      if (!off && this.live && !hand && F.auto > 0.97 && this.cardy && A.t > A.next && this.w > 0.95 && !this.story.diving && !S.sprout) {
+        A.t = 0; A.next = PASS_EVERY;
+        const Cv = this.plan(S);
+        if (Cv) {
+          A.mode = 'pass'; A.C = Cv; A.s = 0; A.v = this.vel ? clamp(this.vel.length(), 0.3, 6) : F.speed; A.vEnd = F.speed; A.ch = this.story.i;
+          // (What differs between how it was moving and how the way leaves, it keeps, and lets go of softly.)
+          const d = A.d || (A.d = new THREE.Vector3()), dv = A.dv || (A.dv = new THREE.Vector3());
+          d.set(0, 0, 0); along(Cv, 0.05, dv).sub(Cv.P[0]).normalize().multiplyScalar(-A.v);
+          if (this.vel) dv.add(this.vel);
+        }
+      }
+      if (A.mode !== 'pass') return false;
+    }
+    if (hand || off || !this.live || this.story.i !== A.ch || this.story.diving || S.sprout) { A.mode = 'loop'; A.C = null; A.t = 0; return false; }
+    const Cv = A.C, left = Cv.len - A.s;
+    const want = left < 3 ? lerp(A.vEnd, Cv.v, left / 3) : Cv.v;
+    A.v = lerp(A.v, want, damp(1.2, dt));
+    A.s += A.v * dt;
+    if (A.s >= Cv.len - 0.02) { A.mode = 'loop'; A.C = null; A.t = 0; return false; }
+    const d = A.d, dv = A.dv, kk = 1.6;
+    dv.addScaledVector(d, -kk * kk * dt).multiplyScalar(Math.max(0, 1 - 2 * kk * dt)); d.addScaledVector(dv, dt);
+    along(Cv, A.s, w2);
+    along(Cv, Math.min(Cv.len, A.s + 0.35), w1).sub(w2);
+    F.p.copy(w2).add(d);
+    if (w1.lengthSq() < 1e-8) w1.copy(F.fw);
+    w1.normalize();
+    const e = damp(8, dt), hz = Math.hypot(w1.x, w1.z);
+    const dpsi = hz > 0.06 ? wrap(Math.atan2(-w1.x, -w1.z) - F.psi) * e : 0;
+    F.psi = wrap(F.psi + dpsi);
+    F.th = lerp(F.th, Math.asin(clamp(w1.y, -1, 1)), e);
+    const rate = dpsi / Math.max(dt, 1e-3);
+    F.phV += ((clamp(-rate * 0.32, -0.9, 0.9) - F.ph) * 30 - F.phV * 11) * dt;
+    F.ph += F.phV * dt;
+    F.speed = A.v;
+    F.fw.set(-Math.sin(F.psi) * Math.cos(F.th), Math.sin(F.th), -Math.cos(F.psi) * Math.cos(F.th));
+    F.ax = F.ay = 0;
+    this.stX = clamp(-rate * 0.25, -0.6, 0.6); this.stY = 0;
+    return true;
+  }
+
+  /** The way through the cards on stage now: up a stack that stands tall, along a row otherwise (null: no cards). */
+  plan(S) {
+    const F = this.F, L = this.L, V = THREE.Vector3;
+    const mn = new V(Infinity, Infinity, Infinity), mx = new V(-Infinity, -Infinity, -Infinity);
+    let n = 0;
+    for (let i = 0; i < S.used; i++) { if (!(S.S[i] > 0.05)) continue; mn.min(S.P[i]); mx.max(S.P[i]); n++; }
+    if (n < 8) return null;
+    const c = new V().addVectors(mn, mx).multiplyScalar(0.5), ext = new V().subVectors(mx, mn);
+    const fl = Math.max(this.floorY, L.ylo - 0.8) + 0.35;
+    // (Off the way it is really going: on along it a little, then bending, never turning on the spot.)
+    const go = this.vel && this.vel.lengthSq() > 1e-4 ? w3.copy(this.vel).normalize() : w3.copy(F.fw);
+    const pts = [];
+    const pre = F.p.clone().addScaledVector(go, -1.2), go0 = go.clone();
+    let v;
+    if (ext.y > Math.max(ext.x, ext.z) * 1.3 && ext.y > 1.5) {
+      // A stack: round and down to its foot, in under it, and up through the middle of it to the top, turning.
+      const h = Math.atan2(F.p.x - c.x, F.p.z - c.z), y0 = Math.max(mn.y + 0.1, fl), y1 = mx.y;
+      pts.push(new V(c.x + Math.sin(h + 0.5) * 2.6, Math.max(fl + 0.4, y0 + 0.9), c.z + Math.cos(h + 0.5) * 2.6));
+      pts.push(new V(c.x + Math.sin(h + 1) * 1.2, y0 + 0.25, c.z + Math.cos(h + 1) * 1.2));
+      const turns = clamp(0.9 + ext.y / 9, 1, 2.6), m = Math.ceil(turns * 8);
+      for (let k = 0; k <= m; k++) {
+        const u = k / m, a = h + 1.4 + u * turns * TAU, r = lerp(0.55, 0.2, smooth(0, 0.12, u));
+        pts.push(new V(c.x + Math.sin(a) * r, lerp(y0 + 0.4, y1 + 0.35, u), c.z + Math.cos(a) * r));
+      }
+      const ae = h + 1.4 + turns * TAU + 0.7;
+      pts.push(new V(c.x + Math.sin(ae) * 1.5, y1 + 1.2, c.z + Math.cos(ae) * 1.5));
+      v = 3.1;
+    } else {
+      // A row (or a spread): along its length through the middle of it, weaving a little, from the end nearer.
+      const alongX = ext.x >= ext.z, ax = alongX ? new V(1, 0, 0) : new V(0, 0, 1), side = new V(-ax.z, 0, ax.x);
+      const half = Math.min((alongX ? ext.x : ext.z) / 2 + 1.3, 5.5);
+      const sgn = Math.sign((F.p.x - c.x) * ax.x + (F.p.z - c.z) * ax.z) || 1, y = Math.max(fl, c.y);
+      pts.push(c.clone().addScaledVector(ax, sgn * (half + 1.4)).addScaledVector(side, 0.5).setY(y + 0.55));
+      const m = Math.max(3, Math.ceil((half * 2) / 0.9));
+      for (let k = 0; k <= m; k++) {
+        const u = k / m;
+        pts.push(c.clone().addScaledVector(ax, sgn * lerp(half, -half, u)).addScaledVector(side, 0.16 * Math.sin(u * TAU + 0.6)).setY(y + 0.09 * Math.sin(u * TAU * 1.5)));
+      }
+      pts.push(c.clone().addScaledVector(ax, -sgn * (half + 1.4)).addScaledVector(side, -0.4).setY(y + 0.7));
+      v = 2.3;
+    }
+    // (In from where it is: on along its way, turning toward the first mark a little at a time, as a plane turns.)
+    const lead = [F.p.clone()], dir = go0.clone(), at = F.p.clone().addScaledVector(dir, 1.2), want = new V();
+    lead.push(at.clone());
+    for (let k = 0; k < 10; k++) {
+      want.subVectors(pts[0], at);
+      const dist = want.length();
+      if (dist < 1.6) break;
+      want.divideScalar(dist);
+      const ang = Math.acos(clamp(dir.dot(want), -1, 1));
+      if (ang < 0.25) break;
+      const ax3 = new V().crossVectors(dir, want);
+      if (ax3.lengthSq() < 1e-6) ax3.set(0, 1, 0);
+      dir.applyAxisAngle(ax3.normalize(), Math.min(ang, 0.5)).normalize();
+      at.addScaledVector(dir, 0.9);
+      lead.push(at.clone());
+    }
+    pts.unshift(...lead);
+    // …and out onto the loop again, the way it goes round.
+    const last = pts[pts.length - 1], a0 = wrap(Math.atan2(last.x - L.c.x, last.z - L.c.z) - L.az);
+    for (const p of pts) if (p.y < fl) p.y = fl;
+    pts.push(this.loopAt(a0 + 0.4, new V()), this.loopAt(a0 + 0.8, new V()));
+    const Cv = curve(pts, 0.06, pre);
+    Cv.v = v;
+    return Cv;
+  }
+
+  // ---------------------------------------------------------------- the cards part round the plane (scene.js flush)
+
+  boreStep(S, dt, o) {
+    const B = this.bore, F = this.F;
+    if (S.shot !== this.boreShot || !this.bk || this.bk.length < S.N) { this.bk = new Float32Array(S.N); this.bd = new Float32Array(S.N * 3); this.boreShot = S.shot; }
+    const on = this.cardy && this.w > 0.05 && !S.sprout && !S.lent;
+    B.amt = lerp(B.amt, on ? smoother(this.w) : 0, damp(3, dt));
+    this.parting = true;
+    B.b.copy(F.p).addScaledVector(F.fw, 0.45);
+    // From the lens, when it is close behind (so nothing stands between it and the plane), else from just behind it.
+    if (o.pos.distanceTo(F.p) < 3.2) B.a.copy(o.pos); else B.a.copy(F.p).addScaledVector(F.fw, -0.5);
+    B.t.subVectors(B.b, B.a);
+    B.len = B.t.length();
+    if (B.len > 1e-4) B.t.divideScalar(B.len); else B.t.set(0, 1, 0);
+    this.eOpen = damp(9, dt); this.eClose = damp(2, dt);
+  }
+
+  /**
+   * Card `i` (at p, turned q) as the plane's way through leaves it, into op and oq; returns how much it glows. Each card
+   * near the way moves off it, tipping as it goes, quickly; and back, slowly, once the plane has gone by.
+   */
+  part(i, p, q, op, oq) {
+    const B = this.bore, bk = this.bk;
+    if (!bk || i >= bk.length) { op.copy(p); oq.copy(q); return 0; }
+    w3.subVectors(p, B.a);
+    const t = clamp(w3.dot(B.t), 0, B.len);
+    let dx = p.x - (B.a.x + B.t.x * t), dy = p.y - (B.a.y + B.t.y * t), dz = p.z - (B.a.z + B.t.z * t);
+    const d = Math.hypot(dx, dy, dz);
+    const want = B.amt * (1 - smooth(BORE.r * 0.5, BORE.r, d));
+    let k = bk[i];
+    k += (want - k) * (want > k ? this.eOpen : this.eClose);
+    if (k < 1e-4) k = 0;
+    bk[i] = k;
+    if (k === 0) { op.copy(p); oq.copy(q); return 0; }
+    const j = i * 3, bd = this.bd;
+    if (want > 0.01) {
+      if (d < 0.04) {
+        // (On the way itself: up off it, or across if it runs upright.)
+        w3.set(0, 1, 0).addScaledVector(B.t, -B.t.y);
+        if (w3.lengthSq() < 0.01) w3.set(1, 0, 0).addScaledVector(B.t, -B.t.x);
+        w3.normalize(); dx = w3.x; dy = w3.y; dz = w3.z;
+      } else { dx /= d; dy /= d; dz /= d; }
+      bd[j] = dx; bd[j + 1] = dy; bd[j + 2] = dz;
+    }
+    const e = k * k * (3 - 2 * k), push = e * BORE.push;
+    op.set(p.x + bd[j] * push, p.y + bd[j + 1] * push, p.z + bd[j + 2] * push);
+    w3.set(bd[j + 2], 0, -bd[j]);                         // tipping over, away: about the level line across the way it goes
+    if (w3.lengthSq() < 1e-4) w3.set(1, 0, 0); else w3.normalize();
+    qs.setFromAxisAngle(w3, e * (i & 1 ? 0.7 : 0.55));
+    oq.copy(qs).multiply(q);
+    return e * 0.55;
+  }
+
+  // ---------------------------------------------------------------- a tap: a balloon on it, and the plane pops it
+
+  /** What the tap at x, y (window) touched: a card (it carries the balloon) or a point on the design. */
+  mark(x, y) {
+    const S = this.S;
+    if (!this.live || this.w < 0.6) return;
+    S.rayAt(x, y);
+    let m = S.pickCard(), at = null;
+    if (m < 0) {
+      for (const h of S.caster.intersectObject(S.world, true)) {
+        const o = h.object, mt = Array.isArray(o.material) ? o.material[0] : o.material;
+        if (!o.isMesh || o === S.floor || o === S.beam || o.userData.backdrop || !mt || mt.visible === false) continue;
+        if (mt.blending === THREE.AdditiveBlending || (mt.transparent && (mt.opacity < 0.08 || mt.depthWrite === false))) continue;
+        at = h.point.clone(); break;
+      }
+      if (!at) return;
+    }
+    if (this.pops.length >= 4) this.endPop(this.pops[0]);
+    const G = this.popKit();
+    const g = new THREE.Group();
+    const ball = new THREE.Mesh(G.ball, G.skin);
+    const knot = new THREE.Mesh(G.knot, G.skin); knot.position.y = -0.105; ball.add(knot);
+    g.add(ball);
+    const str = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), G.thread);
+    g.add(str);
+    const dart = new THREE.Mesh(G.dart, G.lightM); dart.visible = false; g.add(dart);
+    g.scale.setScalar(1);
+    this.K.root.add(g);
+    ball.scale.setScalar(0.01);
+    this.pops.push({ g, ball, str, dart, m: m >= 0 ? m : null, at, anc: (at || S.P[m]).clone(), t: 0, v: 0, sc: 0.01, fired: false, dp: new THREE.Vector3(), dv: new THREE.Vector3(), ft: 0, burst: null });
+    if (this.sfx && this.sfx.ui) try { this.sfx.ui('tap'); } catch (_) { /* quiet */ }
+  }
+
+  popKit() {
+    if (this.PK) return this.PK;
+    const prof = [[0.0001, -0.1], [0.04, -0.095], [0.075, -0.06], [0.092, -0.005], [0.088, 0.04], [0.068, 0.078], [0.035, 0.1], [0.0001, 0.108]].map(([x, y]) => new THREE.Vector2(x, y));
+    const PK = this.PK = {
+      ball: new THREE.LatheGeometry(prof, 14),
+      knot: new THREE.ConeGeometry(0.014, 0.022, 6),
+      skin: new THREE.MeshStandardMaterial({ color: 0xe9b65c, roughness: 0.35, metalness: 0.1, emissive: 0x6a3d10, emissiveIntensity: 0.35, flatShading: true }),
+      thread: new THREE.LineBasicMaterial({ color: 0xe8e2d4, transparent: true, opacity: 0.7 }),
+      dart: new THREE.OctahedronGeometry(1, 0),
+      lightM: new THREE.MeshBasicMaterial({ color: 0xfff1cf }),
+      shard: new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0.03, 0), new THREE.Vector3(-0.024, -0.02, 0), new THREE.Vector3(0.026, -0.016, 0)]),
+      ring: new THREE.RingGeometry(0.85, 1, 40),
+    };
+    PK.shard.computeVertexNormals();
+    return PK;
+  }
+
+  popStep(S, dt) {
+    if (!this.pops.length) { this.lock.classList.remove('on'); return; }
+    const F = this.F, PK = this.PK;
+    let shown = null;
+    for (const T of [...this.pops]) {
+      T.t += dt;
+      if (T.m != null) {
+        if (!(S.S[T.m] > 0.05)) { this.endPop(T); continue; }
+        const p = S.P[T.m], s = S.S[T.m];
+        T.anc.set(p.x, p.y + 0.55 * s, p.z);
+      }
+      if (T.burst) {
+        const B = T.burst; B.t += dt;
+        const u = B.t / 0.85;
+        for (const sh of B.shards) {
+          sh.v.y -= 2.2 * dt; sh.v.multiplyScalar(Math.exp(-1.6 * dt));
+          sh.m.position.addScaledVector(sh.v, dt); sh.m.rotation.x += sh.spin * dt; sh.m.rotation.z += sh.spin * 0.7 * dt;
+        }
+        B.mat.opacity = Math.max(0, 1 - u);
+        B.ring.scale.setScalar(0.05 + 0.32 * (1 - Math.pow(1 - Math.min(1, u * 1.6), 3)));
+        B.ringM.opacity = Math.max(0, 0.9 * (1 - u * 1.4));
+        B.ring.quaternion.copy(S.camera.quaternion);
+        if (u >= 1) this.endPop(T);
+        continue;
+      }
+      // The balloon: grows out of what was touched (on a spring), and floats over it.
+      const bp = w1.copy(T.anc); bp.y += 0.36 + 0.025 * Math.sin(T.t * 2.3);
+      T.v += ((1 - T.sc) * 160 - T.v * 15) * dt; T.sc += T.v * dt;
+      T.ball.position.copy(bp); T.ball.scale.setScalar(Math.max(0.01, T.sc));
+      T.ball.rotation.y += dt * 0.6; T.ball.rotation.z = 0.08 * Math.sin(T.t * 1.7);
+      const pa = T.str.geometry.attributes.position;
+      pa.setXYZ(0, bp.x, bp.y - 0.11 * T.sc, bp.z); pa.setXYZ(1, T.anc.x, T.anc.y, T.anc.z); pa.needsUpdate = true;
+      T.str.geometry.computeBoundingSphere();
+      if (T.t < 0.75) shown = { T, bp: bp.clone() };
+      // Locked on: the plane fires, and the shot finds it.
+      if (!T.fired && T.t > 0.62) {
+        T.fired = true; T.ft = 0;
+        T.dp.copy(F.p).addScaledVector(F.fw, 0.3);
+        T.dv.subVectors(bp, T.dp).normalize().lerp(F.fw, 0.35).normalize().multiplyScalar(5.5);
+        T.dart.visible = true;
+        if (this.sfx && this.sfx.ui) try { this.sfx.ui('tap'); } catch (_) { /* quiet */ }
+      }
+      if (T.fired) {
+        T.ft += dt;
+        const to = w2.subVectors(bp, T.dp), d = to.length();
+        T.dv.lerp(to.normalize().multiplyScalar(6.5), damp(9, dt));
+        T.dp.addScaledVector(T.dv, dt);
+        T.dart.position.copy(T.dp);
+        T.dart.quaternion.setFromUnitVectors(w3.set(0, 0, 1), w2.copy(T.dv).normalize());
+        T.dart.scale.set(0.012, 0.012, 0.07);
+        if (d < 0.09 || T.ft > 2.2) this.burst(T, bp);
+      }
+    }
+    // The lock: a ring on the newest balloon that closes on it.
+    if (shown) {
+      const p = S.project(shown.bp.x, shown.bp.y, shown.bp.z, this.scr2 || (this.scr2 = {}));
+      const u = clamp((shown.T.t - 0.1) / 0.5), sc = lerp(2.4, 1, 1 - Math.pow(1 - u, 3));
+      if (!p.behind) {
+        this.lock.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) scale(${sc.toFixed(3)}) rotate(${(45 * (1 - u)).toFixed(1)}deg)`;
+        this.lock.classList.add('on');
+        this.lock.classList.toggle('locked', u >= 1);
+      }
+    } else this.lock.classList.remove('on');
+  }
+
+  /** Pop: the balloon into bits of foil and a ring of light. */
+  burst(T, at) {
+    const PK = this.PK;
+    T.ball.visible = false; T.dart.visible = false; T.str.visible = false;
+    const mat = new THREE.MeshStandardMaterial({ color: 0xe9b65c, roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide, transparent: true, emissive: 0x6a3d10, emissiveIntensity: 0.4 });
+    const ringM = new THREE.MeshBasicMaterial({ color: 0xfff1cf, transparent: true, depthWrite: false, side: THREE.DoubleSide });
+    const ring = new THREE.Mesh(PK.ring, ringM); ring.position.copy(at); T.g.add(ring);
+    const shards = [];
+    for (let i = 0; i < 11; i++) {
+      const m = new THREE.Mesh(PK.shard, mat);
+      m.position.copy(at); m.rotation.set(Math.random() * TAU, Math.random() * TAU, 0);
+      const a = Math.random() * TAU, e = (Math.random() - 0.3) * 1.2;
+      const v = new THREE.Vector3(Math.cos(a) * Math.cos(e), Math.sin(e) + 0.4, Math.sin(a) * Math.cos(e)).multiplyScalar(0.6 + Math.random() * 0.7);
+      T.g.add(m); shards.push({ m, v, spin: (Math.random() - 0.5) * 14 });
+    }
+    T.burst = { t: 0, shards, mat, ring, ringM };
+    if (this.sfx && this.sfx.ui) try { this.sfx.ui('open'); } catch (_) { /* quiet */ }
+  }
+
+  endPop(T) {
+    const i = this.pops.indexOf(T);
+    if (i >= 0) this.pops.splice(i, 1);
+    if (T.g.parent) T.g.parent.remove(T.g);
+    T.str.geometry.dispose();
+    if (T.burst) { T.burst.mat.dispose(); T.burst.ringM.dispose(); }
+  }
+
+  clearPops() { for (const T of [...this.pops]) this.endPop(T); if (this.lock) this.lock.classList.remove('on'); }
+
+  // ---------------------------------------------------------------- the three steps, beside the plane, at first
+
+  tipDone(i) { if (this.tipsT >= 0) this.tipsDone[i] = true; }
+
+  tipsStep(S, dt) {
+    const el = this.tips;
+    if (this.tipsT < 0) return;
+    if (this.w < 0.7 || !this.live || this.paused) { el.classList.remove('on'); return; }
+    this.tipsT += dt;
+    const t = this.tipsT, D = this.tipsDone;
+    let cur = 0;
+    while (cur < 3 && D[cur]) cur++;
+    const lit = Math.min(2, Math.max(cur, Math.floor(t / 1.8)));
+    el.querySelectorAll('li').forEach((li, i) => { li.classList.toggle('done', D[i]); li.classList.toggle('lit', i === lit && !D[i]); });
+    const over = (t > 6.4 && !this.drag) || (D[0] && D[1] && D[2] && t > 2) || t > 14;
+    if (over) {
+      el.classList.remove('on');
+      if (!this.tipsGone) this.tipsGone = t;
+      if (t - this.tipsGone > 0.7) { this.tipsT = -1; this.tipsGone = 0; }
+      return;
+    }
+    const F = this.F, p = S.project(F.p.x, F.p.y, F.p.z, this.scr3 || (this.scr3 = {}));
+    if (p.behind) return;
+    const W = S.w_ || innerWidth, H = S.h_ || innerHeight, w = el.offsetWidth || 210, h = el.offsetHeight || 90;
+    let x, y;
+    if (W < 560) { x = p.x - w / 2; y = p.y + 44; }                      // (a phone: under the plane)
+    else { x = p.x + 46; y = p.y - h / 2; if (x + w > W - 14) x = p.x - 46 - w; }
+    x = clamp(x, 12, W - w - 12); y = clamp(y, 74, H - h - 110);
+    const XY = this.tipsXY || (this.tipsXY = { x, y });
+    const e = damp(5, dt);
+    XY.x = lerp(XY.x, x, e); XY.y = lerp(XY.y, y, e);
+    el.style.transform = `translate3d(${XY.x.toFixed(1)}px, ${XY.y.toFixed(1)}px, 0)`;
+    el.classList.add('on');
   }
 
   // ---------------------------------------------------------------- the ways to look
@@ -513,6 +988,18 @@ export class Aloft {
       o.pos.set(mid.x + Math.sin(yaw) * Math.cos(pit) * dist, mid.y + Math.sin(pit) * dist, mid.z + Math.cos(yaw) * Math.cos(pit) * dist);
       o.look.copy(mid);
       o.fov = 36;
+    } else if (name === 'thru' && this.A.C) {
+      // Riding in behind it on its way through: a little back along the way it flies, looking on ahead of it.
+      const A = this.A;
+      along(A.C, A.s - 0.95 * nf, o.pos); o.pos.y += 0.1;
+      along(A.C, A.s + 1.1, o.look);
+      o.fov = 64; o.roll = (F.ph * 180 / Math.PI) * 0.18; o.band = 0.6;
+    } else if (name === 'thru') {
+      // (Just out of a pass: still riding in behind it, the way the pass left it.)
+      const fw = F.fw;
+      o.pos.copy(F.p).addScaledVector(fw, -0.95 * nf); o.pos.y += 0.1;
+      o.look.copy(F.p).addScaledVector(fw, 1.1);
+      o.fov = 64; o.roll = (F.ph * 180 / Math.PI) * 0.18; o.band = 0.6;
     } else {
       copyPose(o, this.R);
     }
@@ -530,8 +1017,12 @@ export class Aloft {
         }
         if (!hit) break;
       }
-      const c = this.camIn || (this.camIn = { k: 1 });
-      c.k += (k - c.k) * (k < c.k ? damp(5, this.dt || 0.016) : damp(1.2, this.dt || 0.016));
+      // (Eased as a spring, in quickly and out slowly, so it never starts or stops with a jolt.)
+      const c = this.camIn || (this.camIn = {}), cd = Math.min(this.dt || 0.016, 1 / 24), wv = k < c.k ? 6 : 2;
+      const ci = c[name] || (c[name] = { k: 1, v: 0, f: -9 });
+      // (The view being left keeps how far in it was: it is on its way out.)
+      if (ci.f !== this.frameN && !this.posingPrev) { ci.v += ((k - ci.k) * wv * wv - 2 * wv * ci.v) * cd; ci.k = clamp(ci.k + ci.v * cd, 0.25, 1); ci.f = this.frameN; }
+      c.k = ci.k;
       // (Along the line to the plane, the way it looks unchanged: the plane stays where it was on the screen, larger.)
       const mx = (F.p.x - o.pos.x) * (1 - c.k), my = (F.p.y - o.pos.y) * (1 - c.k), mz = (F.p.z - o.pos.z) * (1 - c.k);
       o.pos.x += mx; o.pos.y += my; o.pos.z += mz; o.look.x += mx; o.look.y += my; o.look.z += mz;
@@ -556,10 +1047,31 @@ export class Aloft {
     o.look.set(o.pos.x + Math.sin(nh) * d, o.pos.y + Math.tan(e) * d, o.pos.z + Math.cos(nh) * d);
   }
 
+  /**
+   * A lens that rides with the plane follows it softly: what it keeps of the plane's every turn is eased, so a flick of
+   * the stick turns the picture, never jolts it. (Kept for each view, fresh when that view was not used last frame.)
+   */
+  soft(name, o, dt) {
+    if (name !== 'chase' && name !== 'wing' && name !== 'thru') return;
+    const F = this.F, SO = this.soBy || (this.soBy = {});
+    const so = SO[name] || (SO[name] = { p: new THREE.Vector3(), l: new THREE.Vector3(), r: 0, f: -9 });
+    w1.subVectors(o.pos, F.p); w2.subVectors(o.look, F.p);
+    if (so.f !== this.frameN - 1 && so.f !== this.frameN) { so.p.copy(w1); so.l.copy(w2); so.r = o.roll; }
+    if (so.f !== this.frameN) {
+      const k = name === 'thru' ? 12 : 7;
+      so.p.lerp(w1, damp(k, dt)); so.l.lerp(w2, damp(k + 2, dt)); so.r = lerp(so.r, o.roll, damp(6, dt));
+      so.f = this.frameN;
+    }
+    o.pos.copy(F.p).add(so.p); o.look.copy(F.p).add(so.l); o.roll = so.r;
+    if (o.pos.y < this.floorY + 0.12) o.pos.y = this.floorY + 0.12;
+  }
+
   /** Change the way of looking: the lens glides from wherever it is to the new view. */
   useView(name) {
     if (name === this.cur && this.blendK >= 1) return;
     copyPose(this.from, this.V);
+    this.prevLive = this.blendK >= 1 && this.cur !== 'cockpit';
+    this.prev = this.cur;
     this.cur = name;
     this.blendK = this.w > 0 ? 0 : 1;
     if (name === 'orbit') { const O = this.O, d = v1.subVectors(this.V.pos, this.mid); O.yaw = wrap(Math.atan2(d.x, d.z) - this.L.az); O.pitch = clamp(Math.asin(clamp(d.y / Math.max(1e-3, d.length()), -1, 1)), 0.05, 1.1); O.zoom = clamp(d.length() / (2.2 * (this.L.r + CLEAR)), 0.55, 1.8); }
@@ -597,7 +1109,7 @@ export class Aloft {
 
   cut() {
     this.autoT = 0;
-    this.O.drift = 0;
+    // (Wide's slow drift round the set runs on: a view being left goes on as it was, see lens.)
     const name = AUTO[this.autoI];
     this.autoHold = name === 'wide' ? 7 : name === 'cockpit' ? 6.5 : 8 + Math.random() * 2;
     this.useView(name);
@@ -687,7 +1199,7 @@ export class Aloft {
       D.x = e.clientX; D.y = e.clientY;
       if (!D.moved && Math.hypot(D.x - D.x0, D.y - D.y0) > 12) {
         D.moved = true;
-        if (!D.orbit) { this.stick.style.transform = `translate3d(${D.x0}px, ${D.y0}px, 0)`; this.stick.classList.add('on'); }
+        if (!D.orbit) { this.stick.style.transform = `translate3d(${D.x0}px, ${D.y0}px, 0)`; this.stick.classList.add('on'); this.tipDone(0); }
       }
       if (!D.moved) return;
       if (D.orbit) {
@@ -708,12 +1220,15 @@ export class Aloft {
       this.drag = null;
       this.I.x = this.I.y = 0;
       this.stick.classList.remove('on');
+      if (D.moved && !D.orbit) this.tipDone(1);
       if (e.type === 'pointerup' && !D.moved && performance.now() - D.t < 420) {
         // (The stage never saw this finger, the flight had it: it is told where it is for the tap, as its own would be.)
         const P = this.S.ptr;
         P.on = true; P.px = e.clientX; P.py = e.clientY;
         this.story.tap(e.clientX, e.clientY);
+        this.mark(e.clientX, e.clientY);
         if (e.pointerType === 'touch') P.on = false;
+        this.tipDone(2);
       }
     };
     this.onKey = (e) => {
@@ -721,13 +1236,13 @@ export class Aloft {
       if (e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;
       if (this.story.overlay || this.story.diving || document.querySelector('.sheet-backdrop, .slash-menu.open, .ask.on')) return;
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (k === 'w' || k === 'a' || k === 's' || k === 'd') { e.preventDefault(); e.stopImmediatePropagation(); this.keys.add(k); }
+      if (k === 'w' || k === 'a' || k === 's' || k === 'd') { e.preventDefault(); e.stopImmediatePropagation(); this.keys.add(k); this.tipDone(0); }
       else if (k === 'v') { e.preventDefault(); e.stopImmediatePropagation(); this.cycleView(); }
       else if (k === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); this.onLeave(); }
     };
     this.onKeyUp = (e) => {
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-      if (this.keys.delete(k)) e.stopImmediatePropagation();
+      if (this.keys.delete(k)) { e.stopImmediatePropagation(); if (!this.keys.size) this.tipDone(1); }
     };
     this.onWheel = (e) => {
       if (this.cur !== 'orbit' || !mine(e)) return;
