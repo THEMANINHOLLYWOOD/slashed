@@ -5,28 +5,6 @@
    which holds everything else), a line of words that comes and goes, the sight where the guns point, and on a phone
    the steering ring under the thumb. Nothing else to press. */
 
-/* The plane in Spatial and the reel's small plane are one quiet round glass button in the top-right corner, beside
-   the slash, never over the words or the rail along the bottom. It rests out of sight while the reel plays and
-   comes back while a hand is moving (fly.js `wake`: .awake for a few seconds after the pointer moves or a key). */
-.fly-go, .aloft-go {
-  position: fixed; z-index: 4; top: calc(var(--sat) + 16px); right: calc(env(safe-area-inset-right, 0px) + 60px);
-  width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
-  display: flex; align-items: center; justify-content: center; color: var(--ink);
-  opacity: 0; visibility: hidden; pointer-events: none; transform: translateX(10px) scale(.82);
-  transition: opacity .45s var(--ease), transform .55s var(--spring), visibility 0s linear .55s;
-}
-.fly-go svg, .aloft-go svg { width: 15px; height: 15px; flex: none; }
-body.spatial:not(.in-xr):not(.flying) .fly-go.awake,
-body[data-view="story"]:not(.spatial):not(.aloft):not(.flying):not(.in-xr) .aloft-go.awake {
-  opacity: .86; visibility: visible; pointer-events: auto; transform: none;
-  transition: opacity .5s var(--ease), transform .6s var(--spring), visibility 0s;
-}
-.fly-go:active, .aloft-go:active { transform: scale(.92) !important; }
-/* (ov: the menu, a sheet, the deep dive or Ask is open: src/over.js says so on <body>. The class is written twice to
-   weigh what body:has(.slash-menu.open, …) weighed.) */
-body.ov.ov :is(.fly-go, .aloft-go) { opacity: 0; visibility: hidden; pointer-events: none; transition-delay: 0s; }
-@media (prefers-reduced-motion: reduce) { .fly-go, .aloft-go { transform: none; } }
-
 /* ---- in the air */
 
 body.flying #app { opacity: 0; pointer-events: none; }
