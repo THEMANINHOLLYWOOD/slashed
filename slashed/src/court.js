@@ -34,7 +34,7 @@
 // Nothing of anyone's own year goes out: the powers come from the made-up years a party gives everyone.
 
 import * as THREE from 'three';
-import { figure, posed, strideOf, PACE } from './walker.js';
+import { figure, posed, strideOf, PACE, wingFor, chuteOpenPose, chuteFoldPose, tumble } from './walker.js';
 import { NP } from './cast.js';
 import { RAILKIT } from './rails.js';
 import { vary, headlines } from './duo.js';
@@ -64,6 +64,10 @@ const HALF = Math.PI / 2;
 const COOL = 20;                               // seconds a power takes to come back
 const BEAT = 1 / 6, KEEP = 0.2;                // your figure, and the ball, to the others
 const STALE = 2.5;                             // someone not heard from for this long has gone back in
+const QUICK = 0.1;                             // …ten times a second while it does anything more than walk: a jump, a fall, a parachute, a roll, a move
+const ROLL_DUR = 0.56;                         // (walker.js TUMBLE.dur: a roll out of a hard landing)
+const FOLD = 1.1;                              // (walker.js CHUTE.fold: a parachute let go of, folding)
+const WIDE = 90, HIGH = 240;                   // how far from its stop (and up or down the mountain) a figure out roaming can be heard to be
 const APART = 6;                               // a match ends when only one player has been out here this long
 const SIGN_W = 320, SIGN_H = 104, SIGN_S = 0.5; // the score over the goal: its canvas, and its width in the world
 const SILVER = '#dfe4ec';
@@ -406,25 +410,35 @@ export class Court {
     this.balls.clear(); this.pins = [];
     this.arc = null; this.halo = null; this.aim = null; this.demo = null;
     this.signs = null; this.match = false; this.apart = 0;
-    for (const id of [...this.them.keys()]) this.drop(id);
   }
+  /** Everyone else's figures, gone (the stage is put away). */
+  dropAll() { for (const id of [...this.them.keys()]) this.drop(id); if (this.st) { this.st.crowd = []; this.st.roamOthers = null; } }
 
   // ---------------------------------------------------------------- the others out here
 
-  /** Someone else's figure out at this stop. */
-  avatar(id) {
+  /** Someone else's figure, out at stop `i` (wherever they have roamed to: theirs, not only the court's). */
+  avatar(id, i) {
     let A = this.them.get(id);
-    if (A) return A;
-    const T = this.T, p = T && T.person(id), st = this.st;
-    if (!p || !st || !st.site[this.i]) return null;
+    const st = this.st;
+    if (A) {
+      if (A.i !== i && st && st.site[i]) {
+        // (They walked on into another stop's ground: it is theirs now, and where they are is told from it.)
+        const inner = st.site[i].inner;
+        inner.add(A.root); inner.add(A.ring);
+        A.inner = inner; A.i = i; A.fresh = true;
+      }
+      return A;
+    }
+    const T = this.T, p = T && T.person(id);
+    if (!p || !st || !st.site[i]) return null;
     let F = null;
     try { F = figure(RAILKIT.PAPER, p.yr ? p.yr.type : 'operator', st.K.owned); } catch (err) { F = null; }
     const root = F ? F.root : new THREE.Mesh(new THREE.CapsuleGeometry(0.05, 0.22, 4, 8), new THREE.MeshStandardMaterial({ color: 0xdddddd }));
     const c = INKS[p.ink] || INKS[0];
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.06, 0.08, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(c[0] / 255, c[1] / 255, c[2] / 255), transparent: true, opacity: 0.85, depthWrite: false }));
     ring.rotation.x = -Math.PI / 2;
-    st.site[this.i].inner.add(root);
-    st.site[this.i].inner.add(ring);
+    st.site[i].inner.add(root);
+    st.site[i].inner.add(ring);
     const tag = document.createElement('div');
     tag.className = 'ct-tag';
     tag.style.setProperty('--c', inkCss(p.ink));
@@ -432,7 +446,8 @@ export class Court {
     tag.style.opacity = '0';
     tag.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.meet(id); });   // (a tap on a name: to them)
     this.el.parentNode.appendChild(tag);
-    A = { id, F, root, ring, tag, x: 0, z: -1.5, a: 0, tx: 0, tz: -1.5, ta: 0, v: 0, amt: 0, runK: 0, phase: 0, act: 0, seen: this.now, P: new Float32Array(NP), fresh: true, inner: st.site[this.i].inner, M: new Moves(), k: 0 };
+    A = { id, F, root, ring, tag, x: 0, z: -1.5, a: 0, tx: 0, tz: -1.5, ta: 0, v: 0, amt: 0, runK: 0, phase: 0, act: 0, seen: this.now, P: new Float32Array(NP), fresh: true, inner: st.site[i].inner, M: new Moves(), k: 0,
+      i, y: FLOOR, ty: FLOOR, vy: 0, Pt: new Float32Array(NP), Pc: new Float32Array(NP), pT: -9, pk: 0, ch: null, wing: null, wingOwned: [], sway: Math.random() * 6.3, ru: -1, l: -1 };
     this.them.set(id, A);
     return A;
   }
@@ -442,6 +457,7 @@ export class Court {
     if (!A) return;
     A.inner.remove(A.root); A.inner.remove(A.ring);
     A.ring.geometry.dispose(); A.ring.material.dispose();
+    for (const o of A.wingOwned) try { o.dispose(); } catch (_) { /* fine */ }
     A.tag.remove();
     this.them.delete(id);
   }
@@ -450,7 +466,7 @@ export class Court {
   players() {
     const T = this.T, me = this.who(), out = [];
     if (this.J.out) out.push({ id: me.id, n: me.n, me: true });
-    if (T && T.on) for (const A of this.them.values()) if (this.now - A.seen < STALE && T.mate(A.id)) { const p = T.person(A.id); if (p) out.push({ id: A.id, n: p.n }); }
+    if (T && T.on) for (const A of this.them.values()) if (A.i === this.i && this.now - A.seen < STALE && T.mate(A.id)) { const p = T.person(A.id); if (p) out.push({ id: A.id, n: p.n }); }
     return out.sort((a, b) => a.n - b.n);
   }
   /** The one who keeps the ball honest: the first of the players. Alone, you. */
@@ -558,19 +574,42 @@ export class Court {
     const T = this.T, i = num(m.i, -1, 99) | 0;
     if (m.t === 'fg') {
       if (i >= 0 && i !== this.i && T.sees(from)) { this.heardAt = i; this.heardT = this.now; }
-      if (i !== this.i || !T.sees(from)) { if (this.them.has(from) && i !== this.i) this.drop(from); return; }
-      const A = this.avatar(from);
+      if (i < 0 || !T.sees(from) || !this.st || !this.st.site[i]) { if (this.them.has(from)) this.drop(from); return; }
+      const A = this.avatar(from, i);
       if (!A) return;
       const rk = typeof m.r === 'string' && /^[a-z]{3,10}$/.test(m.r) ? m.r : '';     // riding (vehicles.js)
-      const nx = rk ? num(m.x, -4.6, 4.6) : num(m.x, -SIDE, SIDE), nz = rk ? num(m.z, -4.7, 1.2) : num(m.z, BACK - 0.5, FRONT + 0.4);
-      // How fast they were going between the last two words from them: between words (six a second) they are drawn
-      // carrying on at that pace, so a walker glides instead of stepping from one heard place to the next.
+      // (Out roaming they can be well away from the stop's page, up a ledge or down the mountain: as far as that.)
+      const nx = rk ? num(m.x, -4.6, 4.6) : num(m.x, -WIDE, WIDE), nz = rk ? num(m.z, -4.7, 1.2) : num(m.z, -WIDE, WIDE);
+      const ny = rk ? num(m.y, -0.2, 3) : m.y == null ? FLOOR : num(m.y, -HIGH, HIGH);
+      // How fast they were going between the last two words from them: between words they are drawn carrying on at
+      // that pace, so a walker glides (and a faller falls) instead of stepping from one heard place to the next.
       const gap = this.now - A.seen;
-      if (!A.fresh && !rk && gap > 0.04 && gap < 0.6) { A.vx = (nx - A.tx) / gap; A.vz = (nz - A.tz) / gap; } else { A.vx = 0; A.vz = 0; }
+      if (!A.fresh && !rk && gap > 0.04 && gap < 0.6) { A.vx = (nx - A.tx) / gap; A.vz = (nz - A.tz) / gap; A.vy = (ny - A.ty) / gap; } else { A.vx = 0; A.vz = 0; A.vy = 0; }
       A.tx = nx; A.tz = nz; A.ta = num(m.a, -10, 10); A.v = num(m.v, 0, 3); A.act = m.j ? 1 : A.act; A.seen = this.now;
       A.k = rk ? 0 : num(m.k, 0, 4) | 0;
-      A.rk = rk; A.ty = rk ? num(m.y, -0.2, 3) : 0; A.tb = rk ? num(m.b, -7, 7) : 0; A.tp = rk ? num(m.p, -2, 2) : 0; A.burn = rk && m.u ? 1 : 0;
-      if (A.fresh) { A.x = A.tx; A.z = A.tz; A.a = A.ta; A.fresh = false; }
+      A.rk = rk; A.ty = ny; A.tb = rk ? num(m.b, -7, 7) : 0; A.tp = rk ? num(m.p, -2, 2) : 0; A.burn = rk && m.u ? 1 : 0;
+      // How they are posed, when it is more than a walk (a jump, a fall, a parachute, a roll, a move): as they are.
+      if (!rk && Array.isArray(m.p) && m.p.length === NP) {
+        if (this.now - A.pT > 0.4) for (let j = 0; j < NP; j++) A.Pc[j] = A.P[j];
+        for (let j = 0; j < NP; j++) A.Pt[j] = num(m.p[j], -7, 7);
+        A.pT = this.now;
+      }
+      // Their parachute: how far open and how hard flared, or how far folded once they are down.
+      if (!rk && Array.isArray(m.c) && m.c.length === 3) A.ch = [num(m.c[0], 0, 1), num(m.c[1], 0, 1), num(m.c[2], -1, 1)];
+      else A.ch = null;
+      // Rolling out of a hard landing: how far over.
+      if (!rk && m.u != null) { A.ru = num(m.u, 0, 1); A.ruT = this.now; } else A.ru = -1;
+      // A landing: the cards near it shake and the balls near it skitter, for everyone as for them.
+      const l = m.l == null ? -1 : num(m.l, 0, 1e9) | 0;
+      if (!rk && l >= 0 && A.l >= 0 && l !== A.l) this.landing(A, num(m.ls, 0, 30), nx, ny, nz);
+      A.l = l;
+      if (A.fresh) { A.x = A.tx; A.z = A.tz; A.a = A.ta; A.y = A.ty; A.fresh = false; }
+      return;
+    }
+    if (m.t === 'ft') {
+      // A card they touched: it answers here too (if its page is open here).
+      const F = this.st && this.st.fig;
+      if (i >= 0 && T.sees(from) && F && F.fireAt && typeof m.k === 'string' && m.k.length < 80) F.fireAt(i, m.k, num(m.g, 0, 999) | 0);
       return;
     }
     if (i !== this.i || !T.mate(from)) return;
@@ -1234,19 +1273,19 @@ export class Court {
     this.now += dt;
     const J = this.J, S = this.cb.stage ? this.cb.stage() : null;
     const live = !!S && S.shotName === 'rails' && !S.pending && !!S.state && !!S.state.K && J.active && !!S.state.site;
-    if (live && this.st && this.st !== S.state) { this.clear(); this.st = null; }
+    if (live && this.st && this.st !== S.state) { this.clear(); this.dropAll(); this.st = null; }
     if (!live) { this.off(); return; }
     this.st = S.state;
     const st = this.st, T = this.T;
     const i = this.stopNow(st);
     // The court is laid when you or anyone you see is out at the stop.
     let anyone = J.out;
-    if (!anyone && T && T.on) for (const A of this.them.values()) if (A.seen > this.now - STALE) { anyone = true; break; }
+    if (!anyone && T && T.on) for (const A of this.them.values()) if (A.i === i && A.seen > this.now - STALE) { anyone = true; break; }
     if (i >= 0 && (anyone || (this.heardAt === i && this.now - this.heardT < STALE)) && i !== this.i) this.build(i);
     if ((i < 0 || (!anyone && this.now - this.lastOut > 6)) && this.i >= 0) this.clear();
     if (J.out) this.lastOut = this.now;
     this.live = this.i >= 0;
-    if (!this.live) { this.show(false); this.beat(dt, i); return; }
+    if (!this.live) { this.show(false); this.beat(dt, i); if (this.them.size) this.others(dt, S); else if (st.crowd && st.crowd.length) { st.crowd = []; st.roamOthers = null; } return; }
     // You, for the others: where you are out here.
     this.beat(dt, i);
     this.step(dt);
@@ -1436,20 +1475,38 @@ export class Court {
 
   off() {
     if (this.i >= 0 || this.g) this.clear();
+    if (this.them.size) this.dropAll();
     this.st = null; this.live = false;
     this.show(false);
   }
 
-  /** Where you are, six times a second, while anyone else is on the ride with you. */
+  /**
+   * Where you are, six times a second, while anyone else is on the ride with you: ten times, and how you are posed,
+   * while you do anything more than walk (so a jump, a parachute, a roll or a move looks to them as it does to you);
+   * your landings (they shake what is near for them too), and a card as you touch it.
+   */
   beat(dt, i) {
     const T = this.T, F = this.st && this.st.fig;
     if (!T || !T.on || !F) return;
+    if (this.firedN == null || this.firedF !== F) { this.firedF = F; this.firedN = F.fired ? F.fired.n : 0; }     // (none told from before)
+    if (F.fired && F.fired.n !== this.firedN) {
+      this.firedN = F.fired.n;
+      if (F.fired.i >= 0 && F.mode === 'out') this.send({ t: 'ft', i: F.fired.i, k: String(F.fired.key), g: F.fired.pg | 0 });
+    }
     if ((this.beatT -= dt) > 0) return;
-    this.beatT = BEAT;
-    if (!this.J.out || F.mode !== 'out') { if (this.wasOut) { this.wasOut = false; this.send({ t: 'fg', i: -1 }); } return; }
+    if (!this.J.out || F.mode !== 'out') { this.beatT = BEAT; if (this.wasOut) { this.wasOut = false; this.send({ t: 'fg', i: -1 }); } return; }
     this.wasOut = true;
     const R = F.ride && F.ride.wire ? F.ride.wire() : null;                     // riding something (vehicles.js)
-    this.send(R ? { t: 'fg', i: F.i >= 0 ? F.i : i, ...R } : { t: 'fg', i: F.i >= 0 ? F.i : i, x: r3(F.x), z: r3(F.z), a: Math.round(F.yaw * 100) / 100, v: Math.round((F.v || 0) * 100) / 100, j: this.act > 0.5 ? 1 : undefined, k: this.aim ? KCODE[STANCE[this.sport]] : undefined });
+    const at = F.i >= 0 ? F.i : i;
+    if (R) { this.beatT = BEAT; this.send({ t: 'fg', i: at, ...R }); return; }
+    const C = F.chute, more = !!(F.air || C || F.roll || F.crouch > 0 || F.landT < 0.7 || F.act || F.fid || F.duckK > 0.05 || F.hangK > 0.02 || this.aim || this.mv.busy());
+    this.beatT = more ? QUICK : BEAT;
+    const m = { t: 'fg', i: at, x: r3(F.x), y: r3(F.y), z: r3(F.z), a: Math.round(F.yaw * 100) / 100, v: Math.round((F.v || 0) * 100) / 100, j: this.act > 0.5 ? 1 : undefined, k: this.aim ? KCODE[STANCE[this.sport]] : undefined, l: F.lands || 0 };
+    if (F.landed) m.ls = Math.round(F.landed.v * 100) / 100;
+    if (more && F.P) m.p = Array.from(F.P, (v) => Math.round(v * 100) / 100);
+    if (C) m.c = [Math.round(C.k * 100) / 100, Math.round(C.flare * 100) / 100, C.down ? Math.round(C.f * 100) / 100 : -1];
+    if (F.roll) m.u = Math.round((F.roll.t / F.roll.dur) * 100) / 100;
+    this.send(m);
   }
 
   /** The keeper: the shared ball and the score, five times a second, while there are others in the game. */
@@ -1462,30 +1519,74 @@ export class Court {
     this.send({ t: 'cb', i: this.i, s: this.sport, p: b ? b.p.map(r3) : undefined, v: b ? b.v.map(r3) : undefined, h: b ? b.h : '', sc, k: this.k });
   }
 
-  /** Everyone else out here: their figures walk to where they said they were; a name over each. */
+  /** A landing of someone else's: the cards near it shake, and the balls near it skitter. */
+  landing(A, v, x, y, z) {
+    const F = this.st && this.st.fig;
+    if (F && F.thudAt) F.thudAt(A.i, x, z, v);
+    A.land = v;
+  }
+
+  /**
+   * Everyone else out: their figures walk to where they said they were (at whichever stop they have roamed to), posed
+   * as they are when it is more than a walk, under their parachutes, rolling out of their landings; a name over each.
+   * Where their feet are goes to the balls (`st.crowd`, marbles.js) and which stops they stand at to the cards
+   * (`st.roamOthers`, rails.js), and the cards they brush past give.
+   */
   others(dt, S) {
-    const t = this.now, box = S.renderer && S.renderer.domElement ? S.renderer.domElement.getBoundingClientRect() : { left: 0, top: 0 };
+    const t = this.now, st = this.st, Fm = st && st.fig, box = S.renderer && S.renderer.domElement ? S.renderer.domElement.getBoundingClientRect() : { left: 0, top: 0 };
+    const crowd = st.crowd || (st.crowd = []), stops = st.roamOthers || (st.roamOthers = new Set());
+    crowd.length = 0; stops.clear();
     for (const [id, A] of this.them) {
-      if (this.now - A.seen > STALE || (this.T && (!this.T.person(id) || !this.T.sees(id)))) { this.drop(id); continue; }
+      if (this.now - A.seen > STALE || (this.T && (!this.T.person(id) || !this.T.sees(id))) || !st.site[A.i]) { this.drop(id); continue; }
       // Where they will be by now (carried on from the last word, for a beat and a little more at most), followed closely.
-      const ahead = Math.min(this.now - A.seen, BEAT * 1.5), px = A.tx + (A.vx || 0) * ahead, pz = A.tz + (A.vz || 0) * ahead;
+      const ahead = Math.min(this.now - A.seen, BEAT * 1.5), px = A.tx + (A.vx || 0) * ahead, pz = A.tz + (A.vz || 0) * ahead, py = A.ty + (A.vy || 0) * ahead;
       const k = damp(12, dt);
       A.x += (px - A.x) * k; A.z += (pz - A.z) * k; A.a += wrap(A.ta - A.a) * damp(10, dt);
-      const sp = A.v;
+      A.y += (py - A.y) * damp(16, dt);
+      const sp = A.v, here = A.i === this.i && this.live;
       A.amt += (clamp(sp / (WALK * 0.6)) - A.amt) * damp(10, dt);
       A.runK += (clamp((sp - WALK) / (RUN - WALK)) - A.runK) * damp(6, dt);
       A.phase += (sp / (STRIDE[0] + (STRIDE[1] - STRIDE[0]) * A.runK)) * Math.PI * 2 * dt;
       if (A.act > 0) A.act = Math.max(0, A.act - dt * 2.5);
-      const X = this.i * RAILKIT.GAP;
-      A.root.position.set(X + A.x, A.rk ? A.ty : FLOOR, A.z);
+      const X = A.i * RAILKIT.GAP, foot = A.rk ? 0 : A.y;
+      A.root.position.set(X + A.x, A.rk ? A.ty : A.y, A.z);
       A.root.rotation.set(0, A.a, 0);
-      A.ring.position.set(X + A.x, FLOOR + 0.003, A.z);
+      A.ring.position.set(X + A.x, foot + 0.003, A.z);
       // Their moves: the stance they hold while aiming (they say which), a dribble while the ball is theirs, and
       // whatever move they made (heard with their shot, or seen as the ball changed hands).
-      const bb = this.balls.get('');
-      A.M.hold(A.k ? KNAME[A.k] : bb && bb.h === id && !A.rk ? 'dribble' : null);
+      const bb = here ? this.balls.get('') : null;
+      A.M.hold(here && A.k ? KNAME[A.k] : bb && bb.h === id && !A.rk ? 'dribble' : null);
       A.M.tick(dt);
-      if (A.F) { strideOf(A.P, t, A.amt, A.runK, A.phase, A.M.busy() || A.k ? 0 : A.act); A.M.apply(A.P); try { posed(A.F, A.P, t); } catch (_) { /* a figure without some joint */ } }
+      if (A.F) {
+        strideOf(A.P, t, A.amt, A.runK, A.phase, A.M.busy() || A.k ? 0 : A.act);
+        A.M.apply(A.P);
+        // As they are posed, when they said (a jump, a fall, a parachute, a move): eased into, and out of again.
+        const fresh = this.now - A.pT < 0.35;
+        A.pk += ((fresh ? 1 : 0) - A.pk) * damp(fresh ? 14 : 6, dt);
+        if (A.pk > 0.002) {
+          const kk = damp(18, dt);
+          for (let j = 0; j < NP; j++) { A.Pc[j] += (A.Pt[j] - A.Pc[j]) * kk; A.P[j] += (A.Pc[j] - A.P[j]) * A.pk; }
+        }
+        try { posed(A.F, A.P, t); } catch (_) { /* a figure without some joint */ }
+        // Their parachute, open over them or folding away where they came down.
+        if (A.ch && !A.rk) {
+          if (!A.wing) { try { A.wing = wingFor(st.K, (Fm && Fm.C) || RAILKIT.PAPER, A.F, A.wingOwned); A.F.root.add(A.wing.g); } catch (_) { A.wing = null; } }
+          if (A.wing) {
+            if (A.ch[2] < 0) { A.chf = -1; chuteOpenPose(A.wing, A.ch[0], A.ch[1], A.sway, A.F, t); }
+            else { A.chf = Math.max(A.chf == null ? 0 : A.chf, A.ch[2]); A.chf = Math.min(1, A.chf + dt / FOLD); chuteFoldPose(A.wing, A.chf); }
+          }
+        } else if (A.wing && A.wing.g.visible) A.wing.g.visible = false;
+        // Rolling out of a hard landing: over forward, as they did.
+        if (A.ru >= 0) { const u = A.ru + (this.now - A.ruT) / ROLL_DUR; if (u < 1) tumble(A.root, u); }
+      }
+      // What they do to what is about: the cards they brush past give; their feet go to the balls.
+      if (!A.rk) {
+        stops.add(A.i);
+        if (Fm && Fm.brushAt) Fm.brushAt(A.i, A.x, A.z, sp);
+        const o = st.site[A.i], c = Math.cos(o.psi), s = Math.sin(o.psi), vx = A.vx || 0, vz = A.vz || 0;
+        crowd.push({ i: A.i, x: o.x + A.x * c + A.z * s, z: o.z - A.x * s + A.z * c, y: o.y + A.y, vx: vx * c + vz * s, vz: -vx * s + vz * c, v: Math.hypot(vx, vz), r: 0.06, land: A.land || 0, ride: false });
+        A.land = 0;
+      }
       // the name over its head
       A.root.getWorldPosition(this.V);
       S.project(this.V.x, this.V.y + 0.44, this.V.z, this.PJ);

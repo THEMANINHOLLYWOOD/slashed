@@ -667,11 +667,7 @@ class Walker {
     // Its two sheets are the flight's (wing.js): the paper world's own card, coloured to each. (Made with the figure
     // and kept folded away on it: it is in the world when the world is made ready, scene.js `warm`, so opening it
     // costs nothing.)
-    const K = this.K, base = new THREE.Color(this.C.cream);
-    const sheet = (hex) => { const m = K.paper('cream').clone(), c = new THREE.Color(hex); m.side = THREE.DoubleSide; m.color.setRGB(c.r / base.r, c.g / base.g, c.b / base.b); return m; };
-    const a = sheet(WING_SHEETS[0]), b = sheet(WING_SHEETS[1]);
-    K.owned.push(a, b);
-    this.wing = buildWing({ a, b, crease: this.fig.crease, line: 0xaab2c0, owned: K.owned });
+    this.wing = wingFor(this.K, this.C, this.fig, this.K.owned);
     this.wing.low = null; this.wing.loose = null;
     this.fig.root.add(this.wing.g);
   }
@@ -873,20 +869,7 @@ class Walker {
   chuteAway() { this.chute = null; this.wingAway(); }
   chutePose(dt, t) {
     const C = this.chute, c = this.wing, w = c.w, F = this.fig;
-    if (!C.down) {
-      // Out of the bundle: up from its back and open (its span first, then its height filling), swaying a little.
-      const k = C.k, sp = ease.out(smooth(0, 0.8, k)), fill = 1 - Math.pow(1 - smooth(0.25, 1, k), 3) * 1, sw = Math.sin(t * 1.3 + C.sway) * k;
-      w.position.set(lerp(-0.06, 0, sp), lerp(0.22, WING.SK, ease.out(k)), 0);
-      w.rotation.set(0.07 * sw, 0, lerp(0.5, -0.06 - 0.16 * C.flare, sp));
-      w.scale.set(lerp(0.4, 1, fill), Math.max(1e-3, lerp(0.15, 1, fill) * (1 + 0.012 * Math.sin(t * 2.3))), Math.max(1e-3, lerp(0.06, 1, sp)));
-      w.updateMatrix();
-      F.root.updateMatrixWorld(true);
-      M1.copy(F.root.matrixWorld).invert();
-      for (let j = 0; j < 2; j++) HAND[j].setFromMatrixPosition(F.arms[j].hand.matrixWorld).applyMatrix4(M1);
-      wingLines(c, -0.012, F.body.position.y + 0.104, WING.riser, HAND);
-      c.lines.material.opacity = 0.85 * smooth(0, 0.3, k); c.lines.visible = true;
-      return;
-    }
+    if (!C.down) { chuteOpenPose(c, C.k, C.flare, C.sway, F, t); return; }
     // Let go of: on ahead and down, tipping over onto its nose as it empties, flatter, then folded up to nothing.
     const f = C.f, on = ease.out(smooth(0, 0.7, f)), dn = ease.inOut(smooth(0, 0.75, f)), gone = 1 - ease.in(smooth(0.6, 1, f));
     w.position.copy(C.p0).addScaledVector(C.fwd, 0.42 * on);
@@ -1177,6 +1160,17 @@ class Walker {
     A.c.t = 0;
     if ((A.c.burst || (A.play && !(A.combo && A.combo.length))) && !this.K.reduced) A.B.burst = { at: A.c.at, t: 0 };
     this.st.hits = (this.st.hits || 0) + 1;
+    this.fired = { i: this.i, key: A.c.key, pg: A.c.pg, n: (this.fired ? this.fired.n : 0) + 1 };   // (court.js tells the others)
+  }
+  /** A card of stop i touched by someone else (court.js): it answers here as it did for them, if its page is open. */
+  fireAt(i, key, pg) {
+    const B = this.st.books && this.st.books[i];
+    if (!B || B.page !== pg) return false;
+    const c = this.K.touches.find((q) => q.si === i && q.pg === pg && q.key === key);
+    if (!c) return false;
+    c.t = 0;
+    if (c.burst && !this.K.reduced) B.burst = { at: c.at, t: 0 };
+    return true;
   }
   /** Cards it brushes past give a little on their hinges. */
   bump(dt) {
@@ -1190,13 +1184,26 @@ class Walker {
       if ((q.bump || 0) < k) { q.bump = k; this.bumped.add(q); }
     }
   }
-  /** A landing shakes the cards standing near where it comes down: the harder and the nearer, the more. */
-  thud(s) {
-    if (this.i < 0 || s < 0.3) return;
-    const B = this.st.books[this.i], X = this.X, k = clamp(0.025 + s * 0.035, 0, 0.17);
+  /** Someone else (court.js: a figure from the party) brushing past the cards of stop i: they give as for its own. */
+  brushAt(i, x, z, v) {
+    const B = this.st.books[i], X = i * this.GAP;
+    if (!B || v < 0.05) return;
     for (const q of this.K.pops) {
-      if (!this.standing(q, this.i, B)) continue;
-      const d = Math.hypot(clamp(this.x, q.fp.x0 - X, q.fp.x1 - X) - this.x, q.z + 0.03 - this.z);
+      if (!this.standing(q, i, B)) continue;
+      if (x < q.fp.x0 - X - 0.02 || x > q.fp.x1 - X + 0.02 || Math.abs(z - (q.z + 0.03)) > RAD + 0.05) continue;
+      const k = 0.03 + 0.05 * clamp(v / RUN);
+      if ((q.bump || 0) < k) { q.bump = k; this.bumped.add(q); }
+    }
+  }
+  /** A landing shakes the cards standing near where it comes down: the harder and the nearer, the more. */
+  thud(s) { if (this.i >= 0) this.thudAt(this.i, this.x, this.z, s); }
+  thudAt(i, x, z, s) {
+    const B = this.st.books[i];
+    if (!B || s < 0.3) return;
+    const X = i * this.GAP, k = clamp(0.025 + s * 0.035, 0, 0.17);
+    for (const q of this.K.pops) {
+      if (!this.standing(q, i, B)) continue;
+      const d = Math.hypot(clamp(x, q.fp.x0 - X, q.fp.x1 - X) - x, q.z + 0.03 - z);
       if (d > 0.5) continue;
       const kk = k * (1 - d / 0.5);
       if ((q.bump || 0) < kk) { q.bump = kk; this.bumped.add(q); }
@@ -1485,6 +1492,7 @@ class Walker {
       if (this.y <= fl) {
         const s = -Math.min(0, this.vy);
         this.landed = { v: s, t: 0 };      // (marbles.js: a landing knocks what lies about)
+        this.lands = (this.lands || 0) + 1;   // (court.js: the others see it land, and what it shakes)
         this.thud(s);
         this.landHard = C && !C.down ? 0 : clamp((s - HARD[0]) / (HARD[1] - HARD[0]));
         this.landK = C && !C.down ? 0.32 : clamp(s / LEAP, 0.4, 1);
@@ -1822,13 +1830,7 @@ class Walker {
     this.fig.root.position.set(this.X + this.x, this.y, this.z);
     if (this.mode !== 'sky' && !this.sliding && !this.ride) this.tilt.slerp(QID, damp(9 * smooth(0, 0.3, this.upT), dt));
     this.fig.root.quaternion.copy(this.tilt).multiply(QY.setFromAxisAngle(UP, this.yaw));
-    if (this.roll) {
-      // (Over forward, once, about its middle and not its feet: `TUMBLE.c` up.)
-      const u = this.roll.t / this.roll.dur, a = -TAU * ease.inOut(u), r = this.fig.root;
-      r.quaternion.multiply(QI.setFromAxisAngle(V1.set(0, 0, 1), a));
-      V1.set(0, TUMBLE.c, 0).applyQuaternion(r.quaternion);
-      r.position.x -= V1.x; r.position.y += TUMBLE.c - V1.y; r.position.z -= V1.z;
-    }
+    if (this.roll) tumble(this.fig.root, this.roll.t / this.roll.dur);
     if (this.mode === 'sky' && this.wing) this.wingPose(t);
     else if (this.chute && this.wing) this.chutePose(dt, t);
     if (this.cast) this.cast.tick(this.gear, this, P, dt, t);
@@ -2245,3 +2247,49 @@ export function strideOf(P, t, amt, runK, phase, act = 0) {
 }
 /** Its two paces and the stride each covers, the page's face, and the set's walls (court.js). */
 export const PACE = { WALK, RUN, STRIDE, FLOOR, SIDE, FRONT };
+
+/** The wing (wing.js) in the paper world's two sheets, for a figure: this one's own, or one of the party's (court.js). */
+export function wingFor(K, C, fig, owned) {
+  let sh = K.wingSheets;
+  if (!sh) {
+    const base = new THREE.Color(C.cream);
+    const sheet = (hex) => { const m = K.paper('cream').clone(), c = new THREE.Color(hex); m.side = THREE.DoubleSide; m.color.setRGB(c.r / base.r, c.g / base.g, c.b / base.b); return m; };
+    sh = K.wingSheets = [sheet(WING_SHEETS[0]), sheet(WING_SHEETS[1])];
+    K.owned.push(sh[0], sh[1]);
+  }
+  return buildWing({ a: sh[0], b: sh[1], crease: fig.crease, line: 0xaab2c0, owned });
+}
+/**
+ * The wing open over a figure as a parachute, `k` of the way out of its bundle (its span first, then its height
+ * filling), swaying a little and its nose up as it flares (`flare`); its lines to the harness and the brakes to the
+ * hands, wherever they are. (The figure `F` posed this frame.)
+ */
+export function chuteOpenPose(c, k, flare, sway, F, t) {
+  const w = c.w, sp = ease.out(smooth(0, 0.8, k)), fill = 1 - Math.pow(1 - smooth(0.25, 1, k), 3), sw = Math.sin(t * 1.3 + sway) * k;
+  if (w.parent !== c.g) c.g.add(w);
+  w.position.set(lerp(-0.06, 0, sp), lerp(0.22, WING.SK, ease.out(k)), 0);
+  w.rotation.set(0.07 * sw, 0, lerp(0.5, -0.06 - 0.16 * flare, sp));
+  w.scale.set(lerp(0.4, 1, fill), Math.max(1e-3, lerp(0.15, 1, fill) * (1 + 0.012 * Math.sin(t * 2.3))), Math.max(1e-3, lerp(0.06, 1, sp)));
+  w.updateMatrix();
+  F.root.updateMatrixWorld(true);
+  M1.copy(F.root.matrixWorld).invert();
+  for (let j = 0; j < 2; j++) HAND[j].setFromMatrixPosition(F.arms[j].hand.matrixWorld).applyMatrix4(M1);
+  wingLines(c, -0.012, F.body.position.y + 0.104, WING.riser, HAND);
+  c.lines.material.opacity = 0.85 * smooth(0, 0.3, k); c.lines.visible = true;
+  c.g.visible = true;
+}
+/** The wing let go of, folding where the figure is (`f` 0 … 1): on ahead and down onto its nose, flatter, gone. */
+export function chuteFoldPose(c, f) {
+  const w = c.w, on = ease.out(smooth(0, 0.7, f)), dn = ease.inOut(smooth(0, 0.75, f)), gone = 1 - ease.in(smooth(0.6, 1, f));
+  w.position.set(0.42 * on, lerp(WING.SK, 0.02, dn), 0);
+  w.rotation.set(0, 0, -1.15 * dn);
+  w.scale.set(Math.max(1e-4, lerp(1, 0.7, f) * gone), Math.max(1e-4, lerp(1, 0.12, smooth(0, 0.6, f)) * gone), Math.max(1e-4, lerp(1, 0.5, smooth(0.3, 1, f)) * gone));
+  c.lines.material.opacity = 0.85 * (1 - smooth(0, 0.2, f)); c.lines.visible = c.lines.material.opacity > 0.01;
+  c.g.visible = f < 1;
+}
+/** Rolling out of a hard landing, `u` of the way: over forward once, about its middle (`TUMBLE.c` up), not its feet. */
+export function tumble(r, u) {
+  r.quaternion.multiply(QI.setFromAxisAngle(V1.set(0, 0, 1), -TAU * ease.inOut(clamp(u))));
+  V1.set(0, TUMBLE.c, 0).applyQuaternion(r.quaternion);
+  r.position.x -= V1.x; r.position.y += TUMBLE.c - V1.y; r.position.z -= V1.z;
+}

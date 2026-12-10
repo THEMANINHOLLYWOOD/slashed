@@ -150,6 +150,28 @@ export function marbles(K, st) {
     else rest[k] = 0;
   };
 
+  /** A pair of feet `ft` (in the world's terms, as `feet`) among the balls: pushed, kicked, and scattered by a landing. */
+  const kick = (ft, land, ride) => {
+    for (let k = 0; k < n; k++) {
+      const i3 = k * 3, dx = P[i3] - ft.x, dz = P[i3 + 2] - ft.z, dy = P[i3 + 1] - R - ft.y;
+      if (Math.abs(dx) > 0.6 || Math.abs(dz) > 0.6 || dy < -0.06 || dy > 0.15) continue;
+      const d = Math.hypot(dx, dz) || 1e-4;
+      if (land > 0.8 && d < 0.4) {                                // a landing: what lies near skitters off
+        const kk = land * 0.5 * (1 - d / 0.4);
+        V[i3] += (dx / d) * kk; V[i3 + 2] += (dz / d) * kk; V[i3 + 1] += kk * 0.6; wake(k);
+      }
+      const reach = (ft.r || FOOT) + R;
+      if (d < reach) {
+        const nx = dx / d, nz = dz / d;
+        P[i3] = ft.x + nx * reach; P[i3 + 2] = ft.z + nz * reach;
+        const along = ft.vx * nx + ft.vz * nz, hard = ft.v > 0.8 || ride ? 1.6 : 1.15;
+        if (along > 0) { V[i3] += nx * along * hard + ft.vx * 0.3; V[i3 + 2] += nz * along * hard + ft.vz * 0.3; }
+        if (ft.v > 0.8 || (ride && ft.v > 0.4)) V[i3 + 1] = Math.max(V[i3 + 1], 0.35 * ft.v);
+        wake(k);
+      }
+    }
+  };
+
   return {
     get count() { return n; },
     P, V, awake, R,
@@ -189,29 +211,14 @@ export function marbles(K, st) {
           }
         });
       }
-      // Feet (or the wheels of what it rides): walked into, a ball is pushed on ahead; run into, it is kicked.
+      // Feet (or the wheels of what it rides): walked into, a ball is pushed on ahead; run into, it is kicked. The
+      // party's too (court.js keeps where theirs are: `st.crowd`), so a ball one of them kicks goes here as well.
       if (feet.ok) {
         const land = F.landed && F.landed.t === 0 ? F.landed.v : 0;
         if (F.landed) F.landed.t += dt;
-        for (let k = 0; k < n; k++) {
-          const i3 = k * 3, dx = P[i3] - feet.x, dz = P[i3 + 2] - feet.z, dy = P[i3 + 1] - R - feet.y;
-          if (Math.abs(dx) > 0.6 || Math.abs(dz) > 0.6 || dy < -0.06 || dy > 0.15) continue;
-          const d = Math.hypot(dx, dz) || 1e-4;
-          if (land > 0.8 && d < 0.4) {                                // a landing: what lies near skitters off
-            const kk = land * 0.5 * (1 - d / 0.4);
-            V[i3] += (dx / d) * kk; V[i3 + 2] += (dz / d) * kk; V[i3 + 1] += kk * 0.6; wake(k);
-          }
-          const reach = feet.r + R;
-          if (d < reach) {
-            const nx = dx / d, nz = dz / d;
-            P[i3] = feet.x + nx * reach; P[i3 + 2] = feet.z + nz * reach;
-            const along = feet.vx * nx + feet.vz * nz, hard = feet.v > 0.8 || F.ride ? 1.6 : 1.15;
-            if (along > 0) { V[i3] += nx * along * hard + feet.vx * 0.3; V[i3 + 2] += nz * along * hard + feet.vz * 0.3; }
-            if (feet.v > 0.8 || (F.ride && feet.v > 0.4)) V[i3 + 1] = Math.max(V[i3 + 1], 0.35 * feet.v);
-            wake(k);
-          }
-        }
+        kick(feet, land, !!F.ride);
       }
+      if (st.crowd) for (const c of st.crowd) { if (st.site[c.i]) { seed(c.i); kick(c, c.land || 0, !!c.ride); c.land = 0; } }
       // Each one awake (and near enough to matter), in two half steps.
       for (let k = 0; k < n; k++) {
         if (!awake[k]) continue;

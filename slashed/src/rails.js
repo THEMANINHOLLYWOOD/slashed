@@ -3375,7 +3375,7 @@ export const rails = {
     for (const q of K.pops) {
       const B = q.pg < 0 ? null : st.books[q.si];
       // (Up where the train is; and at a stop the visitor has walked to on their own, for them: walker.js `rehome`.)
-      const up = (standing(q, x) || (q.stop != null && q.si === st.roamAt)) && (!B || (B.page === q.pg && !B.turn)) && (q.after == null || K.reduced || A[q.si] >= q.after);
+      const up = (standing(q, x) || (q.stop != null && (q.si === st.roamAt || (st.roamOthers && st.roamOthers.has(q.si))))) && (!B || (B.page === q.pg && !B.turn)) && (q.after == null || K.reduced || A[q.si] >= q.after);
       q.r = up ? Math.min(1, q.r + dt / UP) : Math.max(0, q.r - dt / DOWN);
       q.o += (openAt(q.r, K.reduced) - q.o) * k;
       const breathe = K.reduced ? 0 : Math.sin(t * 0.8 + q.ph) * 0.011 * clamp(q.o);

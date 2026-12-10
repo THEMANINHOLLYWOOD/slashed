@@ -722,6 +722,14 @@ Out there:
   in 3D (`makeSigns`): Gold against Silver over the hoop's board or both
   goals, the best three over the pins or the cup. It pops as a point lands,
   and fades when you are left alone for a few seconds;
+- everyone in the party sees all of it (`beat` and `others` in `court.js`):
+  where each of the others is, at whichever stop they have roamed to and as
+  high or low as they are; while they do more than walk (a jump, a fall, a
+  parachute, a landing, a roll, a game's move) how they are posed, ten times
+  a second; their parachute opening, flaring and folding; their landings
+  shaking the cards and scattering the balls; the cards they brush past and
+  the cards they touch answering; and the cards standing up for them at a
+  stop they have walked to (`st.roamOthers`, `st.crowd`);
 - steel balls lie about each stop and wherever it roams (`marbles.js`): they
   roll off what they lie on, drop and bounce, glance off stacks and cards,
   knock into each other, are pushed and kicked by its feet (harder from
