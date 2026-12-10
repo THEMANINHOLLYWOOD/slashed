@@ -1,5 +1,15 @@
 {
   "functions": {
     "api/sfx.py": { "maxDuration": 60 }
-  }
+  },
+  "headers": [
+    {
+      "source": "/assets/sfx/(.*)\\.(mp3|m4a|wav)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
+    },
+    {
+      "source": "/assets/music/(.*)\\.m4a",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
+    }
+  ]
 }
