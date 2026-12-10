@@ -524,7 +524,7 @@ function setYear(y) {
   $('#intro-year').textContent = y;
   const url = new URL(location.href);
   url.searchParams.set('year', y);
-  history.replaceState(null, '', url);
+  history.replaceState(history.state, '', url);
 }
 
 function show(view) {
@@ -1156,6 +1156,39 @@ requestAnimationFrame(frame);
 
 detectXR();
 
+// ---- the phone's Back (and the browser's): one step out, the step Esc takes
+//
+// Every layer already answers Esc with its own way out (a sheet closes, the menu shuts, out of the train you get back
+// on, a world goes back to the overview), so Back is Esc and no way out is written twice. For Back to reach the page
+// at all there has to be an entry of ours behind the screen: one is added for each layer that is open (`deep` counts
+// them), a moment after the tap that opened it. A layer closed some other way leaves its entry behind; a Back that
+// finds nothing left to close goes past those and leaves the site, as Back on the overview does. A Back that closed
+// nothing (`tried`: the depth it found, until something has closed) is not asked for twice: the next one leaves.
+const deep = () => (state.view === 'hub' || state.view === 'intro' ? 0 : 1) + (state.spatial || (flight && flight.on) ? 1 : 0)
+  + (state.view === 'journey' ? (journey.out ? 1 : 0) + (garage && garage.ride ? 1 : 0) : 0)
+  + (menu.open ? (menu.pane && !menu.pane.direct ? 2 : 1) : 0)
+  + document.querySelectorAll('.sheet-backdrop:not(.docked), .ask.on, .camx.on').length;   // (a sheet docked in the menu is the menu's page, counted there)
+{
+  let behind = (history.state && history.state.back) || 0, tried = Infinity, triedAt = 0;
+  const keep = () => {
+    const d = booting ? 0 : deep();
+    if (d < tried) tried = Infinity;
+    while (tried === Infinity && behind < d) history.pushState({ back: ++behind }, '');
+  };
+  setInterval(keep, 250);
+  addEventListener('popstate', (e) => {
+    const was = behind, d = deep();
+    behind = (e.state && e.state.back) || 0;
+    if (behind > was) return;                      // (Forward: nothing to step out of)
+    if (d && d >= tried && performance.now() - triedAt < 1500) return;   // (still on its way out from the last one)
+    if (!d || d >= tried) { history.go(-behind - 1); return; }
+    tried = d; triedAt = performance.now();
+    const el = document.activeElement, typing = el && el.matches && el.matches('input, textarea, [contenteditable]');
+    (typing ? el : $('#' + state.view) || document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+    keep();
+  });
+}
+
 // Deep links: ?view=hub | reel | space | party | story, ?at=<chapter id>, ?type=<type id>, ?room=<a live party>
 // A party link (party/?room=X&w=<world>) joins the party in the world it was sent from (the table without one).
 // Yesterday's links still reach a party: ?view=story&room=X (a shared ride, from ride/) knocks on the ride's old name
@@ -1164,7 +1197,7 @@ if (params.get('view') === 'story' && /^[a-z0-9]{6,12}$/.test(params.get('room')
   const ride = params.get('room');
   const url = new URL(location.href);
   url.searchParams.delete('room');
-  history.replaceState(null, '', url);
+  history.replaceState(history.state, '', url);
   showJourney();
   together.join(ride, { prefixes: [OLD_PREFIX.ride, PREFIX], w: 'ride' });
 } else if (params.get('room') || params.get('join')) {
@@ -1176,7 +1209,7 @@ if (params.get('view') === 'story' && /^[a-z0-9]{6,12}$/.test(params.get('room')
   const url = new URL(location.href);
   url.searchParams.delete('room'); url.searchParams.delete('join'); url.searchParams.delete('w');
   if (url.searchParams.get('view') === 'party' && w !== 'table') url.searchParams.delete('view');
-  history.replaceState(null, '', url);
+  history.replaceState(history.state, '', url);
   if (room) together.join(room, { w });
   if (w === 'ride') showJourney(); else if (w === 'reel' || w === 'sky') startReel(); else if (w === 'table') showParty(); else showHub();
 } else if (params.get('view') === 'party') showParty();
