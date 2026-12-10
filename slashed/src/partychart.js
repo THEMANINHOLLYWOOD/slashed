@@ -77,10 +77,11 @@ function writeTab(C, name, value, ink) {
 }
 
 export class PartyChart {
-  constructor(st) {
+  constructor(st, S = null) {
     this.st = st;
     const K = st.K;
     this.std = K && K.std ? (o) => K.std(o) : (o) => new THREE.MeshStandardMaterial(o);
+    this.ready = S && S.ready ? (o) => S.ready(o) : null;    // (a new column's shaders, made off the frame: see sync)
     this.root = new THREE.Group();
     this.root.name = 'partychart';
     this.cols = [];
@@ -160,7 +161,8 @@ export class PartyChart {
       let C = this.cols.find((c) => c.id === r.id);
       if (!C) {
         C = this.cols.find((c) => !c.id && c.o < 0.001) || null;
-        if (!C) { C = column(this.std); this.cols.push(C); this.root.add(C.hinge); }
+        // (A new column waits, flat and unseen, until its shaders are made: the frame that first drew it would stop.)
+        if (!C) { C = column(this.std); this.cols.push(C); this.root.add(C.hinge); if (this.ready) { const c = C; c.held = true; this.ready(c.hinge).then(() => { c.held = false; }); } }
         C.id = r.id; C.key = ''; C.fresh = true; C.o = 0;
       }
       seen.add(C);
@@ -184,6 +186,7 @@ export class PartyChart {
 
   animate(dt) {
     for (const C of this.cols) {
+      if (C.held) { C.hinge.visible = false; continue; }
       if (C.wait > 0) { C.wait -= dt; if (C.want) continue; }
       C.o = clamp(C.o + (C.want ? dt / UP : -dt / DOWN));
       C.x += (C.tx - C.x) * damp(7, dt);
@@ -227,5 +230,5 @@ export class PartyChart {
 export function partyChart(S) {
   const st = S && S.state;
   if (!S || S.shotName !== 'rails' || !st || !st.K || !st.site) return null;
-  return (st.extras || []).find((e) => e instanceof PartyChart) || new PartyChart(st);
+  return (st.extras || []).find((e) => e instanceof PartyChart) || new PartyChart(st, S);
 }

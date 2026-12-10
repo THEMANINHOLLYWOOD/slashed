@@ -113,6 +113,13 @@ export class DuoRail {
     this.pts = { me: { x: 0, y: 0, ok: false }, them: Array.from({ length: COACHES }, () => ({ x: 0, y: 0, ok: false })), mates: Array.from({ length: COACHES }, () => ({ x: 0, y: 0, ok: false })) };
     this.V = new THREE.Vector3(); this.P = {}; this.O = {}; this.V2 = new THREE.Vector3();
     this.build();
+    // (Its own shaders are made off the frame before any of it shows: it is laid in the first breath of a ride, and the
+    // frame that first drew it would otherwise stop for all of them at once. Until they are made nothing is laid.)
+    this.held = !!S.ready;
+    if (this.held) {
+      for (const m of this.meshes) m.visible = false;
+      Promise.all(this.meshes.map((m) => S.ready(m))).then(() => { this.held = false; for (const m of this.meshes) m.visible = true; });
+    }
   }
 
   add(geo, mat, cast = true) {
@@ -435,7 +442,7 @@ export class DuoRail {
   update(S, st, dt) {
     const path = st.path, t = S.time, x = st.x || 0, U = this.U;
     // Laying (or taking up).
-    if (this.lay != null) {
+    if (this.lay != null && !this.held) {
       this.lay += dt;
       // Out from where it began, slowly at first and faster the further it has gone (what is in the picture is laid
       // within two seconds, the whole mountain in six); taken up the same way, back towards your train.
