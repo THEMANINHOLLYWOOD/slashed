@@ -1,4 +1,4 @@
-// Slashed — what is open over the page: the slash menu, a sheet, Ask, the deep dive, the camera.
+// Wrapped — what is open over the page: the slash menu, a sheet, Ask, the deep dive, the camera.
 //
 // The stylesheets and the frame both need to know when one of them is up. They used to ask on their own. The
 // stylesheets asked with body:has(…), which Chrome can only answer by styling every element of the page again each

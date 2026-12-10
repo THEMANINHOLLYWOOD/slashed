@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Slashed on this machine's real GPU, mode by mode, through Chrome's DevTools protocol.
+"""Wrapped on this machine's real GPU, mode by mode, through Chrome's DevTools protocol.
 
     python3 tools/perf_trace.py                         # every mode: 3 minutes at 4x, 40 s at 6x
     python3 tools/perf_trace.py --modes reel,court      # some of them
@@ -623,13 +623,11 @@ def enter_party(b):
         time.sleep(0.3)
         b.press('#party .party-form button[type="submit"]')
         time.sleep(1.5)
-    # It takes two: three bots from the slash menu's "Add a bot", then Start.
-    b.press('#app > .slash-menu .slash-btn')
-    time.sleep(1.0)
+    # It takes two: three bots, then Start. "Add a bot" has moved about the menu from one version to the next (a line
+    # of the slash menu, then a line under the people in the party), so it is asked for as that line asks: addBot().
     for _ in range(3):
-        b.press_text('.slash-menu button', 'Add a bot')
+        b.page.js('slashed.party.addBot()')
         time.sleep(0.7)
-    b.press('#app > .slash-menu .slash-btn')
     time.sleep(1.0)
 
 
@@ -989,7 +987,7 @@ HEAD = ('| Mode | CPU | fps | frame ms p50 / p95 / p99 / max | over 33 ms | work
 
 
 def report(results, meta):
-    out = [f"# Slashed, measured on {meta['gpu']}", '',
+    out = [f"# Wrapped, measured on {meta['gpu']}", '',
            f"{meta['chrome']} · {meta['device']} ({meta['viewport']}) · WebGL: {meta['renderer']} · {meta['when']}", '', HEAD]
     out += [line(r) for r in results]
     return '\n'.join(out) + '\n'

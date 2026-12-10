@@ -1,4 +1,4 @@
-// Slashed — a box measured when it can have changed, not on every frame.
+// Wrapped — a box measured when it can have changed, not on every frame.
 //
 // Words pinned to the picture follow it on every frame (story.js track, party.js, court.js): each asked the page where
 // its column was and how big its pin was, then wrote a transform. The asking was the cost. To answer, the page must
