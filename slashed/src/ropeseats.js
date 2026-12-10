@@ -61,14 +61,15 @@ export function convoy(pos, n, count, len) {
 /** Where cabin k hangs, in stops, with the line's middle at `mid`. */
 export function cabinAt(mid, k, len) { return mid + (ORDER[k] * SPACE) / Math.max(1, len); }
 
-/** A seat in a cabin (its own terms: x along the rope, z across, y up from its middle), and which way its sitter faces. */
+/** A seat in a cabin (its own terms: x along the rope, z across), which way its sitter faces (a figure faces +x at
+ *  yaw 0, so the two benches face each other), and which way its head is turned: out of the window beside it. */
 export function seat(j) {
   const side = j % 2 ? 1 : -1, row = j % 4 < 2 ? -1 : 1;
-  return { x: side * 0.3, z: row * 0.19, y: -0.13, yaw: side > 0 ? Math.PI : 0, stand: j >= SEATS };
+  return { x: side * 0.36, z: row * 0.17, yaw: side > 0 ? Math.PI : 0, look: side * row * 0.85, side, row, stand: j >= SEATS };
 }
 
-/** Inside: how far you can walk (the floor between the benches, clear of the glass). */
-export const ROOM = { x: 0.24, z: 0.27, eye: 0.13 };
+/** Inside: how far you can walk (the floor between the benches' knees, up to the doors). */
+export const ROOM = { x: 0.18, z: 0.22 };
 export function inRoom(x, z) { return [clamp(x, -ROOM.x, ROOM.x), clamp(z, -ROOM.z, ROOM.z)]; }
 
 /** Smootherstep: leaves at rest and arrives at rest, with no jolt in its speed either. */
@@ -81,4 +82,20 @@ export const HOLD = 9, BLEND = 3.2;
 export function angleAt(t) {
   const per = HOLD + BLEND, k = Math.floor(Math.max(0, t) / per), u = Math.max(0, t) - k * per;
   return { a: ANGLES[k % ANGLES.length], b: ANGLES[(k + 1) % ANGLES.length], w: u < HOLD ? 0 : soft((u - HOLD) / BLEND) };
+}
+
+/**
+ * Down from the gondola under a parachute: where the jumper is `u` (0 … 1) of the way from `p0` (where the canopy
+ * has opened: [x, y, z]) to `to` (where it lands), spiralling in. It circles the landing spot, closing on it and
+ * coming down all the while, `sweep` radians round in all, and arrives at rest: level, on the spot, and slowing.
+ * Pure numbers, so it can be checked on its own. Writes `out` ([x, y, z]) and returns it.
+ */
+export function chuteAt(u, p0, to, sweep, out = [0, 0, 0]) {
+  const k = clamp(u, 0, 1), dx = p0[0] - to[0], dz = p0[2] - to[2];
+  const r0 = Math.hypot(dx, dz), a0 = Math.atan2(dz, dx);
+  const r = r0 * Math.pow(1 - k, 1.25), a = a0 + sweep * (1 - (1 - k) * (1 - k));
+  out[0] = to[0] + Math.cos(a) * r;
+  out[1] = to[1] + (p0[1] - to[1]) * Math.pow(1 - k, 1.15);
+  out[2] = to[2] + Math.sin(a) * r;
+  return out;
 }

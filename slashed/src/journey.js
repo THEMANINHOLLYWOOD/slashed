@@ -459,6 +459,7 @@ export class Journey {
     this.cap = { shown: '', stop: -1, pg: 0, out: 0 };   // the words up: '<stop>:<page>' or '<stop>:<page>:<touched>'
     this.out = false;               // off the train at this stop: the lens is the visitor's and the train waits (rails.js, `foot`)
     this.gond = false;              // riding the gondola over the mountain instead (gondola.js): the lens is the cabin's
+    this.chute = null;              // out of its door under a parachute, on the way down to the stop (gondola.js `jump`)
     this.idle = 0;                  // …and how long they have stood there without touching anything
     this.tweens = [];
     // A stop of one's own, being made: what the surface is showing ('pick', 'busy', 'answer', 'away', 'none', 'mine',
@@ -1073,6 +1074,14 @@ export class Journey {
     const S = this.stage, st = S && S.shotName === 'rails' ? S.state : null, G = st && st.ropeway;
     if (!G || !G.root.visible || this.sharing || !this.active) return false;
     const o = this.root.getBoundingClientRect(), px = x - o.left, py = y - o.top;
+    // (Inside, a doorway: open it, and once it is open, out of it and down to the stop under a parachute.)
+    const d = this.gond && !this.chute ? G.doorTap(S, px, py) : null;
+    if (d) {
+      if (d.act === 'jump' && G.jump(this.at, d.side)) { this.chute = { i: this.at }; this.letGo(); }
+      this.gdT = Math.max(this.gdT || 0, 30);
+      return true;
+    }
+    if (this.chute) return true;
     const k = G.pick(S, px, py, this.gond ? G.slot : -1);
     if (k >= 0) { this.takeGondola(k); return true; }
     return !!(this.gond && G.tap(S, px, py));
@@ -1123,13 +1132,14 @@ export class Journey {
       let at = null;
       if (C.kind === 'walk') at = this.gond && G && G.view === 'in' ? G.floorAhead(S) : null;
       else if (C.kind === 'hop') at = this.gond && G ? G.spot(S, C.slot) : null;
+      else if (C.kind === 'door') at = this.gond && G && G.view === 'in' ? G.doorSpot(S) : null;
       else if (C.kind === 'look') at = { x: (S.w_ || 0) / 2, y: (S.h_ || 0) * 0.58 };
       const gone = C.t > C.life || !at || (C.kind === 'look' && this.look.live && C.t > 0.6);
       if (gone) { C.el.classList.add('out'); setTimeout(() => C.el.remove(), 500); this.cue = null; }
       else C.el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)`;
       return;
     }
-    if (!this.gond || !G || this.move || this.sharing) return;
+    if (!this.gond || !G || this.move || this.sharing || this.chute) return;
     this.gdT = (this.gdT || 0) + dt;
     if (this.gdT < 2.2 || G.show < 0.9) return;
     const make = (kind, key, life, slot = -1) => {
@@ -1145,11 +1155,28 @@ export class Journey {
     if (G.view !== 'in') { if (!coached('gondola-view')) coach(this.$.gd, 'gondola-view', 9000); else if (this.gdT > 6) this.hopCue(G, S, make); return; }
     if (make('look', 'gondola-look', 3.4)) return;
     if (this.gdT > 6 && G.floorAhead(S) && make('walk', 'gondola-walk', 4)) return;
-    if (this.gdT > 11) this.hopCue(G, S, make);
+    if (this.gdT > 10 && G.doorSpot(S) && make('door', 'gondola-door', 4.5)) return;
+    if (this.gdT > 14) this.hopCue(G, S, make);
   }
   hopCue(G, S, make) {
     if (coached('gondola-hop')) return;
     for (let k = 0; k < G.count; k++) if (k !== G.slot && G.spot(S, k)) { make('hop', 'gondola-hop', 4.5, k); return; }
+  }
+  chuteTick(S) {
+    const G = S && S.state && S.state.ropeway, ch = G && G.chute;
+    if (!this.gond || !ch) { this.chute = null; return; }
+    // (The train goes on to wherever it was going, and the parachute comes down at that stop.)
+    if (ch.i !== this.at && ch.ph === 'walk') ch.i = this.at;
+    this.chute.i = ch.i;
+    ch.ready = !this.move && this.cap.stop === this.at && this.at === ch.i && Math.abs(this.pos - this.at) < 0.02;
+    if (ch.landed && !ch.taken) {
+      ch.taken = true;
+      const L = ch.landed, fig = S.state.fig;
+      this.chute = null;
+      if (fig && fig.dropIn) fig.dropIn(L.i, L.x, L.z, L.yaw);
+      this.getOut();
+      if (!this.out && this.gond) this.gondola(false);
+    }
   }
   leaveGondola() { if (this.gond) this.gondola(false); }
   gondola(on) {
@@ -1571,6 +1598,9 @@ export class Journey {
     }
     // (Asked to go on while it was still coming in from the sky: now.)
     if (then != null && then !== this.at) this.go(then);
+    // Out of the gondola's door under a parachute (gondola.js `jump`): the ride holds for it, it comes down once the
+    // train stands at the stop, and once it is down it is out at the stop on its feet (walker.js `dropIn`).
+    if (this.chute) this.chuteTick(live ? S : null);
     if (live) {
       S.state.pos = this.pos;
       // The set keeps clear of the words above it (see `st.cap` in rails.js).
@@ -1677,7 +1707,7 @@ export class Journey {
     }
 
     // Arrived and untouched, a page holds, then turns by itself; after the last, the train moves on.
-    const settled = !this.move && !this.down && !held && !this.out && !away && !this.drive && !this.overlay && !this.waitFor && off < 0.012 && landed && !this.fact;   // (overlay: the menu or Ask is open; waitFor: the other rider, duo.js)
+    const settled = !this.move && !this.down && !held && !this.out && !away && !this.drive && !this.overlay && !this.waitFor && off < 0.012 && landed && !this.fact && !this.chute;   // (overlay: the menu or Ask is open; waitFor: the other rider, duo.js)
     const D = this.pg ? DWELL2 : DWELL, np = this.pages;
     if (settled && this.dwell < D && !(S && S.reduced)) {
       this.dwell = Math.min(D, this.dwell + dt);

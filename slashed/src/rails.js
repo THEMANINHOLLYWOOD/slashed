@@ -81,7 +81,7 @@ import * as THREE from 'three';
 import { TAU, CARD, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, dotTexture, glowMat, disposeTree, LIGHT_ONLY } from './kit.js';
 import { FONT, num } from './util.js';
 import { spreads } from './spreads.js';
-import { makeWalker } from './walker.js';
+import { makeWalker, figure as paperFigure, posed as posedFigure } from './walker.js';
 import { flats, trimTrain } from './railfuse.js';
 import { SKYLINE, skyRun } from './skyline.js';
 import { terrain } from './terrain.js';  // the whole mountain as ground, to roam and roll on (walker.js, marbles.js)
@@ -3220,7 +3220,8 @@ export const rails = {
     st.ground = terrain(st, RAILKIT);
     st.air = air(K, S, path, st.site, st.hill);
     // The gondola's ropeway, folded away until it is asked for (gondola.js). (Never at the cost of the ride.)
-    try { st.ropeway = typeof gondola === 'function' ? gondola(K, st, path, rel) : null; } catch (e) { st.ropeway = null; console.warn('gondola', e); }
+    // (its riders are each their own figure, the visitor's own among them: walker.js)
+    try { st.ropeway = typeof gondola === 'function' ? gondola(K, st, path, rel, { figure: (type) => paperFigure(C, type, K.owned), posed: posedFigure, type: p.type }) : null; } catch (e) { st.ropeway = null; console.warn('gondola', e); }
     S.world.add(K.root);
     // Where each stop's cards top out once they stand (the caption above has to stay clear of them).
     // (A page at a time: only the open page's cards stand.)

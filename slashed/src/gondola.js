@@ -18,8 +18,9 @@
 // still, beside the rope and never under it, its foot on the cards (`topAt`), clear of the line and the pages.
 //
 // More than one. A short line of cabins rides the rope together (ropeseats.js), four seats in each, and everyone in
-// the party who takes the gondola sits in one (duo.js says who is where): their figures are seen through the glass,
-// and a tap on a cabin (or on the name over it) hops you into it. The ropeway stands while anyone in the party rides
+// the party who takes the gondola sits in one (duo.js says who is where), each as their own figure (walker.js
+// `figure`, the one they walk the set as), sat on a bench looking out: seen through the glass, and a tap on a cabin
+// (or on the name over it) hops you into it. The ropeway stands while anyone in the party rides
 // it, so from the train you see them go over, and a tap on their cabin takes you up to them.
 //
 // Two ways to see it. The whole ride (`view` 'out'): over the cabin's roof at each stop as before, and between stops
@@ -27,8 +28,12 @@
 // into the next. Inside (`view` 'in'): you are standing in the cabin; a drag looks round, a tap on the floor walks
 // there, and the others sit on the benches. Between the two, and from one cabin to another, the lens glides.
 //
-// Cheap to draw: every cabin is the same few instanced meshes (one a material, the grips and the bodies), every
-// sitter three more, so ten cabins full of people cost what one did. Nothing is made or let go while it rides.
+// Out of the door. Inside, a tap on a doorway slides its doors open, and a tap on the open doorway walks you to it and
+// out: a moment's fall, a parachute opens over you, and you spiral down onto the page at the stop the train is bound
+// for, where you are out of the train on your feet (journey.js `chuteTick`, walker.js `dropIn`). The lens follows.
+//
+// Cheap to draw: every cabin is the same few instanced meshes (one a material, the grips, the bodies and the doors), so
+// ten cabins cost what one did. A rider's figure is made once as they get in and let go of as they get out.
 //
 // Hooks: rails.js builds it with the world (`gondola(K, st, path)`), moves it every frame (`G.update`), and frames it
 // (`G.shot`) while `S.state.gondola` says so (journey.js). duo.js hands it the party (`G.crew`), journey.js the taps
@@ -38,7 +43,8 @@
 import * as THREE from 'three';
 import { TAU, clamp, lerp, smooth, damp } from './kit.js';
 import { mergeParts } from './bake.js';
-import { SEATS, MAX, SPACE, cabins, seating, pickSlot, convoy, cabinAt, seat, ROOM, inRoom, soft, angleAt } from './ropeseats.js';
+import { SEATS, MAX, SPACE, cabins, seating, pickSlot, convoy, cabinAt, seat, ROOM, inRoom, soft, angleAt, chuteAt } from './ropeseats.js';
+import { SQ, HY, HZ, HIP, SPREAD, KNEE, SW, OUT, ELB, LEAN, WIND, NP } from './cast.js';
 import { GOLD, GOLD_RGB, hex } from './gold.js';
 
 export const FRONT = 3.4;       // the rope runs this far out from the line at each stop
@@ -47,7 +53,12 @@ export const CLEAR = 2.7;       // every point of the rope stands this far above
 const ARM = 1.35;               // a tower stands this far out from the rope
 // How the camera sits over the cabin at a stop: back along the rope, out from the mountain, up, and how far its aim leans from the page toward the cabin.
 export const SHOT = { tall: { b: 0, o: 2, u: 11, w: 0.2 }, wide: { b: 0, o: 2, u: 4.4, w: 0.3 } };
-export const HANG = 1.18;       // from the grip on the rope down to the middle of the cabin
+export const HANG = 0.92;       // from the grip on the rope down to the middle of the cabin
+// The cabin, sized to the people in it (a figure stands 0.39, its eyes at 0.28): along the rope, high, across, how
+// round its corners are; the floor's slab under the floor and the roof over the ceiling; the doorway in each long side
+// (from the floor up), and how far out of the glass its two sliding doors run.
+const W = 0.84, H = 0.62, D = 0.64, R = 0.08, SKIRT = 0.075, ROOF = 0.07, DOOR_W = 0.36;
+const EYE = 0.28, SEAT_H = 0.052, BENCH_X = 0.355;
 const SAG = 0.026;              // how far a span sags, for every unit of its length
 const PAIR = 0.075;             // the two ropes, either side of the middle
 const N = 36;                   // points along a span
@@ -55,6 +66,20 @@ const UP = 1.15;                // (s) a tower standing up
 const STAGGER = 0.11;           // (s) …and the next one along after it
 const DEG = 180 / Math.PI;
 
+/** The walls of an extruded outline without its two flat ends (ExtrudeGeometry's second group). */
+function sideWalls(shape, depth) {
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 8 });
+  g.translate(0, 0, -depth / 2);
+  const gr = g.groups && g.groups.find((q) => q.materialIndex === 1);
+  if (!gr || g.index) return g;
+  const out = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) {
+    const a = g.attributes[name];
+    if (a) out.setAttribute(name, new THREE.BufferAttribute(a.array.slice(gr.start * a.itemSize, (gr.start + gr.count) * a.itemSize), a.itemSize));
+  }
+  g.dispose();
+  return out;
+}
 /** A rounded rectangle, centred. */
 function rrect(w, h, r) {
   const s = new THREE.Shape(), x = -w / 2, y = -h / 2;
@@ -205,7 +230,7 @@ function towerParts(T) {
  * The ropeway in the world: built hidden with the ride (rails.js setup), unfolded while the gondola has the ride.
  * `K`: the ride's kit (its root and its materials), `st`: the shot's state (its sites, its cards: `st.hill`).
  */
-export function gondola(K, st, path, rel) {
+export function gondola(K, st, path, rel, opts = {}) {
   const L = layout(st.site, path, st.hill.topAt, rel);
   const root = new THREE.Group();
   root.name = 'gondola';
@@ -278,24 +303,34 @@ export function gondola(K, st, path, rel) {
   });
 
 
-  // ---- the cabins: one shape (merged a material at a time), drawn once for every cabin on the rope
-  const W = 1.2, H = 1.02, D = 0.9, r = 0.27;
-  const FLOOR = -HANG - H / 2 + 0.17;            // the floor, in a body's own terms
+  // ---- the cabins: one shape (merged a material at a time), drawn once for every cabin on the rope. A real one, the
+  // size of the people in it: a floor, a roof, glass all round, a bench across each end, and in each long side a
+  // doorway with a pair of sliding doors (closed, they meet in the middle; open, they run apart along the outside).
+  const FLOOR = -HANG - H / 2 + SKIRT;           // the floor, in a body's own terms
+  const IN_H = H - SKIRT - ROOF, DH = IN_H - 0.035, LW = DOOR_W / 2;
+  const GZ = (D - 0.06) / 2, LZ = D / 2 - 0.004;  // the glass in each long side, and the doors just outside it
   const part = (geo, x = 0, y = 0, z = 0, rx = 0) => ({ geo, matrix: new THREE.Matrix4().makeRotationX(rx).setPosition(x, y, z) });
   const top = -HANG + H / 2;
-  const hangCurve = new THREE.CatmullRomCurve3([[0, top, 0], [0, top + 0.22, 0], [0, -0.5, -0.3], [0, -0.16, -0.34], [0, 0.03, -0.14], [0, 0.09, 0]].map((p) => new THREE.Vector3(...p)));
+  const hangCurve = new THREE.CatmullRomCurve3([[0, top, 0], [0, top + 0.12, 0], [0, -0.42, -0.22], [0, -0.13, -0.25], [0, 0.03, -0.1], [0, 0.09, 0]].map((p) => new THREE.Vector3(...p)));
+  const postY = FLOOR + IN_H / 2;
   const coalParts = [
-    part(extrude(band(W, H, r, -H / 2, -H / 2 + 0.38), D - 0.06, 0.045), 0, -HANG),   // the skirt
-    part(extrude(band(W, H, r, H / 2 - 0.15, H / 2), D - 0.06, 0.045), 0, -HANG),     // the roof
-    part(new THREE.TubeGeometry(hangCurve, 40, 0.034, 8, false)),                       // the hanger, round to the grip
+    part(extrude(band(W, H, R, -H / 2, -H / 2 + SKIRT), D - 0.04, 0.02), 0, -HANG),   // the floor's slab
+    part(extrude(band(W, H, R, H / 2 - ROOF, H / 2), D - 0.04, 0.02), 0, -HANG),      // the roof
+    part(new THREE.TubeGeometry(hangCurve, 40, 0.026, 8, false)),                       // the hanger, round to the grip
   ];
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) coalParts.push(part(new THREE.BoxGeometry(0.06, H - 0.5, 0.06), sx * (W / 2 - 0.2), -HANG + 0.06, sz * (D / 2 + 0.005)));
-  for (const sz of [-1, 1]) coalParts.push(part(new THREE.BoxGeometry(0.05, H - 0.5, 0.05), 0.02, -HANG + 0.06, sz * (D / 2 + 0.01)));
-  // (inside: two benches face each other)
-  for (const sx of [-1, 1]) coalParts.push(part(new THREE.BoxGeometry(0.26, 0.2, D - 0.2), sx * (W / 2 - 0.22), -HANG - H / 2 + 0.28, 0));
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    coalParts.push(part(new THREE.BoxGeometry(0.035, IN_H, 0.02), sx * (W / 2 - 0.06), postY, sz * (GZ + 0.012)));    // a corner post
+    coalParts.push(part(new THREE.BoxGeometry(0.022, IN_H, 0.02), sx * (LW + 0.012), postY, sz * (GZ + 0.012)));     // a side of the doorway
+  }
+  for (const sz of [-1, 1]) coalParts.push(part(new THREE.BoxGeometry(DOOR_W * 2.05, 0.022, 0.02), 0, FLOOR + DH + 0.011, sz * LZ));   // the rail the doors run on
+  // (inside: a bench across each end, its back to the glass, the two facing each other)
+  for (const sx of [-1, 1]) {
+    coalParts.push(part(new THREE.BoxGeometry(0.08, SEAT_H, D - 0.16), sx * BENCH_X, FLOOR + SEAT_H / 2, 0));
+    coalParts.push(part(new THREE.BoxGeometry(0.014, 0.13, D - 0.16), sx * (W / 2 - 0.03), FLOOR + SEAT_H + 0.075, 0));
+  }
   const goldParts = [
-    part(extrude(band(W + 0.02, H + 0.02, r + 0.01, -H / 2 + 0.38, -H / 2 + 0.415), D - 0.04, 0.05), 0, -HANG),   // the stripe
-    part(new THREE.CylinderGeometry(0.06, 0.06, 0.05, 16), 0, top + 0.04),                                          // the collar
+    part(extrude(band(W + 0.012, H + 0.012, R + 0.006, -H / 2 + SKIRT - 0.03, -H / 2 + SKIRT - 0.01), D - 0.03, 0.01), 0, -HANG),   // the stripe
+    part(new THREE.CylinderGeometry(0.045, 0.045, 0.04, 16), 0, top + 0.03),                                                          // the collar
   ];
   // The grip: a carriage over both ropes on four little wheels.
   const gripCoal = [part(new THREE.BoxGeometry(0.5, 0.07, 0.24), 0, 0.15)];
@@ -303,7 +338,7 @@ export function gondola(K, st, path, rel) {
   for (const sx of [-0.17, 0.17]) for (const sz of [-PAIR, PAIR]) gripGold.push(part(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 14), sx, 0.075, sz, Math.PI / 2));
   const done = (list) => { const g = mergeParts(list); for (const p of list) p.geo.dispose(); return g; };
   const inCoal = K.std({ color: 0x17181c, metalness: 0.55, roughness: 0.32, envMapIntensity: 1.1, side: THREE.DoubleSide });   // (seen from inside too)
-  const glass = new THREE.MeshStandardMaterial({ color: 0xa9bccb, metalness: 0.15, roughness: 0.05, transparent: true, opacity: 0.3, envMapIntensity: 2, depthWrite: false, side: THREE.DoubleSide });
+  const glass = new THREE.MeshStandardMaterial({ color: 0xa9bccb, metalness: 0.15, roughness: 0.05, transparent: true, opacity: 0.24, envMapIntensity: 2, depthWrite: false, side: THREE.DoubleSide });
   const GONE = new THREE.Matrix4().makeScale(0, 0, 0);
   const many = (geo, mat, cap, cast) => {
     const m = new THREE.InstancedMesh(geo, mat, cap);
@@ -312,39 +347,103 @@ export function gondola(K, st, path, rel) {
     root.add(m);
     return m;
   };
+  // (the glass: the ends and the curves of it all round, and each long side a pane with the doorway cut out of it)
+  const pane = () => {
+    const sh = rrect(W - 0.03, H - 0.03, R), y0 = -H / 2 + SKIRT, hole = new THREE.Path();
+    hole.moveTo(-LW, y0); hole.lineTo(LW, y0); hole.lineTo(LW, y0 + DH); hole.lineTo(-LW, y0 + DH); hole.closePath();
+    sh.holes.push(hole);
+    return new THREE.ShapeGeometry(sh, 8);
+  };
   const bodies = [
     many(done(coalParts), inCoal, MAX, true),
     many(done(goldParts), gold, MAX, true),
-    many(done([part(new THREE.PlaneGeometry(W * 0.5, D * 0.5), 0, top - 0.16, 0, Math.PI / 2)]), new THREE.MeshBasicMaterial({ color: 0xffe9c4 }), MAX),   // the lamp
-    many(done([part(new THREE.PlaneGeometry(W - 0.2, D - 0.15), 0, FLOOR, 0, -Math.PI / 2)]), K.std({ color: 0x3a2c1a, emissive: 0xffb860, emissiveIntensity: 0.18 }), MAX),
+    many(done([part(new THREE.PlaneGeometry(W * 0.4, D * 0.4), 0, top - ROOF - 0.004, 0, Math.PI / 2)]), new THREE.MeshBasicMaterial({ color: 0xffe9c4 }), MAX),   // the lamp
+    many(done([part(new THREE.PlaneGeometry(W - 0.1, D - 0.1), 0, FLOOR + 0.002, 0, -Math.PI / 2)]), K.std({ color: 0x3a2c1a, emissive: 0xffb860, emissiveIntensity: 0.18 }), MAX),
   ];
-  const shell = many(done([part(extrude(rrect(W - 0.04, H - 0.04, r), D - 0.08, 0.04), 0, -HANG)]), glass, MAX);
+  const shell = many(done([part(sideWalls(rrect(W - 0.03, H - 0.03, R), D - 0.06), 0, -HANG), part(pane(), 0, -HANG, GZ), part(pane(), 0, -HANG, -GZ)]), glass, MAX);
   shell.renderOrder = 2;
   bodies.push(shell);
   const grips = [many(done(gripCoal), coal, MAX, true), many(done(gripGold), gold, MAX)];
+  // The doors: four to a cabin, each a pane in a frame, hung outside the glass.
+  const leafFrame = [];
+  for (const sy of [-1, 1]) leafFrame.push(part(new THREE.BoxGeometry(LW, 0.016, 0.012), 0, sy * (DH / 2 - 0.008), 0));
+  for (const sx of [-1, 1]) leafFrame.push(part(new THREE.BoxGeometry(0.016, DH, 0.012), sx * (LW / 2 - 0.008), 0, 0));
+  const leaves = [many(done(leafFrame), inCoal, MAX * 4, true), many(done([part(new THREE.PlaneGeometry(LW - 0.02, DH - 0.02))]), glass, MAX * 4)];
+  leaves[1].renderOrder = 2;
 
-  // ---- the people in them: one sitting shape and one standing, each tinted with its rider's colour
-  const SITTERS = MAX * SEATS, STANDERS = MAX * 3;
-  const sitGeo = done([
-    part(new THREE.CapsuleGeometry(0.072, 0.15, 3, 8), -0.03, 0.17, 0),
-    part(new THREE.SphereGeometry(0.066, 12, 8), -0.025, 0.37, 0),
-    part(new THREE.BoxGeometry(0.17, 0.07, 0.15), 0.07, 0.03, 0),
-    part(new THREE.BoxGeometry(0.065, 0.2, 0.14), 0.15, -0.09, 0),
-  ]);
-  const standGeo = done([
-    part(new THREE.BoxGeometry(0.09, 0.26, 0.15), 0, 0.13, 0),
-    part(new THREE.CapsuleGeometry(0.07, 0.15, 3, 8), 0, 0.4, 0),
-    part(new THREE.SphereGeometry(0.062, 12, 8), 0, 0.6, 0),
-  ]);
-  const skin = K.std({ color: 0xffffff, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.6 });
-  const sitters = many(sitGeo, skin, SITTERS), standers = many(standGeo, skin, STANDERS);
-  const WHITE = new THREE.Color(1, 1, 1);
-  for (let i = 0; i < SITTERS; i++) sitters.setColorAt(i, WHITE);
-  for (let i = 0; i < STANDERS; i++) standers.setColorAt(i, WHITE);
+  // ---- the parachute: a round canopy, its gores cream and gold, on eight lines down to the harness (made the first
+  // time anyone jumps)
+  let canopy = null;
+  const makeCanopy = () => {
+    const g = new THREE.Group(), dg = new THREE.Group();
+    g.matrixAutoUpdate = false;
+    dg.position.y = CANOPY_Y;
+    g.add(dg);
+    const RR = 0.34, PH = 1.1, rimY = RR * Math.cos(PH);
+    const geo = new THREE.SphereGeometry(RR, 16, 4, 0, TAU, 0, PH).toNonIndexed();
+    geo.scale(1, 0.7, 1); geo.translate(0, -rimY * 0.7, 0);
+    const pos = geo.attributes.position, col = new Float32Array(pos.count * 3), cA = new THREE.Color(0xe4e7ee), cB = new THREE.Color(hex(GOLD));
+    for (let i = 0; i < pos.count; i += 3) {
+      const ax = pos.getX(i) + pos.getX(i + 1) + pos.getX(i + 2), az = pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2);
+      const c = Math.floor(((Math.atan2(az, ax) + Math.PI) / TAU) * 16) % 2 ? cB : cA;
+      for (let k = 0; k < 3; k++) { col[(i + k) * 3] = c.r; col[(i + k) * 3 + 1] = c.g; col[(i + k) * 3 + 2] = c.b; }
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const dome = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.75, metalness: 0.05, flatShading: true }));
+    dome.castShadow = true;
+    dg.add(dome);
+    const rr = RR * Math.sin(PH), L = [];
+    for (let k = 0; k < 8; k++) { const a = (k / 8) * TAU; L.push(Math.cos(a) * rr, CANOPY_Y, Math.sin(a) * rr, 0, HARNESS, 0); }
+    const lg = new THREE.BufferGeometry();
+    lg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(L), 3));
+    const lines = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({ color: 0x8a8f9a, transparent: true, opacity: 0.8 }));
+    g.add(lines);
+    g.visible = false;
+    root.add(g);
+    return { g, dg, lines };
+  };
+
+  // ---- the people in them: each rider is their own figure (walker.js `figure`, who the year says their business is,
+  // the same one they walk about the set as), sat on a bench looking out of the window beside them, or standing
+  // holding on when the benches are full. Made once each as they get in (one a frame at most), let go as they get out.
+  const makeFigure = opts.figure || null, posed = opts.posed || null;
+  const folk = new Map();           // id → { F, type, P, stand, hy, hz, ph }
+  const person = (type) => {
+    let F = null;
+    try { F = makeFigure(type); } catch (err) { F = null; }
+    if (!F || !F.root) return null;
+    F.root.matrixAutoUpdate = false;
+    F.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    root.add(F.root);
+    return { F, type, P: new Float32Array(NP), stand: null, hy: 0, hz: 0, ph: Math.random() * 9 };
+  };
+  const letGo = (A) => {
+    root.remove(A.F.root);
+    for (const g of A.F.geos || []) g.dispose();
+    for (const m of A.F.mats || []) m.dispose();
+  };
+  /** Sat (hands on its knees, its head turned out of the window), or standing holding the rail overhead. */
+  const pose = (A, stand, t) => {
+    const P = A.P;
+    P.fill(0);
+    P[SQ] = 1;
+    P[OUT] = -0.16; P[OUT + 1] = 0.16;
+    P[SPREAD] = -0.05; P[SPREAD + 1] = 0.05;
+    if (stand) {
+      P[KNEE] = P[KNEE + 1] = 0.05; P[HIP] = P[HIP + 1] = 0.025; P[ELB] = 0.22; P[SW] = 0.05;
+      P[SW + 1] = 2.7; P[ELB + 1] = 0.35; P[OUT + 1] = 0.3;              // a hand up on the rail
+    } else {
+      P[HIP] = P[HIP + 1] = 1.45; P[KNEE] = P[KNEE + 1] = 1.45;
+      P[SW] = P[SW + 1] = 0.72; P[ELB] = P[ELB + 1] = 0.95; P[LEAN] = -0.05;
+    }
+    P[WIND] = 0;
+    A.stand = stand;
+    try { posed(A.F, P, t); } catch (_) { /* a figure without some joint */ }
+  };
   root.visible = false;
 
   // Each cabin's own state: where it is along the rope, which way it faces, how it swings, whether it is there.
-  const cabs = Array.from({ length: MAX }, (_, k) => ({ c: 0, head: null, turn: 0, swing: 0, swingV: 0, sway: 0, swayV: 0, here: 0, ph: k * 1.93, M: new THREE.Matrix4(), B: new THREE.Matrix4(), V: new THREE.Matrix4(), p: [0, 0, 0] }));
+  const cabs = Array.from({ length: MAX }, (_, k) => ({ c: 0, head: null, turn: 0, swing: 0, swingV: 0, sway: 0, swayV: 0, here: 0, ph: k * 1.93, M: new THREE.Matrix4(), B: new THREE.Matrix4(), V: new THREE.Matrix4(), p: [0, 0, 0], dz: [0, 0], dzTo: [0, 0] }));
   const n = L.n;
   const lenAt = (c) => L.len[clamp(Math.floor(c), 0, Math.max(0, n - 2))] || 24;
   /** `d` units along the rope from `c` (in stops), across the towers, never past its ends. */
@@ -362,8 +461,8 @@ export function gondola(K, st, path, rel) {
   const O = { p: [0, 0, 0], t: [1, 0, 0] };
   const Q = new THREE.Quaternion(), E = new THREE.Euler(), SC = new THREE.Vector3(), PV = new THREE.Vector3(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4();
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), INV = new THREE.Matrix4();
-  const UPY = new THREE.Vector3(0, 1, 0), ZX = new THREE.Vector3(0, 0, 1);
-  const tint = new THREE.Color();
+  const UPY = new THREE.Vector3(0, 1, 0), ZX = new THREE.Vector3(0, 0, 1), XA = new THREE.Vector3(1, 0, 0);
+  const QW = new THREE.Quaternion(), QJ = new THREE.Quaternion(), QB = new THREE.Quaternion(), MJ = new THREE.Matrix4(), PT = [0, 0, 0];
   const P2 = {};
 
   const G = {
@@ -379,7 +478,9 @@ export function gondola(K, st, path, rel) {
     view: 'out',            // 'out': the whole ride; 'in': standing in the cabin
     vk: 1,                  // (s) since the view last changed
     hop: null,              // { from, t }: gliding from one cabin to another
-    me: { id: 'me', ink: GOLD_RGB },
+    me: { id: 'me', ink: GOLD_RGB, type: opts.type || 'operator' },
+    typeOf: new Map(),      // id → who the year says they are (their figure)
+    chute: null,            // you, out of the door and on the way down (`doorTap`, `fly`)
     walk: { x: 0, z: 0, tx: 0, tz: 0, yaw: 0, pitch: -0.42, zoom: 0, side: 1, ly: 0, lz: 0, lp: 0, bob: 0 },
     riders: [],             // the party's riders: [{ id, gd, ink, name, mate, bot }]
     sig: [],                // (what `riders` were, to know when they change)
@@ -393,7 +494,8 @@ export function gondola(K, st, path, rel) {
     want(on, pos, hide) {
       this.hide = !!hide;
       if (!!on !== this.on) this.dirty = true;
-      if (on && !this.on) { this.walk.x = this.walk.tx = 0; this.walk.z = this.walk.tz = 0; this.vk = 9; this.hop = null; this.walk.side = 0; }
+      if (on && !this.on) { this.walk.x = this.walk.tx = 0; this.walk.z = this.walk.tz = 0; this.vk = 9; this.hop = null; this.walk.side = 0; this.chute = null; }
+      if (!on && this.on) { for (const q of cabs) q.dzTo[0] = q.dzTo[1] = 0; if (this.chute && this.chute.ph !== 'down') { this.chute = null; if (canopy) canopy.g.visible = false; } }
       this.on = !!on;
       this.pos = pos ?? 0;
     },
@@ -401,12 +503,12 @@ export function gondola(K, st, path, rel) {
     crew(list, me) {
       if (me) { this.me.id = me.id || this.me.id; if (me.ink) this.me.ink = me.ink; }
       const R = list || [], S0 = this.sig;
-      let same = R.length * 3 === S0.length;
-      for (let i = 0; same && i < R.length; i++) same = S0[i * 3] === R[i].id && S0[i * 3 + 1] === (R[i].gd ?? -1) && S0[i * 3 + 2] === R[i].ink;
+      let same = R.length * 4 === S0.length;
+      for (let i = 0; same && i < R.length; i++) same = S0[i * 4] === R[i].id && S0[i * 4 + 1] === (R[i].gd ?? -1) && S0[i * 4 + 2] === R[i].ink && S0[i * 4 + 3] === R[i].type;
       this.riders = R;
       if (same) return;
       S0.length = 0;
-      for (const q of R) S0.push(q.id, q.gd ?? -1, q.ink);
+      for (const q of R) S0.push(q.id, q.gd ?? -1, q.ink, q.type);
       this.dirty = true;
     },
     /** Into cabin `slot` (a hop if you are riding already: the lens glides across). */
@@ -426,7 +528,7 @@ export function gondola(K, st, path, rel) {
       w.yaw = 0; w.pitch = -0.42; w.zoom = 0; w.side = 0;
     },
     /** The ride opens again: all of it folded away. */
-    reset() { this.on = false; this.up = false; this.t = 9; this.show = 0; root.visible = false; this.lastRise = -1; this.hop = null; this.view = 'out'; this.riders = []; this.sig.length = 0; this.dirty = true; },
+    reset() { if (this.nearAt && this.cam) { this.cam.near = this.near0 || 0.1; this.cam.updateProjectionMatrix(); this.nearAt = 0; } this.chute = null; this.letGoAll(); if (canopy) canopy.g.visible = false; for (const q of cabs) q.dz[0] = q.dz[1] = q.dzTo[0] = q.dzTo[1] = 0; this.on = false; this.up = false; this.t = 9; this.show = 0; root.visible = false; this.lastRise = -1; this.hop = null; this.view = 'out'; this.riders = []; this.sig.length = 0; this.dirty = true; },
     /** Whether anyone (not you) rides it. */
     others() { for (const q of this.riders) if (q.gd >= 0) return true; return false; },
 
@@ -445,6 +547,14 @@ export function gondola(K, st, path, rel) {
 
     update(S, st, dt) {
       dt = Math.min(dt, 0.05);
+      this.clock = (this.clock || 0) + dt;
+      // (Inside, the glass and the doors are a hand's breadth away: the lens sees nearer while you are in there.)
+      const nearWant = this.on && this.view === 'in' && this.vk > VIEW * 0.4 && !(this.chute && this.chute.ph !== 'walk') ? 0.03 : 0;
+      if (nearWant !== (this.nearAt || 0) && S.camera && S.camera.updateProjectionMatrix) {
+        if (nearWant) { this.cam = S.camera; this.near0 = S.camera.near; S.camera.near = nearWant; } else S.camera.near = this.near0 || 0.1;
+        S.camera.updateProjectionMatrix();
+        this.nearAt = nearWant;
+      }
       const up = !this.hide && (this.on || this.others());
       if (up !== this.up) {
         this.up = up; this.t = 0; this.settled = false; this.lastRise = -1;
@@ -513,7 +623,12 @@ export function gondola(K, st, path, rel) {
         q.here += ((j < count ? 1 : 0) - q.here) * damp(3, dt);
         const s = appear * soft(q.here);
         if (s < 0.01) {
-          if (q.shown !== false) { for (const m of bodies) m.setMatrixAt(j, GONE); for (const m of grips) m.setMatrixAt(j, GONE); q.shown = false; }
+          if (q.shown !== false) {
+            for (const m of bodies) m.setMatrixAt(j, GONE);
+            for (const m of grips) m.setMatrixAt(j, GONE);
+            for (const m of leaves) for (let f = 0; f < 4; f++) m.setMatrixAt(j * 4 + f, GONE);
+            q.shown = false; q.dz[0] = q.dz[1] = q.dzTo[0] = q.dzTo[1] = 0;
+          }
           q.head = null;
           continue;
         }
@@ -545,12 +660,21 @@ export function gondola(K, st, path, rel) {
         M2.makeRotationFromEuler(E.set(q.sway + ws, 0, q.swing + wz));
         q.B.multiplyMatrices(q.M, M2);
         for (const m of bodies) m.setMatrixAt(j, q.B);
+        // Its doors: shut, but for yours when it is opened (`doorTap`), sliding apart along the outside of the glass.
+        for (let e = 0; e < 2; e++) q.dz[e] += (q.dzTo[e] - q.dz[e]) * damp(q.dzTo[e] > q.dz[e] ? 3.2 : 4, dt);
+        for (let f = 0; f < 4; f++) {
+          const sz = f < 2 ? -1 : 1, sx = f % 2 ? 1 : -1, o2 = soft(q.dz[f < 2 ? 0 : 1]);
+          M2.makeTranslation(sx * (LW / 2 + LW * 0.95 * o2), FLOOR + DH / 2, sz * LZ);
+          M1.multiplyMatrices(q.B, M2);
+          for (const m of leaves) m.setMatrixAt(j * 4 + f, M1);
+        }
         // (the lens inside swings with it, but less: a third of the way)
         M2.makeRotationFromEuler(E.set((q.sway + ws) * 0.35, 0, (q.swing + wz) * 0.35));
         q.V.multiplyMatrices(q.M, M2);
       }
       for (const m of bodies) m.instanceMatrix.needsUpdate = true;
       for (const m of grips) m.instanceMatrix.needsUpdate = true;
+      for (const m of leaves) m.instanceMatrix.needsUpdate = true;
 
       // You, inside: walking to where the floor was tapped.
       const w = this.walk;
@@ -558,6 +682,7 @@ export function gondola(K, st, path, rel) {
       if (dl > 0.002) { const v = Math.min(dl, Math.min(0.9, dl * 3 + 0.12) * dt); w.x += (dx / dl) * v; w.z += (dz / dl) * v; w.bob += v * 15; }
       if (this.hop) { this.hop.t += dt; if (this.hop.t >= HOP) this.hop = null; }
       this.vk += dt;
+      if (this.chute) this.fly(st, dt);
       this.sit(dt);
     },
 
@@ -573,44 +698,66 @@ export function gondola(K, st, path, rel) {
       if (this.on) all.push({ id: this.me.id, gd: this.slot, ink: this.me.ink, me: true });
       this.seats = seating(all);
       this.inkOf = new Map(all.map((q) => [q.id, q.ink]));
+      this.typeOf = new Map(all.map((q) => [q.id, q.type || 'operator']));
       this.count = cabins([...this.seats.keys(), this.on ? this.slot : -1]);
       for (const id of [...this.pop.keys()]) if (!this.inkOf.has(id)) this.pop.delete(id);
       for (const id of this.inkOf.keys()) if (!this.pop.has(id)) this.pop.set(id, 0);
     },
-    /** Everyone in their seat (and you, unless you are the one looking out of it). */
+    /** Everyone in their seat, as themselves (and you, unless you are the one looking out of it, or jumping). */
     sit(dt) {
-      let a = 0, b = 0;
       const hideMe = this.on && (this.view === 'in' || this.vk < VIEW * 0.5);
+      const seen = this.seen || (this.seen = new Set()), t = this.clock || 0;
+      seen.clear();
+      let built = 0;
+      const crease = this.on && this.view === 'in' && this.vk > VIEW * 0.5;
       for (const [slot, ids] of this.seats) {
         const q = cabs[slot];
-        if (!q || !q.shown) continue;
         for (let j = 0; j < ids.length; j++) {
-          const id = ids[j];
+          const id = ids[j], mine = id === this.me.id;
+          seen.add(id);
           let pp = this.pop.get(id) ?? 1;
           pp = Math.min(1, pp + dt * 1.6); this.pop.set(id, pp);
-          const mine = id === this.me.id;
-          if (mine && hideMe) continue;
+          const type = mine ? this.me.type : this.typeOf.get(id) || 'operator';
+          let A = folk.get(id);
+          if (A && A.type !== type) { letGo(A); folk.delete(id); A = null; }
+          if (!A) {
+            if (built || !makeFigure) continue;
+            built++;
+            A = person(type);
+            if (!A) continue;
+            folk.set(id, A);
+          }
+          if (mine && this.chute && this.chute.ph !== 'walk') continue;     // (out of the door: `fly` has it)
+          const shown = !!(q && q.shown) && !(mine && hideMe);
+          A.F.root.visible = shown;
+          if (!shown) continue;
+          const stand = j >= SEATS;
+          if (A.stand !== stand) pose(A, stand, t);
+          if (A.F.crease) A.F.crease.visible = crease;
           const s = 0.001 + soft(pp) * 0.999;
-          if (j < SEATS) {
+          if (!stand) {
             const se = seat(j);
-            M2.compose(PV.set(se.x, -HANG + se.y, se.z), Q.setFromAxisAngle(UPY, se.yaw), SC.setScalar(s));
-            if (a < SITTERS) { sitters.setMatrixAt(a, M1.multiplyMatrices(q.B, M2)); sitters.setColorAt(a, inkColor(this.inkOf.get(id))); a++; }
+            // Looking out of the window beside it, now and then across at the others, or down.
+            const w = Math.sin(t * 0.21 + A.ph), hy = w > -0.55 ? se.look : -se.look * 0.4, hz = Math.sin(t * 0.13 + A.ph * 2) > 0.4 ? -0.32 : -0.1;
+            A.hy += (hy - A.hy) * damp(2.2, dt); A.hz += (hz - A.hz) * damp(2, dt);
+            A.F.head.rotation.set(0, A.hy, A.hz);
+            M2.compose(PV.set(se.x, FLOOR, se.z), Q.setFromAxisAngle(UPY, se.yaw), SC.setScalar(s));
           } else {
             const e = j - SEATS;
-            M2.compose(PV.set(((e % 3) - 1) * 0.15, FLOOR, 0.04 * (e % 2 ? 1 : -1)), Q.setFromAxisAngle(UPY, e * 2.1 + 0.5), SC.setScalar(s));
-            if (b < STANDERS) { standers.setMatrixAt(b, M1.multiplyMatrices(q.B, M2)); standers.setColorAt(b, inkColor(this.inkOf.get(id))); b++; }
+            M2.compose(PV.set(((e % 3) - 1) * 0.12, FLOOR, 0.05 * (e % 2 ? 1 : -1)), Q.setFromAxisAngle(UPY, e * 2.1 + 0.5), SC.setScalar(s));
           }
+          A.F.root.matrix.multiplyMatrices(q.B, M2);
+          A.F.root.matrixWorldNeedsUpdate = true;
         }
       }
-      // (a few dozen at most, so their colours simply go up with them)
-      if (a) sitters.instanceColor.needsUpdate = true;
-      if (b) standers.instanceColor.needsUpdate = true;
-      for (let i = a; i < (this.na ?? SITTERS); i++) sitters.setMatrixAt(i, GONE);
-      for (let i = b; i < (this.nb ?? STANDERS); i++) standers.setMatrixAt(i, GONE);
-      this.na = a; this.nb = b;
-      sitters.count = Math.max(1, a); standers.count = Math.max(1, b);
-      sitters.instanceMatrix.needsUpdate = true; standers.instanceMatrix.needsUpdate = true;
+      for (const [id, A] of folk) {
+        if (seen.has(id)) continue;
+        if (this.chute && id === this.me.id) continue;
+        letGo(A); folk.delete(id);
+      }
     },
+    /** Every figure let go of (the ride is over). */
+    letGoAll() { for (const A of folk.values()) letGo(A); folk.clear(); },
 
     // ------------------------------------------------------------------------------------------------ the lens
     /**
@@ -641,6 +788,19 @@ export function gondola(K, st, path, rel) {
         a.C[1] += lift; a.A[1] += lift * 0.6;
         a.fov = lerp(b.fov, a.fov, hk); a.here = lerp(b.here, a.here, hk);
       }
+      // Out of the door: the lens comes out after you and follows you down, behind and above, looking on past you at
+      // where you are coming down.
+      const ch = this.chute;
+      let ck = 0;
+      if (ch && ch.ph !== 'walk') {
+        ck = soft(ch.since / 1.2);
+        const d = ch.dir, p = ch.p, back = lerp(0.75, 1.45, ch.open), upk = lerp(0.3, 0.75, ch.open);
+        const Cc = [p.x - d.x * back + d.z * 0.3, p.y + upk, p.z - d.z * back - d.x * 0.3];
+        const Ac = [lerp(p.x, ch.to[0], 0.3), lerp(p.y + 0.2, ch.to[1], 0.25), lerp(p.z, ch.to[2], 0.3)];
+        for (let i = 0; i < 3; i++) { a.C[i] = lerp(a.C[i], Cc[i], ck); a.A[i] = lerp(a.A[i], Ac[i], ck); a.aim[i] = lerp(a.aim[i], Ac[i], ck); a.aim2[i] = lerp(a.aim2[i], Ac[i], ck); }
+        a.fov = lerp(a.fov, tall ? 58 : 50, ck); a.here *= 1 - ck;
+      }
+      const ef = e * (1 - ck);
       // Never under the mountain.
       const g = L.ground(a.C[0], a.C[2]) + 0.8;
       if (a.C[1] < g) a.C[1] = g;
@@ -649,9 +809,9 @@ export function gondola(K, st, path, rel) {
       return {
         at: a.A, az: Math.atan2(dx, dz) * DEG, el: Math.asin(clamp(dyy / Dd, -1, 1)) * DEG,
         box: [0.01, 2 * Dd * Math.tan((fov * Math.PI) / 360)],
-        shift: [lerp(tall ? 0 : lerp(0, 0.2, here), 0, e), lerp(tall ? lerp(-0.04, -0.16, here) : -0.02, 0, e)],
-        focus: 0, fov, tilt: lerp(0.55, 0, e), band: lerp(lerp(0.3, 0.16, here), 0.6, e), env: 0.36, wide: 0.55,
-        aim: a.aim, aim2: a.aim2, stop: null, fp: e > 0.5,
+        shift: [lerp(tall ? 0 : lerp(0, 0.2, here), 0, ef), lerp(tall ? lerp(-0.04, -0.16, here) : -0.02, 0, ef)],
+        focus: 0, fov, tilt: lerp(0.55, 0, ef), band: lerp(lerp(0.3, 0.16, here), 0.6, ef), env: 0.36, wide: 0.55,
+        aim: a.aim, aim2: a.aim2, stop: null, fp: ef > 0.5,
         light: { from: [a.A[0] - 9, a.A[1] + 22, a.A[2] + 13], at: [a.A[0] + 0.6, a.A[1] - 1, a.A[2] - 1.2], angle: 30, power: 300 * 2.6, haze: 0.6 },
         rim: 0.9, fill: 0.4,
       };
@@ -693,7 +853,7 @@ export function gondola(K, st, path, rel) {
         const w = this.walk;
         if (!w.side) { v1.set(nx, 0, nz).applyQuaternion(Q.setFromAxisAngle(UPY, -h)); w.side = v1.z >= 0 ? 1 : -1; }
         const yaw = -w.side * 0.95 + w.yaw, p = w.pitch;
-        v1.set(w.x, -HANG + ROOM.eye + 0.006 * Math.sin(w.bob), w.z).applyMatrix4(q.V);
+        v1.set(w.x, FLOOR + EYE + 0.004 * Math.sin(w.bob), w.z).applyMatrix4(q.V);
         v2.set(Math.cos(p) * Math.cos(yaw), Math.sin(p), -Math.cos(p) * Math.sin(yaw)).transformDirection(q.V);
         const C = [v1.x, v1.y, v1.z], A = [v1.x + v2.x * 2.5, v1.y + v2.y * 2.5, v1.z + v2.z * 2.5];
         const fi = clamp(64 * Math.exp(w.zoom * 0.6), 34, 86) * (tall ? 1.1 : 1);
@@ -719,14 +879,14 @@ export function gondola(K, st, path, rel) {
         set3(res.C, gp[0] - tx * 3.4 + nx * 1.6, gp[1] + 2.6 + bob, gp[2] - tz * 3.4 + nz * 1.6);
         set3(res.A, gp[0] + tx * 7.5 - nx * 1.2, gp[1] - 5.2, gp[2] + tz * 7.5 - nz * 1.2);
       } else if (name === 'side') {      // alongside it, out over the drop, a little behind: the cabin against the sky
-        set3(res.C, gp[0] + nx * 4.6 - tx * 1.4, by + 0.7 + bob * 0.5, gp[2] + nz * 4.6 - tz * 1.4);
-        set3(res.A, gp[0] + tx * 1.4, by - 0.25, gp[2] + tz * 1.4);
+        set3(res.C, gp[0] + nx * 3.3 - tx * 1.0, by + 0.5 + bob * 0.5, gp[2] + nz * 3.3 - tz * 1.0);
+        set3(res.A, gp[0] + tx * 1.0, by - 0.2, gp[2] + tz * 1.0);
       } else if (name === 'under') {     // under it and behind, looking up at it riding the rope
-        set3(res.C, gp[0] - tx * 3.6 + nx * 1.1, by - 2.4, gp[2] - tz * 3.6 + nz * 1.1);
-        set3(res.A, gp[0] + tx * 1.6, gp[1] - 0.2, gp[2] + tz * 1.6);
+        set3(res.C, gp[0] - tx * 2.7 + nx * 0.85, by - 1.8, gp[2] - tz * 2.7 + nz * 0.85);
+        set3(res.A, gp[0] + tx * 1.2, gp[1] - 0.2, gp[2] + tz * 1.2);
       } else {                           // round it, slowly
-        const a = t * 0.11, R = 4.4, cx = Math.cos(a), sx = Math.sin(a);
-        set3(res.C, gp[0] + (tx * cx + nx * sx) * R, by + 1.5 + bob * 0.5, gp[2] + (tz * cx + nz * sx) * R);
+        const a = t * 0.11, Rr = 3.3, cx = Math.cos(a), sx = Math.sin(a);
+        set3(res.C, gp[0] + (tx * cx + nx * sx) * Rr, by + 1.1 + bob * 0.5, gp[2] + (tz * cx + nz * sx) * Rr);
         set3(res.A, gp[0] + tx * 0.4, by - 0.1, gp[2] + tz * 0.4);
       }
       return res;
@@ -769,6 +929,177 @@ export function gondola(K, st, path, rel) {
       this.walk.tx = px; this.walk.tz = pz;
       return true;
     },
+    /**
+     * A tap on one of your cabin's doorways (inside, canvas pixels): shut, its doors slide open; open, you step out of
+     * it (`jump`). `{ act: 'open' | 'jump', side }`, or null when the tap was not on a doorway.
+     */
+    doorTap(S, x, y) {
+      if (!this.on || this.view !== 'in' || !S.w_ || this.chute || this.hop) return null;
+      const q = cabs[this.slot];
+      if (!q || !q.shown || !S.camera) return null;
+      ndc.set((x / S.w_) * 2 - 1, -(y / S.h_) * 2 + 1);
+      ray.setFromCamera(ndc, S.camera);
+      INV.copy(q.B).invert();
+      v1.copy(ray.ray.origin).applyMatrix4(INV);
+      v2.copy(ray.ray.direction).transformDirection(INV);
+      let side = 0, best = Infinity;
+      for (const sz of [-1, 1]) {
+        if (Math.abs(v2.z) < 1e-4) continue;
+        const t = (sz * GZ - v1.z) / v2.z;
+        if (!(t > 0) || t >= best) continue;
+        const px = v1.x + v2.x * t, py = v1.y + v2.y * t;
+        if (Math.abs(px) <= LW + 0.04 && py >= FLOOR - 0.02 && py <= FLOOR + DH + 0.03) { best = t; side = sz; }
+      }
+      if (!side) return null;
+      const e = side > 0 ? 1 : 0;
+      if (q.dzTo[e] < 0.5) { q.dzTo[e] = 1; return { act: 'open', side }; }
+      return q.dz[e] > 0.6 ? { act: 'jump', side } : null;
+    },
+    /** The doorway on your cabin's open-air side (canvas pixels), for the walk-through to point at; null when out of sight. */
+    doorSpot(S) {
+      const q = cabs[this.slot], w = this.walk;
+      if (!this.on || this.view !== 'in' || !q || !q.shown || this.chute) return null;
+      v1.set(0, FLOOR + DH * 0.45, (w.side || 1) * LZ).applyMatrix4(q.B);
+      const c = S.project(v1.x, v1.y, v1.z, {});
+      return c.behind || c.y > S.h_ - 40 || c.y < 40 || c.x < 20 || c.x > S.w_ - 20 ? null : c;
+    },
+    /** Out of the open doorway on `side` and down under a parachute onto stop `i`: you walk to it and step out. */
+    jump(i, side) {
+      const q = cabs[this.slot];
+      if (!this.on || !q || !q.shown || this.chute) return false;
+      const w = this.walk;
+      w.tx = 0; w.tz = side * ROOM.z;
+      this.chute = {
+        ph: 'walk', t: 0, since: 0, ft: 0, tf: 0, i, side, u: 0, T: 6, sweep: 3, hold: 0, ready: false, open: 0, yaw: null, turn: 0, bank: 0,
+        p: new THREE.Vector3(), v: new THREE.Vector3(), vf: new THREE.Vector3(), dir: new THREE.Vector3(1, 0, 0), p0: [0, 0, 0], to: [0, 0, 0], spot: null, landed: null, taken: false, down: 0,
+      };
+      return true;
+    },
+    /** Where the parachute sets down: stop i's page, out in front of the train (walker.js `dropSpot`), in our terms. */
+    target(st, c) {
+      const f = st.fig, o = st.site && st.site[c.i];
+      if (!f || !f.dropSpot || !o || !o.inner) return false;
+      const sp = (c.spot = f.dropSpot(c.i));
+      o.inner.updateMatrixWorld(true);
+      v1.set(c.i * f.GAP + sp.x, sp.y, sp.z);
+      o.inner.localToWorld(v1);
+      root.updateMatrixWorld(true);
+      root.worldToLocal(v1);
+      set3(c.to, v1.x, v1.y, v1.z);
+      // (which way it faces on landing, in the stop's own terms, for its figure there: the way it came in)
+      o.inner.getWorldQuaternion(QW);
+      c.innerQ = QW.clone().invert();
+      return true;
+    },
+    /**
+     * You, jumping (`jump`): across the cabin to the doorway, out of it (the doors close behind you), a moment's fall,
+     * the canopy opening over you, and round and down onto the page in a wide spiral, flaring onto your feet. It
+     * holds off the last of the way until the train is standing at the stop (the Journey says, `ready`), and once
+     * down hands over to the figure on the set (`landed`: the Journey puts it there, walker.js `dropIn`).
+     */
+    fly(st, dt) {
+      const c = this.chute, q = cabs[this.slot], A = folk.get(this.me.id);
+      c.t += dt;
+      if (c.ph === 'walk') {
+        const w = this.walk;
+        if (!q || !q.shown) { this.chute = null; return; }
+        // (turned to the doorway, looking out and down)
+        const want = -c.side * (Math.PI / 2) + (w.side || 1) * 0.95;
+        let dy = want - w.yaw; dy -= Math.round(dy / TAU) * TAU;
+        w.yaw += dy * damp(5, dt); w.pitch += (-0.55 - w.pitch) * damp(4, dt);
+        if (Math.hypot(w.tx - w.x, w.tz - w.z) > 0.02 && c.t < 1.6) return;
+        v1.set(0, FLOOR + 0.01, c.side * (D / 2 + 0.03)).applyMatrix4(q.B);
+        c.p.copy(v1);
+        v2.set(0, 0, c.side).transformDirection(q.B); v2.y = 0; v2.normalize();
+        c.dir.copy(v2);
+        c.v.copy(v2).multiplyScalar(0.95); c.v.y = 0.4;
+        if (!this.target(st, c)) { this.chute = null; return; }
+        c.ph = 'fall'; c.ft = 0;
+        if (!canopy) canopy = makeCanopy();
+      }
+      c.since += dt;
+      const P = A ? A.P : null;
+      if (c.ph === 'fall') {
+        c.ft += dt;
+        c.v.y -= 4.4 * dt;
+        c.v.x *= 1 - 0.5 * dt; c.v.z *= 1 - 0.5 * dt;
+        c.p.addScaledVector(c.v, dt);
+        c.open = smooth(0.3, 0.95, c.ft);
+        if (c.ft > 0.7 && q) q.dzTo[c.side > 0 ? 1 : 0] = 0;
+        if (c.ft >= 0.95) {
+          set3(c.p0, c.p.x, c.p.y, c.p.z);
+          c.vf.copy(c.v);
+          const dx = c.p.x - c.to[0], dz = c.p.z - c.to[2], dh = Math.max(0.4, c.p.y - c.to[1]);
+          c.T = clamp(dh / 1.05 + Math.hypot(dx, dz) * 0.12, 4.5, 11);
+          // (round the way it is already drifting, so the canopy opening never jerks it back)
+          c.sweep = (dx * c.v.z - dz * c.v.x >= 0 ? 1 : -1) * clamp(c.T * 0.55, 2.4, 5.5);
+          c.ph = 'fly'; c.u = 0; c.tf = 0;
+        }
+      } else if (c.ph === 'fly') {
+        c.tf += dt;
+        c.open = 1;
+        if (c.u < 0.86 || c.ready) c.u = Math.min(1, c.u + dt / c.T);
+        else { c.hold += dt; c.u = Math.min(1, c.u + (dt / c.T) * 0.12); if (c.hold > 14) c.ready = true; }
+        chuteAt(c.u, c.p0, c.to, c.sweep, PT);
+        if (c.tf < 0.8) {
+          // (the fall carries on into the first of the glide, and gives way to it)
+          const k = soft(c.tf / 0.8), ex = c.tf;
+          for (let i = 0; i < 3; i++) PT[i] = lerp(c.p0[i] + [c.vf.x, c.vf.y * 0.3, c.vf.z][i] * ex, PT[i], k);
+        }
+        const vx = (PT[0] - c.p.x) / Math.max(dt, 1e-4), vz = (PT[2] - c.p.z) / Math.max(dt, 1e-4);
+        c.p.set(PT[0], PT[1], PT[2]);
+        if (Math.hypot(vx, vz) > 0.02) { v2.set(vx, 0, vz).normalize(); c.dir.lerp(v2, damp(4, dt)).normalize(); }
+        if (c.u >= 1) {
+          c.ph = 'down'; c.down = 0;
+          v2.copy(c.dir).applyQuaternion(c.innerQ || QW.identity());
+          c.landed = { i: c.i, x: c.spot.x, z: c.spot.z, yaw: Math.atan2(-v2.z, v2.x) };
+        }
+      } else if (c.ph === 'down') {
+        c.down += dt;
+        if (c.taken && A) A.F.root.visible = false;
+        if ((c.taken && c.down > 1.1) || c.down > 3) { if (canopy) canopy.g.visible = false; this.chute = null; return; }
+      }
+      // Which way it faces (the way it goes), leaning into the turn.
+      const yaw = Math.atan2(-c.dir.z, c.dir.x);
+      if (c.yaw == null) c.yaw = yaw;
+      let dy = yaw - c.yaw; dy -= Math.round(dy / TAU) * TAU;
+      c.turn = dt > 0 ? dy / dt : 0;
+      c.yaw += dy;
+      c.bank += (clamp(-c.turn * 0.28, -0.35, 0.35) * (c.ph === 'fly' ? 1 : 0) - c.bank) * damp(3, dt);
+      QJ.setFromAxisAngle(UPY, c.yaw).multiply(QB.setFromAxisAngle(XA, c.bank));
+      MJ.compose(c.p, QJ, SC.setScalar(1));
+      if (A && !(c.taken && c.ph === 'down')) {
+        A.F.root.visible = true;
+        A.F.root.matrix.copy(MJ);
+        A.F.root.matrixWorldNeedsUpdate = true;
+        if (A.F.crease) A.F.crease.visible = false;
+        // Out of the door spread-eagled; under the canopy sat in the harness, hands up on the lines; at the last its
+        // legs come down under it to land on.
+        P.fill(0); P[SQ] = 1;
+        const fl = c.ph === 'fly' ? smooth(0.9, 1, c.u) : c.ph === 'down' ? 1 : 0, hang = c.ph === 'fall' ? smooth(0.5, 0.95, c.ft) : 1, sw = Math.sin(this.clock * 1.25) * (1 - fl);
+        const outA = lerp(-1.45, lerp(-2.05, -0.42, fl), hang);
+        P[OUT] = outA; P[OUT + 1] = -outA; P[SW] = P[SW + 1] = lerp(0.35, lerp(0.3, 0.22, fl), hang); P[ELB] = P[ELB + 1] = lerp(0.25, lerp(0.75, 0.4, fl), hang);
+        P[HIP] = lerp(0.45, lerp(1.32, 0.5, fl), hang) + 0.06 * sw; P[HIP + 1] = lerp(0.4, lerp(1.26, 0.38, fl), hang) - 0.06 * sw;
+        P[KNEE] = lerp(1.0, lerp(1.42, 0.42, fl), hang) - 0.1 * sw; P[KNEE + 1] = lerp(0.9, lerp(1.36, 0.3, fl), hang) + 0.1 * sw;
+        P[SPREAD] = -0.07; P[SPREAD + 1] = 0.07;
+        P[LEAN] = lerp(0.3, lerp(0.14, -0.04, fl), hang); P[HZ] = lerp(-0.3, lerp(-0.16, -0.28, fl), hang); P[WIND] = 1 - 0.4 * fl;
+        A.stand = null;
+        try { posed(A.F, P, this.clock); } catch (_) { /* a figure without some joint */ }
+      }
+      // The canopy: out of its pack as it falls, open over it, and down onto the page behind it once it has landed.
+      if (canopy) {
+        const g = canopy.g, k = c.open, gone = c.ph === 'down' ? smooth(0, 1, c.down) : 0;
+        g.visible = k > 0.02 && gone < 0.999;
+        if (g.visible) {
+          g.matrix.copy(MJ);
+          g.matrixWorldNeedsUpdate = true;
+          const sx = lerp(0.12, 1, soft(k)) * (1 - 0.35 * gone), sy = lerp(0.35, 1, soft(k)) * (1 - 0.9 * gone);
+          canopy.dg.scale.set(sx, sy, sx);
+          canopy.dg.position.set(-0.25 * gone, lerp(HARNESS + 0.05, CANOPY_Y, soft(k)) * (1 - 0.92 * gone), 0);
+          canopy.lines.visible = k > 0.97 && gone < 0.2;
+        }
+      }
+    },
     /** Where the names go: over each cabin someone else rides in (canvas pixels), with who is in it. */
     tags(S) {
       const out = this.tagList;
@@ -780,7 +1111,7 @@ export function gondola(K, st, path, rel) {
         let anyone = false;
         for (const id of ids) if (id !== this.me.id) { anyone = true; break; }
         if (!anyone) continue;
-        v1.set(0, -HANG + H / 2 + 0.32, 0).applyMatrix4(q.B);
+        v1.set(0, -HANG + H / 2 + 0.26, 0).applyMatrix4(q.B);
         const c = S.project(v1.x, v1.y, v1.z, {});
         if (c.behind) continue;
         out.push({ slot, x: c.x, y: c.y, ids, mine: this.on && slot === this.slot });
@@ -809,10 +1140,10 @@ export function gondola(K, st, path, rel) {
   };
   /** How far along the rope cabin k hangs from the middle of the line. */
   function cabOff(k) { return cabinAt(0, k, 1) * 1; }
-  function inkColor(ink) { const c = ink || GOLD_RGB; return tint.setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace); }
   return G;
 }
 
 const HOP = 1.4;                  // (s) from one cabin to the next
+const CANOPY_Y = 0.78, HARNESS = 0.27;   // the parachute's rim over the jumper's feet, and where its lines meet
 const VIEW = 1.6;                 // (s) from outside to inside, or back
 function set3(a, x, y, z) { a[0] = x; a[1] = y; a[2] = z; }

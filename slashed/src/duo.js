@@ -167,7 +167,7 @@ export class Duo {
         this.byId.set(p.id, r);
         if (p.bot && T.drives('ride') && this.riders.length) this.later(2.4 + Math.random() * 2, () => { if (this.byId.get(r.id) === r) T.botSay(r.id, say('hello')); });
       }
-      r.name = p.name; r.ink = INKS[p.ink] || INKS[0]; r.bot = p.bot; r.mate = T.mate(p.id);
+      r.name = p.name; r.ink = INKS[p.ink] || INKS[0]; r.bot = p.bot; r.mate = T.mate(p.id); r.type = p.yr && p.yr.type ? p.yr.type : 'operator';
       next.push(r);
     }
     for (const id of [...this.byId.keys()]) if (!next.some((r) => r.id === id)) this.byId.delete(id);

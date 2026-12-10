@@ -426,6 +426,30 @@ class Walker {
     this.roll = null; this.landHard = 0; this.home = -1;
     if (this.st) this.st.roamAt = -1;
     this.unbump();
+    this.grace = 0;
+  }
+  /**
+   * Down off the gondola's parachute (gondola.js): where it sets down at stop i, in that stop's own terms (on the page,
+   * out in front of the train), and onto its feet there, facing `yaw`. Its figure takes over from the one that flew
+   * down, in the same place, the frame it lands; it is given a moment on its feet before the train's rules about who
+   * is out apply to it (`grace`), as the Journey lets it out of the train only once it is down (journey.js `getOut`).
+   */
+  dropSpot(i, x = 0.3, z = -1.25) {
+    const i0 = this.i; this.i = i;
+    const y = this.land(x, z, FLOOR + 0.6).floor;
+    this.i = i0;
+    return { x, y, z };
+  }
+  dropIn(i, x, z, yaw) {
+    this.unride(); this.cancel(); this.act = null;
+    this.standOn(i);
+    this.home = i; this.homeT = 0;
+    this.mode = 'out'; this.script = null; this.boarding = false; this.sky = null; this.aboard = false; this.sliding = false;
+    this.x = x; this.z = z; this.yaw = yaw; this.v = this.vx = this.vz = this.vy = 0;
+    this.y = this.floor = this.land(x, z, FLOOR + 0.6).floor;
+    this.air = false; this.crouch = 0; this.landT = 0; this.landK = 1; this.grace = 1.5;
+    this.tilt.identity(); this.fid = null; this.still = 0;
+    this.fig.root.visible = true;
   }
   /** Onto stop i's page (its group is in the stop's own terms, `x` along the line from the stop's middle). */
   standOn(i) {
@@ -1308,6 +1332,8 @@ class Walker {
       else if (dt > 0) this.skyStep(st, dt);
     } else if (this.mode === 'cab') {
       if (st.out && st.zone >= 0 && still && dt > 0) this.alight(st.zone);
+    } else if (this.grace > 0 && this.mode === 'out') {
+      this.grace -= dt;                                 // just down off the gondola's parachute (`dropIn`)
     } else if (!still || (st.zone >= 0 && st.zone !== (this.home >= 0 ? this.home : this.i)) || st.key == null || !String(st.key).startsWith('stop')) {
       this.seat();                                      // the train is going (or the shot has gone): aboard at once
     } else if (!st.out && this.mode === 'out' && !this.boarding) this.board(st.to != null && st.to !== (this.home >= 0 ? this.home : this.i));
