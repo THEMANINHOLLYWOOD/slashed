@@ -22,6 +22,7 @@ import { PAPER as C } from './rails.js';
 import { figure, posed } from './walker.js';
 import { LEAN, SQ, HY, HZ, HIP, KNEE, ANK, SW, OUT, ELB, WIND, NP } from './cast.js';
 import { paperKit, plane, bakePlane } from './plane.js';
+import { AloftParty } from './aloftparty.js';   // aloft party
 
 const PS = 0.42;                 // the plane, against the mountain flight's: a span of 0.71 (a card is 1.59 across)
 const CLEAR = 1.05;              // how far outside the set the loop runs
@@ -145,7 +146,6 @@ export class Aloft {
     K.plane = plane(K);
     bakePlane(K);
     K.plane.g.scale.setScalar(PS);
-    this.ghost(K.plane.g);
     this.seat(this.type());
     // The rings (an option): upright ovals of silver, leaning like the slash, lit gold when flown through.
     const geo = new THREE.TorusGeometry(1, 0.045, 8, 56);
@@ -175,7 +175,6 @@ export class Aloft {
     K.figType = type;
     K.plane.mount.add(K.fig.root);
     for (const L of K.fig.legs) L.hip.visible = false;
-    this.ghost(K.fig.root);
     this.pose = new Float32Array(NP);
   }
 
@@ -186,12 +185,12 @@ export class Aloft {
     this.stick = document.createElement('div');
     this.stick.className = 'aloft-stick';
     this.stick.innerHTML = '<i></i>';
-    this.tips = document.createElement('ol');
-    this.tips.className = 'aloft-tips';
-    this.tips.setAttribute('aria-live', 'polite');
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    this.tips.innerHTML = [coarse ? 'Drag anywhere to fly' : 'Drag, or W A S D, to fly', 'Let go for the best view', 'Tap the animation. Have fun exploring']
-      .map((t, i) => `<li><b>${i + 1}</b><span>${t}</span></li>`).join('');
+    // The first few times: no words, a finger shows it. A ring, its dot dragged right then left (and the plane banks
+    // with it), let go, then a tap on the set. Any real touch or key and it is gone.
+    this.tips = document.createElement('div');
+    this.tips.className = 'aloft-demo';
+    this.tips.setAttribute('aria-hidden', 'true');
+    this.tips.innerHTML = '<span class="ring"><i></i></span><span class="tip"></span><span class="rip"></span>';
     this.lock = document.createElement('div');
     this.lock.className = 'aloft-lock';
     document.body.append(this.tag, this.stick, this.tips, this.lock);
@@ -234,8 +233,10 @@ export class Aloft {
     for (const R of this.K.rings) { R.lit = false; R.glow = 0; R.side = 0; }
     this.lit = 0;
     const A = this.A; A.mode = 'loop'; A.t = 0; A.next = PASS_FIRST; A.C = null; this.handV = false;
-    this.tipsT = -1; this.tipsDone = [false, false, false]; this.tipsXY = null;
-    try { const seen = Number(localStorage.getItem('slashed.flytips') || 0); if (seen < 3) { this.tipsT = 0; localStorage.setItem('slashed.flytips', String(seen + 1)); } } catch (_) { this.tipsT = 0; }
+    if (!this.party) this.party = new AloftParty(this);   // aloft party
+    this.party.enter();
+    this.tipsT = -1; this.tipsDone = [false, false, false]; this.tipsXY = null; this.demoX = 0;
+    try { const seen = Number(localStorage.getItem('slashed.flydemo') || 0); if (seen < 3) { this.tipsT = 0; localStorage.setItem('slashed.flydemo', String(seen + 1)); } } catch (_) { this.tipsT = 0; }
     return new Promise((r) => setTimeout(r, ENTER * 1000));
   }
 
@@ -247,6 +248,7 @@ export class Aloft {
     this.wDir = -1;
     this.goneT = 0;
     this.say('', 0);
+    if (this.party) this.party.hide();   // aloft party
     return new Promise((r) => { this.leaving = r; });
   }
 
@@ -273,6 +275,8 @@ export class Aloft {
     this.stick.classList.remove('on');
     this.tips.classList.remove('on'); this.lock.classList.remove('on');
     this.clearPops(); this.parting = false; this.A.mode = 'loop'; this.A.C = null;
+    this.demoX = 0; this.tipsT = -1;
+    if (this.party) this.party.hide();   // aloft party
   }
 
   // ---------------------------------------------------------------- each frame (scene.js calls it after the reel's lens)
@@ -312,12 +316,13 @@ export class Aloft {
     const mid = this.mid || (this.mid = new THREE.Vector3());
     mid.set(L.c.x, (L.ylo + L.yhi) / 2, L.c.z);
 
-    this.fly(S, dt);
+    if (!(this.party && this.live && this.party.hold(dt))) this.fly(S, dt);   // (aloft party: in pieces, or gliding to someone)
     // (How it is really moving, whoever flies it: a pass takes off from this, so its speed and way carry straight on.)
     const pv = this.pPrev || (this.pPrev = this.F.p.clone()), vel = this.vel || (this.vel = new THREE.Vector3());
     vel.subVectors(this.F.p, pv).divideScalar(Math.max(dt, 1e-3)); pv.copy(this.F.p);
     this.place(dt);
     if (this.ringsOn || this.K.rings[0].mesh.visible) this.ringStep(dt);
+    if (this.party && this.live) this.party.step(S, dt);   // aloft party
 
     // ---- the lens: the view (eased from the last), and the reel's own frame eased into it
     // The lens's own cut, but never while a hand flies it (then it is behind the plane, steady) nor while it flies
@@ -418,9 +423,9 @@ export class Aloft {
 
   /** The point on the loop at `a` (radians round from the front, where the reel's lens is), into `out`. */
   loopAt(a, out) {
-    const L = this.L, b = (1 - Math.cos(a)) / 2, s = b * b * (3 - 2 * b);
-    const r = L.r + CLEAR + (0.25 * L.r + 0.6) * s;
-    const yF = lerp(L.ylo, L.yhi, 0.38), yB = L.yhi + 0.5 + 0.15 * L.r;
+    const L = this.L, b = (1 - Math.cos(a)) / 2, s = b * b * (3 - 2 * b), ln = this.lane || 0;   // (lane: aloft party)
+    const r = L.r + CLEAR + (0.25 * L.r + 0.6) * s + ln * 0.34;
+    const yF = lerp(L.ylo, L.yhi, 0.38) + ln * 0.16, yB = L.yhi + 0.5 + 0.15 * L.r + ln * 0.16;
     const h = L.az + a;
     return out.set(L.c.x + Math.sin(h) * r, lerp(yF, yB, s), L.c.z + Math.cos(h) * r);
   }
@@ -429,16 +434,19 @@ export class Aloft {
   fly(S, dt) {
     const F = this.F, L = this.L, I = this.I, A = this.A;
     F.t += dt;
-    const ix = clamp(I.x + (this.keys.has('d') ? 1 : 0) - (this.keys.has('a') ? 1 : 0), -1, 1);
+    const demo = this.live && !this.paused && this.demoX ? this.demoX : 0;   // (the first-time walkthrough's finger)
+    const ix = clamp(I.x + demo + (this.keys.has('d') ? 1 : 0) - (this.keys.has('a') ? 1 : 0), -1, 1);
     const iy = clamp(I.y + (this.keys.has('w') ? 1 : 0) - (this.keys.has('s') ? 1 : 0), -1, 1);
     const hand = this.live && !this.paused && ((this.drag && this.drag.moved && !this.drag.orbit) || this.keys.size > 0);
+    // (The walkthrough's finger flies it like a hand, but the lens keeps its own view: it shows the plane banking.)
+    const lead = hand || demo !== 0;
     F.idle = hand ? 0 : F.idle + dt;
     const off = !this.live;
-    F.auto = clamp(F.auto + (off || F.idle > IDLE ? dt / HAND_OUT : -dt / HAND_IN));
+    F.auto = clamp(F.auto + (off || (F.idle > IDLE && !demo) ? dt / HAND_OUT : -dt / HAND_IN));
     // (The stick is gentle near its middle and full at its edge, and eased: the plane answers a finger, never twitches.)
     const cx = Math.sign(ix) * Math.pow(Math.abs(ix), 1.5), cy = Math.sign(iy) * Math.pow(Math.abs(iy), 1.5);
-    F.sx = lerp(F.sx, hand ? cx : 0, damp(5, dt)); F.sy = lerp(F.sy, hand ? cy : 0, damp(5, dt));
-    if (this.passStep(S, dt, hand, off)) return;
+    F.sx = lerp(F.sx, lead ? cx : 0, damp(5, dt)); F.sy = lerp(F.sy, lead ? cy : 0, damp(5, dt));
+    if (this.passStep(S, dt, lead, off)) return;
     let tx = F.sx, ty = F.sy;
 
     // ---- where it is making for: a point a little ahead of it on the loop (or, leaving, out away from the set and up)
@@ -610,7 +618,7 @@ export class Aloft {
     const F = this.F, A = this.A;
     A.t += dt;
     if (A.mode !== 'pass') {
-      if (!off && this.live && !hand && F.auto > 0.97 && this.cardy && A.t > A.next && this.w > 0.95 && !this.story.diving && !S.sprout) {
+      if (!off && this.live && !hand && this.tipsT < 0 && F.auto > 0.97 && this.cardy && A.t > A.next && this.w > 0.95 && !this.story.diving && !S.sprout) {
         A.t = 0; A.next = PASS_EVERY;
         const Cv = this.plan(S);
         if (Cv) {
@@ -916,36 +924,40 @@ export class Aloft {
 
   // ---------------------------------------------------------------- the three steps, beside the plane, at first
 
-  tipDone(i) { if (this.tipsT >= 0) this.tipsDone[i] = true; }
+  /** A real hand (a drag, a key, a tap): the walkthrough has done its job. */
+  tipDone() { if (this.tipsT >= 0) { this.tipsT = -1; this.demoX = 0; this.tips.classList.remove('on'); } }
 
+  /** The walkthrough, without words: a ring and its dot dragged right, then left (the plane banks each way), let go
+   *  (the plane finds its loop), then a fingertip taps the set. Twice round at most, then gone. */
   tipsStep(S, dt) {
     const el = this.tips;
     if (this.tipsT < 0) return;
-    if (this.w < 0.7 || !this.live || this.paused) { el.classList.remove('on'); return; }
+    if (this.w < 0.7 || !this.live || this.paused || (this.party && this.party.down)) { el.classList.remove('on'); this.demoX = 0; return; }
     this.tipsT += dt;
-    const t = this.tipsT, D = this.tipsDone;
-    let cur = 0;
-    while (cur < 3 && D[cur]) cur++;
-    const lit = Math.min(2, Math.max(cur, Math.floor(t / 1.8)));
-    el.querySelectorAll('li').forEach((li, i) => { li.classList.toggle('done', D[i]); li.classList.toggle('lit', i === lit && !D[i]); });
-    const over = (t > 6.4 && !this.drag) || (D[0] && D[1] && D[2] && t > 2) || t > 14;
-    if (over) {
-      el.classList.remove('on');
-      if (!this.tipsGone) this.tipsGone = t;
-      if (t - this.tipsGone > 0.7) { this.tipsT = -1; this.tipsGone = 0; }
-      return;
-    }
-    const F = this.F, p = S.project(F.p.x, F.p.y, F.p.z, this.scr3 || (this.scr3 = {}));
-    if (p.behind) return;
-    const W = S.w_ || innerWidth, H = S.h_ || innerHeight, w = el.offsetWidth || 210, h = el.offsetHeight || 90;
-    let x, y;
-    if (W < 560) { x = p.x - w / 2; y = p.y + 44; }                      // (a phone: under the plane)
-    else { x = p.x + 46; y = p.y - h / 2; if (x + w > W - 14) x = p.x - 46 - w; }
-    x = clamp(x, 12, W - w - 12); y = clamp(y, 74, H - h - 110);
-    const XY = this.tipsXY || (this.tipsXY = { x, y });
-    const e = damp(5, dt);
-    XY.x = lerp(XY.x, x, e); XY.y = lerp(XY.y, y, e);
-    el.style.transform = `translate3d(${XY.x.toFixed(1)}px, ${XY.y.toFixed(1)}px, 0)`;
+    const CYC = 5.4, t = this.tipsT, u = t % CYC;
+    if (t >= CYC * 2) { this.tipDone(); return; }
+    const W = S.w_ || innerWidth, H = S.h_ || innerHeight, R = 30;
+    const rx = W / 2, ry = clamp(H * 0.7, 140, H - 150);
+    const sm = (a, b) => { const k = clamp((u - a) / (b - a)); return k * k * (3 - 2 * k); };
+    // the drag: right (0.5–1.1 s), across to the left (1.5–2.4 s), home (2.9–3.4 s)
+    const d = sm(0.5, 1.1) - 2 * sm(1.5, 2.4) + sm(2.9, 3.4);
+    this.demoX = Math.abs(d) > 0.02 ? d * 0.85 : 0;
+    const ringO = sm(0.1, 0.45) * (1 - sm(3.4, 3.8));
+    const ring = el.children[0], tip = el.children[1], rip = el.children[2];
+    ring.style.transform = `translate3d(${rx}px, ${ry}px, 0)`;
+    ring.style.opacity = ringO.toFixed(3);
+    ring.firstChild.style.transform = `translate3d(${(d * R).toFixed(1)}px, 0, 0)`;
+    // the fingertip: on the dot while it drags, then over to the set for a tap
+    const mid = this.mid, p = mid ? S.project(mid.x, mid.y, mid.z, this.scr4 || (this.scr4 = {})) : null;
+    const tx = p && !p.behind ? clamp(p.x, 60, W - 60) : W / 2, ty = p && !p.behind ? clamp(p.y, 120, H - 200) : H * 0.4;
+    const go = sm(3.6, 4.2);
+    const fx = lerp(rx + d * R, tx, go), fy = lerp(ry, ty, go);
+    const press = go >= 1 ? Math.sin(clamp((u - 4.25) / 0.35) * Math.PI) : 0;
+    tip.style.transform = `translate3d(${fx.toFixed(1)}px, ${fy.toFixed(1)}px, 0) scale(${(1 - 0.18 * press).toFixed(3)})`;
+    tip.style.opacity = (sm(0.25, 0.5) * (1 - sm(4.8, 5.2))).toFixed(3);
+    const rk = clamp((u - 4.35) / 0.7);
+    rip.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${(0.3 + 1.4 * rk).toFixed(3)})`;
+    rip.style.opacity = (rk > 0 && rk < 1 ? 1 - rk : 0).toFixed(3);
     el.classList.add('on');
   }
 

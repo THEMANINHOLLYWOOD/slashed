@@ -121,26 +121,24 @@ body.aloft #story { touch-action: none; }
   opacity: 0; transition: opacity .5s var(--ease); will-change: transform, opacity;
 }
 .aloft-tag.on { opacity: 1; }
-/* The three steps, beside the plane, the first few times: small, one lit at a time, each ticked once done. */
-.aloft-tips {
-  position: fixed; left: 0; top: 0; z-index: 3; margin: 0; padding: 9px 12px 9px 10px; list-style: none; pointer-events: none;
-  display: grid; gap: 5px; border-radius: 12px; background: rgba(12, 14, 19, .52); border: 1px solid rgba(245, 239, 226, .12);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-  font: 500 12px/1.25 var(--sans); color: var(--ink-2); white-space: nowrap;
-  opacity: 0; transition: opacity .55s var(--ease); will-change: transform, opacity;
+/* The first few times, without words: a ring whose dot is dragged right then left, then a fingertip that taps the set. */
+.aloft-demo { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0; transition: opacity .45s var(--ease); }
+.aloft-demo.on { opacity: 1; }
+.aloft-demo > span { position: absolute; left: 0; top: 0; will-change: transform, opacity; opacity: 0; }
+.aloft-demo .ring {
+  width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%;
+  border: 1px solid rgba(245, 239, 226, .32); background: rgba(12, 14, 19, .22);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
-.aloft-tips.on { opacity: 1; }
-.aloft-tips li { display: flex; align-items: center; gap: 8px; opacity: .45; transition: opacity .45s var(--ease), color .45s var(--ease); }
-.aloft-tips li b {
-  display: grid; place-items: center; width: 17px; height: 17px; border-radius: 50%; flex: none;
-  font: 600 10px/1 var(--sans); color: var(--ink-2); border: 1px solid rgba(245, 239, 226, .3);
-  transition: background .45s var(--ease), color .45s var(--ease), border-color .45s var(--ease);
+.aloft-demo .ring i {
+  position: absolute; left: 50%; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%;
+  background: var(--gold); box-shadow: 0 0 12px rgba(var(--glow), .55);
 }
-.aloft-tips li.lit { opacity: 1; color: var(--ink); }
-.aloft-tips li.lit b { background: var(--gold); border-color: var(--gold); color: #15110a; }
-.aloft-tips li.done { opacity: .7; }
-.aloft-tips li.done b { font-size: 0; border-color: rgba(var(--glow), .7); }
-.aloft-tips li.done b::after { content: ''; width: 7px; height: 4px; margin-top: -2px; border: solid var(--gold); border-width: 0 0 1.5px 1.5px; transform: rotate(-45deg); }
+.aloft-demo .tip {
+  width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%;
+  background: rgba(245, 239, 226, .28); box-shadow: inset 0 0 0 1px rgba(245, 239, 226, .55), 0 4px 18px rgba(0, 0, 0, .35);
+}
+.aloft-demo .rip { width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 1.5px solid rgba(var(--glow), .85); }
 /* The lock: a ring that closes on the balloon a tap put up, before the plane pops it. */
 .aloft-lock {
   position: fixed; left: 0; top: 0; z-index: 3; width: 30px; height: 30px; margin: -15px 0 0 -15px; pointer-events: none;
@@ -148,7 +146,7 @@ body.aloft #story { touch-action: none; }
 }
 .aloft-lock.on { opacity: 1; }
 .aloft-lock.locked { border-style: solid; border-color: var(--gold); box-shadow: 0 0 14px rgba(var(--glow), .6); }
-@media (prefers-reduced-motion: reduce) { .aloft-tips, .aloft-tips li { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .aloft-demo { transition: none; } }
 .aloft-stick {
   position: fixed; left: 0; top: 0; z-index: 3; width: 76px; height: 76px; margin: -38px 0 0 -38px; pointer-events: none;
   border-radius: 50%; border: 1px solid rgba(245, 239, 226, .2); opacity: 0; transition: opacity .25s var(--ease);
@@ -159,3 +157,27 @@ body.aloft #story { touch-action: none; }
   background: var(--gold); box-shadow: 0 0 12px rgba(var(--glow), .55);
 }
 
+
+/* ---------------------------------------------------------------- aloft party (src/aloftparty.js): the others' planes in Spatial */
+.ap-tag {
+  position: fixed; left: 0; top: 0; z-index: 4; padding: 3px 9px; border: 0; border-radius: 999px; pointer-events: none; cursor: pointer;
+  font: 600 11px/1.3 var(--sans); color: rgb(var(--c)); white-space: nowrap; opacity: 0; transition: opacity .25s var(--ease), scale .18s;
+  touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  background: rgba(11, 12, 14, .24); -webkit-backdrop-filter: blur(12px) saturate(1.7); backdrop-filter: blur(12px) saturate(1.7);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .26), inset 0 1px 0 rgba(255, 255, 255, .12); will-change: transform, opacity;
+}
+.ap-tag.on { opacity: 1; pointer-events: auto; }
+.ap-tag:active { scale: .92; }
+.ap-fire {
+  position: fixed; right: 22px; bottom: calc(var(--sab, 0px) + 128px); z-index: 4; width: 62px; height: 62px; padding: 0; border: 0;
+  border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--ink);
+  touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  background: rgba(11, 12, 14, .26); -webkit-backdrop-filter: blur(14px) saturate(1.7); backdrop-filter: blur(14px) saturate(1.7);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .14), 0 8px 26px rgba(0, 0, 0, .3);
+  opacity: 0; scale: .7; pointer-events: none; transition: opacity .22s var(--ease), scale .3s var(--ease);
+}
+.ap-fire.on { opacity: 1; scale: 1; pointer-events: auto; }
+.ap-fire:active { scale: .9; }
+.ap-fire svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+@media (min-width: 900px) { .ap-fire { right: 40px; bottom: calc(var(--sab, 0px) + 110px); } }
+@media (prefers-reduced-motion: reduce) { .ap-tag, .ap-fire { transition: none; } }

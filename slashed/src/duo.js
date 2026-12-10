@@ -272,6 +272,7 @@ export class Duo {
   /** duorail.js, the first time it is wanted (it brings the 3D code with it, which is already loaded by now). */
   load() {
     if (this.rails || this.loading) return;
+    if (!this.paperP) this.paperP = import('./partychart.js').then((m) => { this.paper = m; }).catch((err) => { console.warn('[slashed] no paper row:', err); });   // papercraft
     this.loading = import('./duorail.js').then((m) => { this.rails = m; }).catch((err) => { console.warn('[slashed] second line unavailable', err); });
   }
 
@@ -518,11 +519,39 @@ export class Duo {
     if (here !== this.atStop) { this.atStop = here; if (here >= 0) this.arrived(here); }
     this.drawPlay();
     this.pins(S, live);
+    this.papercraft(S, live);
+  }
+
+  /**
+   * The stop's own paper (partychart.js): a column for each of you in front of the line, as tall as your figures for
+   * the stop, standing while the train does and following whoever gets on or off.                       (papercraft)
+   */
+  papercraft(S, live) {
+    if (!this.paper || !live) return;
+    const J = this.J, R = this.riders;
+    let C = this.chart && !this.chart.dropped && this.chart.st === S.state ? this.chart : null;
+    const at = J.cap.stop === J.at && !J.move && !J.done ? J.at : -1;
+    const s = at >= 0 ? J.stops[at] : null;
+    const on = this.on && R.length > 0 && !!s && !s.own && !this.game;
+    if (!on) { if (C) C.show(-1, null, null); return; }
+    if (!C) C = this.chart = this.paper.partyChart(S);
+    if (!C) return;
+    const key = `${at}|${R.map((r) => `${r.id}${r.name}${r.ink}`).join()}|${this.me.ink}`;
+    if (key !== this.paperKey || C.want !== at) {
+      this.paperKey = key;
+      const n = Math.min(R.length, PINS - 1);
+      const mine = this.me.vals[s.id] ?? (s.pages ? s.pages[0].value : s.value);
+      const rows = [{ id: 'me', name: 'You', ink: this.me.ink, v: mine }];
+      for (let k = 0; k < n; k++) rows.push({ id: R[k].id, name: first(R[k].name), ink: R[k].ink, v: R[k].vals[s.id] });
+      C.leadOk = s.id !== 'clock';
+      C.show(at, rows, s.fmt || null, s.id === 'clock' ? 24 : null);
+    }
   }
 
   /** Story closed (the overview, the reel, the table, the sky): the line beside it goes with it. */
   close() {
     if (this.on) { this.on = false; this.unshare(); }
+    if (this.chart) { this.chart.show(-1, null, null); this.chart = null; }
     this.rail = null;
     this.cues.length = 0;
   }
