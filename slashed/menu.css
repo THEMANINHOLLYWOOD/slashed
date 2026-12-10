@@ -42,8 +42,6 @@ body.own-on .slash-menu .mn-badge, body.own-on .slash-menu .mn-box { display: no
   45% { opacity: 1; filter: none; box-shadow: 0 0 0 1.5px rgba(8, 9, 12, .85), 0 0 22px rgba(var(--glow), .95); }
 }
 .slash-menu.open .slash-btn .mn-badge { opacity: 0; transform: scale(.5); visibility: hidden; transition: opacity .3s var(--ease), transform .45s var(--spring), visibility 0s linear .3s; }
-/* In a party the invites wait; they are there again when you come out. */
-body[data-view="party"] .slash-btn .mn-badge, body[data-view="party"] .mn-box { display: none; }
 
 /* In a party the slash wears a thin ring in your ink (together.js), drawn on round the disc. */
 .slash-btn .mn-ring { position: absolute; inset: 2px; border-radius: 50%; pointer-events: none; opacity: 0; transform: scale(.82); box-shadow: inset 0 0 0 1.4px rgba(var(--pty, 242, 246, 255), .82), 0 0 12px rgba(var(--pty, 242, 246, 255), .28); transition: opacity .5s var(--ease), transform .7s var(--spring); }

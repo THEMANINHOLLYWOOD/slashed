@@ -314,7 +314,6 @@ export class Party {
           <div class="pt-people" role="list" hidden></div>
           <div class="actions">
             <button class="link gold" data-act="start">Start</button>
-            <button class="link" data-act="invite">Invite</button>
             <button class="link" data-act="tour" aria-label="Play the tour: quiz, ring race, a stop game, the podium">Tour</button>
             <button class="link" data-act="bot">Add a bot</button>
           </div>
@@ -588,7 +587,11 @@ export class Party {
     if (!S) return;
     this.fitFor = '';
     const room = parked ? this.room() : null;
-    if (S.shotName !== 'podium' || S.pending || S.state.n !== this.players.length) S.go('podium', { count: this.players.length, parked, room });
+    const n = this.players.length;
+    // Someone came or went while the row stands in the lobby: it changes in place (a newcomer drops in) instead of the
+    // whole row going dark and rising again.
+    if (S.shotName === 'podium' && !S.pending && S.state.n !== n && parked && S.shot.seat) S.shot.seat(S, n);
+    if (S.shotName !== 'podium' || S.pending || S.state.n !== n) S.go('podium', { count: n, parked, room });
     else { S.shot.show(S, null); S.shot.park(S, parked, room); }
   }
 
@@ -653,7 +656,7 @@ export class Party {
     if (this.replay) return;
     if (this.guest()) { this.send({ t: 'start' }); if (this.phase === 'lobby') this.el.note.textContent = 'Starting…'; return; }
     if (this.hosting()) this.settle();
-    if (this.players.length < 2) { if (this.phase === 'lobby') this.el.note.textContent = 'It takes two: add a bot, or invite someone.'; return; }
+    if (this.players.length < 2) { if (this.phase === 'lobby') this.el.note.textContent = 'It takes two: add a bot, or bring someone in from the menu.'; return; }
     this.round(0, true);
   }
 
@@ -867,7 +870,7 @@ export class Party {
     if (!N || N.state !== 'open') return '';
     if (!N.host) return this.sitting === false ? 'A game is on. You sit down for the next one.' : `At ${this.hostName() || 'their'}’s table. Anyone here can start.`;
     const live = this.remote.filter((p) => !p.gone).length;
-    return live ? `Live: ${live + 1} at the table.` : 'Your table is live. Invite sends the link.';
+    return live ? `Live: ${live + 1} at the table.` : 'Your table is live. Bring people in from the menu.';
   }
 
   hostName() { const N = this.net, h = N && this.players && this.players.find((p) => p.id === N.hostId); return h ? h.name : ''; }
@@ -942,7 +945,7 @@ export class Party {
     this.botList = null;
     this.sitting = null;
     (this.players || []).forEach((p) => { if (!p.you) p.gone = true; });
-    this.ended = `${name || 'The host'} left. This is your table now: Invite sends the link.`;
+    this.ended = `${name || 'The host'} left. This is your table now.`;
     if (this.phase === 'lobby' || this.phase === 'name') { this.seat(); this.lobby(); }
     else this.notice(`${name || 'The host'} left.`);
     this.link();
@@ -954,7 +957,7 @@ export class Party {
     this.joinRoom = null;
     this.botList = null;
     this.sitting = null;
-    this.ended = why === 'full' ? 'That table is full. This one is yours: Invite sends the link.' : 'That party has ended, or the link is old. This table is yours: Invite sends the link.';
+    this.ended = why === 'full' ? 'That table is full. This one is yours.' : 'That party has ended, or the link is old. This table is yours.';
     this.seat();
     if (this.phase === 'lobby') this.lobby();
     this.link();
@@ -1125,32 +1128,8 @@ export class Party {
     const seated = new Set(this.players.map((p) => p.id));
     const list = (P ? P.people : []).filter((p) => !seated.has(p.id)).slice(0, 12);
     this.el.count.textContent = list.length ? String(list.length) : '';
-    this.el.on.hidden = this.el.people.hidden = !list.length;
-    const sig = list.map((p) => p.id).join('|');
-    const full = this.players.length >= 6;
-    this.el.people.classList.toggle('full', full);
-    if (sig !== this.peopleFor) {
-      const keep = new Map([...this.el.people.children].map((el) => [el.dataset.id, el]));
-      const frag = document.createDocumentFragment();
-      list.forEach((p, i) => {
-        let el = keep.get(p.id);
-        if (!el) {
-          el = document.createElement('button');
-          el.className = 'pp'; el.dataset.act = 'ask'; el.dataset.id = p.id; el.setAttribute('role', 'listitem');
-          el.style.setProperty('--i', this.peopleFor == null ? i : 0);
-          el.innerHTML = `${disc(p)}<span class="pp-n">${esc(p.name)}</span><span class="pp-w"></span>`;
-        }
-        frag.appendChild(el);
-      });
-      this.el.people.replaceChildren(frag);
-      this.peopleFor = sig;
-    }
-    for (const el of this.el.people.children) {
-      const p = list.find((x) => x.id === el.dataset.id);
-      if (!p || el.classList.contains('asked')) continue;
-      el.querySelector('.pp-w').textContent = 'Bring in';
-      el.setAttribute('aria-label', `${p.name}. Bring them to your table`);
-    }
+    // (Who else is on Slashed is in the slash menu now, each a tap from being brought in: the lobby keeps to the table.)
+    this.el.on.hidden = this.el.people.hidden = true;
   }
   /** The people on Slashed changed (main.js, from presence.js). */
   peopleChanged() { if (this.active && this.phase === 'lobby') this.drawPeople(); }

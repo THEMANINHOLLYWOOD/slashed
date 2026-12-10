@@ -1053,7 +1053,7 @@ const podium = {
   lens: { range: 3, near: 3.2, bloom: 0.55, streak: 0.26, fog: 0.022, haze: 1.1, par: 2.6 },
   setup(S, p) {
     const st = S.state;
-    const n = (st.n = clamp(p.count || 3, 2, 6));
+    const n = (st.n = clamp(p.count || 3, 1, 6));                    // (one card while you are alone in the lobby)
     S.use(n * (1 + PILE) + FAN);                                    // each player's card, then their piles, then a hand (partysky)
     st.s = n > 4 ? 0.72 : n > 3 ? 0.86 : 1;
     st.pitch = 1.8 * st.s;
@@ -1069,6 +1069,7 @@ const podium = {
     st.flash = new Float32Array(n);                                 // light off a card the moment something happens to it
     st.tense = 0; st.tenseTo = 0;                                   // the last seconds: the row cannot keep still
     st.under = Array.from({ length: n }, () => [0, 0, 0]);          // where each player's name goes
+    st.came = null; st.slide = null;                                // (`seat`: who dropped in late, and the row closing up)
     const w = n * st.pitch;
     S.light({ from: [-3, 13, 8], at: [0, 1.2, 0], angle: 20, power: 380, haze: 1.1, rim: 1.4, rimFrom: [6, 3, -8], fill: 0.18 });
     S.shoot({ at: [0, 1.5, 0], az: 9, el: 2, box: [w + 0.5, 7.2], shift: [0, LOW + st.pv] }, { at: [0, 1.5, 0], az: -5, el: 3, box: [w + 0.9, 7.8], shift: [0, LOW + st.pv] }, 8, ease.out);
@@ -1085,6 +1086,36 @@ const podium = {
     const to = on ? parkFor(S) : 0;
     if (Math.abs(st.pTo - to) < 1e-4) return;
     st.pFrom = st.pv; st.pTo = to; st.pT = S.el;
+  },
+  /**
+   * Someone came or went while the row stands (the lobby): the row changes in place instead of being set up again.
+   * The cards already there slide to their new places; a newcomer's card drops in from above, spinning, and lands
+   * with a bounce and a flash, the way a player drops into a lobby.
+   */
+  seat(S, count) {
+    const st = S.state, was = st.n, n = clamp(count || 1, 1, 6);
+    if (n === was || !st.h) return false;
+    const pitch0 = st.pitch, xs = Array.from({ length: was }, (_, i) => (i - (was - 1) / 2) * pitch0);
+    const grow = (a, fill = 0) => { const b = new Float32Array(n).fill(fill); b.set(a.subarray(0, Math.min(was, n))); return b; };
+    S.use(n * (1 + PILE) + FAN);
+    st.n = n;
+    st.s = n > 4 ? 0.72 : n > 3 ? 0.86 : 1;
+    st.pitch = 1.8 * st.s;
+    for (const k of ['h', 'to', 'm', 'hop', 'hopV', 'fwd', 'fwdV', 'flash']) st[k] = grow(st[k]);
+    st.knockT = grow(st.knockT, -9); st.knockD = grow(st.knockD, 1);
+    st.under = Array.from({ length: n }, (_, i) => st.under[i] || [0, 0, 0]);
+    const came = new Float32Array(n).fill(-99), land = new Uint8Array(n);
+    for (let i = was; i < n; i++) { came[i] = S.el + (i - was) * 0.22; land[i] = 0; }
+    for (let i = 0; i < Math.min(was, n); i++) { came[i] = st.came ? st.came[i] : -99; land[i] = 1; }
+    st.came = came; st.land = land;
+    st.slide = { t: S.el, from: Array.from({ length: n }, (_, i) => (i < was ? xs[i] : (i - (n - 1) / 2) * st.pitch)) };
+    if (st.win >= n) st.win = -1;
+    if (st.pick >= n) st.pick = -1;
+    if (st.sky) { const g = (a, f) => { const b = new Float32Array(n).fill(f); b.set(a.subarray(0, Math.min(was, n))); return b; }; st.sky.prev = g(st.sky.prev, -9); st.sky.hc = g(st.sky.hc, 0); st.sky.fan0 = n * 11; }
+    // The lens opens out (or closes in) to keep the whole row in the picture.
+    const c = S.cam;
+    if (c) { const now = S.framing(c.dur > 0 ? c.t / c.dur : 1), w = n * st.pitch; S.shoot(now, { at: [0, 1.5, 0], az: now.az, el: now.el, box: [w + 0.9, 7.8], shift: [0, LOW + st.pv] }, 1.6, ease.inOut); }
+    return true;
   },
   /** Player `i` has locked in: their card gives a jump (straight up and down in its own column, like every move here). */
   lock(S, i) {
@@ -1167,15 +1198,23 @@ const podium = {
     const foot = 0.55 - 0.5 * s - 0.03;                             // where a card's lower edge rests
     st.tense += (st.tenseTo - st.tense) * damp(5, dt);
     for (let i = 0; i < n; i++) {
-      const a = ease.outQuint(span(el, 0.15 + i * 0.14, 1.0));
+      let a = ease.outQuint(span(el, 0.15 + i * 0.14, 1.0)), drop = 0;
+      // Dropped in late (`seat`): from high up, a turn and a half on the way down, and a bounce and a flash on landing.
+      if (st.came && st.came[i] > -50) {
+        const u = span(el, st.came[i], 0.9);
+        a = u <= 0 ? 0 : 1; drop = (1 - u) * (1 - u) * 5.5;
+        if (u >= 1 && !st.land[i]) { st.land[i] = 1; st.hopV[i] = 2.6; st.flash[i] = Math.max(st.flash[i], 1.3); }
+      }
       const on = go && el - st.t0 > i * 0.09;                       // one after the other, left to right
       st.h[i] += ((on ? st.to[i] : 0) - st.h[i]) * damp(2.6, dt);
       st.m[i] += ((on ? 1 : 0) - st.m[i]) * damp(on ? 2.3 : 4.2, dt);
       stackLift(S, st, i, dt, el);                                  // partysky: minted, the card rides up as its cards come in
       const e = ease.inOut(clamp(st.m[i]));
-      const x = (i - (n - 1) / 2) * st.pitch;
+      let x = (i - (n - 1) / 2) * st.pitch;
+      if (st.slide) x = lerp(st.slide.from[i], x, ease.inOut(span(el, st.slide.t, 0.9)));
       const lift = st.h[i] * 1.6;
       let yaw = Math.sin(t * 0.5 + i * 2.1) * 0.22 + (i === st.win ? Math.sin(t * 2) * 0.08 : 0);
+      if (drop > 0) yaw += (drop / 5.5) * TAU * 1.5;
       // On edge: a quick shiver about its own axis (a few hundredths of a turn, well inside the column).
       yaw += Math.sin(t * 27 + i * 1.9) * 0.035 * st.tense;
       // A jump is a spring on the card's own height: up, and back down onto its place, never below it.
@@ -1197,7 +1236,7 @@ const podium = {
       if (st.mode === 'glide') { tip = lerp(-0.06, -1.05, e); yaw = yaw * (1 - 0.75 * e) + Math.sin(Math.PI * e) * SWING; bank = Math.sin(t * 0.8 + i * 1.7) * 0.1 * e; }
       else if (st.mode === 'wind') yaw += e * TAU * (1 + Math.round(st.to[i] * 2));
       else if (st.mode === 'flip') yaw += e * Math.PI;
-      const y = 0.55 + lift + (1 - a) * 6 + Math.sin(t * 0.9 + i * 1.3) * 0.03 + (i === hot ? 0.07 : 0) + st.hop[i];
+      const y = 0.55 + lift + (1 - a) * 6 + drop + Math.sin(t * 0.9 + i * 1.3) * 0.03 + (i === hot ? 0.07 : 0) + st.hop[i];
       qa.setFromAxisAngle(AY, yaw);
       qa.multiply(qb.setFromAxisAngle(AX, tip));
       if (bank) qa.multiply(qb.setFromAxisAngle(AZ, bank));

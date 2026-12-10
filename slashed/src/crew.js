@@ -1,5 +1,5 @@
-// Slashed — the party, in one place (together.js). A small pill on screen while a party is on (how many are here,
-// Invite, Leave), and the Party page in the slash menu (menu.js `enter`): who is here and where, the groups the party
+// Slashed — the party, in one place (together.js). (Its small pill, how many are here with Invite and Leave, is kept
+// hidden: all of that is in the slash menu.) The Party page in the slash menu (menu.js `enter`): who is here and where, the groups the party
 // has split into (start one, join one, go back), friends (ask, say yes; who of them is on Slashed now, with Join and
 // Bring), who you see (everyone, your group, your friends, no one) and what every party you were in did.
 //
@@ -59,8 +59,8 @@ export class Crew {
   /** Each half second (together.js tick): the pill says how many are here, and hides with no party. */
   tick() {
     const T = this.T, on = !!(T.on && T.s) && !T.off;
-    const show = on && !(this.M && this.M.open);      // (the menu has the party in it already)
-    if (this.el.hidden === show) this.el.hidden = !show;
+    // (The pill no longer stands on screen: the party, Invite and Leave all live in the slash menu.)
+    if (!this.el.hidden) this.el.hidden = true;
     if (!on) return;
     const n = T.s.people.length, g = T.group(), mates = g ? T.s.people.filter((p) => (p.g || '') === g).length : 0;
     const text = `${n} here${g ? ` · ${mates} in group` : ''}${T.see === 'none' ? ' · hidden' : ''}`;

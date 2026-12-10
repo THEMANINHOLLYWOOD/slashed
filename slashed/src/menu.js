@@ -362,7 +362,7 @@ export class Menu {
     this.box = items || [];
     const n = this.box.length, B = this.badge;
     B.hidden = !n;
-    B.textContent = n ? `+${n}` : '';
+    B.textContent = n ? String(n) : '';
     if (n > had && this.box.some((x) => !ids.has(x.id))) { B.classList.remove('new'); void B.offsetWidth; B.classList.add('new'); }
     this.btn.setAttribute('aria-label', n ? `Menu, ${n} new` : 'Menu');
     if (this.open) this.drawBox();

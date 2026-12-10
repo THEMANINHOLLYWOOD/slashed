@@ -1585,7 +1585,7 @@ export class Together {
     return { ...model, party: this.section(), people };
   }
 
-  /** Who else is on Slashed now (presence.js), for the menu (menu.js `people`): each with Join and Bring. */
+  /** Who else is on Slashed now (presence.js), for the menu (menu.js `people`): each a tap from being brought in. */
   peopleModel() {
     const P = this.presence;
     const mine = new Set(this.s ? this.s.people.map((p) => p.id) : []);
@@ -1593,10 +1593,9 @@ export class Together {
     const items = (P ? P.people : []).filter((p) => !mine.has(p.id)).slice(0, 12).map((p) => ({
       id: p.id, name: p.name, ink: inkCss(p.ink),
       where: `${AT[p.at] || 'Looking around'}${p.room && p.n > 1 ? ` · party of ${p.n}` : ''}`,
-      acts: [
-        { label: 'Join', fn: () => this.joinPerson(p.id) },
-        { label: 'Bring', fn: () => this.bringPerson(p.id) },
-      ],
+      // One tap brings them in, no questions on either side (a page already in a party with people gets an invite in
+      // its menu instead: `brought`).
+      acts: [{ label: 'Bring in', fn: () => this.bringPerson(p.id) }],
     }));
     const full = this.s && this.s.people.length >= MAX;
     return {
@@ -1623,7 +1622,7 @@ export class Together {
     const P = this.presence, p = P && P.people.find((x) => x.id === id);
     if (!p || this.off) return;
     if (!this.on) this.start();
-    this.line(`Bringing ${p.name} here…`);
+    this.line(`Bringing ${p.name} in`);
     // (the room must be open before they knock on it)
     const ok = this.host ? await this.opened : true;
     if (!ok || !this.on || !this.s) return;
@@ -1634,14 +1633,31 @@ export class Together {
   brought({ room, w, by }) {
     if (this.off || !okName(room)) return;
     if (this.on && this.s && this.s.name === room) { if (okW(w) && w !== this.cb.where()) this.go(w); return; }
-    this.line(`${tidy(by) || 'Someone'} brought you into their party.`);
-    this.join(room, { w: okW(w) });
+    const who = tidy(by) || 'Someone', at = okW(w);
+    // Already in a party with people: nobody is pulled out of it. The invite waits in the menu, where Join takes it.
+    if (this.company) { this.letter({ id: `in-${room}`, name: who, text: 'invited you to their party', act: 'Join', fn: () => this.join(room, { w: at }) }); return; }
+    // Otherwise straight in, and a line in the menu says who did it.
+    this.letter({ id: `by-${room}`, name: who, text: 'brought you into their party' });
+    this.line(`${who} brought you into their party`);
+    this.join(room, { w: at });
+  }
+
+  /** A line in the slash menu's inbox (menu.js `inbox`): the slash wears the count until it is put away or taken. */
+  letter(m) {
+    const M = this.cb.menu;
+    if (!M || !M.inbox) return;
+    const L = (this.letters || (this.letters = [])).filter((x) => x.id !== m.id);
+    const drop = () => { this.letters = this.letters.filter((x) => x.id !== m.id); M.inbox(this.letters); };
+    const fn = m.fn ? () => { drop(); m.fn(); } : drop;
+    L.unshift({ ...m, fn, drop });
+    this.letters = L.slice(0, 6);
+    M.inbox(this.letters);
   }
 
   /** Someone wants to join this page: a party opens here for them to come into. */
   hostFor({ by }) {
     if (this.off) return;
-    if (!this.on) { this.start(); this.line(`${tidy(by) || 'Someone'} is joining you.`); }
+    if (!this.on) { this.start(); this.line(`${tidy(by) || 'Someone'} is joining your party`); }
   }
 
   // ---------------------------------------------------------------- a bot's page, inside the menu
