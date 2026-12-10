@@ -247,7 +247,9 @@ export const globe = {
     if (!S.ptr.down) { st.yawV *= Math.exp(-2.2 * dt); st.pitchV *= Math.exp(-2.2 * dt); st.yaw += st.yawV * dt; st.pitch += st.pitchV * dt; }
     st.pitch = clamp(st.pitch, -1.1, 1.1);
     qa.setFromAxisAngle(AX, lat * 0.85 + st.pitch);
-    qb.setFromAxisAngle(AY, -lon + st.yaw + (el > 6.8 && !named ? Math.min(el - 6.8, 40) * 0.02 : 0));
+    // (The slow turn it takes once nothing is named fades in and out, so naming a place, or no longer, never jumps it.)
+    st.drift = lerp(st.drift == null ? (named ? 0 : 1) : st.drift, named ? 0 : 1, damp(1.2, dt));
+    qb.setFromAxisAngle(AY, -lon + st.yaw + (el > 6.8 ? Math.min(el - 6.8, 40) * 0.02 * st.drift : 0));
     K.spin.quaternion.copy(qa).multiply(qb);
     K.spin.updateWorldMatrix(true, false);
 

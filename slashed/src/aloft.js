@@ -40,6 +40,11 @@ const PASS_EVERY = 13, PASS_FIRST = 5.5;           // the autopilot's fly-throug
 const WHIRL = { r: 0.95, rFree: 0.8, spin: 2.2, spinFree: 1.1, tail: 3.8, tailFree: 1.3, open: 7.5, close: 2.4 };
 const TRAIL_STEP = 0.12, TRAIL_N = 52, WAY_MAX = 72, VK = 18;  // the marks the plane leaves behind it; the most points in the eye's way
 const GOLDEN = 2.39996323;
+// Over the globe (chapter of the places paid): the plane shrinks to the world's scale and flies the routes the card's
+// lines draw, home and from place to place, the globe turning to each. `scale`: its size against its own; `alt`: how
+// far over the line it rides; `most`: places on one tour; `wait`: seconds round the globe before it goes down to it.
+const TOUR = { scale: 0.15, alt: 0.035, most: 4, wait: 3.5, again: 22 };
+const GR = 2.05;                 // (the globe's radius, globe.js R)
 // The lens's own cut: each chapter opens wide, to see the set grow; then round the plane, and back to the reel's frame.
 const AUTO = ['wide', 'chase', 'wing', 'reel', 'chase', 'cockpit'];
 const RINGS = 6, RING_R = 0.62;
@@ -146,6 +151,7 @@ function along(Cv, s, out) {
   return out.lerpVectors(P[lo], P[hi], (s - L[lo]) / ((L[hi] - L[lo]) || 1));
 }
 const w1 = new THREE.Vector3(), w2 = new THREE.Vector3(), w3 = new THREE.Vector3(), qs = new THREE.Quaternion(), mB = new THREE.Matrix4();
+const w4 = new THREE.Vector3(), E = new THREE.Euler();   // (the globe tour)
 
 export class Aloft {
   /**
@@ -425,6 +431,7 @@ export class Aloft {
       arc(this.from, this.P, smoother(this.blendK), mid, this.V);
     } else copyPose(this.V, this.P);
     const o = arc(R, this.V, k, mid, this.out);
+    this.tourLens(S, dt, o, k);
     S.camPos.copy(o.pos); S.camLook.copy(o.look); S.camRoll = o.roll;
     // (Looking straight up or down a stack, which way is up for the picture is carried on from the frame before, so the
     // picture never spins round as the lens passes the upright.)
@@ -454,6 +461,7 @@ export class Aloft {
       if (hE <= 1e-3) { up.copy(v2); this.upW = 0; }
       S.camUp = hE > 1e-3 ? upO : null;
     } else { S.camUp = null; this.upW = 0; this.upH = 0; }
+    this.tourUp(S);
     S.push *= 1 - k;
     const d = o.pos.distanceTo(o.look);
     S.camDist = lerp(S.camDist, d, k);
@@ -554,6 +562,7 @@ export class Aloft {
     // (The stick is gentle near its middle and full at its edge, and eased: the plane answers a finger, never twitches.)
     const cx = Math.sign(ix) * Math.pow(Math.abs(ix), 1.5), cy = Math.sign(iy) * Math.pow(Math.abs(iy), 1.5);
     F.sx = lerp(F.sx, lead ? cx : 0, damp(5, dt)); F.sy = lerp(F.sy, lead ? cy : 0, damp(5, dt));
+    if (this.tourStep(S, dt, lead, off)) return;
     if (this.passStep(S, dt, lead, off)) return;
     let tx = F.sx, ty = F.sy;
 
@@ -662,7 +671,8 @@ export class Aloft {
     PL.g.position.copy(F.p);
     // (Out of Spatial it is small and on its way, so it never takes the reel's eye: a third its size by the time the
     // lens is the reel's own again.)
-    PL.g.scale.setScalar(PS * (this.live ? 1 : 0.32 + 0.68 * smoother(this.w)) * (this.party ? this.party.big : 1));   // (aloft party: the one plane, bigger)
+    PL.g.scale.setScalar(PS * (this.live ? 1 : 0.32 + 0.68 * smoother(this.w)) * (this.party ? this.party.big : 1)   // (aloft party: the one plane, bigger)
+      * lerp(1, TOUR.scale, smoother(this.tourK || 0)));                    // (over the globe: the world's scale)
     PL.g.rotation.set(F.th, F.psi, F.ph, 'YXZ');
     PL.g.updateMatrixWorld(true);
     PL.prop.rotation.z += dt * (38 + F.speed * 6);
@@ -729,6 +739,203 @@ export class Aloft {
    * onto the loop the way it goes round), and flown exactly; a hand takes it back at any moment.
    * Returns true while it is flying a pass (the plane is placed: nothing else moves it this frame).
    */
+  // ---------------------------------------------------------------- over the globe: the tour of the places
+
+  /** The globe on stage now (globe.js), with its routes drawn: its kit, or null. */
+  globeOn(S) {
+    const K = S.globeKit, st = S.state;
+    return K && K.rig.visible && st && st.K === K && st.hqDir && K.list.length ? K : null;
+  }
+
+  /** Where leg `g` is at `t` (0…1), in the globe's own frame (it turns under the lens). */
+  tourAt(g, t, out) {
+    const a = g.a, b = g.b, ang = g.ang;
+    if (ang < 1e-5) out.copy(a);
+    else { const sn = Math.sin(ang); out.copy(a).multiplyScalar(Math.sin((1 - t) * ang) / sn).addScaledVector(b, Math.sin(t * ang) / sn); }
+    return out.normalize().multiplyScalar(lerp(g.ra, g.rb, t) + GR * g.lift * Math.sin(Math.PI * t));
+  }
+
+  tourStep(S, dt, hand, off) {
+    const F = this.F, K = this.globeOn(S), T = this.tour;
+    this.tourK = clamp((this.tourK || 0) + (T && T.on ? dt / 1.6 : -dt / 1.4));
+    if (!T || !T.on) {
+      const ch = this.story.i;
+      if (this.tourCh !== ch) { this.tourCh = ch; this.tourWait = TOUR.wait; }
+      if (!K || off || !this.live || hand || this.tipsT >= 0 || F.auto < 0.97 || this.w < 0.95 || this.story.diving || S.sprout || (this.party && this.party.ride)) return false;
+      if ((this.tourWait -= dt) > 0) return false;
+      this.tourBegin(S, K);
+      if (!this.tour || !this.tour.on) return false;
+    }
+    const U = this.tour;
+    if (!K || hand || off || !this.live || this.story.i !== U.ch || this.story.diving || S.sprout) { this.tourEnd(S, K); return false; }
+    // Along the leg it is on, slower over each place (to see it) and quicker between.
+    const g = U.legs[U.i];
+    U.t += dt / g.dur;
+    if (U.t >= 1) {
+      this.tourArrive(S, K, g);
+      U.i++; U.t -= 1;
+      if (U.i >= U.legs.length) { this.tourEnd(S, K); return false; }
+      this.tourLeave(S, K, U.legs[U.i]);
+    }
+    const leg = U.legs[U.i], e = leg.slow ? U.t - (0.55 / TAU) * Math.sin(TAU * U.t) : U.t;
+    const M = K.spin.matrixWorld;
+    const p0 = this.tourAt(leg, clamp(e), w1).applyMatrix4(M);
+    const p1 = this.tourAt(leg, clamp(e + 0.01), w2).applyMatrix4(M);
+    const cw = K.spin.getWorldPosition(w3);
+    const fw = p1.sub(p0);
+    if (fw.lengthSq() < 1e-12) fw.copy(F.fw); else fw.normalize();
+    // (Where one route meets the next it turns, never snaps round: its nose eases onto the new way.)
+    const sf = U.fw || (U.fw = fw.clone());
+    sf.lerp(fw, damp(3.2, dt)).normalize();
+    fw.copy(sf);
+    F.p.copy(p0);
+    F.psi = Math.atan2(-fw.x, -fw.z); F.th = Math.asin(clamp(fw.y, -1, 1));
+    // (Belly to the globe: rolled so its up is the way out from the middle of the world.)
+    const r = w4.subVectors(p0, cw).normalize();
+    const u0 = v1.set(0, 1, 0).applyEuler(E.set(F.th, F.psi, 0, 'YXZ'));
+    const ph = Math.atan2(v2.crossVectors(u0, fw).dot(r), u0.dot(r));
+    F.ph = U.phOk ? U.ph + wrap(ph - U.ph) : ph; U.ph = F.ph; U.phOk = true; F.phV = 0;
+    F.fw.copy(fw);
+    F.speed = leg.len / leg.dur;
+    F.idle = 99; F.auto = 1; F.sx = F.sy = 0; this.stX = this.stY = 0;
+    U.r = U.r || new THREE.Vector3(); U.r.copy(r); U.c = U.c || new THREE.Vector3(); U.c.copy(cw);
+    this.tourTrail(K, p0);
+    return true;
+  }
+
+  /** Down to the globe: home first, then the places by the way round from it, back home, and up off it. */
+  tourBegin(S, K) {
+    const st = S.state, F = this.F, hq = st.hqDir.clone().normalize();
+    // The farthest place, and the rest spread round home: at most a few, in order of their bearing from it.
+    const ref = new THREE.Vector3(0, 1, 0).addScaledVector(hq, -hq.y);
+    if (ref.lengthSq() < 1e-6) ref.set(1, 0, 0);
+    ref.normalize();
+    const side = new THREE.Vector3().crossVectors(hq, ref);
+    const bearing = (d) => Math.atan2(d.dot(side), d.dot(ref));
+    const all = K.list.filter((x) => x.ang > 0.05);
+    if (!all.length) { this.tourWait = TOUR.again; return; }
+    const pick = [all[0]];
+    const rest = all.slice(1).sort((a, b) => bearing(a.to) - bearing(b.to));
+    const want = Math.min(TOUR.most - 1, rest.length);
+    for (let k = 0; k < want; k++) pick.push(rest[Math.floor(((k + 0.5) * rest.length) / want)]);
+    pick.sort((a, b) => wrap(bearing(a.to) - bearing(pick[0].to) + 0.01) - wrap(bearing(b.to) - bearing(pick[0].to) + 0.01));
+    const inv = new THREE.Matrix4().copy(K.spin.matrixWorld).invert();
+    const q0 = F.p.clone().applyMatrix4(inv);
+    const top = GR * 1.006 + TOUR.alt;
+    const leg = (a, ra, b, rb, lift, name, arc, slow = true) => {
+      const ang = a.angleTo(b), g = { a: a.clone().normalize(), b: b.clone().normalize(), ang, ra, rb, lift, name, arc, slow };
+      g.len = Math.max(0.3, ang * (ra + rb) * 0.5 + Math.abs(rb - ra) + GR * lift * 1.4);
+      g.dur = clamp(1.4 + g.len / 0.75, 2.4, 7.5);
+      return g;
+    };
+    const lift = (a, b) => 0.1 + 0.42 * (a.angleTo(b) / Math.PI);
+    const legs = [leg(q0, q0.length(), hq, top, 0, 'Home', null, false)];
+    let from = hq;
+    for (const x of pick) { legs.push(leg(from, top, x.to, top, lift(from, x.to), x.c.short || x.c.name, x)); from = x.to; }
+    legs.push(leg(from, top, hq, top, lift(from, hq), 'Home', null));
+    const out = new THREE.Vector3().copy(hq).addScaledVector(ref, 0.9).normalize();
+    legs.push(leg(hq, top, out, GR * 1.9, 0.05, '', null, false));
+    legs[0].dur = Math.max(legs[0].dur, 3.2); legs[legs.length - 1].dur = 3.4;
+    this.tour = { on: true, ch: this.story.i, legs, i: 0, t: 0, ph: 0, phOk: false, k: 0, fw: this.F.fw.clone().normalize() };
+    if (this.A) { this.A.mode = 'loop'; this.A.C = null; }
+    this.letGo();
+    this.tourLeave(S, K, legs[0]);
+  }
+
+  tourLeave(S, K, g) {
+    // (The globe turns to where it is going: globe.js eases round to a place it is told the name of.)
+    S.state.cue = g.arc ? g.arc.c.id : null;
+  }
+
+  tourArrive(S, K, g) {
+    if (g.arc) {
+      g.arc.rip = 0;
+      const c = g.arc.c, n = Math.round(c.payments || 0);
+      this.say(n > 0 ? `${g.name} · ${n.toLocaleString()} payments` : g.name, 2.4);
+    } else if (g.name === 'Home') { S.state.hqRip = 0; this.say('Home', 1.6); }
+  }
+
+  tourEnd(S, K) {
+    const U = this.tour;
+    if (!U || !U.on) return;
+    U.on = false;
+    if (S.state && K) S.state.cue = null;
+    this.tourWait = TOUR.again;
+    this.tourCh = this.story.i;
+    if (this.A) { this.A.t = 0; this.A.next = Math.max(this.A.next, 4); }
+    // (On its way again from where the tour leaves it, as fast as it was going.)
+    if (this.F.speed < 1.5) this.F.speed = 1.5;
+  }
+
+  /** The gold line of where it has been, on the globe itself (so it turns with it), fading after the tour. */
+  tourTrail(K, p) {
+    let L = this.tourLine;
+    if (!L || L.parent !== K.spin) {
+      if (L && L.parent) L.parent.remove(L);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(900 * 3), 3));
+      g.setDrawRange(0, 0);
+      L = this.tourLine = new THREE.Line(g, new THREE.LineBasicMaterial({ color: new THREE.Color(hex(GOLD)).multiplyScalar(2.2), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));
+      L.frustumCulled = false; L.renderOrder = 4; L.userData.n = 0;
+      K.spin.add(L);
+    }
+    if (this.tour && this.tour.i === 0 && this.tour.t < 0.02 && L.userData.n && L.userData.fresh !== this.tour) { L.userData.n = 0; }
+    L.userData.fresh = this.tour;
+    const inv = this.tourInv || (this.tourInv = new THREE.Matrix4());
+    inv.copy(K.spin.matrixWorld).invert();
+    const q = v3.copy(p).applyMatrix4(inv), A = L.geometry.attributes.position, n = L.userData.n;
+    if (this.tour && this.tour.i === 0) return;   // (from home on: the way down to it is not a route)
+    if (n > 0 && Math.hypot(A.array[n * 3 - 3] - q.x, A.array[n * 3 - 2] - q.y, A.array[n * 3 - 1] - q.z) < 0.02) return;
+    const m = n >= 900 ? 899 : n;
+    if (n >= 900) A.array.copyWithin(0, 3);
+    A.array[m * 3] = q.x; A.array[m * 3 + 1] = q.y; A.array[m * 3 + 2] = q.z;
+    L.userData.n = Math.min(900, n + 1);
+    L.geometry.setDrawRange(0, L.userData.n);
+    A.needsUpdate = true;
+    L.material.opacity = 0.9;
+  }
+
+  /** The lens over the globe: close behind the little plane at each place, high over the world between them. */
+  tourLens(S, dt, o, k) {
+    const on = this.tour && this.tour.on, U = this.tour;
+    this.tourW = clamp((this.tourW || 0) + (on ? dt / 1.5 : -dt / 1.3));
+    // (The gold line fades once the tour is over, and goes with the globe.)
+    const L = this.tourLine;
+    if (L && !on) { L.material.opacity = Math.max(0, L.material.opacity - dt / 3); if (L.material.opacity <= 0 && L.parent) { L.parent.remove(L); L.userData.n = 0; L.geometry.setDrawRange(0, 0); } }
+    const e = smoother(this.tourW) * k;
+    this.tourE = e;
+    if (e <= 0 || !U || !U.r) return;
+    const F = this.F, r = U.r, fw = F.fw, cw = U.c;
+    const g = U.legs[Math.min(U.i, U.legs.length - 1)];
+    // high between places on a long way, close as it comes to one
+    const t = U.t, far = g.slow && g.ang > 0.55 ? smooth(0.12, 0.35, t) * (1 - smooth(0.62, 0.86, t)) : 0;
+    const m = this.tourM = lerp(this.tourM || 0, far, damp(3, dt));
+    // (Close in it sits well back and above, so the plane stays small and the curve of the world shows ahead of it.)
+    const cp = v1.copy(F.p).addScaledVector(fw, -1.05).addScaledVector(r, 0.5);
+    const cl = v2.copy(F.p).addScaledVector(fw, 0.85).addScaledVector(r, 0.06);
+    const hp = v3.copy(r).addScaledVector(fw, -0.42).normalize().multiplyScalar(GR * 2.5).add(cw);
+    const hl = v4.copy(cw).lerp(F.p, 0.62);
+    cp.lerp(hp, m); cl.lerp(hl, m);
+    // (never inside the world)
+    const d = cp.distanceTo(cw);
+    if (d < GR * 1.04) cp.sub(cw).multiplyScalar((GR * 1.04) / Math.max(d, 1e-3)).add(cw);
+    o.pos.lerp(cp, e); o.look.lerp(cl, e);
+    o.fov = lerp(o.fov, lerp(52, 40, m), e); o.roll *= 1 - e; o.band = lerp(o.band, 1, e);
+    const up = this.tourUpV || (this.tourUpV = new THREE.Vector3());
+    up.copy(r).lerp(fw, m).normalize();
+  }
+
+  /** …and which way is up for the picture over it: out from the world close in, the way it is going from high. */
+  tourUp(S) {
+    const e = this.tourE || 0;
+    if (e <= 0 || !this.tourUpV) return;
+    const base = S.camUp ? w1.copy(S.camUp) : w1.set(0, 1, 0);
+    const up = this.tourUpO || (this.tourUpO = new THREE.Vector3());
+    up.copy(base).lerp(this.tourUpV, e);
+    if (up.lengthSq() < 1e-6) up.copy(this.tourUpV);
+    S.camUp = up.normalize();
+  }
+
   passStep(S, dt, hand, off) {
     const F = this.F, A = this.A;
     A.t += dt;
