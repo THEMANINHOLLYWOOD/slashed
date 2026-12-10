@@ -453,6 +453,22 @@ window the names go in two columns (`#party.cols`); and only then does the
 list scroll inside itself, fading at the edge. Checked with three and six
 players from 320×568 to 1920×1080: only at 320×568 does a list scroll.
 
+**What a card wears.** Each player's card can wear a hat, a spray-paint
+design and a sticker (six, five and five; the list is `src/wearlist.js`). The
+menu's "Your card" block picks them (`src/wearmenu.js`, `wear.css`): three
+tiles, one strip of choices, and the pick is on your card at once. A choice is
+`{ h, p, s }`, kept on the device (`slashed.wear`) and sent to the party like
+the slash colour; until someone picks, their card wears a look dealt from
+their seed, and a stand-in's from its id. Paint and hat trim take the wearer's
+slash colour. `src/wear.js` draws it all on the row (one rig per player,
+following their card through every move) and gives a newcomer their arrival: a
+beam in their colour, then paint, sticker and hat in turn. A row with hats is
+taller, and `parkFor()` allows for it. The files are in `assets/wear/` (hats as
+GLB, paint and stickers as a picture and its relief) and `tools/wear/` remakes
+them with Blender and Python; change one after it has been served and bump
+`WEAR_V`. To try looks without a party: `?debug=1&view=party`, then
+`dev/wear-check.js` (its header says how).
+
 ## Story
 
 From the overview or the reel's last screen. The year as a train ride down a
