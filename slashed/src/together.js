@@ -536,7 +536,7 @@ export class Together {
     const P = cleanPerson({ ...(hello && hello.player), id, w: hello && hello.w, at: hello && hello.at, bot: false, ink: 0 });
     if (!P) return;
     let p = this.person(id);
-    if (!p && this.humans().length >= MAX) { this.room.to(id, { t: 'full' }); return; }
+    if (!p && this.humans().length >= MAX) { this.room.to(id, { t: 'full' }); if (this.room.cut) this.room.cut(id, 1500); return; }
     if (p) Object.assign(p, { name: P.name, yr: P.yr, wear: P.wear, w: P.w, at: P.at });
     else {
       // Someone whose line dropped a moment ago (a phone that slept, a tunnel) is back: their group and their place
@@ -656,6 +656,8 @@ export class Together {
       const s = cleanState(m.s);
       if (!s) return;
       const first = !this.s;
+      // (Not let in yet, or turned away: a state passed to every line on the host is not a welcome. Only `hi` is.)
+      if (first && m.t !== 'hi' && !s.people.some((p) => p.id === this.id)) return;
       if (!first && s.v < this.s.v && s.host === this.s.host) return;
       this.s = s;
       if (first) {
