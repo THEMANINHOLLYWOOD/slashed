@@ -35,6 +35,7 @@ const q1 = new THREE.Quaternion();
 const m1 = new THREE.Matrix4();
 const c1 = new THREE.Color();
 const sv = new THREE.Vector3();
+const vB = new THREE.Vector3(), qB = new THREE.Quaternion();   // (aloft: a card where the whirl has it)
 const pv = new THREE.Vector3();
 const pa = {};
 const m2 = new THREE.Matrix4(), mInv = new THREE.Matrix4();
@@ -694,28 +695,26 @@ export class CardScene {
 
   flush() {
     const n = this.used, sp = this.sprout;
-    const bore = !sp && this.rig && this.rig.parting && this.rig.part ? this.rig : null;   // aloft: the cards part round the plane
+    const bore = this.rig && this.rig.parting && this.rig.part ? this.rig : null;   // aloft: the cards whirl round the plane
     for (let i = 0; i < n; i++) {
       const s = this.S[i];
-      let lift = 0;
+      let lift = 0, p = this.P[i], q = this.Q[i];
+      // (aloft) Where the whirl has it, first: a fold that starts while it is still out in the whirl folds it from there.
+      if (bore && s > 0.01) { lift = bore.part(i, p, q, vB, qB); p = vB; q = qB; }
       if (sp) {
         // (aloft) Each card on its way into the seed, or out of it: drawn there, never moved (the shot's own P and S
         // are left as they are). Its turn comes by how far it is from the seed, and it winds about the seed's upright.
-        const p = this.P[i], o = sp.seed, dx = p.x - o.x, dy = p.y - o.y, dz = p.z - o.z;
+        const o = sp.seed, dx = p.x - o.x, dy = p.y - o.y, dz = p.z - o.z;
         const d = clamp(Math.hypot(dx, dy, dz) / sp.r), order = sp.dir > 0 ? d : 1 - d;
         const g = clamp(sp.k * (1 + STAGGER) - STAGGER * order), w = g * g * g * (g * (g * 6 - 15) + 10);
         const tw = (1 - w) * 1.1, c = Math.cos(tw), sn = Math.sin(tw);
         v1.set(o.x + (dx * c + dz * sn) * w, o.y + dy * w, o.z + (-dx * sn + dz * c) * w);
         sv.setScalar(s * w);
-        q1.setFromAxisAngle(AY, tw).multiply(this.Q[i]);
-        m1.compose(v1, q1, sv);
-      } else if (bore && s > 0.01) {
-        sv.set(s, s, s);
-        lift = bore.part(i, this.P[i], this.Q[i], v1, q1);
+        q1.setFromAxisAngle(AY, tw).multiply(q);
         m1.compose(v1, q1, sv);
       } else {
         sv.set(s, s, s);
-        m1.compose(this.P[i], this.Q[i], sv);
+        m1.compose(p, q, sv);
       }
       this.cards.setMatrixAt(i, m1);
       // A card a little lit stays the silver it is made of (a breath cool); one truly in the light (the one picked,
@@ -1039,7 +1038,8 @@ export class CardScene {
     this.camDist = o.dist;
     this.camFocus = o.dist + f.focus;
     this.camRoll = o.roll;
-    if (snap) this.applyCam();
+    // (While the plane holds the lens, a cut moves the reel's camera only: the plane's lens is put on screen next frame.)
+    if (snap && !(this.rig && !this.spatial && !this.lent)) this.applyCam();
   }
 
   /** The angles there are, as [id, label] pairs, for whoever offers them (story.js menuModel). */
@@ -1079,7 +1079,9 @@ export class CardScene {
     // in from a little further back on the way in, so a cut reads as one move through the dark (`push`, see update).
     if (this.push) this.camera.position.copy(this.camLook).add(pv.copy(this.camPos).sub(this.camLook).multiplyScalar(1 - this.push));
     else this.camera.position.copy(this.camPos);
-    this.camera.lookAt(this.camLook);
+    // (aloft: looking up or down a stack, the flight says which way is up, so the picture never spins at the upright.)
+    if (this.camUp) { this.camera.up.copy(this.camUp); this.camera.lookAt(this.camLook); this.camera.up.set(0, 1, 0); }
+    else this.camera.lookAt(this.camLook);
     if (this.camRoll) this.camera.rotateZ(rad(this.camRoll));
     this.camera.updateMatrixWorld();
   }
