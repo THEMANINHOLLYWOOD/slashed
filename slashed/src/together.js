@@ -1605,32 +1605,45 @@ export class Together {
       x: p.bot ? () => this.dropBot(p.id) : p.id !== me && p.id !== S.host ? () => this.kick(p.id) : null,
     }));
     const n = S.people.filter((p) => p.id !== me).length;
+    // Three words under the people, no more: bring someone in, talk, and the rest (bots, groups, everyone at once,
+    // leaving) on the party's own page in the panel.
     const acts = [
-      { label: 'Party page', stay: true, fn: () => this.panel && this.panel.page() },
+      { label: 'Invite', sync: true, fn: () => this.invite() },
       { label: 'Say something', sync, fn: () => this.openBar() },
-      { label: 'Share', sync: true, fn: () => this.invite() },
     ];
     const game = this.w === 'sky' ? 'Race the rings' : this.w === 'ride' ? 'Play this stop' : '';
     if (game && !U && !this.game) acts.push({ label: game, fn: () => this.playHere() });
     if (!U && this.w === 'table') acts.push({ label: 'Play the tour', fn: () => this.startTour() });
     if (U && U.ph !== 'done') acts.push({ label: 'End the tour', fn: () => this.stopTour() });
-    if (S.people.length < MAX) acts.push({ label: 'Add a bot', stay: true, fn: () => this.addBot() });
-    // The leader's controls (everyone's, for now): the reel's crowd into Spatial and out, and everyone to Story.
+    acts.push({ label: 'More', stay: true, fn: () => this.panel && this.panel.page() });
+    // Flying together is asked for where it can happen (the reel, with someone else here), on a line of its own
+    // under the three words; the rest is on the page.
     if (n > 0 && this.w === 'reel') {
       const sp = !!(this.cb.spatialOn && this.cb.spatialOn());
       if (sp) acts.push({ label: 'Everyone out of Spatial', fn: () => this.allSpatial(false) });
       else {
-        acts.push({ label: 'Fly together in one plane', fn: () => this.allSpatial(true, true) });
-        acts.push({ label: 'Fly together, a plane each', fn: () => this.allSpatial(true, false) });
+        acts.push({ label: 'Fly in one plane', fn: () => this.allSpatial(true, true) });
+        acts.push({ label: 'Fly a plane each', fn: () => this.allSpatial(true, false) });
       }
     }
-    if (n > 0 && this.w !== 'ride') acts.push({ label: 'Everyone to Story', fn: () => this.together('ride') });
     const mine = this.person(me), inks = { kicker: 'Your slash', items: INKS.map((c, k) => ({ ink: c.join(','), on: !!mine && mine.ink === k, fn: () => this.setInk(k) })) };
     const note = U ? (U.ph === 'done' ? 'Tour over' : `Tour ${U.leg + 1}/${LEGS.length} · ${LEGS[U.leg].name}`) : `${n + 1} here`;
     // What your card wears (wearmenu.js draws it): this device's own choice, in your ink, and what a pick does.
     const wear = { kicker: 'Your card', ink: inkCss(mine ? mine.ink : 0), wear: myWear(seed()), set: (w) => this.setWear(w) };
     return { kicker: 'Party', note, people, acts, inks, wear };
   }
+
+  /** What the whole party can be sent to do from here (the party page): `[{ label, fn }]`. */
+  everyone() {
+    const S = this.s;
+    if (!S) return [];
+    const n = S.people.filter((p) => p.id !== this.id).length, out = [];
+    if (n > 0 && this.w !== 'ride') out.push({ label: 'Everyone to Story', fn: () => this.together('ride') });
+    return out;
+  }
+
+  /** Room at the table for one more (a bot)? */
+  roomFor() { return !!this.s && this.s.people.length < MAX; }
 
   whereOf(p) {
     if (!p.w) return 'On the overview';

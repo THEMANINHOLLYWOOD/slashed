@@ -132,10 +132,12 @@ export class Crew {
       return `<details class="cr-h"><summary><b>${r.name === S.name ? 'This party' : esc(ago(r.to))}</b><small>${esc(r.people.slice(0, 5).join(', '))}${r.people.length > 5 ? ` +${r.people.length - 5}` : ''}</small></summary><ul>${lines}</ul></details>`;
     }).join('');
     el.innerHTML = `
-      <button type="button" class="cr-share" data-a="invite"><span>Share</span><small>${S.people.length} here</small></button>
+      <div class="cr-top"><p class="cr-count"><b>${S.people.length}</b> here</p><button type="button" class="cr-inv" data-a="invite">Invite</button></div>
       <ul class="cr-list">${ppl.map(row).join('')}</ul>
-      ${live ? `<p class="mn-pty-k">On Wrapped now</p><ul class="cr-list">${live}</ul>` : ''}
+      ${live ? `<p class="mn-pty-k cr-k">On Wrapped now</p><ul class="cr-list">${live}</ul>` : ''}
       <div class="cr-quiet">
+        ${T.roomFor() ? '<button type="button" class="cr-line" data-a="bot"><span>Add a bot</span></button>' : ''}
+        ${T.everyone().map((x, i) => `<button type="button" class="cr-line" data-a="all" data-i="${i}"><span>${esc(x.label)}</span></button>`).join('')}
         <button type="button" class="cr-line" data-a="see"><span>Who you see</span><em>${esc(seeNow)}</em></button>
         ${gs}
         <button type="button" class="cr-line" data-a="newgroup"><span>${myG ? 'Start another group' : 'Start a group'}</span></button>
@@ -151,6 +153,8 @@ export class Crew {
     if (a === 'invite') return T.invite();
     if (a === 'leave') { if (b.classList.contains('sure')) { T.leave(); this.draw(); return; } b.classList.add('sure'); b.firstElementChild.textContent = 'Tap again to leave'; return; }
     if (a === 'start') { T.start(); this.draw(); return; }
+    if (a === 'bot') { T.addBot(); this.draw(); return; }
+    if (a === 'all') { const x = T.everyone()[Number(b.dataset.i)]; if (x) { this.M.hide(); x.fn(); } return; }
     if (a === 'newgroup') { T.regroup('make'); return; }
     if (a === 'join') { T.regroup(b.dataset.g ? 'join' : 'leave', b.dataset.g || ''); return; }
     if (a === 'ungroup') { T.regroup('leave'); return; }
