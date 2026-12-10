@@ -2334,7 +2334,7 @@ function buildTrain(K) {
   const wheels = [];
   const WID = 0.38, BASE = 0.12;
   // (A body's sides are gathered by paper, kit.js regroup: two draws a box where there were six, for every coach of a party's train too.)
-  const box = (l, h, w, x, y, mats) => { const m = new THREE.Mesh(...regroup(new THREE.BoxGeometry(l, h, w), mats)); m.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; train.add(m); return m; };
+  const box = (l, h, w, x, y, mats, six = false) => { const m = six ? new THREE.Mesh(new THREE.BoxGeometry(l, h, w), mats) : new THREE.Mesh(...regroup(new THREE.BoxGeometry(l, h, w), mats)); m.position.set(x, y, 0); m.castShadow = m.receiveShadow = true; train.add(m); return m; };
   const flat = (l, w, x, y, spec, t = 0.028) => { const m = K.card(rect(l, w, 0, -w / 2), spec, t); m.rotation.x = -HALF; m.position.set(x, y, 0); train.add(m); return m; };
 
   // A side is printed once and lit from inside: the windows are the only part that glows.
@@ -2398,7 +2398,7 @@ function buildTrain(K) {
     g.fillStyle = C.gold; g.fillRect(0, H * 0.91, W, H * 0.04);
   });
   box(0.62, 0.3, 0.34, 1.26, BASE + 0.15, [coal, coal, coal, coal, boiler, boiler]);
-  box(0.42, 0.52, WID, 0.72, BASE + 0.26, [coal, coal, coal, coal, cab, cab]);
+  box(0.42, 0.52, WID, 0.72, BASE + 0.26, [coal, coal, coal, coal, cab, cab], true);   // (its six sides kept apart: walker.js makes it hollow, side by side)
   flat(0.52, WID + 0.1, 0.72, BASE + 0.52, 'cream');
   flat(1.1, WID - 0.03, 1.05, BASE - 0.03, 'coal');
   wheel(0.68); wheel(1.08); wheel(1.42);
