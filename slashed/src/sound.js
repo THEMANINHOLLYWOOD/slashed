@@ -101,7 +101,7 @@ const RUN = 4;
 // The one that is playing the app. Anything can make a touch sound through it without being handed it.
 let main = null;
 /** Any view: the sound of a touch, by name (src/touch.js lists them). Nothing while the sound is off. */
-export function fx(kind, o) { if (main) main.touch(kind, o); }
+export function fx(kind, o) { if (main) try { main.touch(kind, o); } catch { /* nor is this */ } }
 /** The sound itself, for a view that was not handed it (whether it is on, and its switch). */
 export function sound() { return main; }
 // The mix, for the page that plays every sound on its own (dev/sounds.html).
@@ -548,7 +548,7 @@ export class Sound {
     }
     this.spoke++;
     this.lastHand = t;
-    strike(this.ctx, this.hand, t + 0.003, kind, o, level);
+    try { strike(this.ctx, this.hand, t + 0.003, kind, o, level); } catch { /* a sound is never worth a frame, or a press */ }
   }
 
   /**
