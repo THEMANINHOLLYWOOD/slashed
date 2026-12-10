@@ -105,7 +105,7 @@ export class Menu {
       const b = e.target.closest('[data-k]');
       if (!b || !this.model || this.picking || this.pane) return;
       const k = b.dataset.k, i = Number(k.slice(1)), m = this.model;
-      if ('qgbx'.includes(k[0])) return this.partyPick(b, k[0], i);
+      if ('qgbxi'.includes(k[0])) return this.partyPick(b, k[0], i);
       if (k[0] === 'o' || k[0] === 'n') return this.peoplePick(b, k);
       // The ways to look are one quiet line until it is asked for: then the choices unfold in place, and the menu stays.
       if (k[0] === 't') {
@@ -155,8 +155,9 @@ export class Menu {
   partyPick(b, kind, i) {
     const P = this.model && this.model.party;
     if (!P) return;
-    const it = kind === 'q' ? P.people[i] : kind === 'x' ? P.people[i] : kind === 'g' ? P.go.items[i] : P.acts[i];
+    const it = kind === 'q' ? P.people[i] : kind === 'x' ? P.people[i] : kind === 'g' ? P.go.items[i] : kind === 'i' ? P.inks && P.inks.items[i] : P.acts[i];
     if (!it) return;
+    if (kind === 'i') { it.fn(); setTimeout(() => this.refresh(), 60); return; }     // (your slash's colour: in place)
     // (A bot's row opens its controls, a page inside the panel.)
     if (kind === 'q' && it.open) { b.classList.add('picked'); setTimeout(() => { b.classList.remove('picked'); it.open(); }, this.reduced ? 0 : 110); return; }
     const fn = kind === 'x' ? it.x : it.fn;
@@ -487,15 +488,17 @@ export class Menu {
       <li class="mn-pp${p.you ? ' you' : ''}" style="--c:${p.ink};--i:${i}">
         <button class="mn-pp-b" data-k="q${i}"${p.fn || p.open ? '' : ' disabled'} aria-label="${esc(p.name)}, ${esc(p.where)}${p.open ? '. Tell it what to do' : p.fn ? '. Go to them' : ''}">
           <i class="mn-pp-d" aria-hidden="true"></i><span class="mn-pp-n">${esc(p.name)}${p.bot ? '<em>bot</em>' : ''}</span><span class="mn-pp-w">${esc(p.where)}</span>${p.pts ? `<b class="mn-pp-p">${esc(p.pts)}</b>` : ''}
-        </button>${p.x ? `<button class="mn-pp-x" data-k="x${i}" aria-label="Send ${esc(p.name)} away"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>` : ''}
+        </button>${p.x ? `<button class="mn-pp-x" data-k="x${i}" aria-label="${p.bot ? `Send ${esc(p.name)} away` : `Take ${esc(p.name)} out of the party`}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>` : ''}
       </li>`).join('');
     const G = P.go;
     const go = G ? `<p class="mn-pty-k">${esc(G.kicker)}</p><div class="mn-go">${G.items.map((g, i) => `
       <button class="mn-go-b${g.on ? ' on' : ''}" data-k="g${i}" aria-label="${esc(G.kicker)}: ${esc(g.label)}${g.n ? `, ${g.n} there` : ''}"${g.on ? ' aria-current="true"' : ''}>${g.glyph}<span>${esc(g.label)}</span>${g.n ? `<b>${g.n}</b>` : ''}</button>`).join('')}</div>` : '';
     const acts = (P.acts || []).map((a, i) => `<button class="mn-pty-a" data-k="b${i}">${esc(a.label)}</button>`).join('');
+    const I = P.inks;
+    const inks = I ? `<p class="mn-pty-k">${esc(I.kicker)}</p><div class="mn-inks">${I.items.map((c, i) => `<button class="mn-ink${c.on ? ' on' : ''}" data-k="i${i}" style="--c:${c.ink}" aria-label="Slash colour ${i + 1}"${c.on ? ' aria-pressed="true"' : ''}><i></i></button>`).join('')}</div>` : '';
     return `<section class="mn-pty${still ? ' still' : ''}" aria-label="Party">
       <p class="eyebrow mn-pty-h"><span>${esc(P.kicker)}</span>${P.note ? `<span class="mn-pty-note">${esc(P.note)}</span>` : ''}</p>
-      <ol class="mn-ppl">${ppl}</ol>${go}
+      <ol class="mn-ppl">${ppl}</ol>${go}${inks}
       ${acts ? `<div class="mn-pty-acts">${acts}</div>` : ''}
     </section>`;
   }

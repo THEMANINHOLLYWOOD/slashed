@@ -834,6 +834,9 @@ const together = new Together({
   year: () => getYear(state.year), where, travel, menu, story, sfx,
   at: (w) => (w === 'ride' ? (Number.isFinite(journey.at) ? journey.at : -1) : w === 'reel' ? story.i : -1),
   flight: () => flight, stage: () => stage,
+  // The leader's controls (together.js): everyone watching the reel into Spatial over it, or out of it, in place.
+  spatial: (on) => { if (on) { if (!state.spatial) enterSpace(); } else if (state.spatial) leaveSpace(); },
+  spatialOn: () => !!state.spatial,
   // A world's party code, fetched when a party is in it.
   need: (w) => {
     if (w === 'ride') { if (!duo) needDuo(); return; }

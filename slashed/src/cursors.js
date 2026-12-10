@@ -12,6 +12,7 @@ import { inkCss } from './together.js';
 
 const RATE = 0.1;                 // seconds between two moves sent
 const GONE = 4;                   // a pointer not heard from for this long fades
+const SHOWN = 8;                  // at most this many other hands at once (the leader's always one of them)
 const SKIP = '.tg, .tg-fx, .cu, .cr-pill, .slash-menu, .mn, .sheet-backdrop, input, textarea';
 const CHART = '.yc-plot, .lz-plot';
 const first = (n) => String(n || '').split(' ')[0];
@@ -60,7 +61,10 @@ export class Cursors {
     const T = this.T;
     if (!T.on || !T.s || T.off || T.see === 'none') return false;
     const me = T.person(T.id);
-    return !!me && T.s.people.some((p) => !p.bot && p.id !== T.id && T.mate(p.id) && p.w === me.w && (p.at ? p.at.i : -1) === (me.at ? me.at.i : -1));
+    let n = 0;
+    for (const p of T.s.people) if (!p.bot && p.id !== T.id && T.mate(p.id) && p.w === me.w && (p.at ? p.at.i : -1) === (me.at ? me.at.i : -1)) n++;
+    this.crowd = n;
+    return !!me && n > 0;
   }
 
   /** A point, as it goes out: the element under it and where in it, and where on the screen. */
@@ -94,23 +98,33 @@ export class Cursors {
     const el = m.p ? atPath(String(m.p), typeof m.g === 'string' ? m.g : '') : null;
     let x = clamp01(m.x) * innerWidth, y = clamp01(m.y) * innerHeight;
     if (el) { const r = el.getBoundingClientRect(); if (r.width > 0 && r.height > 0) { x = r.left + clamp01(m.rx) * r.width; y = r.top + clamp01(m.ry) * r.height; } }
+    // The leader leads: their hand on a chart picks for everyone; anyone else's shows, and picks only on their own screen.
+    const lead = T.driver ? T.driver(p.w) === from : T.s && T.s.lead === from;
     let H = this.them.get(from);
+    if (!H && !lead && this.them.size >= SHOWN) {
+      // (A crowd: only so many hands at once, the ones heard from last; a tap still rings.)
+      let old = null;
+      for (const [id, h] of this.them) if (!h.lead && (!old || h.seen < old[1].seen)) old = [id, h];
+      if (!old || performance.now() - old[1].seen < 1500) { if (m.t === 'ck') this.ring(x, y, p.ink); return; }
+      this.drop(old[0]);
+    }
     if (!H) {
       const e = document.createElement('div');
       e.className = 'cu-h';
-      e.innerHTML = '<svg viewBox="0 0 16 18"><path d="M1.5 1.2 14 9.1l-5.6 1.3-3 5.8z"/></svg><b></b>';
+      e.innerHTML = '<i></i><b></b>';
       this.el.appendChild(e);
       H = { el: e, x, y, tx: x, ty: y, seen: 0, b: e.querySelector('b') };
       this.them.set(from, H);
     }
-    H.tx = x; H.ty = y; H.seen = performance.now();
+    H.tx = x; H.ty = y; H.seen = performance.now(); H.lead = lead;
+    H.el.classList.toggle('lead', lead);
     H.el.style.setProperty('--c', inkCss(p.ink));
     const nm = first(p.name);
     if (H.b.textContent !== nm) H.b.textContent = nm;
     H.el.classList.add('on');
     // On a chart, the hand is everyone's: the bar it is over is shown here too, and a tap picks it here too.
     const chart = el && el.closest ? el.closest(CHART) : null;
-    if (chart && (m.t === 'cur' || m.t === 'ck')) this.mirror(chart, x, y, m.t === 'ck');
+    if (chart && lead && (m.t === 'cur' || m.t === 'ck')) this.mirror(chart, x, y, m.t === 'ck');
     if (m.t === 'ck') this.ring(x, y, p.ink);
   }
 
@@ -143,6 +157,9 @@ export class Cursors {
     if (this.dirty && this.sendT <= 0 && this.last) {
       this.sendT = RATE;
       this.dirty = false;
+      // (A crowd sends less often, so twenty hands never swamp whoever passes them on.)
+      const n = this.crowd || 0;
+      this.sendT = RATE * (1 + Math.max(0, n - 4) / 4);
       if (this.live()) this.T.sendHand({ t: 'cur', ...this.point(this.last.x, this.last.y) });
     }
     // In: each pointer eases to where it was said to be, and fades once not heard from.

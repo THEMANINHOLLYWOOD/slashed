@@ -89,6 +89,7 @@ const LEG_MAX = 80;             // seconds a leg waits for everyone's result
 // The ring race (race.js, another hand's). (The stop game is duogames.js, through the ride: duo.js `play`.)
 const REAL = { race: () => import('./race.js').then((m) => m.play) };
 
+const myInk = () => { try { const v = localStorage.getItem('slashed.ink'); return v == null ? -1 : Math.max(0, Math.min(INKS.length - 1, Number(v) | 0)); } catch (_) { return -1; } };
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') ?? d; } catch (_) { return d; } };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) { /* private mode */ } };
 const raw = (k) => { try { return localStorage.getItem(k) || ''; } catch (_) { return ''; } };
@@ -311,8 +312,17 @@ export class Together {
 
   /** Who this device is in the party. */
   mine(w = this.w) {
-    const Y = this.cb.year();
-    return { id: this.id, name: tidy(myName()) || 'Guest', yr: cleanYr(spoof(Y, `me:${seed()}`)), w: okW(w), at: this.at >= 0 ? { i: this.at } : null };
+    const Y = this.cb.year(), k = myInk();
+    return { id: this.id, name: tidy(myName()) || 'Guest', yr: cleanYr(spoof(Y, `me:${seed()}`)), w: okW(w), at: this.at >= 0 ? { i: this.at } : null, ...(k >= 0 ? { ink: k } : {}) };
+  }
+
+  /** Your slash's colour, chosen in the menu: kept on this device, and worn in every party from now on. */
+  setInk(k) {
+    k = int(k, 0, INKS.length - 1);
+    try { localStorage.setItem('slashed.ink', String(k)); } catch (_) { /* private mode */ }
+    if (!this.on || !this.s) return;
+    if (this.host) { const me = this.person(this.id); if (me) { me.ink = k; this.dirty(); } }
+    else if (this.room) this.room.send({ t: 'me', w: this.w, at: this.at >= 0 ? { i: this.at } : null, ink: k });
   }
 
   begin() {
@@ -340,7 +350,7 @@ export class Together {
     this.w = okW(w);
     this.seq = 0;
     this.s = { v: 0, name: keptName(), host: this.id, lead: this.id, people: [], trip: null, tour: null };
-    this.s.people.push({ ...this.mine(), ink: 0, bot: false, n: this.seq++ });
+    this.s.people.push({ ...this.mine(), ink: Math.max(0, myInk()), bot: false, n: this.seq++ });
     this.openHost(this.s.name, 0);
     this.botsSoon(1.4);
     this.changed();
@@ -453,7 +463,8 @@ export class Together {
       // A real person: the bots make room.
       this.s.people = this.s.people.filter((q) => !q.bot);
       clearTimeout(this.botT);
-      p = { ...P, ink: this.freeInk(), n: this.seq++ };
+      const want = hello && hello.player && hello.player.ink != null ? int(hello.player.ink, 0, INKS.length - 1) : -1;
+      p = { ...P, ink: want >= 0 ? want : this.freeInk(), n: this.seq++ };
       this.s.people.push(p);
       if (this.s.tour) this.s.tour.pts[id] = this.s.tour.pts[id] || 0;
     }
@@ -481,9 +492,9 @@ export class Together {
     if (!p) return;
     switch (m.t) {
       case 'me': {
-        const w = okW(m.w), at = cleanAt(m.at), name = m.name != null ? tidy(m.name) : p.name;
-        if (w === p.w && (at ? at.i : -1) === (p.at ? p.at.i : -1) && name === p.name) return;
-        p.w = w; p.at = at; if (name) p.name = name;
+        const w = okW(m.w), at = cleanAt(m.at), name = m.name != null ? tidy(m.name) : p.name, ink = m.ink != null ? int(m.ink, 0, INKS.length - 1) : p.ink;
+        if (w === p.w && (at ? at.i : -1) === (p.at ? p.at.i : -1) && name === p.name && ink === p.ink) return;
+        p.w = w; p.at = at; p.ink = ink; if (name) p.name = name;
         this.follow();
         this.dirty();
         return;
@@ -500,6 +511,8 @@ export class Together {
       case 'grp': return this.groupFrom(m, from);
       case 'cu': if (m.m && typeof m.m === 'object' && (m.m.t === 'cur' || m.m.t === 'ck')) this.handFrom(m.m, from); return;
       case 'lg': { const x = words(m.text); if (x) this.note(x); return; }
+      case 'kick': return this.kick(okId(m.id), from);
+      case 'all': return this.allFrom(m, from);
       case 'fr': { const to = okId(m.to); if (!to || !this.person(to) || (m.k !== 'ask' && m.k !== 'yes')) return; if (to === this.id) this.heardFriend({ t: 'fr', k: m.k, from }); else this.route({ t: 'fr', k: m.k, from }, { to }); return; }
       default: return undefined;
     }
@@ -568,6 +581,8 @@ export class Together {
       return;
     }
     if (m.t === 'full') { this.end('That party is full: twenty is the most.'); return; }
+    if (m.t === 'kick') { const by = this.person(okId(m.by)); this.leave(true); this.line(by ? `${by.name} took you out of the party.` : 'You were taken out of the party.'); return; }
+    if (m.t === 'all') { this.heardAll(m); return; }
     if (m.t === 'b') { if (Array.isArray(m.a)) for (const x of m.a.slice(0, 400)) if (x && typeof x === 'object' && x.t !== 'b') this.fromHost(x); return; }
     if (m.t === 'lg') { this.logged(m.e); return; }
     if (m.t === 'cu') { this.hearHand(m); return; }
@@ -677,6 +692,50 @@ export class Together {
   botsSoon(sec) {
     clearTimeout(this.botT);
     this.botT = setTimeout(() => this.botsIn(), sec * 1000);
+  }
+
+  /** Anyone, for this test (everyone has the leader's controls): take someone out of the party. */
+  kick(id, by = this.id) {
+    if (!this.on || !id || id === by) return;
+    if (!this.host) { if (this.room) this.room.send({ t: 'kick', id }); return; }
+    const p = this.person(id), who = this.person(by);
+    if (!p) return;
+    if (p.bot) { this.dropBot(id); return; }
+    if (id === this.id) return;                                    // (the host's own device: it would end the party)
+    if (this.room) this.room.to(id, { t: 'kick', by });
+    this.note(`${who ? who.name : 'Someone'} took ${p.name} out of the party`);
+    this.s.people = this.s.people.filter((q) => q.id !== id);
+    if (this.s.lead === id) this.s.lead = by;
+    this.dirty();
+  }
+
+  /** Anyone (the leader's controls, everyone's for now): everyone watching the reel into Spatial over it, or out. */
+  allSpatial(on) {
+    if (!this.on) return;
+    if (this.host) this.allFrom({ k: 'sp', on: !!on }, this.id); else if (this.room) this.room.send({ t: 'all', k: 'sp', on: !!on });
+  }
+  /** Host: one of the leader's controls, to everyone in the world it is for. */
+  allFrom(m, from) {
+    if (!this.s || m.k !== 'sp') return;
+    const by = this.person(from);
+    if (!by) return;
+    this.s.lead = from;
+    const msg = { t: 'all', k: 'sp', on: !!m.on, by: from };
+    this.note(`${by.name} took everyone ${m.on ? 'into' : 'out of'} Spatial`);
+    for (const q of this.s.people) {
+      if (q.bot || q.w !== 'reel' || this.group(q.id) !== this.group(from)) continue;   // (the leader's group)
+      if (q.id === this.id) this.heardAll(msg); else if (this.room) this.room.to(q.id, msg);
+    }
+    this.dirty();
+  }
+  heardAll(m) {
+    if (m.k === 'sp' && this.w === 'reel' && this.cb.spatial) this.cb.spatial(!!m.on);
+  }
+
+  /** The leader's tap on the reel's set: a point on what was tapped, so it lands on the same thing on every screen. */
+  reelTap(p) {
+    if (!this.on || this.w !== 'reel' || this.driver('reel') !== this.id || !p) return;
+    this.send('reel', { t: 'rl', k: 'tap', p: [p.x, p.y, p.z].map((v) => Math.round(v * 1000) / 1000) });
   }
 
   /** Host: the company a party with one person in it seats by itself, in the leader's world (`BOTS`: none now, so
@@ -1202,6 +1261,19 @@ export class Together {
 
   heardReel(m, from) {
     if (from !== this.driver('reel')) return;
+    if (m.k === 'tap') {
+      // (What the leader tapped, tapped here too, and a ring in their ink where it is on this screen.)
+      const S = this.cb.stage && this.cb.stage(), a = Array.isArray(m.p) ? m.p.map(Number) : null;
+      if (!S || !a || a.length !== 3 || !a.every(Number.isFinite) || this.w !== 'reel' || !this.sees(from)) return;
+      const o = S.project(a[0], a[1], a[2], {}), r = S.canvas.getBoundingClientRect();
+      if (o.behind) return;
+      const x = r.left + o.x, y = r.top + o.y;
+      S.mirrorTap = true;
+      try { S.tapAt(x, y); } finally { S.mirrorTap = false; }
+      const by = this.person(from);
+      if (this.cursors && by) this.cursors.ring(x, y, by.ink);
+      return;
+    }
     this.rl.i = int(m.i, -1, 99); this.rl.e = Math.max(0, Math.min(600, Number(m.e) || 0)); this.rl.t = this.now; this.rl.by = from;
   }
 
@@ -1457,7 +1529,7 @@ export class Together {
       where: p.bot ? this.botLine(p) : this.whereOf(p), pts: U ? num(U.pts[p.id] || 0) : '',
       fn: !p.bot && p.id !== me && p.w && p.w !== this.w ? () => this.toPerson(p.id) : null,
       open: p.bot ? () => this.botPage(p.id) : null,
-      x: p.bot ? () => this.dropBot(p.id) : null,
+      x: p.bot ? () => this.dropBot(p.id) : p.id !== me && p.id !== S.host ? () => this.kick(p.id) : null,
     }));
     const n = S.people.filter((p) => p.id !== me).length;
     const acts = [
@@ -1470,8 +1542,15 @@ export class Together {
     if (!U && this.w === 'table') acts.push({ label: 'Play the tour', fn: () => this.startTour() });
     if (U && U.ph !== 'done') acts.push({ label: 'End the tour', fn: () => this.stopTour() });
     if (S.people.length < MAX) acts.push({ label: 'Add a bot', stay: true, fn: () => this.addBot() });
+    // The leader's controls (everyone's, for now): the reel's crowd into Spatial and out, and everyone to Story.
+    if (n > 0 && this.w === 'reel') {
+      const sp = !!(this.cb.spatialOn && this.cb.spatialOn());
+      acts.push({ label: sp ? 'Everyone out of Spatial' : 'Everyone into Spatial', fn: () => this.allSpatial(!sp) });
+    }
+    if (n > 0 && this.w !== 'ride') acts.push({ label: 'Everyone to Story', fn: () => this.together('ride') });
+    const mine = this.person(me), inks = { kicker: 'Your slash', items: INKS.map((c, k) => ({ ink: c.join(','), on: !!mine && mine.ink === k, fn: () => this.setInk(k) })) };
     const note = U ? (U.ph === 'done' ? 'Tour over' : `Tour ${U.leg + 1}/${LEGS.length} · ${LEGS[U.leg].name}`) : `${n + 1} here`;
-    return { kicker: 'Party', note, people, acts };
+    return { kicker: 'Party', note, people, acts, inks };
   }
 
   whereOf(p) {
@@ -1652,6 +1731,7 @@ export class Together {
       if (this.panel) this.panel.tick();
     }
     if (this.cursors) this.cursors.tick(dt);
+    if (!this.tapHook) { const S = this.cb.stage && this.cb.stage(); if (S) { this.tapHook = true; S.onTap = (p) => this.reelTap(p); } }
     if (!this.on) return;
     const T = this.trip;
     if (T && !T.going) {
