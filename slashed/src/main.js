@@ -31,6 +31,7 @@ import { Ask } from './ask.js';
 import { wireFlight } from './fly.js';
 import { Lens } from './lens.js';
 import { keepViewport } from './viewport.js';
+import { over } from './over.js';
 // Liquid glass on the controls. Delete this one line to go back to plain type (see glass.css).
 import './glass.js';
 import './dragscroll.js';                         // rows that slide sideways drag with a mouse too
@@ -523,12 +524,15 @@ function show(view) {
   menu.use(MENUS[view] || null);
   ask.hide();
   if (view !== 'hub') lens.leave();
-  for (const v of ['intro', 'story', 'hub', 'party', 'journey']) $('#' + v).classList.toggle('on', v === view);
-  // The streak round the reel's edge stops running once the reel has faded out behind another view (styles.css,
-  // `#story.away`), and picks up where it was when the reel is back.
-  clearTimeout(show.away);
-  if (view === 'story') $('#story').classList.remove('away');
-  else show.away = setTimeout(() => $('#story').classList.add('away'), 650);
+  for (const v of ['intro', 'story', 'hub', 'party', 'journey']) {
+    const el = $('#' + v), on = v === view;
+    el.classList.toggle('on', on);
+    // A view that has faded out rests: the endless lights on it stop where they are until it is back (.view.rest in
+    // styles.css and journey.css). They were being styled on every frame behind whichever view was showing.
+    clearTimeout(el._rest);
+    if (on) el.classList.remove('rest');
+    else if (!el.classList.contains('rest')) el._rest = setTimeout(() => el.classList.add('rest'), 700);
+  }
   dunes.mood(MOODS[view]);
   sfx.scene(view);
   stageEl.classList.toggle('on', !!stage && view !== 'hub');
@@ -1066,28 +1070,6 @@ const pacer = () => {
   };
 };
 const pace = pacer();
-// Whether something stands over the stage (a sheet, the dive, the open menu, Ask, the camera). The frame asks every
-// time, and asking the page itself meant going through every element on it, sixty times a second, to find that
-// nothing had changed. So the answer is kept, and looked up again only after a change that could make it another:
-// an element put in or taken out (not the digits of a figure counting up), or the class of one of those five.
-const OVER = '.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on, .camx.on';
-const OVER_NAMES = ['sheet-backdrop', 'dive', 'slash-menu', 'ask', 'camx'];
-const over = { stale: true, is: false };
-const notDigits = (list) => { for (const n of list) if (n.nodeType === 1 && !(n.localName === 'span' && n.className === 'dg')) return true; return false; };
-const overSeen = (list) => {
-  for (const m of list) {
-    if (over.stale) return;
-    if (m.type === 'childList') over.stale = notDigits(m.addedNodes) || notDigits(m.removedNodes);
-    else { const now = m.target.classList, was = m.oldValue || ''; over.stale = OVER_NAMES.some((c) => now.contains(c) || was.includes(c)); }
-  }
-};
-const overWatch = new MutationObserver(overSeen);
-overWatch.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
-const covered = () => {
-  overSeen(overWatch.takeRecords());             // (what changed earlier in this same frame counts too)
-  if (over.stale) { over.stale = false; over.is = !!document.querySelector(OVER); }
-  return over.is;
-};
 let last = performance.now();
 let flying = '';
 function frame(now) {
@@ -1107,7 +1089,7 @@ function frame(now) {
         // The stage only listens to the pointer while it is the thing on screen (on the overview: while it is over the
         // shelf the stage is standing in, hubring.js).
         stage.inputOn = (state.view === 'hub' ? !!hubRing && hubRing.input() : true)
-          && !covered();
+          && !over();   // (the menu, a sheet, Ask, the deep dive or the camera: over.js)
         if (state.view !== 'hub' && !stage.lent) stage.update(dt);   // lent: the share sheet is stepping it
       }
       if (state.view === 'story') story.tick(dt);

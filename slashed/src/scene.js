@@ -28,6 +28,29 @@ const rad = THREE.MathUtils.degToRad;
 const deg = THREE.MathUtils.radToDeg;
 
 const v1 = new THREE.Vector3();
+const RATIO_KEPT = 'slashed.ratio.v1';     // { r: the pixel ratio the governor settled on, of: the ratio it started from, t: when }
+
+// Shadows of what is drawn as instances. three draws every caster's depth with one material of its own, and each time
+// it goes from an instanced caster to a plain one and back (or to one with instance colours) it works that material's
+// program out again: its parameters gathered, a key built from them, the program looked up. On the ride that was ten
+// times a frame. So instanced casters get depth materials of their own, the same material twice (without instance
+// colours, and with), and the renderer's is left to the plain ones: nothing changes hands, and the shadows are the same
+// shadows. (A caster that a texture cuts out or bends is left to three, which keeps a variant of its own for it; and
+// one given a depth material by hand keeps that: duorail.js.)
+const DEPTH_INST = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+const DEPTH_INST_TINT = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+const plainCaster = (m) => !m || !(m.clipShadows || m.displacementMap || m.alphaMap || (m.map && m.alphaTest > 0));
+if (!Object.getOwnPropertyDescriptor(THREE.InstancedMesh.prototype, 'customDepthMaterial')) {
+  Object.defineProperty(THREE.InstancedMesh.prototype, 'customDepthMaterial', {
+    configurable: true,
+    get() {
+      const m = this.material;
+      if (Array.isArray(m) ? !m.every(plainCaster) : !plainCaster(m)) return undefined;
+      return this.instanceColor ? DEPTH_INST_TINT : DEPTH_INST;
+    },
+    set(v) { Object.defineProperty(this, 'customDepthMaterial', { value: v, writable: true, configurable: true, enumerable: true }); },
+  });
+}
 const v2 = new THREE.Vector3();
 const v3 = new THREE.Vector3();
 const q1 = new THREE.Quaternion();
@@ -232,7 +255,14 @@ export class CardScene {
     const mem = navigator.deviceMemory || 8;
     const N = (this.N = opts.count || (coarse ? (mem <= 4 ? 240 : 340) : 460));
     // Phones render at up to 2x (1.5x on small-memory devices); more than that costs frames, not sharpness.
-    this.dpr = Math.min(window.devicePixelRatio || 1, coarse && mem <= 4 ? 1.5 : 2);
+    this.dpr = this.tier = Math.min(window.devicePixelRatio || 1, coarse && mem <= 4 ? 1.5 : 2);
+    // A device that could not hold the frame rate at that (the governor, in `update`) starts where it settled the last
+    // time, instead of finding it out again through the first half-minute of every visit. Kept for two weeks, and
+    // only the ratio: it is given its pixels back in the usual way whenever it turns out to have room for them.
+    try {
+      const k = JSON.parse(localStorage.getItem(RATIO_KEPT) || 'null');
+      if (k && k.of === this.tier && k.r >= 1 && k.r < this.tier && Date.now() - k.t < 14 * 864e5) this.dpr = k.r;
+    } catch (_) { /* storage is off: it finds out again */ }
     this.listeners = {};
 
     const r = (this.renderer = new THREE.WebGLRenderer({
@@ -1102,24 +1132,36 @@ export class CardScene {
     const now = performance.now();
     const real = (now - (this.lastT || now)) / 1000;
     this.lastT = now;
-    const G = this.gov || (this.gov = { slow: 0, fast: 0, hold: 3, ceil: this.dpr, up: -1e9, low: 0 });
+    const G = this.gov || (this.gov = { slow: 0, slowT: 0, fast: 0, hold: 3, ceil: this.tier || this.dpr, up: -1e9, low: 0 });
     if (real > 0 && real < 0.25) G.hold = Math.max(0, G.hold - real);
     // (`slack`: the page's loop is drawing less often on purpose, main.js, so those frames say nothing of the device.)
     if (real > 0 && real < 0.25 && !this.pending && this.el > 0.8 && !this.warming && !this.lent && !this.slack && !this.renderer.xr.isPresenting) {
       this.avg = this.avg * 0.94 + real * 0.06;
       this.frames++;
       G.slow = this.avg > 1 / 40 ? G.slow + 1 : 0;
+      G.slowT = this.avg > 1 / 40 ? G.slowT + real : 0;
       G.fast = this.avg < 1 / 56 ? G.fast + 1 : 0;
-      if (G.slow > 110 && G.hold <= 0) {
-        G.slow = 0; G.hold = 3;
+      // (A hundred and ten slow frames, or the same couple of seconds in fewer of them: at twenty a second a count of
+      // frames alone kept a phone waiting five and a half seconds for each quarter.)
+      if ((G.slow > 110 || G.slowT > 2.75) && G.hold <= 0) {
+        G.slow = 0; G.slowT = 0; G.hold = 3;
         const at = this.px || this.dpr;                                  // what it draws at now (the budget may hold it under dpr)
         if (now - G.up < 30000) G.ceil = Math.max(1, at - 0.25);          // it went up and could not hold it: stay below
-        if (at > 1) { this.dpr = Math.max(1, at - 0.25); this.resize(); }
-        else if (this.post && this.post.enabled && ++G.low >= 3) this.post.enabled = false;
+        if (at > 1) {
+          // A little short, a quarter. Far short (under thirty a second), as many quarters at once as the shortfall
+          // says, taking a frame's time to go with the number of pixels in it: a phone drawing at twenty a second is
+          // not walked down a quarter at a time through twenty seconds of it.
+          const want = at * Math.sqrt(1 / 48 / this.avg);
+          const step = this.avg > 1 / 30 ? Math.max(0.25, Math.floor((at - want) / 0.25) * 0.25) : 0.25;
+          this.dpr = Math.max(1, at - step);
+          this.resize();
+          this.keepRatio();
+        } else if (this.post && this.post.enabled && ++G.low >= 3) this.post.enabled = false;
       } else if (G.fast > 540 && G.hold <= 0 && this.dpr < G.ceil && !(this.px < this.dpr) && !(this.rig && this.rig.w > 0.05)) {   // (never sharper mid-flight: the change shows)   // (held by the budget: more would not show)
         G.fast = 0; G.hold = 12; G.up = now;
         this.dpr = Math.min(G.ceil, this.dpr + 0.25);
         this.resize();
+        this.keepRatio();
       }
     }
 
@@ -1390,6 +1432,14 @@ export class CardScene {
     this.blind = false;
     this.canvas.style.visibility = '';
     this.resize();
+  }
+
+  /** What the governor settled on, for the next visit (see the constructor). At full ratio there is nothing to keep. */
+  keepRatio() {
+    try {
+      if (this.dpr < this.tier) localStorage.setItem(RATIO_KEPT, JSON.stringify({ r: this.dpr, of: this.tier, t: Date.now() }));
+      else localStorage.removeItem(RATIO_KEPT);
+    } catch (_) { /* storage is off */ }
   }
 
   /**

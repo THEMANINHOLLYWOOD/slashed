@@ -42,6 +42,7 @@ import { INKS, inkCss } from './together.js';
 import { TYPES } from './data.js';
 import { Moves, moveAt } from './moves.js';
 import { coach, coached } from './coach.js';
+import { measure } from './boxes.js';
 
 const { WALK, RUN, STRIDE, FLOOR, SIDE, FRONT } = PACE;
 const BACK = -3.25;                            // the far edge of what is walked on (a page's back row stands behind it)
@@ -1364,7 +1365,8 @@ export class Court {
   /** Everyone else out here: their figures walk to where they said they were; a name over each. */
   others(dt, S) {
     if (!this.them.size) return;                 // (nobody else out here: the canvas is not measured, every frame, for nobody)
-    const t = this.now, box = S.renderer && S.renderer.domElement ? S.renderer.domElement.getBoundingClientRect() : { left: 0, top: 0 };
+    // (And with someone here, where the picture is in the window is kept from frame to frame: boxes.js.)
+    const t = this.now, box = S.renderer && S.renderer.domElement ? measure(S.renderer.domElement) : { left: 0, top: 0 };
     for (const [id, A] of this.them) {
       if (this.now - A.seen > STALE || (this.T && (!this.T.person(id) || !this.T.sees(id)))) { this.drop(id); continue; }
       // Where they will be by now (carried on from the last word, for a beat and a little more at most), followed closely.

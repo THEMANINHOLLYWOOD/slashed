@@ -39,13 +39,14 @@
 // and title, and how many you called.
 
 import { friends, TYPES } from './data.js';
-import { usd, usdShort, num, esc, digitize, ease } from './util.js';
+import { usd, usdShort, num, esc, digitize, setDigits, ease } from './util.js';
 import { crowd, persona, line } from './crowd.js';
 import { Fx } from './partyfx.js';
 import { TYPE_MARK, markSvg } from './marks.js';
 import { Room, roomLink } from './room.js';
 import { ic } from './icons.js';
 import { coach } from './coach.js';
+import { measure } from './boxes.js';
 
 // `move` is how the cards answer on stage (shot `podium` in shots.js).
 // `tease` is the host's aside under the question.
@@ -2222,7 +2223,7 @@ export class Party {
       if (tw.done) continue;
       tw.t += dt;
       const p = Math.min(1, tw.t / tw.dur), e = ease.outCubic(p);
-      tw.el.innerHTML = digitize(tw.fmt(tw.to * e));
+      setDigits(tw.el, tw.fmt(tw.to * e));
       // They count as one: one set of ticks between them, one note when they are all in.
       const k = Math.floor(e * 14);
       if (k > (tw.k || 0)) { tw.k = k; if (p < 1) this.cb.onStep && this.cb.onStep(e); }
@@ -2246,13 +2247,13 @@ export class Party {
     const S = this.onStage();
     this.placeLock(S, dt);
     if (live && S && S.state.under) {
-      const off = this.el.labels.getBoundingClientRect();
+      const off = measure(this.el.labels);               // (kept from frame to frame, measured when it can have changed: boxes.js)
       this.el.labels.querySelectorAll('.pl').forEach((b, k) => {
         const a = S.state.under[k];
         if (!a) return;
         const p = S.project(a[0], a[1], a[2]);
         b.style.transform = `translate3d(${(p.x - off.left).toFixed(1)}px, ${(p.y - off.top).toFixed(1)}px, 0) translateX(-50%)`;
-        b.classList.add('placed');
+        if (!b.classList.contains('placed')) b.classList.add('placed');
       });
     }
   }

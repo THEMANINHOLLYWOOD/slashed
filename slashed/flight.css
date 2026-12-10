@@ -22,7 +22,9 @@ body[data-view="story"]:not(.spatial):not(.aloft):not(.flying):not(.in-xr) .alof
   transition: opacity .5s var(--ease), transform .6s var(--spring), visibility 0s;
 }
 .fly-go:active, .aloft-go:active { transform: scale(.92) !important; }
-body:has(.slash-menu.open, .sheet-backdrop, .dive.on, .ask.on) :is(.fly-go, .aloft-go) { opacity: 0; visibility: hidden; pointer-events: none; transition-delay: 0s; }
+/* (ov: the menu, a sheet, the deep dive or Ask is open: src/over.js says so on <body>. The class is written twice to
+   weigh what body:has(.slash-menu.open, …) weighed.) */
+body.ov.ov :is(.fly-go, .aloft-go) { opacity: 0; visibility: hidden; pointer-events: none; transition-delay: 0s; }
 @media (prefers-reduced-motion: reduce) { .fly-go, .aloft-go { transform: none; } }
 
 /* ---- in the air */

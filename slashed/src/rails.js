@@ -321,6 +321,9 @@ function makeKit(reduced) {
   const mats = new Map();
   const std = (o) => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.3, ...o });
   const edge = std({ color: C.bone });            // the white core every cut shows
+  // (The same core for what is drawn as instances, the wheels and the loose paper: a material that plain meshes and
+  // instanced ones share has its program worked out again each time the renderer goes from one kind to the other.)
+  const edgeI = edge.clone();
   const pops = [], spins = [], sways = [], owned = [], acts = [];
   // Which stop is being built (-1 between stops).
   const si = () => (K.stop == null ? -1 : Math.round(K.stop / GAP));
@@ -453,7 +456,7 @@ function makeKit(reduced) {
   /** Something printed flat on the page being built (a runway): it is turned with its page. */
   const print = (mesh, x, z) => { (K.into || root).add(mesh); prints.push({ m: mesh, si: si(), pg: K.pg, x, z }); return mesh; };
 
-  const K = { root, pops, spins, sways, owned, acts, flocks, airways, reduced, paper, glow, std, edge, card, printed, sign, pop, put, lit, dot, spin, sway, act, on, climb, flock, airway, touches, prints, touch, print, spines: [], pg: 0, hands: null, stop: null, into: null };
+  const K = { root, pops, spins, sways, owned, acts, flocks, airways, reduced, paper, glow, std, edge, edgeI, card, printed, sign, pop, put, lit, dot, spin, sway, act, on, climb, flock, airway, touches, prints, touch, print, spines: [], pg: 0, hands: null, stop: null, into: null };
   return K;
 }
 
@@ -485,7 +488,7 @@ const CUTS = {
     g.fillStyle = C.slate; for (const x of [42, 214]) { g.fillRect(x - 9, 34, 18, 5); g.fillRect(x - 9, 77, 18, 5); }
     fibre(g, 256, 116, 0.6);
     const face = K.std({ map: sheetTex(K, c) });
-    return [new THREE.BoxGeometry(0.21, 0.0045, 0.095), [K.edge, K.edge, face, face, K.edge, K.edge]];
+    return [new THREE.BoxGeometry(0.21, 0.0045, 0.095), [K.edgeI, K.edgeI, face, face, K.edgeI, K.edgeI]];
   },
   // A card as it leaves the station, 0.3 long: foil stock, its chip, its slash.
   slip(K) {
@@ -495,7 +498,7 @@ const CUTS = {
     g.strokeStyle = C.coal; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(198, 126); g.lineTo(224, 78); g.stroke();
     fibre(g, 256, 162, 0.6);
     const face = K.std({ map: sheetTex(K, c), roughness: 0.66, metalness: 0.28 });
-    return [new THREE.BoxGeometry(0.3, 0.006, 0.19), [K.edge, K.edge, face, face, K.edge, K.edge]];
+    return [new THREE.BoxGeometry(0.3, 0.006, 0.19), [K.edgeI, K.edgeI, face, face, K.edgeI, K.edgeI]];
   },
   // A paper dart, folded: two wings off a keel, 0.68 long and 0.62 across. (Its keel hangs 0.115 under its back.)
   dart(K) {
@@ -2297,7 +2300,7 @@ function buildTrain(K) {
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; K.owned.push(t);
     return t;
   })();
-  const wheelMats = [K.edge, K.std({ map: wheelTex }), K.std({ map: wheelTex })];
+  const wheelMats = [K.edgeI, K.std({ map: wheelTex }), K.std({ map: wheelTex })];   // (edgeI: the wheels are drawn as instances, railfuse.js)
   const wheelGeo = new THREE.CylinderGeometry(WHEEL, WHEEL, 0.03, 22);
   // A wheel each side, each on its rail (GAUGE): the tread on the head, the flange just inside it.
   const wheel = (x) => {

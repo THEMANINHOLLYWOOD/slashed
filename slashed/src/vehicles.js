@@ -276,6 +276,7 @@ class Shop {
     } else if (k === 'plane') {
       const T = this.planeTemplate();
       const inner = T.g.clone(true);
+      inner.userData.template = true;                            // (its shapes are the template's, shared by every copy: `drop` leaves them)
       inner.rotation.y = -Math.PI / 2;
       inner.scale.setScalar(0.77);
       inner.traverse((o) => { if (o.isMesh) o.castShadow = true; });
@@ -818,6 +819,10 @@ export class Garage {
     if (!m) return;
     if (m.W.parent) m.W.parent.remove(m.W);
     if (m.own) for (const o of m.own) o.dispose && o.dispose();
+    // Its shapes were cut for it alone (`make`: every box, wheel and crease), so they go with it. Left to themselves
+    // they stayed with the renderer for good: some thirty more for every ride taken.
+    const cut = (o) => { if (o.userData.template) return; if (o.geometry) o.geometry.dispose(); for (const c of o.children) cut(c); };
+    cut(m.W);
   }
 
   // ---------------------------------------------------------------- yours
@@ -930,11 +935,13 @@ export class Garage {
     const label = R ? (R.phase === 'out' ? 'Landing' : 'Get out') : 'Ride';
     if (this.$.goT.textContent !== label) this.$.goT.textContent = label;
     this.$.go.classList.toggle('on', !!R);
-    this.$.ico.hidden = !!R;
+    // (Each is written when it changes: an attribute set again to what it was is still a write, on every frame.)
+    const hide = (el, v) => { if (el.hidden !== v) el.hidden = v; };
+    hide(this.$.ico, !!R);
     const riding = !!(R && R.phase === 'ride');
-    this.$.track.hidden = !(riding && !R.auto);
-    this.$.alt.hidden = !(riding && R.air);
-    this.$.trick.hidden = !riding;
+    hide(this.$.track, !(riding && !R.auto));
+    hide(this.$.alt, !(riding && R.air));
+    hide(this.$.trick, !riding);
     if (riding && this.$.trick.textContent !== TRICK[R.kind]) this.$.trick.textContent = TRICK[R.kind];
     if (this.$.line.textContent && this.now - (this.lineT || 0) > 5 && (!R || R.auto)) this.$.line.textContent = '';
   }

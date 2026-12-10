@@ -11,7 +11,8 @@
 // stage to play with it. Hold to pause. A slash at the top jumps to its
 // chapter. Flick down (or Esc) to leave.
 
-import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, clamp, FONT } from './util.js';
+import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, setDigits, clamp, FONT } from './util.js';
+import { measure, pageStamp } from './boxes.js';
 import { chapters, chapterCards, tiltCards, typeFacts, typeCard, caseItems } from './chapters.js';
 import { MONTHS, MONTHS_LONG } from './data.js';
 import { Dive } from './dive.js';   // the deep dive: remove this line and the `new Dive` one below to take it out
@@ -166,7 +167,14 @@ let ruler = null;
 function emWidth(text, el = null) {
   // Measured in the face the words are really drawn in (the element's own, when given: the labels are Inter now, and
   // measured in the display serif they came out a third too big and ran off the side), at 100px.
-  const cs = el && getComputedStyle(el), face = cs ? `${cs.fontWeight} 100px ${cs.fontFamily}` : `400 100px ${FONT.display}`;
+  // (Read from the element's computed style, which makes the page style itself there and then: so once for each state
+  // of the page, boxes.js pageStamp, not on every frame a label is sized.)
+  let face = `400 100px ${FONT.display}`;
+  if (el) {
+    const at = pageStamp();
+    if (el._faceAt !== at) { const cs = getComputedStyle(el); el._face = `${cs.fontWeight} 100px ${cs.fontFamily}`; el._faceAt = at; }
+    face = el._face;
+  }
   const key = face + '|' + text;
   if (!widths.has(key)) {
     ruler = ruler || document.createElement('canvas').getContext('2d');
@@ -181,8 +189,9 @@ function trackCentre(el, S, st) {
   if (!st.anchor) return;
   const pin = el.querySelector('.pin');
   const p = S.project(st.anchor[0], st.anchor[1], st.anchor[2]);
-  const off = el.getBoundingClientRect();
-  pin.style.transform = `translate3d(${(p.x - off.left - pin.offsetWidth / 2).toFixed(1)}px, ${(p.y - off.top - pin.offsetHeight / 2).toFixed(1)}px, 0)`;
+  // (Where the slide is and how big the pin is are kept from frame to frame, and measured when they can have changed: boxes.js.)
+  const off = measure(el), size = measure(pin, true);
+  pin.style.transform = `translate3d(${(p.x - off.left - size.ow / 2).toFixed(1)}px, ${(p.y - off.top - size.oh / 2).toFixed(1)}px, 0)`;
   pin.style.opacity = (st.fig ?? (S.el > 2.6 ? 1 : 0)) ? 1 : 0;   // once the hand has been round
 }
 
@@ -374,10 +383,10 @@ const VIEW = {
       const pin = el.querySelector('.pin');
       const a = st.pinAt || [st.anchor[0], st.anchor[1] * Math.max(0.2, S.meter), st.anchor[2]];   // on the day being touched, else the spike
       const p = S.project(a[0], a[1], a[2]);
-      const half = pin.offsetWidth / 2, w = el.clientWidth;
-      const off = el.getBoundingClientRect();
+      const off = measure(el), size = measure(pin, true);        // (kept from frame to frame: boxes.js)
+      const half = size.ow / 2, w = off.cw;
       const x = Math.min(w - half - 16, Math.max(half + 16, p.x - off.left));
-      const y = Math.max(58, p.y - off.top - pin.offsetHeight - 6);
+      const y = Math.max(58, p.y - off.top - size.oh - 6);
       // A long way (the reel moving it to another day) it glides; a short way (a finger, the spike rising) it keeps up.
       const k = pin._x == null || !st.pinMoved ? 1 : Math.hypot(x - pin._x, y - pin._y) > 30 ? 0.16 : 0.5;
       pin._x = pin._x == null ? x : pin._x + (x - pin._x) * k;
@@ -447,8 +456,8 @@ const VIEW = {
       const cue = el.querySelector('.cue');
       if (!cue || !st.anchor) return;
       const p = S.project(st.anchor[0], st.anchor[1], st.anchor[2]);
-      const off = el.getBoundingClientRect();
-      const w = cue.offsetWidth, x = Math.min(off.width - w - 16, Math.max(16, p.x - off.left - w / 2));   // kept on the screen
+      const off = measure(el);
+      const w = measure(cue, true).ow, x = Math.min(off.width - w - 16, Math.max(16, p.x - off.left - w / 2));   // kept on the screen
       cue.style.transform = `translate3d(${x.toFixed(1)}px, ${(p.y - off.top + 10).toFixed(1)}px, 0)`;
     },
     focus(el, d, c, Y, ui) {
@@ -497,7 +506,7 @@ const VIEW = {
       // In Spatial the labels stand in the set as solids (words3d.js): the page's own give way to them.   (words3d)
       const box = el.querySelector('.tags'), w = st.words3d ? st.words3d.show : 0, op = w > 0.01 ? (1 - w).toFixed(3) : '';
       if (box && box.style.opacity !== op) box.style.opacity = op;
-      const off = el.getBoundingClientRect();
+      const off = measure(el);
       const tags = [...el.querySelectorAll('.tag')];
       const at = tags.map((t, i) => S.project(st.anchors[i][0], st.anchors[i][1], st.anchors[i][2]));
       tags.forEach((t, i) => {
@@ -718,7 +727,7 @@ const VIEW = {
     // Each figure hangs under its own stack.
     track(el, S, st) {
       if (!st.under) return;
-      const off = el.getBoundingClientRect();
+      const off = measure(el);
       el.querySelectorAll('.twl').forEach((t, i) => {
         const a = st.under[i], p = S.project(a[0], a[1], a[2]);
         t.style.transform = `translate3d(${(p.x - off.left).toFixed(1)}px, ${(p.y - off.top).toFixed(1)}px, 0) translateX(-50%)`;
@@ -1201,9 +1210,10 @@ export class Story {
     const spot = S && !S.pending && !S.spatial && S.shot && S.shot.spot ? S.shot.spot(S) : null;
     if (spot) { g.at = S.project(spot.x, spot.y, spot.z, g.at || {}); if (g.at.behind) g.at = null; }
     // Not in reach yet (the far side of the globe, a card still on its way in, a point off the screen): wait for it, a little.
-    // (The page is measured only once there is a place to judge: every frame of the wait, for nothing, it made the
-    // browser lay the page out in the middle of the frame.)
-    const inReach = !!spot && !!g.at && g.at.x > 24 && g.at.y > 60 && g.at.x < this.root.clientWidth - 24 && g.at.y < this.root.clientHeight - 60;
+    // (The page's size comes from boxes.js, which keeps it from frame to frame: read from the page itself, on every
+    // frame of the wait, it made the browser lay the page out in the middle of the frame.)
+    const room = measure(this.root), W = room.cw, H = room.ch;
+    const inReach = !!spot && !!g.at && g.at.x > 24 && g.at.x < W - 24 && g.at.y > 60 && g.at.y < H - 60;
     if (g.t === 0 && !inReach) { g.at = null; if ((g.wait += dt) > 2.6) this.ghost = null; return; }
     g.t += dt;
     if (g.t >= 1.2 || !g.at) { this.ghost = null; el.style.opacity = '0'; return; }
@@ -1751,7 +1761,7 @@ export class Story {
         p = tw.easing(Math.min(1, tw.t / tw.dur));
       }
       const text = tw.fmt(tw.to * p);
-      if (text !== tw.last) { tw.el.innerHTML = digitize(text); tw.last = text; }
+      if (text !== tw.last) { setDigits(tw.el, text); tw.last = text; }
       if (tw.live) this.stage.captionBig(text);
       // The count is heard as well as seen: a tick for each step it climbs, a note where it lands.
       // The note comes when the figure stops changing, which with a long ease is well before the tween ends.
