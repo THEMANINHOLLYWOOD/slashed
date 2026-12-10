@@ -322,7 +322,7 @@ const punch = (shape, holes) => { shape.holes.push(...holes); return shape; };
 function makeKit(reduced) {
   const root = new THREE.Group();
   const mats = new Map();
-  const std = (o) => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.3, ...o });
+  const std = (o) => fogged(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.3, ...o }));   // (everything in this world stands in its fog: `fogged`)
   const edge = std({ color: C.bone });            // the white core every cut shows
   const pops = [], spins = [], sways = [], owned = [], acts = [];
   // Which stop is being built (-1 between stops).
@@ -1596,6 +1596,7 @@ function mountain(K, S, path, sites) {
   face.envMapIntensity = METAL;
   face.onBeforeCompile = S.cardMats[0].onBeforeCompile;          // (a clone is not given these: the printing stays silver)
   face.customProgramCacheKey = S.cardMats[0].customProgramCacheKey;
+  fogged(face); fogged(edge);                                     // the foot of the mountain is lost in the fog on the ground
   // Drawn in a few pieces, each a sector of the mountain (and its core), so that a lens or the key light's shadow
   // that takes in only part of it draws only that part.
   const SECT = 6, CORE = 12, of = (k) => (Math.hypot(list[k * 3], list[k * 3 + 1]) < CORE ? SECT : Math.floor(((Math.atan2(list[k * 3 + 1], list[k * 3]) + Math.PI) / TAU) * SECT) % SECT);
@@ -1671,6 +1672,59 @@ function stackGeo(SEG = 3) {
   geo.addGroup(0, lid, 0);
   geo.addGroup(lid, I.length - lid, 1);
   return geo;
+}
+
+// ---------------------------------------------------------------- the fog on the ground
+
+/**
+ * The mountain stands in a sea of fog, the way a summit stands out of cloud: from any distance the ground is not
+ * seen at all, only a cold, even fog that the slope comes up out of, so there is nowhere the cards are seen to stop.
+ * It is not drawn: no sheets, no particles, nothing laid over the picture. Each thing in this world tints itself
+ * towards the fog by how low it lies (a few lines at the end of its own shader), and the ground under it all is at
+ * the bottom of it, so it is that tint and nothing else.
+ *   • `uFloorLie`: how high the fog reaches up the slope, the share of that under which nothing shows through, and
+ *     the depth of air it is seen through (none of it within the first distance of the lens, all of it from the
+ *     second): a stop's own shot, and a visitor on foot, see their surroundings as they are and the fog beyond.
+ *   • The last stop stands on the ground itself, so over its terrace the fog lies no deeper than the page
+ *     (`uFloorBay`, `uFloorBox`: the terrace's place and heading, and its middle and half-size in its own terms):
+ *     from far off its set stands clear, on a floor of fog.
+ * The uniforms are shared by every material, so the ride sets them once (`rails.setup`, `rails.update`).
+ */
+const FLOOR = {
+  uFloorTint: { value: new THREE.Color(0.075, 0.085, 0.11) },
+  uFloorLie: { value: new THREE.Vector4(DROP - 0.05, 0.45, 16, 64) },   // (it stops just under the terrace of the last stop but one)
+  uFloorBay: { value: new THREE.Vector4(0, 0, 1, 0) },
+  uFloorBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+};
+const FLOOR_VERT = `#include <project_vertex>
+  {
+    vec4 floorW = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+      floorW = instanceMatrix * floorW;
+    #endif
+    vFloorW = (modelMatrix * floorW).xyz;
+  }`;
+const FLOOR_FRAG = `{
+    vec2 fq = vFloorW.xz - uFloorBay.xy;
+    fq = vec2(fq.x * uFloorBay.z - fq.y * uFloorBay.w, fq.x * uFloorBay.w + fq.y * uFloorBay.z) - uFloorBox.xy;
+    float fTop = max(uFloorLie.x * smoothstep(0.3, 3.3, length(max(abs(fq) - uFloorBox.zw, 0.0))), 0.004);
+    float fAir = smoothstep(uFloorLie.z, uFloorLie.w, distance(cameraPosition, vFloorW));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, uFloorTint, fAir * (1.0 - smoothstep(fTop * uFloorLie.y, fTop, vFloorW.y)));
+  }
+  #include <fog_fragment>`;
+/** Stand a material in the fog on the ground. (Whatever the material already does to its shader is kept.) */
+function fogged(m) {
+  const own = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = function (sh, renderer) {
+    own.call(this, sh, renderer);
+    Object.assign(sh.uniforms, FLOOR);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFloorW;').replace('#include <project_vertex>', FLOOR_VERT);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uFloorTint; uniform vec4 uFloorLie, uFloorBay, uFloorBox; varying vec3 vFloorW;')
+      .replace('#include <fog_fragment>', FLOOR_FRAG);
+  };
+  m.customProgramCacheKey = () => key + '|floor-1';
+  return m;
 }
 
 // ---------------------------------------------------------------- the air
@@ -1931,7 +1985,9 @@ function land(K, path, sites) {
   fg.fillStyle = fade; fg.fillRect(0, 0, 256, 256);
   const ft = new THREE.CanvasTexture(fc);
   K.owned.push(ft);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2 * G, 2 * G), K.std({ map: gt, alphaMap: ft, transparent: true }));
+  // (It keeps out of the depth: where it has given out, its square's far edge was still in the depth the lens reads
+  // its focus from, and drew a straight line across the fog. It lies under everything, so nothing needs its depth.)
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2 * G, 2 * G), K.std({ map: gt, alphaMap: ft, transparent: true, depthWrite: false }));
   ground.rotation.x = -HALF;
   ground.receiveShadow = true;
   ground.renderOrder = -1;
@@ -3229,6 +3285,8 @@ export const rails = {
     // (A card that waits for its stop's act starts down: the act has yet to play.)
     settle(st, K);
     S.floorAt(null);
+    // The fog on the ground lies no deeper than the page over the last stop's terrace, which is on the ground (`FLOOR`).
+    { const o = st.site[st.n - 1]; FLOOR.uFloorBay.value.set(o.x, o.z, Math.cos(o.psi), Math.sin(o.psi)); FLOOR.uFloorBox.value.set(-0.8, -3.7, 6.2, 5.6); }
     // The wide shot stands far back: the key light's shadow has to reach across the whole mountain.
     S.key.shadow.camera.far = 320;
     S.key.shadow.camera.updateProjectionMatrix();
@@ -3574,6 +3632,8 @@ export const rails = {
   },
   /** Debug: the close shots, to be tuned by hand while looking at them. */
   close: CLOSE,
+  /** Debug: the fog on the ground, the same. */
+  floor: FLOOR,
   /** Debug: each stop's book (its open page, the turn in progress, its leaves). */
   books(S) { return S.state.books; },
   /** Debug: every way two pieces could meet, paper or metal (empty when the set is clean). */
