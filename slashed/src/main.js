@@ -242,7 +242,8 @@ const MENUS = {
 //
 // Every menu ends the same way: one row of the five places the year can be seen from (the one you are in is lit),
 // and under it the sound switch and the way out of whatever you are in (Spatial, a party). There is no other set of names: a party's
-// worlds are these same places (together.js WORLD), and in a party the row takes everyone ("Go together": each place
+// worlds are these same places (together.js WORLD), and in a party the owner's row takes everyone, the overview too
+// ("Go together"; anyone else's row is "Go to", for themselves, and they follow the owner's next move: each place
 // says how many of the party are there, and anyone can stay).
 const PLACES = [
   { id: 'hub', label: 'Overview', glyph: ic('home') },
@@ -253,15 +254,19 @@ function placeNow() {
   if (state.spatial || (flight && flight.on)) return 'sky';
   return { hub: 'hub', story: 'reel', journey: 'ride', party: 'table' }[state.view] || '';
 }
-/** To a place, from wherever this is. In a party with other people it is proposed to everyone (together.js). */
+/**
+ * To a place, from wherever this is. In a party the owner's move takes everyone (together.js: the line, the ring,
+ * Stay); anyone else's is their own, until the owner's next.
+ */
 function goPlace(id) {
   const at = placeNow();
   if (id === at) return;
+  // (In a party, a move of one's own still goes the party's way, into the party's sky and beside the others.)
+  if (together.on) { if (together.host && together.company) together.together(id); else together.goPlace(id); return; }
   const aloft = flight && flight.aloft && flight.aloft.on;
   // Out of the flight over the reel and back into the reel it is over: the lens glides home, the chapter stays.
   if (id === 'reel' && aloft) { state.spaceFrom = 'story'; leaveSpace(); return; }
   if (id === 'hub') { if (state.spatial) leaveSpace(false, showHub); else showHub(); return; }
-  if (together.on) { together.together(id); return; }
   if (id === 'sky') { enterSpace(); return; }
   if (state.spatial) { travel(id); return; }       // out of Spatial in its own dark, and into the next place
   if (id === 'reel') startReel(); else if (id === 'ride') showJourney(); else if (id === 'table') showParty();
@@ -280,6 +285,7 @@ function placed(m) {
   if (jump && actions.length && !actions.some((a) => a.gold)) actions = [{ ...actions[0], gold: true }, ...actions.slice(1)];
   const items = PLACES.filter((p) => !own || p.id === 'hub' || p.id === 'reel' || (p.id === 'sky' && state.view !== 'hub')).map((p) => ({
     label: p.label, glyph: p.glyph, on: p.id === at, n: T && T.s.people.length > 1 ? T.count(p.w || '') : 0,   // (who is where, once there is more than you)
+    // (the owner's row takes everyone, as its kicker says; anyone else's only them)
     fn: () => { if (p.id === 'ride' && jump && !together.on) jump.fn(); else goPlace(p.id); },
   }));
   const exits = (m.links || []).filter((l) => !WAYS.has(l.label)).map((l) => ({ ...l, out: /^Leave/.test(l.label) }));
@@ -307,7 +313,7 @@ function placed(m) {
   const list = m.list && m.list.items.length > 5 ? { ...m.list, fold: true } : m.list;
   // (Spatial's ways to look are a line of the same kind, "View  Auto", opened when asked for.)
   const chips = m.chips ? { ...m.chips, open: false } : m.chips;
-  return { ...rest, ...(actions ? { actions: keepers } : {}), ...(list ? { list } : {}), ...(chips ? { chips } : {}), people, more, places: { kicker: T && T.company ? 'Go together' : 'Go to', items }, exits };
+  return { ...rest, ...(actions ? { actions: keepers } : {}), ...(list ? { list } : {}), ...(chips ? { chips } : {}), people, more, places: { kicker: T && T.company && T.host ? 'Go together' : 'Go to', items }, exits };
 }
 const OWN_ROWS = new Set(['Use your own data', 'Back to the demo', 'Forget my data', 'Use another file', 'Your data']);
 /** The overview's menu: what its dock does, said as words, and (as everywhere) the people and the places. */
@@ -920,10 +926,11 @@ async function travel(w, opts = {}) {
     if (w === 'sky') await stageReady;
     if (where() === w || swapping) return;
     const Y = getYear(state.year);
+    // (`ch`, `stop`: back to the chapter or the stop this device was at, on leaving a party: together.js `goBack`)
     const open = () => {
       if (w === 'table') showParty();
-      else if (w === 'ride') { show('journey'); openRide(flight && flight.on ? { from: 'sky' } : {}); }
-      else if (w === 'reel') startReel();
+      else if (w === 'ride') { show('journey'); openRide(flight && flight.on ? { from: 'sky' } : {}); if (opts.stop > 0) journey.go(opts.stop); }
+      else if (w === 'reel') startReel(opts.ch ? { at: opts.ch } : {});
     };
     // Out of Spatial (and the plane down) in its own dark, into the next world.
     if (state.spatial && w !== 'sky') { await leaveSpace(false, open); return; }
@@ -944,8 +951,32 @@ async function travel(w, opts = {}) {
     travelling = false;
   }
 }
+/** Where this device is, to come back to on leaving a party: the place, and the chapter or the stop in it. */
+function spotNow() {
+  const place = placeNow();
+  return { place, ch: place === 'reel' && story.chapter ? story.chapter.id : null, stop: place === 'ride' && Number.isFinite(journey.at) ? journey.at : -1 };
+}
+/**
+ * To a place as a move of this device's own, never proposed to anyone (together.js: following the party's owner, or
+ * back to where it was on leaving): the overview, or a world through travel's one breath of dark. Already there: on to
+ * the chapter or the stop (`ch`, `stop`).
+ */
+async function followTo(id, o = {}) {
+  if (!id) return;
+  if (id === placeNow()) {
+    if (id === 'reel' && o.ch) { const i = story.list.findIndex((c) => c.id === o.ch); if (i >= 0 && i !== story.i) story.go(i); }
+    else if (id === 'ride' && o.stop >= 0 && o.stop !== journey.at) journey.go(o.stop);
+    return;
+  }
+  const aloft = flight && flight.aloft && flight.aloft.on;
+  if (id === 'reel' && aloft) { state.spaceFrom = 'story'; await leaveSpace(); if (o.ch) followTo('reel', o); return; }
+  if (id === 'hub') { if (state.spatial) await leaveSpace(false, showHub); else showHub(); return; }
+  await travel(id, o);
+}
 const together = new Together({
   year: () => getYear(state.year), where, travel, menu, story, sfx,
+  // The party's owner leads (together.js): where this device is, and going after the owner (or back) as its own move.
+  place: placeNow, spot: spotNow, follow: followTo,
   // To the overview, where the person you joined is (together.js, on arriving in a party).
   home: () => { if (state.spatial) leaveSpace(false, showHub); else if (state.view !== 'hub') showHub(); },
   // The wordless walk-through (src/coach.js): what to tap next glows once.

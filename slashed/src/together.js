@@ -1,6 +1,12 @@
 // Wrapped — one party, everywhere. People in a party are together in whichever of the year's worlds they are in: the
 // table (the game show), the ride (Story's train), the sky (flight) and the reel. Anyone can go anywhere; everyone can
-// see where everyone is; one tap takes you to someone, and anyone can take everyone somewhere ("Go together").
+// see where everyone is; one tap takes you to someone.
+//
+// THE OWNER LEADS. Whoever started the party (or took it over, `dropped`) is its owner, and everyone follows them:
+// wherever the owner goes (the row of places, a door inside a world, the overview), everyone else sees the line and
+// the ring and goes too, unless they tap Stay (`led`, a trip). Anyone else's move is their own, until the owner's
+// next. Joining goes straight to where the owner is; leaving goes back, through the same one breath of dark, to where
+// this device was before it joined (`back`, `goBack`).
 //
 // PARTS
 //   room.js        one live room (PeerJS). The host's device is the hub; guests talk to it and it passes things on.
@@ -103,6 +109,9 @@ const rand = (n = 8) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (b
 const okName = (n) => /^[a-z0-9]{6,12}$/.test(n || '');
 const okId = (v) => (typeof v === 'string' && /^[\w.:-]{1,48}$/.test(v) ? v : null);
 const okW = (w) => (WORLDS.includes(w) ? w : '');
+// Where a move can take the party: a world, or the overview (no world: everyone on their own year's page).
+const okTo = (w) => (w === 'hub' ? 'hub' : okW(w));
+const toName = (to) => (to === 'hub' ? 'the overview' : WORLD[to].to);
 const int = (v, lo, hi) => Math.max(lo, Math.min(hi, Math.round(Number(v) || 0)));
 export const tidy = (s) => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
 const words = (s) => String(s || '').replace(/[\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, SAY_MAX);
@@ -131,7 +140,7 @@ function cleanPerson(o) {
 function cleanState(s) {
   if (!s || typeof s !== 'object') return null;
   const people = (Array.isArray(s.people) ? s.people : []).slice(0, MAX).map(cleanPerson).filter(Boolean);
-  const T = s.trip && typeof s.trip === 'object' && okW(s.trip.to) ? { id: okId(s.trip.id) || 'x', by: okId(s.trip.by) || '', to: s.trip.to, tour: !!s.trip.tour, g: okId(s.trip.g) || '' } : null;
+  const T = s.trip && typeof s.trip === 'object' && okTo(s.trip.to) ? { id: okId(s.trip.id) || 'x', by: okId(s.trip.by) || '', to: s.trip.to, tour: !!s.trip.tour, g: okId(s.trip.g) || '' } : null;
   let tour = null;
   if (s.tour && typeof s.tour === 'object') {
     const pts = {}, got = {};
@@ -388,6 +397,7 @@ export class Together {
   start(w = this.cb.where()) {
     if (this.on || this.off) return;
     this.begin();
+    this.back = null;                              // (its own party: leaving it takes nobody anywhere)
     this.w = okW(w);
     this.seq = 0;
     this.s = { v: 0, name: keptName(), host: this.id, lead: this.id, people: [], trip: null, tour: null };
@@ -432,8 +442,12 @@ export class Together {
   async join(name, { prefixes = null, w = '' } = {}) {
     if (!okName(name) || this.off) return false;
     if (this.on && this.s && this.s.name === name) return true;
+    // Where this device is now, to come back to on leaving (from one party into another: where it was before the first).
+    // (A page opened from a party link is nowhere yet: leaving that party leaves it where the party took it.)
+    const back = this.on ? this.back : this.cb.spot ? this.cb.spot() : null;
     if (this.on) this.leave(true);
     this.begin();
+    this.back = back && back.place ? back : null;
     this.host = false;
     this.s = null;
     this.want = okW(w);
@@ -467,6 +481,9 @@ export class Together {
 
   end(why = '') {
     const was = this.on;
+    // Out (not into another party): back to where this device was before it joined, if it joined one.
+    const B = why ? this.back : null;
+    if (why) this.back = null;
     if (this.room) { this.room.close(); this.room = null; }
     this.on = false; this.host = false; this.s = null;
     clearTimeout(this.flushT); this.flushT = 0; clearTimeout(this.botT); clearTimeout(this.tripT); clearTimeout(this.tripGoT); clearTimeout(this.legT);
@@ -483,6 +500,17 @@ export class Together {
     else if (why) this.line(why);
     if (was) for (const w of WORLDS) this.worlds[w] && this.worlds[w].change && this.worlds[w].change();
     this.ring();
+    if (was && B) this.goBack(B);
+  }
+
+  /**
+   * Out of a party it came into: back to where this device was before, the place and the chapter or the stop in it,
+   * through the same breath of dark as any move (main.js `followTo`). A beat first, for the line saying it is out.
+   */
+  goBack(B) {
+    if (!B || !B.place || !this.cb.follow) return;
+    clearTimeout(this.backT);
+    this.backT = setTimeout(() => { if (!this.on) this.cb.follow(B.place, { ch: B.ch, stop: B.stop }); }, 450);
   }
 
   // ---------------------------------------------------------------- the host
@@ -624,12 +652,14 @@ export class Together {
       if (first) {
         const H = this.person(s.host);
         this.cue('in', H && H.id !== this.id ? `In ${H.name}’s party` : 'You’re in', s.people);
-        // Straight to where they are: the world the link or the bring was for, else wherever the host is now, beside
-        // them; the overview if that is where they are. Then the slash glows once: the party lives in it.
-        const w = this.want || (H && H.id !== this.id ? okW(H.w) : ''); this.want = '';
-        const near = H && H.id !== this.id && okW(H.w) === w ? H.id : null;
+        // Straight to where the owner is now, beside them: everyone follows the owner, the overview too. (The world a
+        // link or a bring was for counts only when the owner is not known.) Then the slash glows once: the party
+        // lives in it.
+        const theirs = !!H && H.id !== this.id;
+        const w = theirs ? okW(H.w) : this.want; this.want = '';
+        const near = theirs && okW(H.w) === w ? H.id : null;
         if (w) { if (w !== this.cb.where()) this.go(w, near ? { near } : {}); else if (near) this.near(near); }
-        else if (H && H.id !== this.id && !H.w && this.cb.where() && this.cb.home) this.cb.home();
+        else if (theirs && !H.w) this.goPlace('hub');
         if (this.cb.coach) setTimeout(() => this.cb.coach('slash'), 1400);
       }
       // The host has this device somewhere it is not (a hello that crossed a move): say again where it is, at most
@@ -643,7 +673,7 @@ export class Together {
       return;
     }
     if (m.t === 'full') { this.end('That party is full: twenty is the most.'); return; }
-    if (m.t === 'kick') { const by = this.person(okId(m.by)); this.leave(true); this.cue('out', by ? `${by.name} took you out` : 'Out of the party'); return; }
+    if (m.t === 'kick') { const by = this.person(okId(m.by)), B = this.back; this.leave(true); this.back = null; this.cue('out', by ? `${by.name} took you out` : 'Out of the party'); this.goBack(B); return; }
     if (m.t === 'all') { this.heardAll(m); return; }
     if (m.t === 'b') { if (Array.isArray(m.a)) for (const x of m.a.slice(0, 400)) if (x && typeof x === 'object' && x.t !== 'b') this.fromHost(x); return; }
     if (m.t === 'lg') { this.logged(m.e); return; }
@@ -853,6 +883,7 @@ export class Together {
     else if (op === 'stay') p.st = true;
     else if (op === 'go' && okW(w)) { p.w = w; p.at = null; p.st = true; }
     else if (op === 'lead' && okW(w)) {
+      if (by !== this.id) return;                 // (the owner leads: only the owner has a bot take everyone)
       // It goes ahead and waits there; once the move has had its time it follows again, if it was following.
       const was = !p.st;
       p.w = w; p.at = null; p.st = true;
@@ -1246,29 +1277,74 @@ export class Together {
     if (A && A.near) A.near(p);
   }
 
-  /** Go somewhere, and take everyone: they see who is taking them where, and have three seconds to stay. */
+  /**
+   * Go somewhere (a world, or 'hub': the overview). The owner takes everyone: they see who is taking them where, and
+   * have three seconds to stay. Anyone else goes alone, and follows the owner's next move.
+   */
   together(w) {
-    w = okW(w);
-    if (!this.on || !w) return this.go(w);
-    if (this.humans().filter((p) => this.mate(p.id)).length < 2) {
-      // Only bots here: they simply come along (those not told to stay).
-      if (this.host) { this.s.lead = this.id; this.dirty(); }
-      return this.go(w);
+    w = okTo(w);
+    if (!w) return undefined;
+    if (!this.on || !this.host || this.humans().filter((p) => this.mate(p.id)).length < 2) {
+      // (Only bots here: they simply come along, those not told to stay.)
+      if (this.on && this.host) { this.s.lead = this.id; this.dirty(); }
+      return this.goPlace(w);
     }
-    if (this.host) this.tripFrom({ to: w }, this.id);
-    else if (this.room) this.room.send({ t: 'trip', to: w });
+    this.tripFrom({ to: w }, this.id);
+    return undefined;
+  }
+
+  /** To a place, the overview included, as this device's own move: nobody else is taken (main.js `followTo`). */
+  async goPlace(to) {
+    to = okTo(to);
+    if (!to) return;
+    if (this.moving) { this.nextTo = to; return; }   // (still on the way: on to there once arrived)
+    if (!this.cb.follow) { if (to !== 'hub') this.go(to); else if (this.cb.home) this.cb.home(); return; }
+    this.moving = true;
+    try { await this.cb.follow(to); } catch (err) { console.warn('[slashed] could not go:', err); }
+    this.moving = false;
+    this.poll();
+    const next = this.nextTo;
+    this.nextTo = null;
+    if (next && next !== this.spot()) this.goPlace(next);
+  }
+
+  /** Where this device is: 'hub' | 'reel' | 'ride' | 'sky' | 'table', '' on the opening (main.js `placeNow`). */
+  spot() { return this.cb.place ? this.cb.place() : this.w; }
+
+  /**
+   * Owner: wherever this device has gone, by any door (a world's own way out, the overview, the row), everyone else
+   * follows (a trip, as if proposed from the row). `ledTo` is where the party was last sent; while a move is under
+   * way the next waits for it, so a second move made quickly still takes everyone.
+   */
+  led() {
+    const sp = this.spot();
+    if (this.moving) return;
+    // (Seen twice running, half a second apart: a place only passed through on the way to another is not a move.)
+    if (sp !== this.spotSeen) { this.spotSeen = sp; return; }
+    if (!this.on || !this.host || !this.s) { this.ledTo = sp; return; }
+    if (!sp || sp === this.ledTo) return;
+    if (this.s.trip || (this.s.tour && this.s.tour.ph !== 'done')) return;
+    this.ledTo = sp;
+    if (this.humans().filter((p) => this.mate(p.id)).length < 2) return;
+    this.tripFrom({ to: sp }, this.id);
   }
 
   /** Host: someone proposed a move (or took it back). */
   tripFrom(m, from, tour = false) {
     const S = this.s;
     if (!S) return;
-    if (m.cancel) { if (S.trip && (S.trip.by === from || from === this.id)) { S.trip = null; this.dirty(); } return; }
-    const to = okW(m.to);
+    if (m.cancel) {
+      if (S.trip && (S.trip.by === from || from === this.id)) { S.trip = null; this.dirty(); if (from === this.id) this.ledTo = this.spot(); }
+      return;
+    }
+    const to = okTo(m.to);
     if (!to) return;
+    // (The owner leads: a move proposed by anyone else, from a page of before, takes nobody. A bot told to lead may.)
+    if (!tour && from !== this.id && !(this.person(from) || {}).bot) return;
+    this.ledTo = to;                               // (where the party is going: the owner arriving there is no new move)
     S.trip = { id: rand(6), by: tour ? '' : from, to, tour, g: tour ? '' : this.group(from) };
     if (!tour && !(this.person(from) || {}).bot) S.lead = from;
-    { const by = this.person(from); if (by && !tour) this.note(`${by.name} took ${S.trip.g ? 'their group' : 'everyone'} to ${WORLD[to].to}`); }
+    { const by = this.person(from); if (by && !tour) this.note(`${by.name} took ${S.trip.g ? 'their group' : 'everyone'} to ${toName(to)}`); }
     this.dirty();
     const id = S.trip.id;
     clearTimeout(this.tripT);
@@ -1285,12 +1361,12 @@ export class Together {
       return;
     }
     if (this.trip && this.trip.id === T.id) return;
-    if (T.to === this.w && T.by !== this.id) return;                   // already there
+    if (T.to === this.spot()) return;                                  // already there (the owner, who went first)
     if (!T.tour && (T.g || '') !== this.group()) return;              // another group's move
     const by = this.person(T.by);
     // (on the wall clock, as the ring is: a slow frame rate must not make the move outlast the host's patience)
     this.trip = { id: T.id, to: T.to, end: performance.now() + RING * 1000, mine: T.by === this.id, going: false };
-    this.$.tripT.innerHTML = `${T.tour ? '<b>Tour</b>' : by ? `<b style="--c:${inkCss(by.ink)}">${esc(T.by === this.id ? 'You' : by.name)}</b>` : ''} <i>${ic('arrow-right', { w: 'regular' })}</i> ${esc(WORLD[T.to].to)}`;
+    this.$.tripT.innerHTML = `${T.tour ? '<b>Tour</b>' : by ? `<b style="--c:${inkCss(by.ink)}">${esc(T.by === this.id ? 'You' : by.name)}</b>` : ''} <i>${ic('arrow-right', { w: 'regular' })}</i> ${esc(toName(T.to))}`;
     this.$.stay.textContent = this.trip.mine ? 'Cancel' : 'Stay';
     this.showTrip();
     // On its own clock too, not only the frame loop's: slow frames must not hold the move past the host's patience.
@@ -1304,7 +1380,7 @@ export class Together {
     if (!T || T.going || !this.on) return;
     T.going = true;
     this.trip = null; this.showTrip();
-    if (T.to !== this.cb.where()) this.go(T.to);
+    this.goPlace(T.to);
   }
 
   showTrip() {
@@ -1318,6 +1394,7 @@ export class Together {
     if (!T) return;
     if (T.mine) { if (this.host) this.tripFrom({ cancel: 1 }, this.id); else if (this.room) this.room.send({ t: 'trip', cancel: T.id }); }
     else this.line('You stayed.');
+    if (this.host) this.ledTo = this.spot();       // (the owner stayed: where it is, is where it leads from)
     this.trip = null;
     this.showTrip();
   }
@@ -1659,7 +1736,7 @@ export class Together {
     const S = this.s;
     if (!S) return [];
     const n = S.people.filter((p) => p.id !== this.id).length, out = [];
-    if (n > 0 && this.w !== 'ride') out.push({ label: 'Everyone to Story', fn: () => this.together('ride') });
+    if (n > 0 && this.host && this.w !== 'ride') out.push({ label: 'Everyone to Story', fn: () => this.together('ride') });   // (the owner leads)
     return out;
   }
 
@@ -1801,7 +1878,7 @@ export class Together {
           <button type="button" class="mn-pg-b${p.st ? ' on' : ''}" data-op="stay"${p.st ? ' aria-pressed="true"' : ''}>Stay here</button>
         </div>
         <p class="mn-pty-k">Send it to</p><div class="mn-go">${grid('go')}</div>
-        <p class="mn-pty-k">Have it take everyone to</p><div class="mn-go">${grid('lead')}</div>
+        ${this.host ? `<p class="mn-pty-k">Have it take everyone to</p><div class="mn-go">${grid('lead')}</div>` : ''}
         <p class="mn-pty-k">Have it say</p>
         <div class="mn-pg-says">${['hey', 'let’s go', 'nice', 'wait for me'].map((t) => `<button type="button" class="mn-pg-say" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div>
         <form class="mn-pg-f" autocomplete="off"><input class="mn-pg-in" type="text" maxlength="${SAY_MAX}" placeholder="Or type a line for it" aria-label="A line for ${esc(p.name)} to say" enterkeyhint="send"><button type="submit" class="mn-pg-send" aria-label="Say it">Say</button></form>
@@ -1861,6 +1938,7 @@ export class Together {
     if (this.pollT <= 0) {
       this.pollT = 0.5;
       this.poll();
+      this.led();
       if (this.on) this.place();
       if (this.panel) this.panel.tick();
     }
