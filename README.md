@@ -1420,6 +1420,27 @@ And anything see-through and two-sided that only adds light, or is flat, is
 drawn in one pass (`forceSinglePass`): three.js otherwise draws it twice a
 frame and re-resolves its program between the two.
 
+**The page round the stage.** Measured on a real GPU with the CPU held back four
+and six times (Chrome's mobile emulation), most of a slow phone's frame outside
+Story is not the picture but the page: so the page is asked as little as
+possible while a frame is made.
+
+- The loop draws by the clock (`pacer` in `main.js`). On a 120 Hz screen it
+  lets every other frame go; a phone falling behind used to read as a slower
+  screen, stop letting frames go and draw flat out (78 a second in Story at 6×).
+- Nothing measures the page every frame for nothing: the reel's touch of light
+  reads the page's size only once it has a place to judge (`ghostStep` in
+  `story.js`), the court reads the canvas's place only when someone else is out
+  there (`others` in `court.js`). A read like that makes the browser lay the
+  page out in the middle of the frame.
+- Whether something stands over the stage (a sheet, the menu, Ask, the camera)
+  is kept, and looked up again only after a change that could alter it
+  (`covered` in `main.js`); the glass (`glass.js`) is not looked for again when
+  all that changed was a figure's digits.
+- The streak round the reel's edge is paused once the reel is hidden behind
+  another view (`#story.away`): a CSS animation that cannot be seen still has
+  its style worked out at every frame of the screen.
+
 **Loading.** With no build step the browser would find each module only after
 reading the one that imports it (four round trips deep for the stage), so
 `index.html` names them all in `modulepreload` links and they come down

@@ -524,6 +524,11 @@ function show(view) {
   ask.hide();
   if (view !== 'hub') lens.leave();
   for (const v of ['intro', 'story', 'hub', 'party', 'journey']) $('#' + v).classList.toggle('on', v === view);
+  // The streak round the reel's edge stops running once the reel has faded out behind another view (styles.css,
+  // `#story.away`), and picks up where it was when the reel is back.
+  clearTimeout(show.away);
+  if (view === 'story') $('#story').classList.remove('away');
+  else show.away = setTimeout(() => $('#story').classList.add('away'), 650);
   dunes.mood(MOODS[view]);
   sfx.scene(view);
   stageEl.classList.toggle('on', !!stage && view !== 'hub');
@@ -1035,23 +1040,54 @@ if (document.fonts && document.fonts.addEventListener) document.fonts.addEventLi
 // 240, none at 60 or 90. While the window is not the one in front (another app over it, or the page left on a second
 // screen) it draws half as often again; `stage.slack` tells the stage's governor (scene.js) that those slower frames
 // are by choice, not the device falling behind.
+//
+// A device that is falling behind misses some of the screen's frames, so the steps it sees are one screen frame, then
+// two, then one. Two things keep that from undoing the above (it did: a 120 Hz phone that could not keep up read as a
+// slower screen, stopped letting frames go, and drew 78 a second flat out where it was meant to draw 60 with room to
+// spare). The screen's own rate is read from the short steps only (a step half as long again as the estimate is a
+// missed frame, not a slower screen). And a frame is drawn by the clock, not by count: once the time its turn was
+// due has come. On a screen that is keeping up the two are the same frames exactly.
 const pacer = () => {
-  let prev = 0, gap = 1000 / 60, n = 0, each = 1;
+  let prev = 0, gap = 1000 / 60, each = 1, drawn = -1e9;
   return (now, away) => {
     const step = now - (prev || now);
     prev = now;
-    if (step > 0 && step < 50) gap += (step - gap) * 0.05;     // how often the screen asks, smoothed
+    // How often the screen asks: quickly down to a clearly shorter step, gently around the one it has.
+    if (step > 2 && step < gap * 0.8) gap += (step - gap) * 0.2;
+    else if (step >= gap * 0.8 && step < gap * 1.5) gap += (step - gap) * 0.05;
     // Screen frames to one of ours. Close to the line between two counts (a 165 Hz screen is) it keeps the one it
     // has, so the frames it draws stay evenly spaced instead of going every second one, then every third.
     const r = 1000 / 60 / gap, lo = Math.floor(r + 0.22), hi = Math.floor(r + 0.38);
     if (lo === hi) each = Math.max(1, lo);
     const every = each * (away ? 2 : 1);
-    if (++n < every) return false;
-    n = 0;
+    if (now - drawn < (every - 0.5) * gap) return false;
+    drawn = now;
     return true;
   };
 };
 const pace = pacer();
+// Whether something stands over the stage (a sheet, the dive, the open menu, Ask, the camera). The frame asks every
+// time, and asking the page itself meant going through every element on it, sixty times a second, to find that
+// nothing had changed. So the answer is kept, and looked up again only after a change that could make it another:
+// an element put in or taken out (not the digits of a figure counting up), or the class of one of those five.
+const OVER = '.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on, .camx.on';
+const OVER_NAMES = ['sheet-backdrop', 'dive', 'slash-menu', 'ask', 'camx'];
+const over = { stale: true, is: false };
+const notDigits = (list) => { for (const n of list) if (n.nodeType === 1 && !(n.localName === 'span' && n.className === 'dg')) return true; return false; };
+const overSeen = (list) => {
+  for (const m of list) {
+    if (over.stale) return;
+    if (m.type === 'childList') over.stale = notDigits(m.addedNodes) || notDigits(m.removedNodes);
+    else { const now = m.target.classList, was = m.oldValue || ''; over.stale = OVER_NAMES.some((c) => now.contains(c) || was.includes(c)); }
+  }
+};
+const overWatch = new MutationObserver(overSeen);
+overWatch.observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'], attributeOldValue: true });
+const covered = () => {
+  overSeen(overWatch.takeRecords());             // (what changed earlier in this same frame counts too)
+  if (over.stale) { over.stale = false; over.is = !!document.querySelector(OVER); }
+  return over.is;
+};
 let last = performance.now();
 let flying = '';
 function frame(now) {
@@ -1071,7 +1107,7 @@ function frame(now) {
         // The stage only listens to the pointer while it is the thing on screen (on the overview: while it is over the
         // shelf the stage is standing in, hubring.js).
         stage.inputOn = (state.view === 'hub' ? !!hubRing && hubRing.input() : true)
-          && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on, .camx.on');
+          && !covered();
         if (state.view !== 'hub' && !stage.lent) stage.update(dt);   // lent: the share sheet is stepping it
       }
       if (state.view === 'story') story.tick(dt);

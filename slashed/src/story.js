@@ -1201,8 +1201,9 @@ export class Story {
     const spot = S && !S.pending && !S.spatial && S.shot && S.shot.spot ? S.shot.spot(S) : null;
     if (spot) { g.at = S.project(spot.x, spot.y, spot.z, g.at || {}); if (g.at.behind) g.at = null; }
     // Not in reach yet (the far side of the globe, a card still on its way in, a point off the screen): wait for it, a little.
-    const W = this.root.clientWidth, H = this.root.clientHeight;
-    const inReach = !!spot && !!g.at && g.at.x > 24 && g.at.x < W - 24 && g.at.y > 60 && g.at.y < H - 60;
+    // (The page is measured only once there is a place to judge: every frame of the wait, for nothing, it made the
+    // browser lay the page out in the middle of the frame.)
+    const inReach = !!spot && !!g.at && g.at.x > 24 && g.at.y > 60 && g.at.x < this.root.clientWidth - 24 && g.at.y < this.root.clientHeight - 60;
     if (g.t === 0 && !inReach) { g.at = null; if ((g.wait += dt) > 2.6) this.ghost = null; return; }
     g.t += dt;
     if (g.t >= 1.2 || !g.at) { this.ghost = null; el.style.opacity = '0'; return; }

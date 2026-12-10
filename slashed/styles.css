@@ -828,6 +828,11 @@ html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-s
 .fx-b::after { animation: fx-x 2.4s linear -1.2s infinite reverse; }
 .fx-l::after { animation: fx-y 2.4s linear -.6s infinite reverse; }
 #story.at-index .fx-run::after, #story.held .fx-run::after { animation-play-state: paused; }
+/* Off screen they wait. The reel's view is only hidden while another has the screen, and a hidden streak still asked
+   the page to work its style out again at every frame of the screen: four of them, all through Story and the party.
+   (`away` goes on once the view has faded right out, main.js `show`, and the four stop and start as one, so the
+   lap is where it was.) */
+#story.away .fx-run::after, #story.away .fx-glow { animation-play-state: paused; }
 @keyframes fx-x { 0% { transform: translateX(-100%); } 25%, 100% { transform: translateX(270%); } }
 @keyframes fx-y { 0% { transform: translateY(-100%); } 25%, 100% { transform: translateY(340%); } }
 /* The corners breathe gold while it holds. */

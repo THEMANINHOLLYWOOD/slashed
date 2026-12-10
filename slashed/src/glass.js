@@ -134,8 +134,13 @@ function dress(root = document) {
 
 dress();
 // Views render their controls as they open: dress new ones once a frame at most.
+// A figure counting up is written again every frame (util.js `digitize`: text, and a span.dg for each digit). That
+// makes no control, and looking through the whole page six times for one, every frame a number moved, was a good
+// part of what the reel's script cost: a change that is only digits and text asks for nothing.
+const digits = (list) => { for (const n of list) if (n.nodeType === 1 && !(n.localName === 'span' && n.className === 'dg')) return false; return true; };
+const churn = (m) => digits(m.addedNodes) && digits(m.removedNodes);
 let queued = 0;
-new MutationObserver(() => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; dress(); }); })
+new MutationObserver((list) => { if (!queued && !list.every(churn)) queued = requestAnimationFrame(() => { queued = 0; dress(); }); })
   .observe(document.body, { childList: true, subtree: true });
 
 // The light on the face follows the cursor; a press swells the glass, and letting go springs it back.

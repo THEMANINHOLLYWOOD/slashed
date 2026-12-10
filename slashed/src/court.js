@@ -1363,6 +1363,7 @@ export class Court {
 
   /** Everyone else out here: their figures walk to where they said they were; a name over each. */
   others(dt, S) {
+    if (!this.them.size) return;                 // (nobody else out here: the canvas is not measured, every frame, for nobody)
     const t = this.now, box = S.renderer && S.renderer.domElement ? S.renderer.domElement.getBoundingClientRect() : { left: 0, top: 0 };
     for (const [id, A] of this.them) {
       if (this.now - A.seen > STALE || (this.T && (!this.T.person(id) || !this.T.sees(id)))) { this.drop(id); continue; }
