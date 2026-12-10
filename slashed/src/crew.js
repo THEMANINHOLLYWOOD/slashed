@@ -5,10 +5,9 @@
 //
 // Nothing here talks to the network itself: it asks the party (together.js) and draws what the party says.
 
-import { SEE, WORLD, inkCss, MAX, seedOfId } from './together.js';
+import { SEE, WORLD, inkCss } from './together.js';
 import { esc } from './util.js';
 
-const first = (n) => String(n || '').split(' ')[0];
 const ago = (t) => {
   const s = Math.max(0, (Date.now() - t) / 1000);
   if (s < 90) return 'just now';

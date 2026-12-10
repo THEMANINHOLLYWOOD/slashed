@@ -708,7 +708,6 @@ export function checkSummary(S) {
 }
 
 const label = (y, doy) => { const t = new Date(y, 0, 1 + doy); return `${MONTHS_LONG[t.getMonth()]} ${t.getDate()}`; };
-const shortDay = (s) => { const p = parseDate(s); return p && !p.bad ? `${MONTHS[p.m - 1]} ${p.d}` : null; };
 
 /** The year the reel plays, out of a summary: the shape data.js builds, `own: true`, null where only the platform knows. */
 export function yearOf(S0) {

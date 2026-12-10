@@ -10,7 +10,6 @@
 
 import * as THREE from 'three';
 import { TAU, AX, AY, lerp, clamp, smooth, damp, ease, span, dotTexture, glowMat, LIGHT_ONLY } from './kit.js';
-import { num } from './util.js';
 import * as G from './gold.js';
 const { GOLD_LIGHT, hex } = G;
 

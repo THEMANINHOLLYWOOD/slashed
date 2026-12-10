@@ -15,7 +15,7 @@
 
 import * as THREE from 'three';
 import { Post } from './post.js';
-import { CARD, cardGeometry, TAU, AX, AY, rnd, lerp, clamp, smooth, damp, ease, dotTexture, LIGHT_ONLY, roomEnv } from './kit.js';
+import { CARD, cardGeometry, TAU, AY, rnd, lerp, clamp, smooth, damp, ease, dotTexture, LIGHT_ONLY, roomEnv } from './kit.js';
 import { SHOTS } from './shots.js';
 import { GOLD, GOLD_HI, hex } from './gold.js';
 

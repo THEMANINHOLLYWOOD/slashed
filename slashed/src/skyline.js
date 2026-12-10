@@ -54,10 +54,3 @@ export function skyRun(t) {
   const f = Math.min(N - 1e-6, Math.max(0, t / DT)), k = Math.floor(f);
   return t >= S.dur ? 0 : RUN[k] + (RUN[k + 1] - RUN[k]) * (f - k);
 }
-/** …and how long into the arrival it is there (the other way round: it only ever goes forward). */
-export function skyWhen(x) {
-  let a = 0, b = N;
-  while (b - a > 1) { const m = (a + b) >> 1; if (RUN[m] <= x) a = m; else b = m; }
-  const d = RUN[a + 1] - RUN[a];
-  return (a + (d > 1e-9 ? Math.min(1, Math.max(0, (x - RUN[a]) / d)) : 0)) * DT;
-}

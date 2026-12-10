@@ -40,11 +40,6 @@ export function hourShort(h) {
 export const num = (n) => Math.round(n).toLocaleString('en-US');
 export const pct = (x, d = 0) => (x * 100).toFixed(d) + '%';
 
-export function hourLabel(h) {
-  const s = h % 12 === 0 ? 12 : h % 12;
-  return `${s} ${h < 12 ? 'AM' : 'PM'}`;
-}
-
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 

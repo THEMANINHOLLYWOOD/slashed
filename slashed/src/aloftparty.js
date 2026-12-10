@@ -37,7 +37,7 @@ const RIDE_IN = 2;              // seconds for your plane to slip into the leade
 const BIG = 1.6;                // the one plane everyone rides in is this much bigger
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
-const DUMMY = new THREE.Object3D(), Q = new THREE.Quaternion(), E = new THREE.Euler();
+const DUMMY = new THREE.Object3D(), Q = new THREE.Quaternion();
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const fwOf = (psi, th, out) => out.set(-Math.sin(psi) * Math.cos(th), Math.sin(th), -Math.cos(psi) * Math.cos(th));
 const r3 = (v) => Math.round(v * 1000) / 1000;

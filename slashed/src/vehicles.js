@@ -25,7 +25,7 @@
 
 import * as THREE from 'three';
 import { posed, strideOf, PACE } from './walker.js';
-import { HY, HZ, LEAN, ROLL, TWIST, HIP, SPREAD, KNEE, SW, OUT, ELB, WIND, NP } from './cast.js';
+import { HY, HZ, LEAN, TWIST, HIP, SPREAD, KNEE, SW, OUT, ELB, WIND } from './cast.js';
 import { RAILKIT, PAPER as C, paperTex } from './rails.js';
 import { paperKit, plane as buildPlane } from './plane.js';
 import { INKS } from './together.js';
@@ -391,7 +391,7 @@ export function ridePose(P, kind, t, q = {}) {
 }
 
 /** Its tilt (roll about its nose, pitch about its side) and heading, as one turn: what the figure is turned by too. */
-const QY = new THREE.Quaternion(), QR = new THREE.Quaternion(), QP = new THREE.Quaternion(), QI = new THREE.Quaternion();
+const QR = new THREE.Quaternion(), QP = new THREE.Quaternion();
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
 function turnOf(out, a, roll, pitch) {
   out.setFromAxisAngle(AY, a).multiply(QR.setFromAxisAngle(AX, roll)).multiply(QP.setFromAxisAngle(AZ, pitch));

@@ -21,10 +21,10 @@
 // Nothing else knows it is here (scene.js only skips its Spatial seat while `S.flying` is set).
 
 import * as THREE from 'three';
-import { TAU, AZ, clamp, lerp, damp, smooth, rnd, canvas2d, glowMat } from './kit.js';
+import { TAU, AZ, clamp, lerp, damp, smooth, rnd, glowMat } from './kit.js';
 import { SHOTS } from './shots.js';
 import { SEATS } from './scene.js';
-import { PAPER as C, paperTex, fibre } from './rails.js';
+import { PAPER as C, paperTex } from './rails.js';
 import { figure, posed } from './walker.js';
 import { LEAN, SQ, HY, HZ, HIP, SPREAD, KNEE, ANK, SW, OUT, ELB, WIND, NP } from './cast.js';
 import { makeGhosts, resetGhosts, stepGhosts, crewOnLine, CREW_SIZE } from './ghosts.js';   // ghosts: the agents flying along
@@ -167,7 +167,7 @@ function ground(K) {
   }, 1);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(34, 34);
-  const land = K.add(geo, K.std({ map: tex, roughness: 0.96 }), K.root, 0, 0, 0, false);
+  K.add(geo, K.std({ map: tex, roughness: 0.96 }), K.root, 0, 0, 0, false);
   // The folds show where the sheet turns sharply (the hill tops, the feet of the mountains), not on every facet.
   const folds = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 11), new THREE.LineBasicMaterial({ color: 0x2c3038, transparent: true, opacity: 0.55 }));
   K.root.add(folds);

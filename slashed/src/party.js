@@ -39,7 +39,7 @@
 // and title, and how many you called.
 
 import { friends, TYPES } from './data.js';
-import { usd, usdShort, num, esc, digitize, setDigits, ease } from './util.js';
+import { usd, usdShort, num, esc, setDigits, ease } from './util.js';
 import { crowd, persona, line } from './crowd.js';
 import { Fx } from './partyfx.js';
 import { TYPE_MARK, markSvg } from './marks.js';
@@ -1527,7 +1527,7 @@ export class Party {
   /** When each of the others locks in this round, and on whom. (In a replay: when everyone did, you included.) */
   planFor(i) {
     const P = this.players, R = ROUNDS[i];
-    const vals = P.map((p) => p[R.key] || 0), win = most(P, R.key);
+    const win = most(P, R.key);
     if (this.replay) {
       const kept = (this.replay.votes || [])[i];
       return P.map((p, j) => {
@@ -2001,7 +2001,7 @@ export class Party {
   /** The numbers are in: name the winner, send every vote to the card it was for, and hand out the points. */
   verdict() {
     const R = ROUNDS[this.i], P = this.players;
-    const vals = P.map((p) => p[R.key] || 0), win = most(P, R.key);
+    const win = most(P, R.key);
     this.clock = { stage: 'verdict', t: 0 };
     this.el.labels.querySelectorAll('.pl').forEach((b, j) => b.classList.toggle('won', j === win));
     const led = this.leader();

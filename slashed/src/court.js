@@ -1604,6 +1604,4 @@ export class Court {
   }
 }
 
-/** A short line about your power, for the stop's chip. */
-export const powerName = (kind) => (POWER[kind] ? POWER[kind].name : '');
 export { POWER, PERK, TYPES };

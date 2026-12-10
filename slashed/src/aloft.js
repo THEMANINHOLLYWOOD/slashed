@@ -548,7 +548,7 @@ export class Aloft {
 
   /** The plane: on its loop by itself, in a hand while there is one, away out of the frame once Spatial is left. */
   fly(S, dt) {
-    const F = this.F, L = this.L, I = this.I, A = this.A;
+    const F = this.F, L = this.L, I = this.I;
     F.t += dt;
     const demo = this.live && !this.paused && this.demoX ? this.demoX : 0;   // (the first-time walkthrough's finger)
     const ix = clamp(I.x + demo + (this.keys.has('d') ? 1 : 0) - (this.keys.has('a') ? 1 : 0), -1, 1);
@@ -1329,7 +1329,7 @@ export class Aloft {
 
   popStep(S, dt) {
     if (!this.pops.length) { if (this.lock.classList.contains('on')) this.lock.classList.remove('on'); return; }
-    const F = this.F, PK = this.PK;
+    const F = this.F;
     let shown = null;
     for (const T of [...this.pops]) {
       T.t += dt;

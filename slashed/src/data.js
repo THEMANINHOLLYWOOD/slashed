@@ -586,14 +586,6 @@ export function friends(Y) {
   ];
 }
 
-/** What a business shows of itself in a party: the same fields as `friends()`. */
-export function asPlayer(Y) {
-  return {
-    id: 'you', you: true, name: account.business, type: Y.type, spend: Y.spend, cards: Y.cards,
-    miles: Y.countries.length ? Y.countries[0].miles : 0, hours: Y.hoursIn, returned: Y.returned,
-  };
-}
-
 const cache = new Map();
 export function getYear(year) {
   if (!PROFILE[year]) return null;

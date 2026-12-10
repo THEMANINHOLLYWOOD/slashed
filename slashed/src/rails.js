@@ -312,7 +312,6 @@ const slung = (x0, x1, y, sag, thick, pennant = 0, n = 12) => {
   }
   return poly([...top, ...low]);
 };
-const dart = () => poly([[0.34, 0], [-0.3, 0.17], [-0.19, 0.03], [-0.3, -0.11]]);
 
 /** Punch holes in a wall; returns the wall. */
 const punch = (shape, holes) => { shape.holes.push(...holes); return shape; };
@@ -2820,7 +2819,7 @@ function roamFrame(st, i, tall, th0) {
 // they meet is nowhere near a stop. (The ride cannot be taken on elsewhere before it is over: journey.js `go`.)
 const SKY_IN = 2.6, SKY_OUT = 3.2;
 const smoother = (x) => x * x * x * (x * (x * 6 - 15) + 10);
-const SKP = new THREE.Vector3(), SKD = new THREE.Vector3();
+const SKP = new THREE.Vector3();
 /** A lamp for something out in the air at `p`: the stops' own, stood `q` times as far off to light `q` times as much. */
 const lampAt = (p, q = 1) => ({ from: [p[0] - 6.5 * q, p[1] + 15 * q, p[2] + 9.5 * q], at: [p[0] + 0.6, p[1] - 0.35, p[2] - 1.2], angle: 25, power: 300 * q * q, haze: 0.5 });
 /** A point followed on a spring that is sent ahead along how the point is going, so it trails it only a little. */

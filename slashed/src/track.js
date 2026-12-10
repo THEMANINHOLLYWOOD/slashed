@@ -125,7 +125,6 @@ const KINDS = {
     scales: ['week', 'month', 'quarter'], values: (Y, scale) => over(Y.daily, spans(Y, scale), 'mean'), cap: (p) => `on an average day ${p.at}`,
   },
 };
-export const SERIES_IDS = [...Object.keys(KINDS), 'country'];
 
 /** The nearest of `has` to `want` (a figure kept by the month, asked for by the day, comes by the month). */
 const nearest = (has, want) => {

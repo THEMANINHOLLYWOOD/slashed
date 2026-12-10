@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { CARD, TAU, AX, AY, AZ, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, glowMat } from './kit.js';
 import { allocate, MONTHS, MONTHS_LONG } from './data.js';
-import { usdShort, hourShort, pct, turnOnce, turnStep } from './util.js';
+import { turnOnce, turnStep } from './util.js';
 import { pack } from './pack.js';
 import { globe } from './globe.js';
 import { type } from './types.js';

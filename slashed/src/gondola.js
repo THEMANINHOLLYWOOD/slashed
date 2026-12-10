@@ -43,8 +43,8 @@
 import * as THREE from 'three';
 import { TAU, clamp, lerp, smooth, damp } from './kit.js';
 import { mergeParts } from './bake.js';
-import { SEATS, MAX, SPACE, cabins, seating, pickSlot, convoy, cabinAt, seat, ROOM, inRoom, soft, angleAt, chuteAt } from './ropeseats.js';
-import { SQ, HY, HZ, HIP, SPREAD, KNEE, SW, OUT, ELB, LEAN, WIND, NP } from './cast.js';
+import { SEATS, MAX, cabins, seating, pickSlot, convoy, cabinAt, seat, ROOM, inRoom, soft, angleAt, chuteAt } from './ropeseats.js';
+import { SQ, HZ, HIP, SPREAD, KNEE, SW, OUT, ELB, LEAN, WIND, NP } from './cast.js';
 import { GOLD, GOLD_RGB, hex } from './gold.js';
 
 export const FRONT = 3.4;       // the rope runs this far out from the line at each stop
@@ -471,7 +471,7 @@ export function gondola(K, st, path, rel, opts = {}) {
   const O = { p: [0, 0, 0], t: [1, 0, 0] };
   const Q = new THREE.Quaternion(), E = new THREE.Euler(), SC = new THREE.Vector3(), PV = new THREE.Vector3(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4();
   const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), INV = new THREE.Matrix4();
-  const UPY = new THREE.Vector3(0, 1, 0), ZX = new THREE.Vector3(0, 0, 1), XA = new THREE.Vector3(1, 0, 0);
+  const UPY = new THREE.Vector3(0, 1, 0), XA = new THREE.Vector3(1, 0, 0);
   const QW = new THREE.Quaternion(), QJ = new THREE.Quaternion(), QB = new THREE.Quaternion(), MJ = new THREE.Matrix4(), PT = [0, 0, 0];
   const P2 = {};
 

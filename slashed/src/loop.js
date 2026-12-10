@@ -209,7 +209,7 @@ export class Loop {
   }
 
   draw(time) {
-    const { T, w: W, h: H } = LOOP;
+    const { T } = LOOP;
     const t = ((time % T) + T) % T;
     const m = this.at(t);
     const g = this.g, s = this.s;

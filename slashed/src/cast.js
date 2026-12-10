@@ -283,7 +283,7 @@ export const CAST = {
     look: { coat: 'cobalt', face: 'sky', leg: 'coal' },
     walk: { pace: 1, stride: 1, bounce: 0.95, swing: 0.9, twist: 1.1, lean: 0 },
     build(k, F) {
-      const { C, add, joint, mat } = k, X = {};
+      const { C, add, mat } = k, X = {};
       const coal = mat(C.coal), foil = F.M.foil;
       // Headphones: a band over, a cup each side.
       const band = add(new THREE.TorusGeometry(0.051, 0.0045, 4, 14, Math.PI), coal, F.head, 0, 0.045, 0, false);

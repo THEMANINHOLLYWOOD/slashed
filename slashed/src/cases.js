@@ -488,4 +488,3 @@ export function caseAt(S) {
 }
 
 // The card's own size, for anyone laying type out against a case.
-export const CASE = { w: CW, h: CH, card: CARD.h * CARD_S };

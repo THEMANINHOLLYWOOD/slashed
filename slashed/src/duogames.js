@@ -50,7 +50,6 @@ const G = { hoops: 16, dunk: 18, plane: 20, count: 22 };          // seconds, at
 const SDT = { hoops: 5, dunk: 5, plane: 7.5, count: 5 };         // a go in sudden death, at most
 const SD_MAX = 3;
 const SILVER = '#d3d8e0', HI = '#ffffff', INK = '#ece6da', DIM = 'rgba(236, 230, 218, .42)';
-const MINE = [236, 230, 218];
 // Everyone's colour, the six a party gives out (party.js INKS).
 const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96]];
 // Others' spots on the floor, in turn: hoops (yours is at 2.6), the dunk tank (yours at 5.0, your tank bottom left).

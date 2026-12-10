@@ -76,7 +76,6 @@ export const thumbUrl = (id) => v(`${WEAR_DIR}thumb/hat-${id}.webp`);
 /** A paint or a sticker's two pictures. `slot`: 'paint' or 'stick'. */
 export const decalUrl = (slot, id) => ({ map: v(`${WEAR_DIR}${slot}-${id}.png`), normal: v(`${WEAR_DIR}${slot}-${id}-n.png`) });
 
-export const NO_WEAR = Object.freeze({ h: '', p: '', s: '' });
 
 /** A choice as it may be kept, sent or drawn: only ids on the list, anything else none. Never throws. */
 export function cleanWear(o) {

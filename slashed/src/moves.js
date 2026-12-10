@@ -16,8 +16,6 @@ for (const [name, M] of Object.entries(MOVES)) {
   const add = new Set(M.add || []);
   CLIP[name] = { name, len: M.len, n: M.n, loop: !!M.loop, at: M.at ?? -1, ch: Object.entries(M.ch).map(([k, v]) => ({ j: AT[k], v: Float32Array.from(v), add: add.has(k) })) };
 }
-export const MOVE_NAMES = Object.keys(CLIP);
-export const moveLen = (name) => (CLIP[name] ? CLIP[name].len : 0);
 export const moveAt = (name) => (CLIP[name] ? CLIP[name].at : -1);
 
 const smooth = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));

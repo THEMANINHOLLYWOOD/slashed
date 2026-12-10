@@ -129,7 +129,7 @@ export function shelfData(Y, games = []) {
       })),
       // Held out (hub.js inspect): what it says while the card is in the hand, face up and turned over.
       held: order.map((id) => {
-        const no = TYPE_IDS.indexOf(id) + 1, score = Math.round((Y.scores[id] || 0) * 100);
+        const score = Math.round((Y.scores[id] || 0) * 100);
         return {
           k: id === own ? 'Your type' : TYPE_TAG[id],
           line: typeLine(Y, id),
