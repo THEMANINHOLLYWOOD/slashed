@@ -371,6 +371,13 @@ body.no-3d .shelf { display: none; }
   .sheet { margin-bottom: 24px; }
   .hero, .stage-art { aspect-ratio: 1 / .95; }
   body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .7; }
+  /* Narrower than the screen, the hero's dunes are feathered out at all four sides as well, so they meet the page's
+     own dunes without the edge of a box showing. */
+  .hero-art {
+    -webkit-mask-image: radial-gradient(74% 62% at 36% 52%, #000 18%, transparent 100%), linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent), linear-gradient(180deg, transparent, #000 14%, #000 86%, transparent);
+    mask-image: radial-gradient(74% 62% at 36% 52%, #000 18%, transparent 100%), linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent), linear-gradient(180deg, transparent, #000 14%, #000 86%, transparent);
+    -webkit-mask-composite: source-in, source-in; mask-composite: intersect;
+  }
 }
 /* A wide screen gets a wide page: the same pieces, set out across it instead of down it. */
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
@@ -380,9 +387,19 @@ body.no-3d .shelf { display: none; }
   .months { gap: 34px; -webkit-mask-image: none; mask-image: none; }
   .stage { margin-top: 40px; }
   .hero, .stage-art, body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .4; }
-  .hero h2 { font-size: clamp(120px, 11.5vw, 172px); }
-  .ring-art { position: absolute; top: -40px; bottom: -40px; right: -10px; width: 42%; }
-  .hero-art { inset: -70px calc(var(--pad) * -1) -70px; -webkit-mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%); mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%); }
+  /* The words take the left half and the wreath the right, and they never meet: the title is sized to the hero's
+     own width (its longest line is about 4.8 of its height wide, so at 11 % of the width it ends near 53 %), and
+     the wreath stands in the last 44 %, pulled a little past the hero's edge into the margin. */
+  .hero { container-type: inline-size; }
+  .hero h2 { font-size: clamp(88px, 11cqi, 172px); }
+  body.no-3d .hero h2 { font-size: clamp(120px, 15cqi, 172px); }
+  .ring-art { position: absolute; top: -40px; bottom: -40px; right: -4%; width: 44%; }
+  .hero-art {
+    inset: -70px calc(var(--pad) * -1) -70px;
+    -webkit-mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent);
+    mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent);
+    -webkit-mask-composite: source-in, source-in; mask-composite: intersect;
+  }
   /* An open month: its figure across the top, its days and where the money went side by side under it. */
   .stage .mo { --mo-top: 96px; }
   .mo { display: grid; grid-template-columns: 1.3fr 1fr; column-gap: 32px; align-items: start; }
