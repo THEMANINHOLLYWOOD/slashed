@@ -38,9 +38,11 @@
 // who is here (each in their ink, with where they are; a tap goes to them, ✕ sends a bot away), the worlds to go to
 // together, and a row of small words (Say something, Invite, …). A `sync` one acts inside the tap itself, so a phone's
 // keyboard or share sheet may come up for it. While a party is on, the slash wears a thin ring in your ink (`party`).
+// `party.wear` is what your card wears there: wearmenu.js draws that block and takes its taps (`data-k="w"`).
 
 import { esc } from './util.js';
 import { ic } from './icons.js';
+import { wearHtml, wearPick } from './wearmenu.js';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -112,7 +114,7 @@ export class Menu {
       const b = e.target.closest('[data-k]');
       if (!b || !this.model || this.picking || this.pane) return;
       const k = b.dataset.k, i = Number(k.slice(1)), m = this.model;
-      if ('qgbxi'.includes(k[0])) return this.partyPick(b, k[0], i);
+      if ('qgbxiw'.includes(k[0])) return this.partyPick(b, k[0], i);
       if (k[0] === 'o' || k[0] === 'n') return this.peoplePick(b, k);
       // The ways to look are one quiet line until it is asked for: then the choices unfold in place, and the menu stays.
       if (k[0] === 't') {
@@ -162,6 +164,7 @@ export class Menu {
   partyPick(b, kind, i) {
     const P = this.model && this.model.party;
     if (!P) return;
+    if (kind === 'w') return wearPick(b, P.wear);                     // (what your card wears: in place, wearmenu.js)
     const it = kind === 'q' ? P.people[i] : kind === 'x' ? P.people[i] : kind === 'g' ? P.go.items[i] : kind === 'i' ? P.inks && P.inks.items[i] : P.acts[i];
     if (!it) return;
     if (kind === 'i') { it.fn(); setTimeout(() => this.refresh(), 60); return; }     // (your slash's colour: in place)
@@ -506,7 +509,7 @@ export class Menu {
     const inks = I ? `<p class="mn-pty-k">${esc(I.kicker)}</p><div class="mn-inks">${I.items.map((c, i) => `<button class="mn-ink${c.on ? ' on' : ''}" data-k="i${i}" style="--c:${c.ink}" aria-label="Colour ${i + 1}"${c.on ? ' aria-pressed="true"' : ''}><i></i></button>`).join('')}</div>` : '';
     return `<section class="mn-pty${still ? ' still' : ''}" aria-label="Party">
       <p class="eyebrow mn-pty-h"><span>${esc(P.kicker)}</span>${P.note ? `<span class="mn-pty-note">${esc(P.note)}</span>` : ''}</p>
-      <ol class="mn-ppl">${ppl}</ol>${go}${inks}
+      <ol class="mn-ppl">${ppl}</ol>${go}${inks}${wearHtml(P.wear)}
       ${acts ? `<div class="mn-pty-acts">${acts}</div>` : ''}
     </section>`;
   }

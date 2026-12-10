@@ -46,6 +46,7 @@ import { TYPE_MARK, markSvg } from './marks.js';
 import { Room, roomLink } from './room.js';
 import { ic } from './icons.js';
 import { coach } from './coach.js';
+import { cleanWear, dealWear, myWear } from './wearlist.js';
 
 // `move` is how the cards answer on stage (shot `podium` in shots.js).
 // `tease` is the host's aside under the question.
@@ -590,9 +591,37 @@ export class Party {
     const n = this.players.length;
     // Someone came or went while the row stands in the lobby: it changes in place (a newcomer drops in) instead of the
     // whole row going dark and rising again.
-    if (S.shotName === 'podium' && !S.pending && S.state.n !== n && parked && S.shot.seat) S.shot.seat(S, n);
-    if (S.shotName !== 'podium' || S.pending || S.state.n !== n) S.go('podium', { count: n, parked, room });
-    else { S.shot.show(S, null); S.shot.park(S, parked, room); }
+    const seats = this.seats();
+    if (S.shotName === 'podium' && !S.pending && S.state.n !== n && parked && S.shot.seat) S.shot.seat(S, n, seats);
+    if (S.shotName !== 'podium' || S.pending || S.state.n !== n) S.go('podium', { count: n, parked, room, seats });
+    else { S.shot.show(S, null); S.shot.park(S, parked, room); if (S.shot.dress) S.shot.dress(S, seats); }
+  }
+
+  /**
+   * What each card in the row wears and the ink it wears it in, left to right (a seat: wearlist.js). In a party a look
+   * is the party's word for that person, the same on every device; yours is this device's own choice, so a pick shows
+   * here before the party has heard of it. Outside a party, and in a game watched again, the others wear what the room
+   * said of them, or the look their id deals.
+   */
+  seats() {
+    const T = this.tgOn() ? this.T : null, mine = myWear((me() || {}).seed);
+    return (this.players || []).map((p, j) => {
+      const q = T && T.person(String(p.id));
+      return { id: p.id, wear: p.you ? mine : (q && q.wear) || p.wear || dealWear(p.id), ink: this.ink(j) || [242, 246, 255] };
+    });
+  }
+
+  /**
+   * Someone's look or ink changed while the row stands: the row is told (shots.js `dress`). A row still on its way up
+   * takes the new seats with it. (While the row and the table disagree about how many there are, someone is being
+   * seated: `setStage` is about to say it all.)
+   */
+  dress() {
+    const S = this.stage, G = S && S.pending;
+    if (!S || !this.players) return;
+    const seats = this.seats();
+    if (G) { if (G.name === 'podium' && G.params && G.params.seats && G.params.count === seats.length) G.params.seats = seats; return; }
+    if (S.shotName === 'podium' && S.shot.dress && S.state.n === seats.length) S.shot.dress(S, seats);
   }
 
   /**
@@ -703,13 +732,15 @@ export class Party {
   ix(id) { return this.players ? this.players.findIndex((p) => p.id === id) : -1; }
 
   pack(p) {
-    return { id: p.id, name: p.name, type: p.type, bot: !!p.bot, badges: (p.badges || []).filter((b) => b[0] !== 'type'), ...Object.fromEntries(KEYS.map((k) => [k, Math.round(p[k] || 0)])) };
+    const wear = p.you ? myWear((me() || {}).seed) : p.wear || dealWear(p.id);          // (what their card wears: wearlist.js)
+    return { id: p.id, name: p.name, type: p.type, bot: !!p.bot, wear, badges: (p.badges || []).filter((b) => b[0] !== 'type'), ...Object.fromEntries(KEYS.map((k) => [k, Math.round(p[k] || 0)])) };
   }
 
   unpack(o) {
     if (!o || typeof o !== 'object' || !o.id) return null;
     const type = TYPES[o.type] ? o.type : 'operator';
     const p = { id: String(o.id).slice(0, 48), name: tidy(o.name) || 'Guest', type, bot: !!o.bot, badges: cleanBadges(o.badges, type) };
+    p.wear = o.wear && typeof o.wear === 'object' ? cleanWear(o.wear) : dealWear(p.id);
     KEYS.forEach((k) => { p[k] = Math.max(0, Number(o[k]) || 0); });
     return p;
   }
@@ -805,6 +836,7 @@ export class Party {
   /** The party changed: whoever runs the table now, who has left it, the bots at it. */
   tgChange() {
     if (!this.active || this.replay || !this.players || this.phase === 'name') return;
+    this.dress();                                              // (someone's look or ink may be what changed)
     const T = this.T, N = this.net;
     if (!T.on) {
       // Out of the party: the table is this device's own again (its bots, no room until Invite).
@@ -972,8 +1004,9 @@ export class Party {
     this.ended = null;
     const others = list.filter((p) => p.id !== you.id).map((p) => ({ ...p, remote: !p.bot }));
     if (this.phase === 'round' && !quiet) {                    // mid-game only names change; the seats stay as they are
-      others.forEach((o) => { const q = this.players.find((p) => p.id === o.id); if (q) q.name = o.name; });
+      others.forEach((o) => { const q = this.players.find((p) => p.id === o.id); if (q) { q.name = o.name; q.wear = o.wear; } });
       this.drawStrip(true);
+      this.dress();
       return;
     }
     this.players = [you, ...others].slice(0, 6);
@@ -1638,7 +1671,7 @@ export class Party {
   ink(j) {
     const P = this.players, p = P && P[j];
     if (!p) return null;
-    if (this.tgOn()) { const q = this.T.person(String(p.id)); if (q) return INKS[q.ink] || null; }
+    if (this.tgOn()) { const c = this.T.inkOf(String(p.id)); if (c) return c; }   // (the party's own ten: the list here stops at six)
     const sig = P.map((q) => q.id).join('|');
     if (sig !== this.inksFor) { this.inksFor = sig; this.inkBy = inkMap(P); }
     return INKS[this.inkBy.get(String(p.id))] || null;

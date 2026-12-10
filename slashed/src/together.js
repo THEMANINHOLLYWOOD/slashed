@@ -20,8 +20,9 @@
 //   comes up only to talk (Enter on a computer; Say something in the menu on a phone) and goes once sent.
 //
 // PROTOCOL (every message is { t, … }; the host stamps `from` on what it passes on; everything received is cleaned)
-//   guest → host  hello { player: { id, name, yr }, w, at }   the first message (room.js); yr: the made-up year
-//                 me    { w, at, name }        where I am now (world, and stop / chapter index), my name
+//   guest → host  hello { player: { id, name, yr, wear }, w, at }   the first message (room.js); yr: the made-up year
+//                 me    { w, at, name, ink, wear }   where I am now (world, and stop / chapter index), my name, my ink,
+//                                              what my card wears ({ h, p, s }: wearlist.js)
 //                 say   { text, as }           a line; `as`: one of the bots in my world speaking (its world only)
 //                 emo   { e, as }              a reaction (one of a fixed few)
 //                 w     { w, m, to }           a world's own message, to everyone in world w (or one person, `to`)
@@ -38,11 +39,12 @@
 //   guest → host  grp   { op: make|join|leave, g }   a group within the party (a sub-party); `g` on each person
 //                 lg    { text }               a line for the log
 //                 fr    { to, k }              a friend request to someone, or the answer
-//   state s       { v, name, host, lead, people: [{ id, name, ink, w, at, bot, yr, n }], trip, tour }
+//   state s       { v, name, host, lead, people: [{ id, name, ink, wear, w, at, bot, yr, n }], trip, tour }
 //                 trip { id, by, to, tour }    tour { id, leg, ph: move|play|done, pts: { id: n }, seed, got, in }
 //   Positions go as world messages ({ t: 'at', … }) only to the people in the same world, 5–8 a second.
-//   What goes to other people: a name, an ink, which world, where in it (an index), positions, what they say, and the
-//   made-up year (totals and a type). Never merchants, vendors, wire amounts or anyone's own Story stops.
+//   What goes to other people: a name, an ink, what their card wears (a hat, a paint and a sticker, each by its id
+//   on the list), which world, where in it (an index), positions, what they say, and the made-up year (totals and a
+//   type). Never merchants, vendors, wire amounts or anyone's own Story stops.
 //
 // OLD LINKS. ?room=X (party/), ?view=story&room=X (ride/) and ?sky=X all join the same kind of party; an old ride or
 // sky link knocks on its old name first (slashed-ride-X, slashed-sky-X), and a host that once gave those out answers on
@@ -58,6 +60,7 @@ import { TYPES } from './data.js';
 import { esc, num } from './util.js';
 import { Fx } from './partyfx.js';
 import { ic } from './icons.js';
+import { cleanWear, sameWear, dealWear, myWear, keepWear } from './wearlist.js';
 
 export const PREFIX = 'slashed-party-';
 const OLD = { ride: { prefix: 'slashed-ride-', keep: 'slashed.ride' }, sky: { prefix: 'slashed-sky-', keep: 'slashed.sky' } };
@@ -120,7 +123,8 @@ function cleanPerson(o) {
   const id = okId(o.id);
   if (!id) return null;
   // (a bot: who it follows, `f`, and whether it has been told to stay where it is, `st`)
-  return { id, name: tidy(o.name) || 'Guest', ink: int(o.ink, 0, INKS.length - 1), w: okW(o.w), at: cleanAt(o.at), bot: !!o.bot, yr: cleanYr(o.yr), n: int(o.n, 0, 1e6), g: okId(o.g) || '', ...(o.bot ? { f: okId(o.f) || '', st: !!o.st } : {}) };
+  // (what their card wears: only ids on the list; someone who says nothing wears the look dealt from their id)
+  return { id, name: tidy(o.name) || 'Guest', ink: int(o.ink, 0, INKS.length - 1), wear: o.wear && typeof o.wear === 'object' ? cleanWear(o.wear) : dealWear(id), w: okW(o.w), at: cleanAt(o.at), bot: !!o.bot, yr: cleanYr(o.yr), n: int(o.n, 0, 1e6), g: okId(o.g) || '', ...(o.bot ? { f: okId(o.f) || '', st: !!o.st } : {}) };
 }
 function cleanState(s) {
   if (!s || typeof s !== 'object') return null;
@@ -330,7 +334,7 @@ export class Together {
   /** Who this device is in the party. */
   mine(w = this.w) {
     const Y = this.cb.year(), k = myInk();
-    return { id: this.id, name: tidy(myName()) || 'Guest', yr: cleanYr(spoof(Y, `me:${seed()}`)), w: okW(w), at: this.at >= 0 ? { i: this.at } : null, ...(k >= 0 ? { ink: k } : {}) };
+    return { id: this.id, name: tidy(myName()) || 'Guest', yr: cleanYr(spoof(Y, `me:${seed()}`)), wear: myWear(seed()), w: okW(w), at: this.at >= 0 ? { i: this.at } : null, ...(k >= 0 ? { ink: k } : {}) };
   }
 
   /** Your slash's colour, chosen in the menu: kept on this device, and worn in every party from now on. */
@@ -340,6 +344,20 @@ export class Together {
     if (!this.on || !this.s) return;
     if (this.host) { const me = this.person(this.id); if (me) { me.ink = k; this.dirty(); } }
     else if (this.room) this.room.send({ t: 'me', w: this.w, at: this.at >= 0 ? { i: this.at } : null, ink: k });
+  }
+
+  /**
+   * What your card wears, chosen in the menu ({ h, p, s }: wearlist.js): kept on this device, and worn in every party
+   * from now on. It shows here at once, before the party has heard of it (the worlds are told now: the table's row).
+   */
+  setWear(w) {
+    w = keepWear(w);
+    if (!this.on || !this.s) return w;
+    const me = this.person(this.id);
+    if (me) me.wear = w;
+    if (this.host) this.dirty();
+    else { if (this.room) this.room.send({ t: 'me', w: this.w, at: this.at >= 0 ? { i: this.at } : null, wear: w }); this.changed(); }
+    return w;
   }
 
   begin() {
@@ -464,6 +482,8 @@ export class Together {
 
   humans() { return this.s ? this.s.people.filter((p) => !p.bot) : []; }
   person(id) { return this.s ? this.s.people.find((p) => p.id === id) || null : null; }
+  /** Someone's ink as [r, g, b], from the party's own ten (the table's older list stops at six); null: not in the party. */
+  inkOf(id) { const p = this.person(id); return p ? INKS[p.ink] || null : null; }
   freeInk() { const used = new Set(this.s.people.map((p) => p.ink)); for (let k = 0; k < INKS.length; k++) if (!used.has(k)) return k; return this.s.people.length % INKS.length; }
 
   /** Host: the state has changed. Everyone hears it, at most once per 80 ms. */
@@ -481,7 +501,7 @@ export class Together {
     if (!P) return;
     let p = this.person(id);
     if (!p && this.humans().length >= MAX) { this.room.to(id, { t: 'full' }); return; }
-    if (p) Object.assign(p, { name: P.name, yr: P.yr, w: P.w, at: P.at });
+    if (p) Object.assign(p, { name: P.name, yr: P.yr, wear: P.wear, w: P.w, at: P.at });
     else {
       // A real person: the bots make room.
       this.s.people = this.s.people.filter((q) => !q.bot);
@@ -516,8 +536,9 @@ export class Together {
     switch (m.t) {
       case 'me': {
         const w = okW(m.w), at = cleanAt(m.at), name = m.name != null ? tidy(m.name) : p.name, ink = m.ink != null ? int(m.ink, 0, INKS.length - 1) : p.ink;
-        if (w === p.w && (at ? at.i : -1) === (p.at ? p.at.i : -1) && name === p.name && ink === p.ink) return;
-        p.w = w; p.at = at; p.ink = ink; if (name) p.name = name;
+        const wear = m.wear && typeof m.wear === 'object' ? cleanWear(m.wear) : p.wear;
+        if (w === p.w && (at ? at.i : -1) === (p.at ? p.at.i : -1) && name === p.name && ink === p.ink && sameWear(wear, p.wear)) return;
+        p.w = w; p.at = at; p.ink = ink; p.wear = wear; if (name) p.name = name;
         this.follow();
         this.dirty();
         return;
@@ -698,7 +719,7 @@ export class Together {
     // An open menu shows the party as it is now.
     const M = this.cb.menu;
     if (M && M.open) {
-      const U = S.tour, sig = `${this.w}|${S.lead}|${S.people.map((p) => `${p.id}:${p.name}:${p.w}:${p.at ? p.at.i : -1}:${p.f || ''}:${p.st ? 1 : 0}:${U ? U.pts[p.id] : ''}`).join(',')}|${U ? `${U.leg}${U.ph}` : ''}`;
+      const U = S.tour, sig = `${this.w}|${S.lead}|${S.people.map((p) => `${p.id}:${p.name}:${p.ink}:${p.w}:${p.at ? p.at.i : -1}:${p.f || ''}:${p.st ? 1 : 0}:${U ? U.pts[p.id] : ''}`).join(',')}|${U ? `${U.leg}${U.ph}` : ''}`;
       if (sig !== this.menuSig) { this.menuSig = sig; M.refresh(); }
     }
     // A world's party code comes when someone is in it with you.
@@ -784,7 +805,7 @@ export class Together {
     const c = (cid && !ids.has(cid) && crowd.people.find((x) => x.id === cid)) || crowd.online().find((x) => !x.busy && !ids.has(x.id)) || crowd.people.find((x) => !ids.has(x.id));
     if (!c) return false;
     const who = this.person(by) || this.person(S.lead);
-    S.people.push({ id: c.id, name: tidy(c.name), ink: this.freeInk(), w: (who && who.w) || '', at: who && who.at ? { ...who.at } : null, bot: true, f: who ? who.id : '', st: false, yr: cleanYr(spoof(this.cb.year(), c.id)), n: this.seq++ });
+    S.people.push({ id: c.id, name: tidy(c.name), ink: this.freeInk(), wear: dealWear(c.id), w: (who && who.w) || '', at: who && who.at ? { ...who.at } : null, bot: true, f: who ? who.id : '', st: false, yr: cleanYr(spoof(this.cb.year(), c.id)), n: this.seq++ });
     if (S.tour) S.tour.pts[c.id] = S.tour.pts[c.id] || 0;
     if (!quiet) this.dirty();
     return true;
@@ -1594,7 +1615,9 @@ export class Together {
     if (n > 0 && this.w !== 'ride') acts.push({ label: 'Everyone to Story', fn: () => this.together('ride') });
     const mine = this.person(me), inks = { kicker: 'Your slash', items: INKS.map((c, k) => ({ ink: c.join(','), on: !!mine && mine.ink === k, fn: () => this.setInk(k) })) };
     const note = U ? (U.ph === 'done' ? 'Tour over' : `Tour ${U.leg + 1}/${LEGS.length} · ${LEGS[U.leg].name}`) : `${n + 1} here`;
-    return { kicker: 'Party', note, people, acts, inks };
+    // What your card wears (wearmenu.js draws it): this device's own choice, in your ink, and what a pick does.
+    const wear = { kicker: 'Your card', ink: inkCss(mine ? mine.ink : 0), wear: myWear(seed()), set: (w) => this.setWear(w) };
+    return { kicker: 'Party', note, people, acts, inks, wear };
   }
 
   whereOf(p) {
