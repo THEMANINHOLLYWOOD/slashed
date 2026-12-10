@@ -38,7 +38,8 @@ const AFTER = 3.6;            // …and after it has been read the page holds at
 const HURRY = 2.2;            // pressing on again while it rolls only hurries it, this much at most
 const NOLOOK = { az: 0, el: [0, 0], zoom: [0, 0] };
 const FINE = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
-const HINT = 'Tap what glints · Drag to look around';
+// (On a phone the pages turn themselves, or with a flick up: nothing else on the screen says so, so the first hint does.)
+const HINT = FINE ? 'Tap what glints · Drag to look around' : 'Flick up for the next page · Tap what glints';
 // Out of the train it is the paper figure that walks (walker.js); driving, the throttle is a hand held down.
 // (Nothing on the screen jumps or gets back in: on a phone a tap on the figure jumps (walker.js, `tap`), and the way
 // back in is the slash's, with the way out.)
@@ -1690,7 +1691,7 @@ export class Journey {
     }
     this.gondolaUI(S, dt);
     // Once, at the first stop, as the lens goes in: that the picture can be taken hold of.
-    if (!this.hinted && this.at === 0 && !this.move && (this.inside || (S && S.reduced && this.stay > 1.4))) { this.hinted = true; this.hintT = 4.5; this.root.classList.add('hint'); }
+    if (!this.hinted && this.at === 0 && !this.move && (this.inside || (S && S.reduced && this.stay > 1.4))) { this.hinted = true; this.hintT = FINE ? 4.5 : 7; this.root.classList.add('hint'); }
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0 || this.move) { this.hintT = 0; this.root.classList.remove('hint'); } }
 
     // Getting out is offered wherever the train stands and its words are up, and taken back when it moves.
