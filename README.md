@@ -1120,6 +1120,21 @@ second loop that goes out and comes back, its last frames dissolved into its
 first, with the score (`film.js`). The result: Share (the phone's own sheet:
 Instagram, X, Messages) or Save.
 
+Along the foot, shots that frame themselves in one tap: Free, Top down, Hero,
+Orbit, Push in, Crane, Dutch, Vertigo and Macro. Each sets a lens and, for a
+video, a move. Under them the lens, each a dial on a tape: focal length
+(14–200 mm), aperture (f/1.2–16: how thin the focus is), ISO (100–6400:
+brightness and grain) and a look (Natural, Gold, Noir, Frost, Bleach, Ember).
+A tap on the world focuses there; AF puts it back on the subject. The kept
+picture is drawn as the whole screen and cut to the frame, so it is exactly
+what was framed.
+
+Every photo and loop also goes into the album on the overview (`src/album.js`,
+`album.css`), kept in IndexedDB. In a party, each one is sent to everyone in
+it (a 720-wide photo, or a small silent 288×512 copy of a loop made from the
+same frames), in pieces over the reel's channel, and theirs arrive the same
+way, with their names.
+
 Each shot gets its own link: its preview (1200×630 JPEG) is POSTed to
 `/api/snap` (`api/snap.py`), kept in the Vercel project's Blob store under
 `snaps/`, and `/s/<id>` is a page whose link preview is that picture. It

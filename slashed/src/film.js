@@ -18,10 +18,10 @@ const CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42002a', 'avc1.42E028'];
 // A turn of the event loop that a hidden tab does not slow down (timers there fire once a second).
 const breathe = () => new Promise((res) => { const c = new MessageChannel(); c.port1.onmessage = () => res(); c.port2.postMessage(0); });
 
-async function videoConfig(w = LOOP.w, h = LOOP.h, fps = LOOP.fps) {
+async function videoConfig(w = LOOP.w, h = LOOP.h, fps = LOOP.fps, bitrate = VIDEO.bitrate) {
   if (typeof VideoEncoder !== 'function' || typeof VideoFrame !== 'function') return null;
   for (const codec of CODECS) {
-    const cfg = { codec, width: w, height: h, bitrate: VIDEO.bitrate, framerate: fps, avc: { format: 'avc' } };
+    const cfg = { codec, width: w, height: h, bitrate, framerate: fps, avc: { format: 'avc' } };
     try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return cfg; } catch (_) { /* try the next */ }
   }
   return null;
@@ -200,9 +200,11 @@ export async function canFilm() {
  * @param signal      an AbortSignal: stops the work and rejects with an AbortError
  * @param frames, fps how many frames and how fast (the loop's own by default); a loop with `w` and `h` of its own
  *                    is filmed at that size (the camera's wide shots, camera.js)
- * @returns { blob, sound }  `sound` is false when the browser could not encode the audio
+ * @param small       { w, h, bitrate }: a second, small, silent copy made from the same frames as they are drawn (the
+ *                    one a party is sent, album.js), or null
+ * @returns { blob, sound, small }  `sound` is false when the browser could not encode the audio; `small`, the copy
  */
-export async function film({ loop, score = null, onProgress = () => {}, signal = null, frames: count = 0, fps = LOOP.fps }) {
+export async function film({ loop, score = null, onProgress = () => {}, signal = null, frames: count = 0, fps = LOOP.fps, small = null }) {
   const W = loop.w || LOOP.w, H = loop.h || LOOP.h;
   const vcfg = await videoConfig(W, H, fps);
   if (!vcfg) throw new Error('This browser cannot encode video.');
@@ -227,6 +229,18 @@ export async function film({ loop, score = null, onProgress = () => {}, signal =
 
   const venc = new VideoEncoder({ output: (chunk, meta) => muxer.addVideoChunk(chunk, meta), error: fail });
   venc.configure(vcfg);
+  // The small copy: its own encoder and file, fed a scaled copy of each frame. If it cannot be made, the film still is.
+  let sm = null;
+  const scfg = small ? await videoConfig(small.w, small.h, fps, small.bitrate || 400_000) : null;
+  if (scfg) {
+    try {
+      const t = new ArrayBufferTarget(), mx = new Muxer({ target: t, video: { codec: 'avc', width: small.w, height: small.h, frameRate: fps }, fastStart: 'in-memory', firstTimestampBehavior: 'offset' });
+      const c = document.createElement('canvas'); c.width = small.w; c.height = small.h;
+      const e = new VideoEncoder({ output: (chunk, meta) => mx.addVideoChunk(chunk, meta), error: () => { sm = null; } });
+      e.configure(scfg);
+      sm = { t, mx, c, g: c.getContext('2d', { alpha: false }), e };
+    } catch (_) { sm = null; }
+  }
   try {
     // Sound first: it is quick, and if it fails the film is not worth starting. The encoder will put its priming
     // in front (skipped on playback by the edit list added at the end), so the feed stops early enough that what
@@ -245,16 +259,27 @@ export async function film({ loop, score = null, onProgress = () => {}, signal =
       const frame = new VideoFrame(loop.canvas, { timestamp: Math.round((i * 1e6) / fps), duration: dur });
       venc.encode(frame, { keyFrame: i % VIDEO.keyEvery === 0 });
       frame.close();
+      if (sm) {
+        try {
+          sm.g.imageSmoothingQuality = 'high';
+          sm.g.drawImage(loop.canvas, 0, 0, small.w, small.h);
+          const f = new VideoFrame(sm.c, { timestamp: Math.round((i * 1e6) / fps), duration: dur });
+          sm.e.encode(f, { keyFrame: i % (VIDEO.keyEvery * 4) === 0 });
+          f.close();
+        } catch (_) { sm = null; }
+      }
       onProgress((i + 1) / frames);
       // Let the encoder hand its work over, and keep it from falling behind.
       await breathe();
-      while (venc.encodeQueueSize > 3) { await breathe(); stopped(); }
+      while (venc.encodeQueueSize > 3 || (sm && sm.e.encodeQueueSize > 3)) { await breathe(); stopped(); }
     }
     await venc.flush();
     stopped();
     muxer.finalize();
+    if (sm) { try { await sm.e.flush(); sm.mx.finalize(); sm.blob = new Blob([sm.t.buffer], { type: 'video/mp4' }); } catch (_) { sm = null; } }
   } finally {
     try { if (venc.state !== 'closed') venc.close(); } catch (_) { /* already gone */ }
+    try { if (sm && sm.e.state !== 'closed') sm.e.close(); } catch (_) { /* already gone */ }
   }
-  return { blob: new Blob([skipPriming(target.buffer, lead)], { type: 'video/mp4' }), sound: !!acfg, priming: lead };
+  return { blob: new Blob([skipPriming(target.buffer, lead)], { type: 'video/mp4' }), sound: !!acfg, priming: lead, small: sm && sm.blob ? sm.blob : null };
 }

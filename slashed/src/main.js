@@ -18,7 +18,7 @@ import { Journey, rideOf } from './journey.js';
 // One party across every world (together.js): who is here and where, the one chat, going places together, the tour.
 // Story ridden together (duo.js, duorail.js, duo.css) and the sky party (skyparty.js) are fetched only when a party
 // goes there.
-import { Together, PREFIX, OLD_PREFIX, WORLDS, WORLD, myId } from './together.js';
+import { Together, PREFIX, OLD_PREFIX, WORLDS, WORLD, myId, inkCss } from './together.js';
 import { Presence } from './presence.js';
 import { Crew } from './crew.js';
 import { Cursors } from './cursors.js';
@@ -295,7 +295,13 @@ menu.camera = {
   ok: () => !!stage && ['story', 'journey', 'party'].includes(state.view) && !state.spatial && !xr.session && !(flight && (flight.on || (flight.aloft && flight.aloft.on))),
   fn: () => import('./camera.js').then(({ CamMode }) => {
     if (!stage) return;
-    if (!cam) cam = new CamMode({ stage, dunes, year: state.year, site: () => shareLink(), hold: (on) => { const m = MENUS[state.view] ? MENUS[state.view]() : null; if (m && m.pause) m.pause(on); } });
+    if (!cam) {
+      cam = new CamMode({
+        stage, dunes, year: state.year, site: () => shareLink(), hold: (on) => { const m = MENUS[state.view] ? MENUS[state.view]() : null; if (m && m.pause) m.pause(on); },
+        // Each photo or loop goes into the album on the overview, and to everyone in the party (src/album.js).
+        onShot: (shot) => import('./album.js').then(({ album }) => album.keep(shot, together.on ? together : null)).catch((err) => console.warn('[slashed] the album could not keep that:', err)),
+      });
+    }
     cam.year = state.year;
     cam.open();
   }).catch((err) => console.warn('[slashed] the camera could not open:', err)),
@@ -397,6 +403,8 @@ const hub = new Hub($('#hub'), {
   onOwn: (id) => ownAct(id),
   // The page has drawn its hero (again): the wreath stands in it while the overview is what is showing.
   ring: (el) => { if (hubRing && state.view === 'hub') hubRing.show(el); },
+  // The album: every photo and loop made with the camera, and in a party everyone's (src/album.js).
+  shots: (el) => { if (el) import('./album.js').then(({ album }) => album.mount(el, { inkCss })).catch((err) => console.warn('[slashed] no album:', err)); },
 });
 // The overview's own ask (src/lens.js): the dock's name opens it, and the page reshapes round each answer. A quiz or a
 // line to someone goes to the Ask panel, which has the means for those. Removable: this line, its import and
@@ -910,6 +918,8 @@ const together = new Together({
   },
 });
 party.together(together);
+// Photos and loops from the others in the party arrive in pieces on the reel's channel, into the album (src/album.js).
+together.listen('reel', (m, from) => { if (m && m.t === 'sh') import('./album.js').then(({ album }) => album.heard(m, from, together)).catch(() => {}); });
 // The party's own page (groups, friends, invite, leave, who you see) and everyone's pointer on shared screens.
 new Crew(together, menu);
 new Cursors(together);

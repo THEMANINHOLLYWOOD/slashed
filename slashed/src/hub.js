@@ -217,6 +217,7 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
     ${shelfHtml('chapters', 'Chapters', shelves.chapters)}
     <div class="hub-cards flat-3d">${chapterCards(list, { holder: Y.own ? Y.holder : account.owner, year: Y.year })}</div>
     </div>
+    <div class="part alb" data-part="shots" data-shots hidden></div>
     ${parties.length ? `<div class="part" data-part="parties">
     ${sec('Parties', String(parties.length))}
     ${shelves.parties ? shelfHtml('parties', 'Parties played', shelves.parties) : ''}
@@ -1066,6 +1067,8 @@ export class Hub {
     }
     // The wreath (hubring.js) stands in the hero's head: tell whoever holds the stage where that is now.
     if (this.cb.ring) this.cb.ring(this.body.querySelector('.ring-art'));
+    // The photos and loops made with the camera, and in a party everyone's (album.js, through main.js).
+    if (this.cb.shots) this.cb.shots(this.body.querySelector('[data-shots]'));
     for (const H of Object.values(this.homes)) {
       const m = H.month;
       H.el = this.body.querySelector(`[data-home="${H.key}"]`);
