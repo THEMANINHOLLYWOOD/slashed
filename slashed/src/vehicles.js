@@ -1,7 +1,7 @@
 // Slashed — things to ride at a stop (Story, out of the train): a hot-air balloon, the biplane, a dune buggy, a
 // scooter and a skateboard, folded from the same card as the train.
 //
-// Out of the train, the Ride button (or V) opens a tray of the five. Pick one and it unfolds at your feet and you are
+// Out of the train, "Ride something" in the slash menu (or V) opens a tray of the five. Pick one and it unfolds at your feet and you are
 // on it, and on AUTOPILOT: the ground ones go round the track laid along the front of the page (a road with a dashed
 // line down it), the balloon and the plane round a loop in the sky over the stop. Any move of your own (a tap on the
 // ground, the keys, up or down) takes the controls: you go where you tap, at that vehicle's own pace, round the
@@ -684,7 +684,7 @@ export class Garage {
       <p class="vh-line" aria-live="polite"></p>
       <div class="vh-pads">
         <div class="vh-alt" hidden><button type="button" class="vh-up" aria-label="Up">▲</button><button type="button" class="vh-dn" aria-label="Down">▼</button></div>
-        <button type="button" class="vh-trick" hidden></button>
+        <button type="button" class="vh-trick lg" hidden></button>
         <button type="button" class="vh-track" hidden>Back on track</button>
         <button type="button" class="vh-go" aria-expanded="false"><span class="vh-ico">${svg('skate')}</span><b>Ride</b></button>
       </div>`;
@@ -703,6 +703,16 @@ export class Garage {
       b.addEventListener('contextmenu', (e) => e.preventDefault());
     };
     hold(this.$.up, 1); hold(this.$.dn, -1);
+    // the tray goes away at a tap anywhere else
+    addEventListener('pointerdown', (e) => { if (!this.$.tray.hidden && !(e.target && e.target.closest && e.target.closest('.vh-tray, .mn, .slash-btn'))) this.tray(false); }, true);
+  }
+  /** The slash menu's lines for riding (main.js puts them under "Back on the train"): nothing else stands on screen
+   *  for it but the one round button for the trick while you ride. */
+  menuItems() {
+    const F = this.fig();
+    if (!this.live || !this.J.out || !F || F.mode !== 'out' || F.i !== this.i) return [];
+    if (this.ride) return [{ label: `Get off the ${this.ride.name}`, fn: () => this.getOff() }];
+    return [{ label: 'Ride something', hint: 'Balloon, plane, buggy, scooter or skateboard', fn: () => this.tray(true) }];
   }
   tray(open) {
     this.$.tray.hidden = !open;
@@ -712,7 +722,7 @@ export class Garage {
   /** One line about what you are doing, under the buttons. */
   said(what) {
     const R = this.ride, air = R && R.air;
-    const text = !R ? '' : what === 'steer' ? (air ? 'Steering. Tap where to fly, ▲ ▼ for height' : 'Steering. Tap where to go') : what === 'auto' ? `Autopilot${air ? ' in the sky' : ' on the track'}. Tap anywhere to steer` : '';
+    const text = !R ? '' : what === 'steer' ? (air ? 'Steering. Tap where to fly' : 'Steering. Tap where to go') : what === 'auto' ? `Autopilot${air ? ' in the sky' : ' on the track'}. Tap anywhere to steer` : '';
     this.$.line.textContent = text;
     this.lineT = this.now;
   }

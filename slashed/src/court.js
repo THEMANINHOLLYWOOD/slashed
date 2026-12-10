@@ -2,7 +2,8 @@
 // a hoop (3 on 3, or one on one, or alone), a pitch with two goals, a putting green whose hole moves on each time
 // someone sinks it, or a bowling lane. Nothing ends: you play for as long as you stand there. Out of the train you
 // walk with a tap (or the keys), and one round button does the sport's one thing (shoot, kick, putt, bowl): hold it,
-// let go when the ring is full. The other button is your power.
+// let go when the ring is full. It is the only button: a power that is ready goes with the next press that it helps
+// (the gold ring round the button fills as it comes back).
 //
 // POWERS. Everyone is the best in the party at something: the figure of theirs (from their made-up year, and their
 // year's stops) that is highest of everyone's here, or the nearest they come to it. That is their power, and what it
@@ -119,17 +120,17 @@ export class Court {
       <p class="ct-toast"></p>
       <div class="ct-pads">
         <button type="button" class="ct-pw" aria-label="Use your power"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="bg" cx="20" cy="20" r="18"/><circle class="fill" cx="20" cy="20" r="18"/></svg><i>⚡</i><span class="ct-pw-t"><b></b><small></small></span></button>
-        <button type="button" class="ct-go" aria-label="Shoot"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="bg" cx="40" cy="40" r="36"/><circle class="sweet" cx="40" cy="40" r="36"/><circle class="fill" cx="40" cy="40" r="36"/></svg><b>Shoot</b></button>
+        <button type="button" class="ct-go lg" aria-label="Shoot"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="bg" cx="40" cy="40" r="34"/><circle class="pwr" cx="40" cy="40" r="38.5"/><circle class="sweet" cx="40" cy="40" r="34"/><circle class="fill" cx="40" cy="40" r="34"/></svg><b>Shoot</b></button>
       </div>`;
     document.body.appendChild(H);
     const $ = (s) => H.querySelector(s);
-    this.$ = { sport: $('.ct-sport'), score: $('.ct-score'), toast: $('.ct-toast'), go: $('.ct-go'), goT: $('.ct-go b'), fill: $('.ct-go .fill'), sweet: $('.ct-go .sweet'), pw: $('.ct-pw'), pwFill: $('.ct-pw .fill'), pwName: $('.ct-pw-t b'), pwDoes: $('.ct-pw-t small') };
+    this.$ = { sport: $('.ct-sport'), score: $('.ct-score'), toast: $('.ct-toast'), go: $('.ct-go'), goT: $('.ct-go b'), fill: $('.ct-go .fill'), sweet: $('.ct-go .sweet'), pwr: $('.ct-go .pwr'), pw: $('.ct-pw'), pwFill: $('.ct-pw .fill'), pwName: $('.ct-pw-t b'), pwDoes: $('.ct-pw-t small') };
     const B = this.$.go;
     const stop = (e) => { e.stopPropagation(); };
     for (const ev of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'touchstart']) { B.addEventListener(ev, stop); this.$.pw.addEventListener(ev, stop); }
     B.addEventListener('pointerdown', (e) => { e.preventDefault(); try { B.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } this.press(true); });
     B.addEventListener('pointerup', (e) => { e.preventDefault(); this.press(false); });
-    B.addEventListener('pointercancel', () => { this.charging = false; });
+    B.addEventListener('pointercancel', () => { this.charging = false; this.holding = false; this.waitHold = false; });
     B.addEventListener('contextmenu', (e) => e.preventDefault());
     this.$.pw.addEventListener('click', () => this.usePower());
   }
@@ -501,17 +502,36 @@ export class Court {
   press(down) {
     if (!this.live || !this.J.out) return;
     if (this.st && this.st.fig && this.st.fig.ride) { this.charging = false; return; }          // riding: hands full
+    this.holding = down;
     if (down) {
-      // Not near what you play: off to it first (the ball, your ball, behind the line), and the button waits.
+      // One button: a power that is ready goes with this press, without a button of its own.
       const need = this.need();
-      if (need) { this.goTo(need); this.charging = false; return; }
+      if (this.autoPower(need)) { this.waitHold = !!this.need(); this.charging = false; return; }
+      // Not near what you play: off to it first (the ball, your ball, behind the line), and the charge starts once
+      // you are there, if the button is still held.
+      if (need) { this.goTo(need); this.charging = false; this.waitHold = true; return; }
       this.charging = true; this.chargeT = 0;
       if (this.rapid()) { this.charge = SWEET; this.fire(); this.charging = false; }
       return;
     }
+    this.waitHold = false;
     if (!this.charging) return;
     this.charging = false;
     this.fire();
+  }
+
+  /** The power, used by the one button when it is ready and would help now. Says whether this press was spent on it. */
+  autoPower(need) {
+    const P = this.power, S = this.sport;
+    if (!P.kind || P.ready > this.now || P.armed || (P.kind === 'rapid' && P.until > this.now)) return false;
+    if (P.kind === 'steal') {
+      // money back: the ball comes to you when it is away from you (hoops, soccer) or your putt is long (golf)
+      if ((need && (S === 'hoops' || S === 'soccer')) || S === 'golf') { this.usePower(); return S !== 'golf'; }
+      return false;
+    }
+    if (need) return false;                        // armed only when the shot is about to go
+    this.usePower();
+    return false;
   }
 
   rapid() { return this.power.kind === 'rapid' && this.power.until > this.now; }
@@ -854,6 +874,9 @@ export class Court {
     const left = Math.max(0, P.ready - this.now), cool = COOL * ((this.perk && this.perk.cool) || 1);
     const k = P.kind === 'rapid' && P.until > this.now ? (P.until - this.now) / (8 * ((this.perk && this.perk.long) || 1)) : 1 - left / cool;
     this.$.pwFill.style.strokeDashoffset = String(113 * (1 - clamp(k)));
+    this.$.pwr.style.strokeDashoffset = String(242 * (1 - clamp(k)));
+    this.$.go.classList.toggle('pready', left <= 0 && !P.armed);
+    this.$.go.classList.toggle('parmed', P.armed || (P.kind === 'rapid' && P.until > this.now));
     this.$.pw.classList.toggle('ready', left <= 0);
     this.$.pw.classList.toggle('armed', P.armed || (P.kind === 'rapid' && P.until > this.now));
     const name = POWER[P.kind].name;
@@ -887,10 +910,12 @@ export class Court {
     // The ring: it fills and empties while held (slower for a SaaS business), and the sweet spot is marked on it.
     if (this.charging) { this.chargeT += dt / (1.35 * ((this.perk && this.perk.slow) || 1)); this.charge = 1 - Math.abs(1 - (this.chargeT % 2)); }
     else this.charge += (0 - this.charge) * damp(10, dt);
-    this.$.fill.style.strokeDashoffset = String(226 * (1 - this.charge));
+    this.$.fill.style.strokeDashoffset = String(214 * (1 - this.charge));
     this.$.go.classList.toggle('hot', this.charging && Math.abs(this.charge - SWEET) < 0.07);
     const need = J.out ? this.need() : null;
-    const label = need ? (this.sport === 'hoops' ? 'Get ball' : this.sport === 'bowling' ? 'To lane' : 'Go to ball') : VERB[this.sport];
+    // Still holding from a press that walked you over: there now, so the charge starts.
+    if (this.waitHold && this.holding && !need && !this.charging && !(this.st.fig && this.st.fig.ride)) { this.waitHold = false; this.press(true); }
+    const label = VERB[this.sport];
     if (this.$.goT.textContent !== label) this.$.goT.textContent = label;
     this.$.go.classList.toggle('go', !!need);
     this.drawPower();
@@ -904,7 +929,7 @@ export class Court {
     if (this.el.hidden === !on) return;
     this.el.hidden = !on;
     document.documentElement.classList.toggle('in-court', on);
-    if (on && !this.told) { this.told = true; this.toast(`${SPORT[this.sport]} · tap to move, hold ${VERB[this.sport]}`, 4); }
+    if (on && !this.told) { this.told = true; this.toast(`${SPORT[this.sport]} · tap to move, hold the button to ${VERB[this.sport].toLowerCase()}`, 4); }
   }
 
   off() {

@@ -200,9 +200,11 @@ keepViewport({ onSize: () => { if (stage) stage.resize(); blade.resize(); party.
 const menu = new Menu($('#app'));
 // Each world's menu begins with the party (together.js), while one is on. While the plane is up the menu is the
 // flight's own (flight.menuModel(), once the flight has one) with the party at its head.
+// Riding at a stop lives in the menu too (vehicles.js), under "Back on the train".
+const withRide = (m) => { const more = garage && garage.menuItems ? garage.menuItems() : []; if (more.length && m.actions) m.actions.splice(Math.min(1, m.actions.length), 0, ...more); return m; };
 const MENUS = {
   story: () => placed(together.wrap(withOwn(story.menuModel()))),
-  journey: () => placed(together.wrap(journey.menuModel())),
+  journey: () => placed(together.wrap(withRide(journey.menuModel()))),
   party: () => placed(together.wrap(party.menuModel())),
   flight: () => placed(together.wrap(flightMenu())),
   aloft: () => placed(together.wrap(flight.aloft.menu())),     // aloft: the flight over the reel

@@ -142,8 +142,10 @@
 .ct-top {
   position: absolute; left: 50%; top: calc(var(--sat, 0px) + 60px); transform: translateX(-50%);
   display: flex; gap: 10px; align-items: baseline; padding: 7px 14px; border-radius: 999px; white-space: nowrap;
-  background: rgba(12, 14, 18, .55); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, .12); font-size: 13px; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis;
+  background: linear-gradient(180deg, rgba(242, 246, 255, .08), rgba(242, 246, 255, .02)), rgba(11, 12, 14, .26);
+  -webkit-backdrop-filter: blur(12px) saturate(1.7) brightness(1.06); backdrop-filter: blur(12px) saturate(1.7) brightness(1.06);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .24), inset 0 1px 0 rgba(255, 255, 255, .1);
+  font-size: 13px; max-width: calc(100vw - 24px); overflow: hidden; text-overflow: ellipsis;
 }
 .ct-top b { font-weight: 650; color: var(--gold, #e9c46a); }
 .ct-score { color: var(--ink-2, rgba(255,255,255,.8)); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
@@ -153,40 +155,40 @@
   max-width: calc(100vw - 32px); text-align: center;
 }
 .ct-toast.on { opacity: 1; transform: translate(-50%, 0); }
+/* The one button: a round of the same liquid glass as the slash. Its ring fills while it is held (gold at the sweet
+   spot); the thin gold ring round it is your power coming back, and glows when the next press will use it. */
 .ct-pads {
-  position: absolute; right: max(14px, var(--sar, 0px)); bottom: calc(var(--sab, 0px) + 108px);
-  display: flex; align-items: flex-end; gap: 12px; pointer-events: none;
+  position: absolute; right: max(16px, var(--sar, 0px)); bottom: calc(var(--sab, 0px) + 100px);
+  display: flex; align-items: flex-end; gap: 12px; pointer-events: none; transition: opacity .3s var(--ease);
 }
 .ct-pads button {
-  pointer-events: auto; position: relative; border: 0; padding: 0; background: none; color: var(--ink); cursor: pointer;
+  pointer-events: auto; position: relative; border: 0; padding: 0; color: var(--ink); cursor: pointer;
   touch-action: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
 }
-.ct-pads svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
-.ct-pads circle { fill: none; stroke-width: 4; }
-.ct-pads .bg { fill: rgba(12, 14, 18, .55); stroke: rgba(255, 255, 255, .16); }
-.ct-go { width: 84px; height: 84px; }
-.ct-go .fill { stroke: #fff; stroke-dasharray: 226; stroke-dashoffset: 226; stroke-linecap: round; }
-.ct-go .sweet { stroke: var(--gold, #e9c46a); stroke-dasharray: 10 216; stroke-dashoffset: -172; stroke-width: 6; }
-.ct-go b { position: absolute; inset: 0; display: grid; place-items: center; font: 650 14px/1 var(--sans); text-align: center; padding: 0 8px; }
+.ct-pads svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; transform: rotate(-90deg); pointer-events: none; }
+.ct-pads circle { fill: none; stroke-width: 3; }
+.ct-pads .bg { stroke: rgba(242, 246, 255, .1); }
+.ct-pw { display: none !important; }
+.ct-go { width: 80px; height: 80px; border-radius: 50%; animation: ct-go-in .6s var(--spring, ease) both; }
+@keyframes ct-go-in { from { opacity: 0; transform: translate3d(0, 16px, 0) scale(.8); } }
+.ct-go .fill { stroke: #fff; stroke-dasharray: 214; stroke-dashoffset: 214; stroke-linecap: round; }
+.ct-go .sweet { stroke: var(--gold, #e9c46a); stroke-dasharray: 9.5 204.5; stroke-dashoffset: -163; stroke-width: 5; opacity: .9; }
+.ct-go .pwr { stroke: var(--gold, #e9c46a); stroke-width: 1.6; stroke-dasharray: 242; stroke-dashoffset: 242; stroke-linecap: round; opacity: .45; transition: stroke-dashoffset .2s linear, opacity .3s; }
+.ct-go.pready .pwr { opacity: 1; filter: drop-shadow(0 0 3px rgba(233, 196, 106, .9)); animation: ct-pw-call 2.6s ease-in-out infinite; }
+.ct-go.parmed { box-shadow: inset 0 0 0 .5px rgba(233, 196, 106, .7), inset 0 0 22px rgba(233, 196, 106, .28), 0 12px 30px -12px rgba(0, 0, 0, .7); }
+.ct-go.parmed .pwr { opacity: 1; }
+@keyframes ct-pw-call { 50% { opacity: .55; } }
+.ct-go b { position: absolute; inset: 0; display: grid; place-items: center; font: 600 13.5px/1 var(--sans); letter-spacing: -.01em; text-align: center; padding: 0 8px; }
 .ct-go.hot .fill { stroke: var(--gold, #e9c46a); }
-.ct-go.go b { font-size: 12.5px; color: var(--ink-2, rgba(255,255,255,.85)); }
-.ct-go:active { transform: scale(.96); }
-.ct-pw { width: 52px; height: 52px; margin-bottom: 4px; }
-.ct-pw .fill { stroke: var(--gold, #e9c46a); stroke-dasharray: 113; stroke-dashoffset: 113; stroke-linecap: round; transition: stroke-dashoffset .2s linear; }
-.ct-pw i { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 20px; opacity: .45; }
-.ct-pw.ready i { opacity: 1; }
-.ct-pw.armed .bg { fill: rgba(233, 196, 106, .35); }
-.ct-pw-t { position: absolute; right: 0; bottom: calc(100% + 6px); display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; text-shadow: 0 1px 12px rgba(0, 0, 0, .9); }
-.ct-pw-t b { font: 650 12px/1.2 var(--sans); color: var(--gold, #e9c46a); }
-.ct-pw-t small { font: 400 11px/1.2 var(--sans); color: var(--ink-2, rgba(255,255,255,.8)); }
+.ct-go.go b { color: var(--ink-2, rgba(255,255,255,.8)); }
 .ct-tag {
   position: fixed; left: 0; top: 0; z-index: 5; pointer-events: none; padding: 3px 9px; border-radius: 999px;
   font: 600 11px/1.3 var(--sans); color: rgb(var(--c)); white-space: nowrap; transition: opacity .2s;
   background: rgba(11, 12, 14, .24); -webkit-backdrop-filter: blur(12px) saturate(1.7); backdrop-filter: blur(12px) saturate(1.7);
   box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .26), inset 0 1px 0 rgba(255, 255, 255, .12);
 }
-html.in-court #journey .jy-flip, html.in-court #journey .jy-hint, html.in-court #journey .jd-play { opacity: 0 !important; pointer-events: none !important; }
-@media (min-width: 900px) { .ct-pads { right: 40px; bottom: calc(var(--sab, 0px) + 120px); } }
+html.in-court #journey .jy-hint { opacity: 0 !important; pointer-events: none !important; }
+@media (min-width: 900px) { .ct-pads { right: 40px; bottom: calc(var(--sab, 0px) + 110px); } }
 
 /* ---------------------------------------------------------------- things to ride at a stop (src/vehicles.js) */
 .vh { position: fixed; inset: 0; z-index: 7; pointer-events: none; font-family: var(--sans); color: var(--ink); }
@@ -208,21 +210,31 @@ html.in-court #journey .jy-flip, html.in-court #journey .jy-hint, html.in-court 
 .vh-go b { font-size: 12.5px; }
 .vh-go.on { height: 48px; min-width: 0; border-radius: 24px; padding: 0 18px; background: rgba(233, 196, 106, .92); color: #14161b; border-color: transparent; }
 .vh-go.on b { font-size: 14px; }
-.vh-track, .vh-trick { height: 40px; border-radius: 20px; padding: 0 16px; }
+/* Riding: the one round glass button is the trick, where the game's button stands; getting on and off is in the menu. */
+.vh-go, .vh-track, .vh-alt { display: none !important; }
+.vh-pads { left: auto; right: max(16px, var(--sar, 0px)); bottom: calc(var(--sab, 0px) + 100px); }
+.vh .vh-trick { width: 80px; height: 80px; border-radius: 50%; padding: 0; font: 600 13.5px/1 var(--sans); letter-spacing: -.01em; background: none; border: 0;
+  -webkit-backdrop-filter: var(--lg-frost, blur(5px) saturate(1.7) brightness(1.1)); backdrop-filter: var(--lg-filter, var(--lg-frost, blur(5px) saturate(1.7) brightness(1.1)));
+  background: linear-gradient(180deg, rgba(242, 246, 255, .075), rgba(242, 246, 255, .015) 55%, rgba(242, 246, 255, .04)), rgba(11, 12, 14, .2);
+  animation: ct-go-in .6s var(--spring, ease) both; }
 .vh-track { background: rgba(255, 255, 255, .9); color: #14161b; border-color: transparent; }
 .vh-alt { position: absolute; right: max(14px, var(--sar, 0px)); bottom: calc(var(--sab, 0px) + 108px); display: flex; flex-direction: column; gap: 10px; }
 .vh-alt button { width: 56px; height: 56px; border-radius: 50%; font-size: 18px; touch-action: none; }
 .vh-line {
-  position: absolute; left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(var(--sab, 0px) + 108px + 160px); margin: 0; max-width: min(320px, calc(100vw - 100px));
+  position: absolute; left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(var(--sab, 0px) + 108px); margin: 0; max-width: min(320px, calc(100vw - 100px));
   font: 600 13px/1.3 var(--sans); text-shadow: 0 1px 12px rgba(0, 0, 0, .95); pointer-events: none;
 }
-html.riding .vh-line { bottom: calc(var(--sab, 0px) + 108px + 110px); }
+
 .vh-tray {
-  position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: calc(var(--sab, 0px) + 108px + 74px);
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--sab, 0px) + 108px);
   width: min(380px, calc(100vw - 24px)); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
-  padding: 8px; border-radius: 18px; background: rgba(12, 14, 18, .72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, .14); pointer-events: auto;
+  padding: 8px; border-radius: 22px; pointer-events: auto;
+  background: linear-gradient(180deg, rgba(242, 246, 255, .09), rgba(242, 246, 255, .02)), rgba(11, 12, 14, .42);
+  -webkit-backdrop-filter: blur(16px) saturate(1.7) brightness(1.06); backdrop-filter: blur(16px) saturate(1.7) brightness(1.06);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .24), inset 0 1px 0 rgba(255, 255, 255, .1), 0 18px 40px -16px rgba(0, 0, 0, .8);
+  animation: vh-tray-in .45s var(--spring, ease) both;
 }
+@keyframes vh-tray-in { from { opacity: 0; transform: translate(-50%, 14px) scale(.96); } }
 .vh-tray[hidden] { display: none; }
 .vh-tray button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 2px 9px; border-radius: 12px; background: rgba(255, 255, 255, .06); border-color: transparent; min-width: 0; }
 .vh-tray button span { font: 600 11px/1.15 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -230,9 +242,13 @@ html.riding .vh-line { bottom: calc(var(--sab, 0px) + 108px + 110px); }
 html.riding .ct-pads, html.vh-picking .ct-pads { opacity: 0; pointer-events: none; }
 html.riding .ct-pads button, html.vh-picking .ct-pads button { pointer-events: none; }
 @media (max-height: 560px) {
-  .vh-pads { flex-direction: row-reverse; align-items: flex-end; bottom: calc(var(--sab, 0px) + 84px); }
-  .vh-alt { flex-direction: row; bottom: calc(var(--sab, 0px) + 84px); }
+  .vh-pads, .ct-pads { bottom: calc(var(--sab, 0px) + 84px); }
   .vh-tray { bottom: calc(var(--sab, 0px) + 84px + 72px); }
-  .vh-line, html.riding .vh-line { bottom: calc(var(--sab, 0px) + 84px + 64px); }
 }
-@media (min-width: 900px) { .vh-pads, .vh-alt { bottom: calc(var(--sab, 0px) + 120px); } .vh-pads { left: 40px; } .vh-alt { right: 40px; } }
+@media (min-width: 900px) { .vh-pads { right: 40px; bottom: calc(var(--sab, 0px) + 110px); } }
+
+/* ---------------------------------------------------------------- the stop, kept to the few things that matter
+   On screen at a stop: the slash (the menu), "Get out" (aboard) or "Get back on" (out), and the game's one button.
+   The page tab, the activity's own button and the "play" line under the words are gone: pages turn with a flick
+   (or the space bar, or a tap on the right while aboard), and what is there to play with glints on the set itself. */
+#journey .jy-flip, #journey .jy-b-play, #journey.duo .jd-play { display: none !important; }
