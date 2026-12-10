@@ -4,7 +4,6 @@
 //
 // Removable with flight.js and flight.css: the lines marked "flight" in main.js and story.js are all that call it.
 
-import { ic } from './icons.js';
 const sheet = document.createElement('link');
 sheet.rel = 'stylesheet';
 sheet.href = new URL('../flight.css', import.meta.url).href;
@@ -30,33 +29,8 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
   // (There is no "Fly the plane" pill any more: it took off into the empty mountain sky. Spatial is the flight over the
   // reel, from the reel's small plane below; the mountain sky is only the moment of the jump down into Story.)
 
-  // aloft: on the regular reel, a small plane: a tap and the lens goes out into the plane's (two taps in the air, back).
-  const plane = document.createElement('button');
-  plane.type = 'button';
-  plane.className = 'aloft-go lg';
-  plane.setAttribute('aria-label', 'Fly over the reel');
-  plane.innerHTML = ic('airplane-tilt');
-  document.body.appendChild(plane);
-  plane.addEventListener('pointerdown', (e) => e.stopPropagation());
-  plane.addEventListener('click', (e) => { e.stopPropagation(); if (go && go.space) go.space(); });
-
-  // The plane sits beside the slash in the top-right corner and rest out of sight (flight.css): one comes back for a
-  // few seconds whenever a hand moves, a key is pressed or the view changes, then fades again unless it is under the
-  // pointer. The reel is never covered by a button nobody is reaching for.
-  let nap = 0, seen = '';
-  const wake = () => {
-    plane.classList.add('awake');
-    clearTimeout(nap);
-    nap = setTimeout(() => {
-      if (plane.matches(':hover')) { wake(); return; }
-      plane.classList.remove('awake');
-    }, 3200);
-  };
-  for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, wake, { passive: true });
-  new MutationObserver(() => {
-    const b = document.body, now = (b.dataset.view || '') + (b.classList.contains('spatial') ? '+s' : '') + (b.classList.contains('aloft') ? '+a' : '');
-    if (now !== seen) { seen = now; wake(); }
-  }).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-view'] });
+  // (No plane button beside the slash either, by Andres's word: the slash is the one button in that corner. Spatial is
+  // in the menu, among the places.)
 
   const can = () => (document.body.classList.contains('spatial') || (A && A.on)) && !document.body.classList.contains('in-xr');
 
