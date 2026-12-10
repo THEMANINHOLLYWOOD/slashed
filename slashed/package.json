@@ -1,0 +1,12 @@
+{
+  "name": "slashed-site",
+  "private": true,
+  "type": "module",
+  "description": "The build for the live site: see build.mjs. The site itself needs none of this to run locally.",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

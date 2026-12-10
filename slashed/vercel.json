@@ -1,4 +1,8 @@
 {
+  "framework": null,
+  "installCommand": "npm ci --no-audit --no-fund || echo 'no bundler: the site goes out as plain files'",
+  "buildCommand": "node build.mjs",
+  "outputDirectory": "dist",
   "functions": {
     "api/sfx.py": { "maxDuration": 60 }
   },
@@ -7,9 +11,18 @@
   ],
   "redirects": [
     { "source": "/classic", "destination": "/", "permanent": false },
-    { "source": "/classic/:path*", "destination": "/", "permanent": false }
+    { "source": "/classic/", "destination": "/", "permanent": false },
+    { "source": "/classic/(.*)", "destination": "/", "permanent": false }
   ],
   "headers": [
+    {
+      "source": "/b/(.*)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/app-(.*)\\.css",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
     {
       "source": "/assets/card/(.*)\\.(webp|png)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }]
