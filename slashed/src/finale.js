@@ -26,6 +26,7 @@
 // Remove this file and its two lines in shots.js and the chapter goes back to the old shot (`returned`).
 
 import * as THREE from 'three';
+import { turnOnce, turnStep } from './util.js';
 import { CARD, TAU, AX, AY, AZ, lerp, clamp, smooth, damp, ease, span, canvas2d, LIGHT_ONLY } from './kit.js';
 
 // (Exported for the wreath that loops, wreath.js: the same wreath, kept to the same rules.)
@@ -111,7 +112,7 @@ export const finale = {
     st.flowFor = Math.max(0.8, st.landAt - 0.55 - (st.lead + 0.25));
     st.rate = 1 / (0.7 * st.flowFor);
     for (let i = 0; i < st.u.length; i++) st.u[i] = -(((i / COINS.lanes) | 0) / (COINS.per - 1)) * 0.3 * st.flowFor * st.rate - (i % COINS.lanes) * 0.012 - 0.01;
-    st.flash = 0; st.flip = 0; st.flipV = 0; st.hold = false; st.hit = false; st.cueT = -9; st.turn = 0; st.face = 0;
+    st.flash = 0; st.flip = 0; st.flipV = 0; st.flipTo = st.flipMid = st.flipMidV = 0; st.hold = false; st.hit = false; st.cueT = -9; st.turn = 0; st.face = 0;
     st.back = false;
     S.heroOn();
     S.heroRig.position.set(0, HERO_Y, 0);
@@ -158,10 +159,10 @@ export const finale = {
     // ---- the card: out of the dark edge-on, then at rest with a slow sway; a beat turns it over and back.
     const arrive = ease.outQuint(span(el, 0.1, Math.max(1.6, st.lead + 0.6)));
     const g = S.grabStep(dt);
-    st.flipV += -st.flip * 30 * dt; st.flipV *= Math.exp(-4.2 * dt); st.flip += st.flipV * dt;
+    turnStep(st, dt);                                          // (a tap: one smooth turn round, no swing back)
     const sway = 1 - settle;
-    const yaw = (0.26 + Math.sin(t * 0.36) * 0.2) * sway * arrive + (1 - arrive) * 1.5 + g.ry + g.hy + st.flip;
-    q1.setFromEuler(eu.set((-0.08 + Math.sin(t * 0.5) * 0.045) * sway + g.rx + g.hx, yaw, 0.025 * sway));
+    const yaw = (0.26 + Math.sin(t * 0.22) * 0.04) * sway * arrive + (1 - arrive) * 1.5 + g.ry + g.hy + st.flip;
+    q1.setFromEuler(eu.set((-0.08 + Math.sin(t * 0.3) * 0.02) * sway + g.rx + g.hx, yaw, 0.025 * sway));
     S.heroRig.quaternion.copy(q1);
     S.heroRig.scale.setScalar(HERO_S * (0.86 + 0.14 * arrive) * (1 + 0.035 * struck(since, 5)));
     S.heroRig.position.y = HERO_Y + Math.sin(t * 0.8) * 0.03 * sway;
@@ -250,22 +251,19 @@ export const finale = {
   tap(S) {
     if (!S.pickHero()) return false;
     const st = S.state;
-    st.flipV += 19;                                                // a turn of the wrist
+    turnOnce(st);                                                  // once round
     st.cueT = S.el;
     st.face = (st.face + 1) % 3;
     S.emit('focus', { face: st.face });
     return true;
   },
-  /** Each beat of the reel turns the card over and back, and runs round the wreath (until the lens has come in close). */
+  /** Each beat runs round the wreath (until the lens has come in close). The card stays where it is: only a hand turns it. */
   cue(S) {
     const st = S.state;
     if (st.hold) return;
-    st.flipV += 15;
     st.cueT = S.el;
     for (let i = 0; i < COINS.lanes * 3; i++) st.u[i] = -0.04 - ((i / COINS.lanes) | 0) * 0.11 - (i % COINS.lanes) * 0.02;   // and a few more coins come home
   },
-  /** Where a hand would be to turn the card as a beat does (story.js shows a touch there). */
-  spot(S) { return S.state.hold ? null : S.heroRig.position; },
   exit(S) {
     if (S.finaleKit) S.finaleKit.rig.visible = false;
     if (S.spark) { S.spark.intensity = 0; S.spark.color.setHex(S.spark.userData.base); }

@@ -17,7 +17,7 @@
 import * as THREE from 'three';
 import { CARD, lerp, damp, ease, span } from './kit.js';
 import { TYPES } from './data.js';
-import { FONT } from './util.js';
+import { FONT, turnOnce, turnStep } from './util.js';
 import { typeCardMats } from './typecards.js';
 
 const AT = [0, 1.2, 0];
@@ -167,7 +167,7 @@ export const type = {
     const st = S.state;
     st.word = (TYPES[p.type] || TYPES.operator).name;
     st.mats = null;
-    st.flip = 0; st.flipV = 0; st.pokes = 0; st.beat = 0;
+    st.flip = 0; st.flipV = 0; st.flipTo = st.flipMid = st.flipMidV = 0; st.pokes = 0; st.beat = 0;
     S.heroOn();
     st.holo = p.holo ? typeCardMats(S, p.holo) : null;
     st.scale = st.holo ? PSCALE : SCALE;
@@ -191,13 +191,13 @@ export const type = {
     // It arrives with its back to us and turns round, the opening in reverse.
     const turn = ease.inOut(span(el, 0.15, 1.7));
     const g = S.grabStep(dt, { hover: 0.12 });
-    st.flipV += -st.flip * 30 * dt; st.flipV *= Math.exp(-4.2 * dt); st.flip += st.flipV * dt;
+    turnStep(st, dt);                                         // (a tap: one smooth turn round, no swing back)
     const sway = 1 - 0.75 * near;
     S.heroRig.quaternion.setFromEuler(eu.set(
-      (-0.1 + Math.sin(t * 0.5) * 0.05) * sway + g.rx + g.hx,
-      (1 - turn) * Math.PI + (0.24 + Math.sin(t * 0.36) * 0.2) * sway + g.ry + g.hy + st.flip,
+      (-0.1 + Math.sin(t * 0.3) * 0.02) * sway + g.rx + g.hx,
+      (1 - turn) * Math.PI + (0.24 + Math.sin(t * 0.22) * 0.04) * sway + g.ry + g.hy + st.flip,   // (at rest: barely a drift, no rocking)
       0.03 * sway));
-    S.heroRig.position.y = AT[1] + Math.sin(t * 0.8) * 0.035 * sway;
+    S.heroRig.position.y = AT[1] + Math.sin(t * 0.5) * 0.025 * sway;          // a slow float
     S.heroRig.scale.setScalar(st.scale * lerp(0.9, 1, ease.out(span(el, 0, 1.2))));
     S.key.intensity = lerp(S.key.intensity, 300 - 110 * near, damp(3, dt));     // bare metal this close needs less lamp
   },
@@ -206,11 +206,11 @@ export const type = {
   drag(S, dx, dy) { S.grabDrag(dx, dy); },
   tap(S) {
     if (!S.pickHero()) return false;
-    S.state.flipV += 19;                                       // over and back
+    turnOnce(S.state);                                         // once round
     S.emit('focus', { poke: ++S.state.pokes });
     return true;
   },
-  /** Each beat of the reel turns the card over and back, as a tap does. */
-  cue(S) { S.state.flipV += 19; },
+  /** A beat changes the words; the card stays where it is (calm: only a hand turns it). */
+  cue() {},
   exit(S) { S.hero.material = S.cardMats; S.hero.rotation.z = 0; },
 };

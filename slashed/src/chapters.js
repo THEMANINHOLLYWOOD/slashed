@@ -41,8 +41,8 @@ export function typeLine(Y, id) {
     if (id === 'operator') return 'Agent calls live in Slash, not in a file.';
   }
   switch (id) {
-    case 'globetrotter': return `Payments in ${Y.countries.length} countries. Your card has more stamps than your passport.`;
-    case 'admachine': return `${pct(adsShare(Y))} of your spend went to ads. The algorithm knows you by name.`;
+    case 'globetrotter': return `${Y.countries.length} countries. More stamps than your passport.`;
+    case 'admachine': return `${pct(adsShare(Y))} of your spend went to ads. The algorithm knows you.`;
     case 'saas': return `${Y.software} software vendors. If there’s a tool for it, you’re paying for it.`;
     case 'nightshift': return clockLine(Y.peakHour >= 22 || Y.peakHour < 5 ? Y.peakHour : 23);
     case 'rocket': return Y.yoy === null ? 'Zero to here in one year. Straight up.' : `Up ${pct(Y.yoy)} on last year. Straight up.`;
@@ -215,7 +215,7 @@ export function fieldFeats(Y) {
   const r = Y.rank, V = Y.vertical;
   if (r && r.vSize >= 50 && r.vPct <= 25) {
     const n = Math.max(1, Math.round(r.vPct));
-    out.push({ id: 'field', symbol: VERTICAL_SYMBOL[V] || 'slash', kicker: `In ${V}`, pct: n, line: `${num(r.vSize)} ${V} businesses on Slash. You out-moved ${100 - n}% of them.` });
+    out.push({ id: 'field', symbol: VERTICAL_SYMBOL[V] || 'slash', kicker: `In ${V}`, pct: n, line: `You out-moved ${100 - n}% of ${num(r.vSize)} ${V} businesses on Slash.` });
   } else if (r && r.pct <= 25) {
     const n = Math.max(1, Math.round(r.pct));
     out.push({ id: 'field', symbol: 'slash', kicker: 'On Slash', pct: n, line: `You out-moved ${100 - n}% of every business on Slash.` });
@@ -374,10 +374,10 @@ export function chapters(Y, { type = null } = {}) {
 
   // Your twin: the business that moves money most like this one (found in data.js). A place and a size, never a name.
   if (Y.twin) {
-    const tw = Y.twin, place = tw.city === tw.region ? tw.city : `${tw.city}, ${tw.region}`;
+    const tw = Y.twin;
     out.push({
       id: 'twin', kicker: 'Your Slashed twin', big: tw.city,
-      line: `A ${tw.people}-person ${tw.vertical} business in ${place} moves money ${tw.match >= 94 ? 'almost exactly' : 'a lot'} like you.`,
+      line: `A ${tw.people}-person ${tw.vertical} business that moves money like you.`,
       small: [], chip: `${tw.match}% match`,
       facts: twinFacts(Y, tw, T),
     });

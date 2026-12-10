@@ -69,6 +69,15 @@ const PACE = 0.45;
 // A chapter answers a hand this soon after its words start in, the first time it plays (it used to wait for its
 // last beat). FREE_AFTER is counted from the end of its setup sentence.
 const FREE_AFTER = 0.3;
+// Skipping on: a finger held still SKIP seconds (anywhere but on something on stage) moves to the next chapter, with
+// the reel's own change of chapter (go): never a jump. A small ring fills under the finger from RING seconds on, so a
+// hold that only means "wait" (which pauses the reel) is let go long before anything happens. A plain tap never
+// moves the reel on.
+const SKIP = 2.0, RING = 0.35;
+// Words under a chapter's figure stay on one line (oneLine): set smaller to fit the column, never wrapped or cut, down
+// to these sizes (px). The class first matched names the size.
+const ONE = [['.line', 13], ['.note', 10.5], ['.hint .h-do', 10.5], ['.yr', 10.5], ['.eyebrow', 10.5], ['.chip', 10.5], ['.pk-r', 10.5]];
+const ONE_SEL = ONE.map((o) => o[0]).join(', ');
 /** How long `n` words that have just landed are left to be read, and the least the last words of a chapter are. */
 const readFor = (n) => Math.min(MAX_READ, READ + WORD * n);
 const dwellFor = (n) => Math.max(DWELL, readFor(n));
@@ -344,7 +353,7 @@ const VIEW = {
     html: (c, Y) => `
       <div class="tl">${kicker(c)}${yearLine(Y)}</div>
       <div class="pin"><span class="mega" data-count data-final="${esc(c.big)}">${esc(c.fmt(0))}</span></div>
-      <div class="bl"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('A row for every month, a bar for every day. Tap a day to keep it.')}</div>`,
+      <div class="bl"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('A bar for every day of the year. Tap one to keep it.')}</div>`,
     probe: (d, c, Y, kept) => ({ label: dayShort(Y, d.day), hint: kept ? AGAIN : KEEP }),
     enter: (el, ctx, c) => ctx.follow(el.querySelector('[data-count]'), c.value, c.fmt, { dur: 2000, delay: 900 }),
     // The figure hops off the spike to an ordinary day, then to the runner-up, then home.
@@ -393,7 +402,7 @@ const VIEW = {
     landAt: 4.0, mood: 0.07,
     html: (c, Y) => `
       <div class="tl">${kicker(c)}${yearLine(Y)}${figure(c, 'data-fit data-max="46"')}</div>
-      <div class="bl narrow"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint(Y.own ? 'Every card in your file, January at the foot. Tap one to keep it.' : 'Every card you issued, January at the foot. Tap one to keep it.', 600)}</div>`,
+      <div class="bl narrow"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint(Y.own ? 'Tap a card to keep it.' : 'Tap a card to keep it.', 600)}</div>`,
     probe(d, c, Y, kept) { const k = cardOf(Y, d); return { label: `Card ${num(k.nth)} · ${MONTHS[k.m]} ${Y.year}`, hint: kept ? AGAIN : KEEP }; },
     enter: (el, ctx, c) => ctx.follow(el.querySelector('[data-count]'), c.value, c.fmt, { dur: 3600, delay: 1500 }),
     // The tower opens at the month that issued the most, then at its foot, where the year's first card is.
@@ -481,7 +490,7 @@ const VIEW = {
       </div>
       <div class="bl"><p class="line r" style="--d:2400">${esc(c.line)}</p>
         <div class="mixv" data-k="${c.parts.findIndex((p) => p.top)}">${ranks(mixVendors(Y, c.parts.findIndex((p) => p.top)))}</div>
-        ${hint('Each run is one kind of spend, parted by vendor. Tap one to keep it.', 3000)}</div>`,
+        ${hint('One run for each kind of spend. Tap one to keep it.', 3000)}</div>`,
     probe: (d, c, Y, kept) => ({ label: `${c.parts[d.part].label} · ${pct(c.parts[d.part].share)}`, hint: kept ? AGAIN : KEEP }),
     track(el, S, st) {
       if (!st.anchors) return;
@@ -534,7 +543,7 @@ const VIEW = {
     html: (c, Y) => `
       <div class="tl">${kicker(c)}${yearLine(Y)}</div>
       <div class="pin centre"><span class="mega" data-value="${Y.peakHour}">${esc(c.big.replace(/[ap]m$/, ''))}</span><span class="unit">${esc(c.big.slice(-2))}</span></div>
-      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${hint('A card for each hour of the day, all year. Tap one to keep it.')}</div>`,
+      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${hint('A card for every hour. Tap one to keep it.')}</div>`,
     probe: (d, c, Y, kept) => ({ label: `${hourShort(d.idx)}, all of ${Y.year}`, hint: kept ? AGAIN : KEEP }),
     track: trackCentre,
     // The figure counts round to the quietest hour (its card steps out, a roll runs round from it), then the
@@ -630,7 +639,7 @@ const VIEW = {
     html: (c, Y) => `
       <div class="tl">${kicker(c)}${yearLine(Y)}</div>
       <div class="pin centre"><span class="mega" data-count data-final="${esc(c.big)}">0</span><span class="unit">hrs</span></div>
-      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('A card for every week, January to December. Tap one to keep it.')}</div>`,
+      <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('A card for every week. Tap one to keep it.')}</div>`,
     probe: (d, c, Y, kept) => ({ label: `Week of ${Y.weekLabels[d.idx]}, ${Y.year}`, hint: kept ? AGAIN : KEEP }),
     // The busiest week (a roll runs round the year from it), an ordinary week, then the year with its rank.
     beats: (c, Y) => [
@@ -811,6 +820,7 @@ export class Story {
       <div class="slides"></div>
       <div class="fx" aria-hidden="true"><i class="fx-glow"></i><i class="fx-hit"></i><i class="fx-run fx-t"></i><i class="fx-run fx-r"></i><i class="fx-run fx-b"></i><i class="fx-run fx-l"></i></div>
       <div class="probe" aria-hidden="true"></div>
+      <div class="skip" aria-hidden="true"><svg viewBox="0 0 40 40"><circle class="sk-bg" cx="20" cy="20" r="17"/><circle class="sk-fg" cx="20" cy="20" r="17" pathLength="1"/></svg><span>Hold to skip</span></div>
       <div class="ghost" aria-hidden="true"><i></i><b></b></div>`;
     this.ticksEl = root.querySelector('.ticks');
     this.lineEl = root.querySelector('.pline');
@@ -843,8 +853,24 @@ export class Story {
   bind() {
     const r = this.root;
     let down = null;
-    let holdTimer = 0;
-    const release = () => { clearTimeout(holdTimer); this.paused = false; r.classList.remove('held'); };
+    let holdTimer = 0, ringTimer = 0, skipTimer = 0;
+    const skipEl = r.querySelector('.skip');
+    const ringOff = () => { clearTimeout(ringTimer); clearTimeout(skipTimer); skipEl.classList.remove('on', 'go'); };
+    const release = () => { clearTimeout(holdTimer); ringOff(); this.paused = false; r.classList.remove('held'); };
+    // The ring sits just over the finger (a thumb would hide it under), kept on the screen.
+    const ringAt = (x, y) => {
+      const W = r.clientWidth || innerWidth;
+      skipEl.style.transform = `translate3d(${clamp(x, 44, W - 44).toFixed(1)}px, ${Math.max(60, y - 74).toFixed(1)}px, 0)`;
+    };
+    // A plain tap where a tap used to move the reel on: the ring's words alone, for a moment, say how (a few times).
+    let told = 0, toldT = 0;
+    const tell = (x, y) => {
+      if (told >= 3 || this.reduced) return;
+      told++;
+      ringAt(x, y);
+      skipEl.classList.remove('on', 'go'); skipEl.classList.add('tell');
+      clearTimeout(toldT); toldT = setTimeout(() => skipEl.classList.remove('tell'), 1400);
+    };
 
     r.addEventListener('pointerdown', (e) => {
       if (this.diving) { if (!e.target.closest('button, a')) this.dive.hide(); return; }   // a tap beside the deep dive shuts it
@@ -855,6 +881,28 @@ export class Story {
       // Holding still pauses the year, but on the last screen there is no clock to pause: a slow press on a case
       // there is a press on the case, and nothing dims under the finger.
       if (!this.atIndex && this.free) holdTimer = setTimeout(() => { this.paused = true; r.classList.add('held'); }, 260);
+      // Held long enough, it skips on. (Not on the last screen, not in Spatial, not on the last chapter's way out, and
+      // not with a hand on something on stage: that is a press on the thing.)
+      if (!this.atIndex && !this.frozen && this.i < this.list.length && !document.body.classList.contains('spatial')) {
+        const d = down, x = e.clientX, y = e.clientY;
+        ringTimer = setTimeout(() => {
+          if (down !== d || d.moved || this.handOn) return;
+          clearTimeout(toldT); skipEl.classList.remove('tell', 'go');
+          ringAt(x, y);
+          void skipEl.offsetWidth;                              // (so the ring fills from empty every time)
+          skipEl.classList.add('on');
+        }, RING * 1000);
+        skipTimer = setTimeout(() => {
+          if (down !== d || d.moved || this.handOn) return;
+          down = null;                                         // the lifting finger after this is no tap
+          clearTimeout(holdTimer); clearTimeout(ringTimer);
+          this.paused = false; r.classList.remove('held');
+          skipEl.classList.remove('on'); skipEl.classList.add('go');
+          clearTimeout(toldT); toldT = setTimeout(() => skipEl.classList.remove('go'), 600);
+          this.buzz(14);
+          this.next();
+        }, SKIP * 1000);
+      }
     });
     r.addEventListener('pointermove', (e) => {
       if (this.probeEl.classList.contains('on')) this.placeProbe(e.clientX, e.clientY);
@@ -865,6 +913,7 @@ export class Story {
         // A drag is for the things on stage: keep the chapter where it is meanwhile.
         down.moved = true;
         clearTimeout(holdTimer);
+        ringOff();
         if (this.free) this.paused = true;
       }
     });
@@ -883,7 +932,7 @@ export class Story {
         return;
       }
       if (held || dtm > (this.atIndex ? 900 : 420)) return;
-      if (!this.free) return;                                   // the chapter is still playing through: it has the stage
+      if (!this.free) { if (!this.atIndex && e.clientX >= r.clientWidth * 0.28 && !document.body.classList.contains('spatial')) tell(e.clientX, e.clientY); return; }   // the chapter is still playing through: it has the stage
       if (performance.now() - (this.openedAt || 0) < 1200) return;   // the second click of a double click on a case: the chapter it opened stays
       // Something on stage took it. If what it did was open a chapter (a case on the last screen), that chapter starts
       // on its own clock: the hand was on the case, not on it.
@@ -894,7 +943,9 @@ export class Story {
       if (document.body.classList.contains('spatial')) { this.touched(1.6); return; }
       // On the last screen a tap beside the cases turns the arc one case that way (it goes round, so for ever).
       if (this.atIndex) { const x = e.clientX / r.clientWidth; if (x < 0.28) this.turnCases(-1); else if (x > 0.72) this.turnCases(1); return; }
-      if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.next();
+      // A tap on the left goes back. Anywhere else a tap does not move the reel on (a hold does: above): the words
+      // are given their time.
+      if (e.clientX < r.clientWidth * 0.28) this.prev(); else tell(e.clientX, e.clientY);
     });
     r.addEventListener('pointercancel', () => { down = null; release(); });
     r.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { this.mouse.on = false; this.reading = false; } });
@@ -1400,7 +1451,7 @@ export class Story {
       if (!n || html == null || n.dataset.now === html) return null;
       if (n.dataset.now == null && n.innerHTML === html) { n.dataset.now = html; return null; }   // already says so
       n.dataset.now = html;
-      if (flip) this.swap(n, html, 45 * beat++); else n.innerHTML = html;
+      if (flip) this.swap(n, html, 45 * beat++); else { n.innerHTML = html; this.oneLine(n); }
       return n;
     };
     set('.eyebrow', w.kicker == null ? null : esc(w.kicker));
@@ -1437,7 +1488,7 @@ export class Story {
    */
   swap(n, html, delay = 0) {
     // (Run on by the scrub, scrub.js, the words are simply what they would be by then.)
-    if (this.reduced || this.seeking || !n.animate) { n.innerHTML = html; return; }
+    if (this.reduced || this.seeking || !n.animate) { n.innerHTML = html; this.oneLine(n); return; }
     n._next = html;
     this.still = 0;
     if (n._out) return;
@@ -1448,6 +1499,7 @@ export class Story {
       const out = n._out;
       if (!out) return;                                        // (told twice that it has finished: a stepped clock can do that)
       n.innerHTML = n._next;
+      this.oneLine(n);
       this.band();                                             // the stage hears of the new words before they show
       n._out = null;
       n.animate(
@@ -1507,8 +1559,33 @@ export class Story {
    * overflow; `data-max` caps it (a percentage of the column). Counting
    * numbers are measured at their final value so they don't resize as they run.
    */
+  /**
+   * One line of words under a figure, kept on one line: if it is wider than its column it is set smaller until it
+   * fits (down to its size in ONE). It is never wrapped and never cut. Measured once for each thing it says at each
+   * width (the scrub says the same words over and over).
+   */
+  oneLine(n) {
+    if (!n || !n.matches || !n.matches(ONE_SEL)) return;
+    const box = n.closest('.tl, .bl, .bc, .mid, .pk, .slide') || n.parentElement;
+    const avail = box ? box.clientWidth : 0;
+    if (!avail) return;
+    const key = `${n.innerHTML}|${avail}`;
+    if (n._one === key) return;
+    n._one = key;
+    n.style.fontSize = '';
+    n.style.width = 'max-content';
+    n.style.maxWidth = 'none';
+    const width = n.offsetWidth;
+    n.style.width = ''; n.style.maxWidth = '';
+    if (!(width > avail)) return;
+    const base = parseFloat(getComputedStyle(n).fontSize);
+    const min = (ONE.find((o) => n.matches(o[0])) || [0, 10])[1];
+    n.style.fontSize = `${Math.max(min, Math.floor(((base * avail) / width) * 0.98 * 10) / 10)}px`;
+  }
+
   fit(el = this.slidesEl.children[this.i]) {
     if (!el) return;
+    el.querySelectorAll(ONE_SEL).forEach((n) => this.oneLine(n));
     // (A figure is measured once for each thing it says at each size of window, and set from memory after: the scrub,
     // scrub.js, has a chapter's beats say their figures over and over.)
     const memo = el._fits || (el._fits = new Map()), win = `${innerWidth}x${innerHeight}`;

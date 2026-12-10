@@ -331,14 +331,14 @@ export const sealed = {
     }
 
     // The film snapping tight gives the whole pouch a small knock.
-    st.kv += -st.kick * 90 * dt; st.kv *= Math.exp(-9 * dt); st.kick += st.kv * dt;
+    st.kv += -st.kick * 90 * dt; st.kv *= Math.exp(-19 * dt); st.kick += st.kv * dt;   // (critically damped: a knock, no wobble)
     const g = S.grabStep(dt, { hover: 0.14 });
     const arrive = 1 - ease.out(span(el, 0, 2.0));
     K.rig.quaternion.setFromEuler(eu.set(
-      -0.06 + Math.sin(t * 0.5) * 0.04 + g.rx + g.hx,
-      0.26 + Math.sin(t * 0.36) * 0.2 - arrive * 2.3 + st.spin + turn * TAU + g.ry + g.hy,
-      0.03 + Math.sin(t * 0.43 + 1) * 0.015));
-    K.rig.position.y = AT[1] + Math.sin(t * 0.8) * 0.03;
+      -0.06 + Math.sin(t * 0.3) * 0.02 + g.rx + g.hx,
+      0.26 + Math.sin(t * 0.22) * 0.04 - arrive * 2.3 + st.spin + turn * TAU + g.ry + g.hy,
+      0.03));
+    K.rig.position.y = AT[1] + Math.sin(t * 0.5) * 0.025;   // a slow float, no rocking
     K.rig.scale.setScalar(SCALE * lerp(0.88, 1, ease.out(span(el, 0, 1.4))) * (1 + st.kick * 0.5 + 0.03 * puff));
     S.key.intensity = lerp(S.key.intensity, 540, damp(3, dt));
   },

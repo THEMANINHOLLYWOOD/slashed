@@ -116,3 +116,20 @@ export const icon = {
   arrow: ic('arrow-right'),
   replay: ic('arrow-counter-clockwise'),
 };
+
+/**
+ * A card turning round when asked (a tap): one whole turn, smooth from rest to rest. `st.flipTo` is where it is headed
+ * (`turnOnce` adds a turn); `st.flipMid` follows it and `st.flip` follows that, each critically damped, so the turn
+ * starts gently, never overshoots and never swings back. Asked again on the way, it simply turns once more.
+ */
+export function turnOnce(st) { st.flipTo = (st.flipTo || 0) + Math.PI * 2; }
+export function turnStep(st, dt, w = 5.2) {
+  st.flipTo = st.flipTo || 0; st.flipMid = st.flipMid || 0; st.flipMidV = st.flipMidV || 0; st.flip = st.flip || 0; st.flipV = st.flipV || 0;
+  const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n;     // (small steps: steady at any frame rate)
+  for (let k = 0; k < n; k++) {
+    st.flipMidV += (w * w * (st.flipTo - st.flipMid) - 2 * w * st.flipMidV) * h; st.flipMid += st.flipMidV * h;
+    st.flipV += (w * w * (st.flipMid - st.flip) - 2 * w * st.flipV) * h; st.flip += st.flipV * h;
+  }
+  // At rest a whole number of turns round is no turn at all: start counting again from there.
+  if (Math.abs(st.flipTo - st.flip) < 1e-3 && Math.abs(st.flipV) < 1e-3 && st.flipTo !== 0) { st.flipTo = st.flipMid = st.flip = 0; st.flipV = st.flipMidV = 0; }
+}
