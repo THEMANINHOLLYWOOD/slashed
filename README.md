@@ -1461,7 +1461,9 @@ four to a row, and the types and a month's merchants sit in two columns.
 ## Performance
 
 Phones (coarse pointers) get a lighter path from the start: fewer cards, a
-smaller shadow map, fewer depth-of-field samples and no lens fringing. On top
+smaller shadow map, fewer depth-of-field samples and no lens fringing. A
+laptop the browser says has 4 GB of memory or less (a Chromebook, an old
+notebook) takes the same path. On top
 of that the stage gives up sharpness if a device can't hold 40 frames a
 second for a couple of seconds: a quarter of a pixel at a time, down to one,
 and takes it back after a while with room to spare. It never turns shadows off
@@ -1469,7 +1471,7 @@ mid-show (that rebuilds every program on the spot); only a device that still
 cannot keep up at one pixel loses the cinematic pass. Frames that build
 something (a cut, a shot's first moments) are not counted.
 The pass is skipped where float render targets aren't available, and inside a
-headset. Every edge is multisampled four times (twice on a phone short of
+headset. Every edge is multisampled four times (twice on a device short of
 memory), and the focus blend reads the nearest depth around each pixel so a
 sharp card's outline does not step against a soft background.
 

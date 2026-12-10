@@ -255,9 +255,12 @@ export class CardScene {
     this.reduced = !!opts.reduced;
     const coarse = matchMedia('(pointer: coarse)').matches;
     const mem = navigator.deviceMemory || 8;
-    const N = (this.N = opts.count || (coarse ? (mem <= 4 ? 240 : 340) : 460));
+    // A laptop short of memory (a Chromebook, an old notebook: 4 GB or less, where the browser says) is no stronger
+    // than a phone, so it takes the phone's lighter path too: it used to get the whole desktop one.
+    const low = mem <= 4, light = coarse || low;
+    const N = (this.N = opts.count || (coarse ? (low ? 240 : 340) : low ? 340 : 460));
     // Phones render at up to 2x (1.5x on small-memory devices); more than that costs frames, not sharpness.
-    this.dpr = this.tier = Math.min(window.devicePixelRatio || 1, coarse && mem <= 4 ? 1.5 : 2);
+    this.dpr = this.tier = Math.min(window.devicePixelRatio || 1, low ? 1.5 : 2);
     // A device that could not hold the frame rate at that (the governor, in `update`) starts where it settled the last
     // time, instead of finding it out again through the first half-minute of every visit. Kept for two weeks, and
     // only the ratio: it is given its pixels back in the usual way whenever it turns out to have room for them.
@@ -280,8 +283,8 @@ export class CardScene {
     this.post = null;
     if (opts.fx !== false) {
       // Four samples a pixel everywhere: a phone's GPU resolves them in its own tile memory, so the cost is small,
-      // and two left every edge of a card in motion visibly stepped. (Two on a phone short of memory.)
-      try { this.post = new Post(r, { lite: coarse, samples: coarse && mem <= 4 ? 2 : 4 }); } catch (err) { console.info('[slashed] cinematic pass unavailable:', err.message); }
+      // and two left every edge of a card in motion visibly stepped. (Two on a device short of memory.)
+      try { this.post = new Post(r, { lite: light, samples: low ? 2 : 4 }); } catch (err) { console.info('[slashed] cinematic pass unavailable:', err.message); }
     }
     this.look = { ...LENS, fade: 0, time: 0 };
     this.lens = { ...LENS };
@@ -307,7 +310,7 @@ export class CardScene {
     // One hard light from above. Everything else is spill.
     const key = (this.key = new THREE.SpotLight(0xf1f4ff, 260, 0, 0.3, 1, 1.3));
     key.castShadow = true;
-    key.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
+    key.shadow.mapSize.setScalar(light ? 1024 : 2048);
     key.shadow.bias = -0.0008;
     key.shadow.normalBias = 0.012;
     key.shadow.camera.near = 2; key.shadow.camera.far = 60;
