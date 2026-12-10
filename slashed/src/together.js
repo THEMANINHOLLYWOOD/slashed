@@ -1540,7 +1540,7 @@ export class Together {
     const acts = [
       { label: 'Party page', stay: true, fn: () => this.panel && this.panel.page() },
       { label: 'Say something', sync, fn: () => this.openBar() },
-      { label: 'Invite', sync: true, fn: () => this.invite() },
+      { label: 'Share', sync: true, fn: () => this.invite() },
     ];
     const game = this.w === 'sky' ? 'Race the rings' : this.w === 'ride' ? 'Play this stop' : '';
     if (game && !U && !this.game) acts.push({ label: game, fn: () => this.playHere() });
@@ -1586,7 +1586,7 @@ export class Together {
   wrap(model) {
     if (!model || this.off) return model;        // (`off`: someone's own year is on screen, main.js; nothing of it leaves the device)
     const people = this.peopleModel();
-    if (!this.on || !this.s) return { ...model, actions: [...(model.actions || []), { label: 'Party', hint: 'Invite people here', fn: () => { this.start(); this.invite(); } }], people };
+    if (!this.on || !this.s) return { ...model, actions: [...(model.actions || []), { label: 'Party', hint: 'Share a link that brings people here', sync: true, fn: () => { this.start(); this.invite(); } }], people };
     return { ...model, party: this.section(), people };
   }
 
@@ -1729,7 +1729,7 @@ export class Together {
   async invite() {
     if (!this.on) this.start();
     const link = this.link();
-    if (!link) { this.line('The room is still opening. Try Invite again in a moment.'); return; }
+    if (!link) { this.line('The room is still opening. Try Share again in a moment.'); return; }
     const me = tidy(myName()) || 'Someone';
     if (navigator.share && this.coarse) {
       try { await navigator.share({ title: 'Let’s Slash', text: `${me} wants you in their party.`, url: link }); this.line('Sent. Whoever opens it joins you here.'); return; }

@@ -314,10 +314,8 @@ export class Party {
           <p class="eyebrow pt-on" hidden><i class="pt-live"></i>On Slashed now <b class="pt-count"></b></p>
           <div class="pt-people" role="list" hidden></div>
           <div class="actions">
-            <button class="link gold" data-act="invite" aria-label="Invite: send a link that brings them here">Invite</button>
+            <button class="link gold" data-act="invite" aria-label="Share: send the link, and whoever opens it is here">Share</button>
             <button class="link" data-act="start">Start</button>
-            <button class="link" data-act="tour" aria-label="Play the tour: quiz, a stop game, the podium">Tour</button>
-            <button class="link" data-act="bot">Add a bot</button>
           </div>
           <p class="party-note" aria-live="polite"></p>
         </section>
