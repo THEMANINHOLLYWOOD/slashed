@@ -207,8 +207,25 @@ const menu = new Menu($('#app'));
 setDock((o) => menu.dock(o));                    // sheets open inside the menu's panel, as its pages
 // Each world's menu begins with the party (together.js), while one is on. While the plane is up the menu is the
 // flight's own (flight.menuModel(), once the flight has one) with the party at its head.
-// Riding at a stop lives in the menu too (vehicles.js), under "Back on the train".
-const withRide = (m) => { const more = garage && garage.menuItems ? garage.menuItems() : []; if (more.length && m.actions) m.actions.splice(Math.min(1, m.actions.length), 0, ...more); return m; };
+// Story's Explore row (journey.js `ways`: the train, its controls, on foot, the gondola) takes in everything there is
+// to ride at a stop (vehicles.js, loaded when it is first wanted), each a small icon. A ride asked for from the train
+// gets out first; whatever is being ridden is landed before the next way is taken.
+const RIDE_TILES = [['balloon', 'Balloon', 'hot-air-balloon'], ['plane', 'Plane', 'airplane-tilt'], ['buggy', 'Buggy', 'jeep'], ['scooter', 'Scooter', 'scooter'], ['skate', 'Skate', 'skateboard']];
+const withRide = (m) => {
+  const W = m.ways;
+  if (!W) return m;
+  const R = journey.riding();                      // (what you are on, until it has landed)
+  for (const w of W.items) { const fn = w.fn; w.fn = () => { if (garage && garage.ride) garage.want(fn); else fn(); }; }
+  for (const [k, label, icon] of RIDE_TILES) W.items.push({
+    id: k, label, name: `Ride the ${k === 'skate' ? 'skateboard' : k}`, glyph: ic(icon), on: !!R && R.kind === k, off: !m.afoot,
+    fn: () => { journey.getOut(); needGarage().then((g) => { if (g && journey.out) g.want(k); }); },
+  });
+  if (R) W.now = `By ${R.kind === 'skate' ? 'skateboard' : R.kind}`;
+  menu.waysKey = waysKey();
+  return m;
+};
+/** What Explore shows, in a word: when it changes while the menu is open (the train draws up, a ride lands), the menu is drawn again in place. */
+const waysKey = () => journey.waysKey() + (garage && garage.ride ? garage.ride.kind + garage.ride.phase : '');
 const MENUS = {
   story: () => placed(together.wrap(withOwn(story.menuModel()))),
   journey: () => placed(together.wrap(withRide(journey.menuModel()))),
@@ -270,8 +287,27 @@ function placed(m) {
   if (T) exits.push({ label: 'Leave the party', out: true, fn: () => together.leave() });
   const { links, ...rest } = m;
   void links;
-  return { ...rest, ...(actions ? { actions } : {}), places: { kicker: T && T.company ? 'Go together' : 'Go to', items }, exits };
+  // A menu shows what is wanted first and keeps the rest one tap in (menu.js `more`, `list.fold`):
+  // the invitation (together.js calls it Party, which is also a place in the row below: here it says what it does, and
+  //   only at the party's own table is it a row of its own), a file of your own, a bot;
+  // a list of more than a handful (the chapters, the stops) as one line naming where you are;
+  // and nobody else on Wrapped is not a section saying so.
+  const more = [...(m.more || [])];
+  const keepers = [];
+  for (const a of actions || []) {
+    if (a.label === 'Party' && a.sync) { const inv = { ...a, label: 'Invite people', hint: 'Share a link' }; if (at === 'table') keepers.unshift({ ...inv, gold: true }); else more.push(inv); }
+    else if (OWN_ROWS.has(a.label)) more.push(a);
+    else keepers.push(a);
+  }
+  if (keepers.length && !keepers.some((a) => a.gold) && !(m.ways && m.ways.gold)) keepers[0] = { ...keepers[0], gold: true };
+  let people = m.people;
+  if (people && !(people.items || []).length) { if (people.add) more.push(people.add); people = null; }
+  const list = m.list && m.list.items.length > 5 ? { ...m.list, fold: true } : m.list;
+  // (Spatial's ways to look are a line of the same kind, "View  Auto", opened when asked for.)
+  const chips = m.chips ? { ...m.chips, open: false } : m.chips;
+  return { ...rest, ...(actions ? { actions: keepers } : {}), ...(list ? { list } : {}), ...(chips ? { chips } : {}), people, more, places: { kicker: T && T.company ? 'Go together' : 'Go to', items }, exits };
 }
+const OWN_ROWS = new Set(['Use your own data', 'Back to the demo', 'Forget my data', 'Use another file', 'Your data']);
 /** The overview's menu: what its dock does, said as words, and (as everywhere) the people and the places. */
 function hubMenu() {
   const own = O.showing;
@@ -285,7 +321,7 @@ function hubMenu() {
 }
 /** The opening's menu: past the pack, straight to the year. */
 function introMenu() {
-  return { actions: [{ label: 'Play the reel', gold: true, fn: () => startReel() }, { label: 'See the overview', fn: () => showHub() }] };
+  return { actions: [{ label: 'Play the reel', gold: true, fn: () => startReel() }] };     // (the overview is in the row of places under it)
 }
 function flightMenu() {
   const F = flight && flight.ctl;
@@ -1138,7 +1174,7 @@ function frame(now) {
       }
       if (state.view === 'story') story.tick(dt);
       else if (state.view === 'party') party.tick(dt);
-      else if (state.view === 'journey') { journey.tick(dt); if (duo) duo.tick(dt); if (court) { court.tick(dt); if (garage) { garage.court = court; garage.tick(dt); } else needGarage(); } else needCourt(); sfx.ride(journey.rolling); }
+      else if (state.view === 'journey') { journey.tick(dt); if (menu.open && !menu.pane && menu.waysKey !== waysKey()) { menu.waysKey = waysKey(); menu.refresh(); } if (duo) duo.tick(dt); if (court) { court.tick(dt); if (garage) { garage.court = court; garage.tick(dt); } else needGarage(); } else needCourt(); sfx.ride(journey.rolling); }
       else if (state.view === 'hub') { hub.tick(t, dt); if (hubRing) hubRing.tick(dt); }
       if (court && state.view !== 'journey') court.off();
       if (garage && state.view !== 'journey') garage.off();
