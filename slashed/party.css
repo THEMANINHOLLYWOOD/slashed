@@ -278,11 +278,16 @@
   -webkit-mask: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent); mask: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent);
 }
 .pt-people::-webkit-scrollbar { display: none; }
-.pp { flex: none; width: 78px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 0 2px; animation: pp-in .6s var(--ease) both; animation-delay: calc(var(--i) * 50ms + 260ms); transition: opacity .3s; }
+.pp { flex: none; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0 2px; animation: pp-in .6s var(--ease) both; animation-delay: calc(var(--i) * 50ms + 260ms); transition: opacity .3s; }
 .pp .pc-a { width: 38px; height: 38px; }
 .pp .pc-a b { font-size: 12px; }
 .pp-n { max-width: 100%; font: 500 11px/1.2 var(--sans); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pp-w { max-width: 100%; font: 500 9px/1 var(--sans); letter-spacing: 0; color: var(--silver); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-b { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; transition: opacity .2s; }
+.pp-b:active { opacity: .55; }
+.pp-acts { display: flex; align-items: center; justify-content: center; gap: 2px; max-width: 100%; }
+.pp-w, .pp-j { min-height: 26px; padding: 0 5px; border: 0; background: none; font: 500 10px/1 var(--sans); letter-spacing: 0; color: var(--silver); white-space: nowrap; cursor: pointer; transition: color .2s, opacity .2s; }
+.pp-j { color: var(--gold-hi); }
+.pp-w:active, .pp-j:active { opacity: .55; }
 .pp.busy .pp-w { color: var(--ink-3); }
 .pp.busy .pc-a { opacity: .55; }
 .pp.asked .pc-a { box-shadow: inset 0 0 0 1.5px var(--gold); animation: pt-live 1.1s var(--ease) infinite; }
@@ -293,7 +298,6 @@
 @keyframes pp-no { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 .pt-people.full .pp { opacity: .35; pointer-events: none; }
 @media (hover: hover) { .pp:not(.asked):hover .pc-a { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--gold), 0 8px 18px rgba(0, 0, 0, .5); } }
-.pp:active { opacity: .55; }
 /* Someone who just said yes takes their place at the table. */
 .party-roster li.new { animation: pr-new .9s var(--spring) both; }
 .party-roster li.new .pr-n { animation: pr-gold 1.4s var(--ease) both; }

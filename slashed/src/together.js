@@ -115,7 +115,7 @@ export function cleanYr(o) {
   const type = TYPES[o.type] ? o.type : 'operator';
   const B = { rank: 1, hour: 1, reach: 1, agents: 1, since: 1 };
   const more = (Array.isArray(o.badges) ? o.badges : []).filter((b) => Array.isArray(b) && B[b[0]]).slice(0, 2).map(([k, v]) => [k, int(v, 0, 9999)]);
-  return { type, badges: [['type', type], ...more], spend: int(o.spend, 0, 1e10), cards: int(o.cards, 0, 1e6), miles: int(o.miles, 0, 30000), hours: int(o.hours, 0, 9000), returned: int(o.returned, 0, 1e9) };
+  return { type, badges: [['type', type], ...more], spend: int(o.spend, 0, 1e10), cards: int(o.cards, 0, 1e6), miles: int(o.miles, 0, 30000), hours: int(o.hours, 0, 9000), returned: int(o.returned, 0, 1e9), vendors: int(o.vendors, 0, 1e5), software: int(o.software, 0, 1e4), streak: int(o.streak, 0, 366), countries: int(o.countries, 0, 300), agents: int(o.agents, 0, 1e7), peak: int(o.peak, 0, 1e10), late: int(o.late, 0, 100) };
 }
 const cleanAt = (o) => (o && typeof o === 'object' && Number.isFinite(Number(o.i)) ? { i: int(o.i, -1, 99) } : null);
 function cleanPerson(o) {
@@ -1662,7 +1662,8 @@ export class Together {
       where: `${AT[p.at] || 'Looking around'}${p.room && p.n > 1 ? ` · party of ${p.n}` : ''}`,
       // One tap brings them in, no questions on either side (a page already in a party with people gets an invite in
       // its menu instead: `brought`).
-      acts: [{ label: 'Bring in', fn: () => this.bringPerson(p.id) }],
+      // Or go to them instead: Join takes you into their party (their page opens one if they have none).
+      acts: [{ label: 'Join', fn: () => this.joinPerson(p.id) }, { label: 'Bring in', fn: () => this.bringPerson(p.id) }],
     }));
     const full = this.s && this.s.people.length >= MAX;
     return {

@@ -119,10 +119,10 @@ export class Crew {
       return `<li style="--c:${inkCss(p.ink)};--i:${i}"><button type="button" class="cr-row"${go ? ` data-a="to" data-id="${esc(p.id)}"` : ' disabled'}><i class="mn-pp-d"></i><span class="cr-who"><b>${esc(you ? 'You' : p.name)}</b><small>${esc(where + at)}${p.bot ? ' · bot' : ''}</small></span></button>${f}</li>`;
     };
     const ppl = S.people.slice().sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.n - b.n));
-    // Everyone else on Wrapped now: a tap brings them in, no question asked of them.
+    // Everyone else on Wrapped now: a tap brings them in, no question asked of them; Join goes to them instead.
     const P = T.presence, inParty = new Set(S.people.map((p) => p.id));
     const out = (P ? P.people : []).filter((p) => !inParty.has(p.id)).slice(0, 12);
-    const live = out.map((p, i) => `<li style="--c:${inkCss(p.ink)};--i:${ppl.length + i}"><button type="button" class="cr-row" data-a="bring" data-id="${esc(p.id)}" aria-label="Bring ${esc(p.name)} in"><i class="mn-pp-d live"></i><span class="cr-who"><b>${esc(p.name)}</b><small>On Wrapped now</small></span><span class="cr-in">Bring in</span></button></li>`).join('');
+    const live = out.map((p, i) => `<li style="--c:${inkCss(p.ink)};--i:${ppl.length + i}"><button type="button" class="cr-row" data-a="bring" data-id="${esc(p.id)}" aria-label="Bring ${esc(p.name)} in"><i class="mn-pp-d live"></i><span class="cr-who"><b>${esc(p.name)}</b><small>On Wrapped now</small></span><span class="cr-in">Bring in</span></button><button type="button" class="cr-q" data-a="pjoin" data-id="${esc(p.id)}" aria-label="Join ${esc(p.name)}’s party">Join</button></li>`).join('');
     // Groups only once there is more than one; then each is a quiet line you can join.
     const groups = T.groups().filter((G) => G.people.length && G.g);
     const gs = groups.map((G) => `<button type="button" class="cr-line${G.g === myG ? ' on' : ''}" data-a="${G.g === myG ? 'ungroup' : 'join'}" data-g="${esc(G.g)}"><span>${esc(T.groupName(G.g))} · ${G.people.length}</span><em>${G.g === myG ? 'Leave' : 'Join'}</em></button>`).join('');

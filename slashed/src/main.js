@@ -517,6 +517,13 @@ function setYear(y) {
 }
 
 function show(view) {
+  // Spatial is a mode of its own, over the reel: anywhere else (the party's table above all) the plane is gone at
+  // once and the lens is the place's own again, so nothing there follows the plane and every tap lands.
+  if (view !== 'story' && flight && flight.aloft && (flight.aloft.on || flight.aloft.attached)) {
+    flight.aloft.drop();
+    state.spatial = false;
+    document.body.classList.remove('aloft');
+  }
   // Out of the overview the stage goes back where it lives (it stood in the hero, hubring.js), and starts from black.
   if (hubRing && view !== 'hub') hubRing.hide();
   if (stage && state.view === 'hub' && view !== 'hub') stage.dark();

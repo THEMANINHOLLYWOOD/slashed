@@ -1271,7 +1271,12 @@ const podium = {
       if (st.mode === 'glide') { tip = lerp(-0.06, -1.05, e); yaw = yaw * (1 - 0.75 * e) + Math.sin(Math.PI * e) * SWING; bank = Math.sin(t * 0.8 + i * 1.7) * 0.1 * e; }
       else if (st.mode === 'wind') yaw += e * TAU * (1 + Math.round(st.to[i] * 2));
       else if (st.mode === 'flip') yaw += e * Math.PI;
-      const y = 0.55 + lift + (1 - a) * 6 + drop + Math.sin(t * 0.9 + ph * 1.3) * 0.03 + (i === hot ? 0.07 : 0) + st.hop[i];
+      // Head over heels, forward: a whole turn for each card, more for the bigger figures, ending as it began.
+      else if (st.mode === 'tumble') tip += e * TAU * (1 + Math.round(st.to[i] * 2));
+      // Bounding up: the card hops on its way, the bigger figures more times, and lands still.
+      let bob = 0;
+      if (st.mode === 'hop' && e > 0 && e < 1) bob = Math.abs(Math.sin(e * Math.PI * (2 + Math.round(st.to[i] * 3)))) * 0.38 * (1 - e);
+      const y = 0.55 + lift + bob + (1 - a) * 6 + drop + Math.sin(t * 0.9 + ph * 1.3) * 0.03 + (i === hot ? 0.07 : 0) + st.hop[i];
       qa.setFromAxisAngle(AY, yaw);
       qa.multiply(qb.setFromAxisAngle(AX, tip));
       if (bank) qa.multiply(qb.setFromAxisAngle(AZ, bank));
