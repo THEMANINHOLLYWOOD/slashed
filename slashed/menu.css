@@ -132,10 +132,12 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 /* What can be done here: a few words, the first in gold. A cursor on one slides a slash in ahead of it and moves
    the words over to make room; pressed, the slash tips and the words give. */
 .mn-acts { display: flex; flex-direction: column; }
-.mn-act { position: relative; display: flex; align-items: baseline; justify-content: space-between; gap: 14px; padding: 9px 0; text-align: left; font: 500 20px/1.2 var(--sans); letter-spacing: -.012em; color: var(--ink); }
+/* A row is its name and, at the right, a quiet note. Where the two do not fit on one line (a phone, a long note) the note
+   goes under the name, so the name is never broken in two and the note never runs off the screen. */
+.mn-act { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 14px; padding: 9px 0; text-align: left; font: 500 20px/1.2 var(--sans); letter-spacing: -.012em; color: var(--ink); }
 .mn-act.gold { color: var(--gold); }
 .mn-act span { display: inline-block; transform-origin: left center; transition: transform .55s var(--spring), color .25s; }
-.mn-act small { flex: none; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); font-style: normal; transition: color .25s, transform .55s var(--spring); }
+.mn-act small { flex: none; max-width: 100%; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); font-style: normal; transition: color .25s, transform .55s var(--spring); }
 .mn-act::before {
   content: ""; position: absolute; left: 3px; top: 50%; width: 1.5px; height: .62em; border-radius: 2px; background: var(--gold-hi);
   opacity: 0; transform: translate(-8px, -50%) rotate(22deg) scaleY(.4); transition: opacity .25s var(--ease), transform .55s var(--spring);
@@ -434,6 +436,8 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
   .slash-menu.wide .mn { width: auto; }
   .mn-sub { padding: calc(var(--sat) + 11px) 0 calc(var(--sab) + 4px); }
   .mn-sub-h { min-height: 44px; padding: 0 68px 0 16px; }
+  /* …and of the camera beside it, where there is one (the reel, Story): nothing on the page's line (Ask's Clear) lies under it. */
+  .mn-cam:not([hidden]) ~ .mn .mn-sub-h { padding-right: 120px; }
   .mn-sub-b { padding: 14px 28px 22px; }
   .mn-foot.placed { padding-top: 14px; }
   .mn-pl .mn-go-b { min-height: 60px; }

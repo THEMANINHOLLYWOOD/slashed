@@ -274,7 +274,7 @@
 .pt-live { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); animation: pt-live 1.8s var(--ease) infinite; }
 @keyframes pt-live { from { box-shadow: 0 0 0 0 rgba(var(--glow), .6); } to { box-shadow: 0 0 0 9px rgba(var(--glow), 0); } }
 .pt-people {
-  display: flex; gap: 4px; margin: -4px calc(var(--pad) * -1) 0; padding: 4px var(--pad) 4px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; overscroll-behavior-x: contain;
+  display: flex; gap: 4px; margin: -4px calc(var(--pad) * -1) -10px; padding: 4px var(--pad) 14px; overflow-x: auto; scrollbar-width: none; touch-action: pan-x; overscroll-behavior-x: contain;
   -webkit-mask: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent); mask: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent);
 }
 .pt-people::-webkit-scrollbar { display: none; }
@@ -285,8 +285,12 @@
 .pp-b { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; transition: opacity .2s; }
 .pp-b:active { opacity: .55; }
 .pp-acts { display: flex; align-items: center; justify-content: center; gap: 2px; max-width: 100%; }
-.pp-w, .pp-j { min-height: 26px; padding: 0 5px; border: 0; background: none; font: 500 10px/1 var(--sans); letter-spacing: 0; color: var(--silver); white-space: nowrap; cursor: pointer; transition: color .2s, opacity .2s; }
+.pp-w, .pp-j { position: relative; min-height: 26px; padding: 0 5px; border: 0; background: none; font: 500 10px/1 var(--sans); letter-spacing: 0; color: var(--silver); white-space: nowrap; cursor: pointer; transition: color .2s, opacity .2s; }
 .pp-j { color: var(--gold-hi); }
+/* Join and Bring in do different things and stand side by side: each is a finger tall, and neither reaches the other. */
+.pp-w::after, .pp-j::after { content: ""; position: absolute; inset: -4px 0 -14px; }
+.pp-j::after { left: -6px; }
+.pp-w::after { right: -6px; }
 .pp-w:active, .pp-j:active { opacity: .55; }
 .pp.busy .pp-w { color: var(--ink-3); }
 .pp.busy .pc-a { opacity: .55; }

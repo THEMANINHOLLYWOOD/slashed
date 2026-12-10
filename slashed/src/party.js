@@ -901,6 +901,9 @@ export class Party {
     }
     const at = new Set(T.here('table').map((p) => p.id));
     for (const p of this.remote.slice()) if (!at.has(p.id)) this.departed(p.id);
+    // ...and whoever was taken for gone mid-game and is at the table again has their seat back. (A phone that slept,
+    // a tunnel: its line comes up again by itself, and its own table, which never knew, says no second hello.)
+    for (const p of this.remote) if (p.gone && at.has(p.id)) { p.gone = false; const q = this.players.find((x) => x.id === p.id); if (q) q.gone = false; this.notice(`${p.name} is back.`); }
     this.waiting = this.waiting.filter((p) => at.has(p.id));
     if (this.phase === 'lobby' || this.phase === 'awards') {
       const want = T.here('table').filter((p) => p.bot).map((p) => p.id).join('|');
