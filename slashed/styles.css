@@ -77,6 +77,8 @@ button {
   -webkit-user-select: none; user-select: none;
 }
 button:focus-visible, [tabindex]:focus-visible { outline: 1px solid var(--gold); outline-offset: 4px; border-radius: 2px; }
+/* Round controls keep their round shape when focused: the ring follows the disc (it was squared off by the line above). */
+.lg:focus-visible, .lg-round:focus-visible, .slash-btn:focus-visible, .mn-cam:focus-visible { border-radius: 999px; outline-offset: 3px; }
 canvas { display: block; }
 svg { flex: none; }
 
@@ -212,6 +214,14 @@ body.no-3d .slash-it { bottom: 46vh; }
 .tick i { position: relative; display: block; width: 3px; height: 18px; border-radius: 2px; background: rgba(245, 239, 226, .2); transform: skewX(-22deg); overflow: hidden; transition: height .5s var(--spring), background .3s var(--ease); }
 .tick b { position: absolute; inset: 0; background: linear-gradient(180deg, var(--gold-hi), var(--gold) 42%, var(--gold-deep)); transform-origin: 50% 100%; transform: scaleY(0); }
 .tick.now i { height: 24px; }
+/* The chapter on screen is ringed by a thin gold outline cut in the slash's own shape (slanted like it, rounded at the
+   ends), never a box. Keys moving through the row show the same outline on the one they are on. */
+.tick::before { content: ""; position: absolute; left: 50%; top: 50%; width: 11px; height: 32px; margin: -16px 0 0 -5.5px; border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(var(--glow), .85), 0 0 10px rgba(var(--glow), .18); transform: skewX(-22deg) scale(.7); opacity: 0;
+  transition: opacity .35s var(--ease), transform .5s var(--spring); pointer-events: none; }
+.tick.now::before { opacity: 1; transform: skewX(-22deg); }
+.tick:focus-visible { outline: none; }
+.tick:focus-visible::before { opacity: 1; transform: skewX(-22deg); box-shadow: inset 0 0 0 1.2px var(--gold-hi, #f3d58c), 0 0 12px rgba(var(--glow), .35); }
 /* On a desk each slash shows its number (the key that goes there) once the cursor is on the row. */
 .tick::after { content: attr(data-n); position: absolute; top: 100%; left: 50%; transform: translate(-50%, -2px); font: 500 9px/1 var(--sans); letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); opacity: 0; transition: opacity .35s var(--ease), transform .45s var(--ease); pointer-events: none; }
 @media (hover: hover) { .ticks:hover .tick::after { opacity: 1; transform: translate(-50%, 2px); } .ticks:hover .tick.now::after { color: var(--gold); } }

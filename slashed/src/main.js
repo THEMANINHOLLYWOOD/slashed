@@ -300,8 +300,14 @@ menu.camera = {
 };
 // The name you go by heads the menu everywhere, and can be changed there.
 menu.you = { get: myName, set: (v) => { setMyName(v); party.renamed(); together.renamed(); if (duo) duo.renamed(); }, max: NAME_MAX };
-// While the menu has the screen the picture steps back a little (on a phone, where the menu is the whole screen),
-// or aside (where it is a panel on the right), and comes back as it closes.
+// A control pressed with a finger or the cursor does not keep a focus ring afterwards (the keys that move the reel on
+// would light it up as if it had been reached by Tab): only keyboard focus shows.
+document.addEventListener('click', (e) => {
+  if (!e.detail) return;                                              // (Enter or Space on it: keyboard focus stays)
+  const b = e.target.closest && e.target.closest('.tick, .slash-btn, .mn-cam');
+  if (b) b.blur();
+}, true);
+// The menu lies over the screen and nothing under it moves: the picture stays exactly where it was, open or shut.
 menu.onToggle = (open) => {
   sfx.ui(open ? 'open' : 'close');
   // In a party, the first time the menu opens: a name glows (a tap takes you to them); out of one, the first person
@@ -316,10 +322,6 @@ menu.onToggle = (open) => {
       : [['.mn-pp-a', 'menu-bring']];
     for (const [sel, key] of steps) { const el = m.querySelector(sel); if (el && coach(el, key)) break; }
   }));
-  if (!stage || state.spatial || document.querySelector('.dive.on')) return;
-  if (!open) stage.room();
-  else if (innerWidth <= 640) stage.room(0, 0, 0.88);
-  else stage.room(-Math.min(150, innerWidth * 0.1), 0, 0.94);
 };
 
 // Ask about your year (src/ask.js): a question about the year on screen, answered from it. The view waits underneath.

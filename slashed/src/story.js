@@ -885,8 +885,9 @@ export class Story {
       // there is a press on the case, and nothing dims under the finger.
       if (!this.atIndex && this.free) holdTimer = setTimeout(() => { this.paused = true; r.classList.add('held'); }, 260);
       // Held long enough, it skips on. (Not on the last screen, not in Spatial, not on the last chapter's way out, and
-      // not with a hand on something on stage: that is a press on the thing.)
-      if (!this.atIndex && !this.frozen && this.i < this.list.length && !document.body.classList.contains('spatial')) {
+      // not with a hand on something on stage: that is a press on the thing. Not with a mouse either: on a desk the
+      // right side, a click or the keys move it on, and no ring or words come up under the cursor.)
+      if (e.pointerType !== 'mouse' && !this.atIndex && !this.frozen && this.i < this.list.length && !document.body.classList.contains('spatial')) {
         const d = down, x = e.clientX, y = e.clientY;
         ringTimer = setTimeout(() => {
           if (down !== d || d.moved || this.handOn) return;
