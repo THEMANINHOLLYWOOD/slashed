@@ -666,110 +666,170 @@ const tower = {
 };
 
 // ---------------------------------------------------------------- 04 vendors
-// Twelve cards in a row, one per month. The months the vendor was paid stand
-// in line; the others have stepped back into the shadow. Pick any card and the
-// words below become that month.
-// Clearance: the cards are parallel sheets half a card apart and only ever
-// slide within their own plane (in, up, or back).
+// The twelve months as a wall of cards turned to the lens, one per month, in the calendar's own order: four across and
+// three down where the frame is narrow (a phone, a tablet held upright), six across and two down where it is wide, so
+// every month is whole on any screen and a turned phone reflows the wall in place. Each card wears its month
+// (monthwear.js: the name and a sticker) and a few wear the party's hats (wear.js, DRESS below). The months the vendor
+// was paid stand in the wall; the others have stepped back into the dark. Pick a card and it comes forward with a
+// turn, a ripple runs out through the wall from it, and the words below become that month.
+// Clearance: every card is the same sheet facing the lens, each in its own cell of the grid with air on all four sides
+// (WALL.gap across, WALL.row down, which holds a hat as well). A card only moves toward or away from the lens, grows a
+// little or leans within its cell, and its spin on a pick is about its own upright, inside the cylinder its cell holds.
 
-const ROW = { pitch: 0.5, back: 1.35 };
-const RISE = 0.3;                                                    // how far the picked month stands up out of the row
+const WALL = { gap: 0.26, row: 0.64, back: 0.95, head: 0.6, foot: 0.2 };
 const UNPAID = [7, 1, 9, 4, 11, 2, 6, 0, 10, 3, 5, 8];        // which months go missing first
+// What some months wear on top, from the party's own wardrobe (wear.js, wearlist.js); every month has its sticker.
+const DRESS = {
+  0: { h: 'party', ink: [244, 196, 76] },                     // Jan: the new year's party hat
+  1: { h: 'halo', ink: [255, 206, 112] },                     // Feb: an angel's halo over the heart
+  5: { h: 'cap', ink: [38, 92, 196] },                        // Jun: a summer cap
+  10: { h: 'beanie', ink: [196, 90, 46] },                    // Nov: a warm beanie
+  11: { h: 'santa', ink: [218, 30, 44] },                     // Dec: a Santa hat
+};
+const TILT = -0.15;                                           // every card leant back this much (radians), to the lamp
+const UP = new THREE.Quaternion().setFromAxisAngle(AX, TILT); // a card at rest
+
+/** The wall for this frame: how many across, and where each month's cell is. */
+function wallOf(S) {
+  const cols = (S.aspect || 1) < 1.1 ? 4 : 6, rows = 12 / cols;
+  const PX = CARD.w + WALL.gap + (cols === 6 ? 0.1 : 0), PY = CARD.h + WALL.row;
+  const cells = [];
+  for (let m = 0; m < 12; m++) {
+    const c = m % cols, r = Math.floor(m / cols);
+    cells.push({ x: (c - (cols - 1) / 2) * PX, y: ((rows - 1) / 2 - r) * PY, k: c + r });
+  }
+  return { cols, rows, PX, cells, w: (cols - 1) * PX + CARD.w, top: ((rows - 1) / 2) * PY + 0.5 + WALL.head, bottom: -((rows - 1) / 2) * PY - 0.5 - WALL.foot };
+}
+/** Frame the wall: square on, drifting a few degrees round as it settles. `glide`: the wall has changed shape under a
+ *  lens already on it (a turned phone), and the lens goes on from where it is. */
+function wallShot(S, L, glide) {
+  const mid = (L.top + L.bottom) / 2, h = L.top - L.bottom, band = [L.bottom, L.top];
+  const air = L.cols === 4 ? 0.5 : 0;                              // (a phone's wall keeps clear of its edges)
+  const a = { at: [0, mid, 0], az: -11, el: 8, box: [L.w + 0.8 + air, h + 0.3], shift: [0, 0], band };
+  const b = { at: [0, mid, 0], az: -4, el: 4, box: [L.w + 0.55 + air, h + 0.15], shift: [0, 0], band };
+  if (glide && S.cam) { S.cam.a = a; S.cam.b = b; } else S.shoot(a, b, 10, ease.out);
+}
+
+function wallLight(S, L) {
+  const mid = (L.top + L.bottom) / 2, narrow = L.cols === 4;
+  S.light({ from: narrow ? [-16, mid + 7, 8] : [-19, mid + 8, 6], at: [0, mid, 0], angle: 32, power: narrow ? 1800 : 1650, haze: 0.3, rim: 1.2, rimFrom: [9, mid + 5, -7], fill: narrow ? 0.42 : 0.32 });
+}
 
 const months = {
-  lens: { range: 2.6, near: 2.6, bloom: 0.58, streak: 0.5, fog: 0.03, haze: 1.1, par: 3 },
-  caption: [0, 2.4, 0, 0.8],
+  lens: { range: 2.6, near: 2.6, bloom: 0.5, streak: 0.28, fog: 0.03, haze: 1.1, par: 3 },
+  caption: [0, 2.6, 0, 0.8],
   setup(S, p) {
     const st = S.state, B = bars(S);
     const paid = clamp(p.months ?? 12, 0, 12);
     const skip = new Set(UNPAID.slice(0, 12 - paid));
-    st.slots = [];
-    for (let m = 0; m < 12; m++) st.slots.push({ m, x: (m - 5.5) * ROW.pitch, on: !skip.has(m) });
-    st.n = S.use(12);
-    st.lift = new Float32Array(12); st.v = new Float32Array(12);
+    st.on = Array.from({ length: 12 }, (_, m) => !skip.has(m));
+    st.n = S.use(12); st.s = 1;
+    st.L = wallOf(S);
+    st.x = new Float32Array(12); st.y = new Float32Array(12);
+    st.L.cells.forEach((c, m) => { st.x[m] = c.x; st.y[m] = c.y; });
+    st.z = new Float32Array(12); st.v = new Float32Array(12);   // toward the lens, and how fast
+    st.k = new Float32Array(12).fill(1);                         // how big
+    st.rx = new Float32Array(12); st.ry = new Float32Array(12);  // leaning, toward the hand
+    st.g = new Float32Array(12);                                 // how lit, before the passing light
+    st.flip = new Float32Array(12).fill(9);                      // how long since its turn began
     st.rest = new Float32Array(36); st.live = false;
-    st.hot = -1; st.pick = -1; st.kept = -1; st.hop = null;
-    st.anchor = [0, -0.5, 1.1];                                   // where a prompt can sit, in front of the row
-    // Nothing in the row takes a shadow. It stands so close that the floor under every card, and the foot of every
-    // card's face, is in the shadow of the card in front of it: a card that rose out of line opened a black slot
-    // under it (its neighbour's face and the floor, in its shade), a hole in the picture. Lit, the slot is just more
-    // silver. (scene.js cut gives the cards their shadows back; exit, below, the floor.)
+    st.hot = -1; st.pick = -1; st.kept = -1; st.waves = [];
+    st.anchor = [0, st.L.bottom, 0.5];
+    // Nothing on the wall takes a shadow: every card faces the lamp, and a hat's shadow on the card above it is a
+    // smudge. (scene.js cut gives the cards their shadows back.) There is no floor: the wall stands in the dark.
     S.cards.receiveShadow = false;
-    S.floor.receiveShadow = false;
     wear(S, { year: p.year, count: 12 });                         // each card dressed as its month (monthwear)
-    // A hairline on the floor for every month's place in line.
-    st.B = B; B.mesh.visible = true; B.mesh.count = 12; B.lit.visible = false;
-    S.floorAt(-0.5);
-    S.light({ from: [-9, 10, 6], at: [0.3, 0.1, 0], angle: 22, power: 1000, haze: 0.7, rim: 1.4, rimFrom: [8, -1, -6], fill: 0.2 });
-    // The tall box only matters on wide screens: it keeps the row in the top third, clear of the words. The band holds
-    // the row, from the floor to the top of a card that has risen all the way (RISE, with the spring's overshoot), in
-    // the room between the slashes along the top and the words: a picked month never reaches the bar.
-    // (The foot is taken lower than the floor: January stands nearest the lens, so its foot is lower on screen than
-    // the floor under the middle of the row, where the band is measured.)
-    const band = [-0.9, 0.5 + RISE * 1.15];
-    S.shoot({ at: [0, 0, 0], az: -66, el: 8, box: [2.9, 4.6], shift: [0, 0.56], band }, { at: [0, 0, 0], az: -54, el: 12, box: [3.6, 5.3], shift: [0, 0.6], band }, 9, ease.out);
-    st.q = new THREE.Quaternion().setFromAxisAngle(AY, -Math.PI / 2);   // standing, face toward the lens side
+    wearSetup(S, st, Array.from({ length: 12 }, (_, m) => DRESS[m] ? { id: `month-${m}`, wear: { h: DRESS[m].h }, ink: DRESS[m].ink } : null));   // (wear)
+    st.B = B; B.mesh.visible = true; B.mesh.count = 12; B.lit.visible = false;   // a hairline under each month
+    S.floorAt(null);
+    // The lamp stands far out to the left and a little above, and every card leans back a touch (TILT). Square to the
+    // lens, a face of metal shows it only the dark behind the lens and the wall reads grey; with the lamp near the
+    // lens, the cards that mirror it go white. From out here the shine rakes across the faces, so each card is bright
+    // silver with its curves showing, the name dark in its cut and the sticker clear, all the way along the wall.
+    // (The narrow wall stands further off in a phone's short room for it: a little more light, and more fill.)
+    wallLight(S, st.L);
+    wallShot(S, st.L, false);
   },
   update(S, dt, el) {
     const st = S.state, B = st.B;
-    const hot = st.live ? overSheets(S, st.q, 12, st.rest, 1, null, st.lift) : -1;   // card i is month i; picked from where it stands, not where it has risen to
+    // A turned phone (or a window pulled wide): the wall takes its other shape, the cards glide to their new cells.
+    if (((S.aspect || 1) < 1.1 ? 4 : 6) !== st.L.cols) { st.L = wallOf(S); wallShot(S, st.L, true); wallLight(S, st.L); st.anchor[1] = st.L.bottom; }
+    const L = st.L, phone = L.cols === 4;
+    const hot = st.live ? overSheets(S, UP, 12, st.rest, phone ? 1.12 : 1.04) : -1;   // card i is month i; picked from where it stands
     if (hot !== st.hot) { st.hot = hot; S.emit('probe', hot < 0 ? null : { month: hot }); }   // story.js says what it is, and what a tap does
-    if (st.hop) { st.hop.t += dt; if (st.hop.t > 2.2) st.hop = null; }
-    // The slashes along the top are a ceiling: the band (setup) leaves room for a full rise, and where a window is
-    // too short for that, a card rises only as far as the bar allows (its top 10 px under it, the spring's overshoot
-    // included). Not in Spatial, which has no bar, nor in a frame lent to a film.
-    const bar = S.lee && !S.lent && !S.spatial ? (Math.max(S.lee.top * S.h_, S.chrome.top) + 10) / S.h_ : -1;
-    st.slots.forEach((c, m) => {
-      // The picked month stands tall; a touched one starts to rise; a pick sends a hop down the row.
-      let want = m === st.pick ? RISE : m === hot ? RISE / 2 : 0;
-      if (st.hop) {
-        const d = Math.abs(m - st.hop.m) - st.hop.t * 9;
-        if (d < 0 && d > -3 && m !== st.pick) want += RISE * 0.55 * Math.sin((-d / 3) * Math.PI);
+    // Where on the touched card the hand is (−1 … 1 across, down), so the card can lean to it.
+    let hx = 0, hy = 0;
+    if (hot >= 0 && S.ptr.on && !S.ptr.touch && Math.abs(S.ray.direction.z) > 1e-4) {
+      const t = (st.rest[hot * 3 + 2] - S.ray.origin.z) / S.ray.direction.z;
+      hx = clamp((S.ray.origin.x + S.ray.direction.x * t - st.rest[hot * 3]) / (CARD.w / 2), -1, 1);
+      hy = clamp((S.ray.origin.y + S.ray.direction.y * t - st.rest[hot * 3 + 1]) / (CARD.h / 2), -1, 1);
+    }
+    for (let j = st.waves.length - 1; j >= 0; j--) { st.waves[j].t += dt; if (st.waves[j].t > 2.4) st.waves.splice(j, 1); }
+    const sweep = el > 4 ? ((el - 4) % 8.5) * 1.9 - 1.5 : -9;       // now and then a light runs across the wall, corner to corner
+    for (let m = 0; m < 12; m++) {
+      const c = L.cells[m], on = st.on[m] || m === st.pick;
+      // Coming in: out of the dark behind the wall, turning once, corner first, each landing with a small settle.
+      const d0 = 0.28 + c.k * 0.1 + rnd(m, 7) * 0.08, a = S.reduced ? 1 : clamp((el - d0) / 1.15), e = ease.outQuint(a);
+      st.x[m] += (c.x - st.x[m]) * damp(5, dt); st.y[m] += (c.y - st.y[m]) * damp(5, dt);
+      // Toward the lens: the picked month well forward, a touched one a little, the unpaid back in the dark. A spring,
+      // so a card that comes forward overshoots a touch and settles.
+      const want = m === st.pick ? 0.62 : m === hot ? 0.24 : on ? 0 : -WALL.back;
+      st.v[m] += (want - st.z[m]) * 120 * dt; st.v[m] *= Math.exp(-12 * dt); st.z[m] += st.v[m] * dt;
+      st.k[m] += ((m === st.pick ? 1.1 : m === hot ? 1.04 : on ? 1 : 0.94) - st.k[m]) * damp(8, dt);
+      const lx = m === hot ? -hy * 0.2 : on ? 0 : -0.14, ly = m === hot ? hx * 0.26 : 0;
+      st.rx[m] += (lx - st.rx[m]) * damp(7, dt); st.ry[m] += (ly - st.ry[m]) * damp(7, dt);
+      // A pick: the card turns once on its upright as it comes forward, and a ripple runs out from it through the wall.
+      st.flip[m] += dt;
+      const f = st.flip[m] < 1 && !S.reduced ? ease.inOut(clamp(st.flip[m] / 0.95)) : 1;
+      let push = 0, flash = 0;
+      for (const w of st.waves) {
+        if (w.m === m) continue;
+        const dist = Math.hypot(st.x[m] - st.x[w.m], st.y[m] - st.y[w.m]) / L.PX, front = w.t * 6.5;
+        const hit = Math.exp(-((dist - front) ** 2) * 1.6) * Math.exp(-w.t * 1.4);
+        push -= 0.3 * hit; flash += 0.28 * hit;
       }
-      const room = bar < 0 ? RISE : Math.max(0, S.heightAt(bar, c.x, st.z ? st.z[m] : 0) - 0.5);
-      want = Math.min(want, RISE, room / 1.15);
-      st.v[m] += (want - st.lift[m]) * 130 * dt;
-      st.v[m] *= Math.exp(-13 * dt);
-      st.lift[m] += st.v[m] * dt;
-      if (st.lift[m] > room) { st.lift[m] = room; st.v[m] = Math.min(st.v[m], 0); }
-      const a = ease.outQuint(span(el, 0.25 + m * 0.075, 0.9));     // sliding in from the left, one month at a time
-      const back = c.on || m === st.pick ? 0 : ROW.back;
-      st.z = st.z || new Float32Array(12);
-      st.z[m] += (-back - st.z[m]) * damp(7, dt);
-      const rz = (1 - a) * 5.5 + st.z[m];
-      st.rest[m * 3] = c.x; st.rest[m * 3 + 1] = 0; st.rest[m * 3 + 2] = rz;
-      S.put(m, c.x, st.lift[m], rz, st.q, a > 0.001 ? 1 : 0);
-      const glow = m === st.pick ? 0.45 : m === hot ? 0.35 : c.on ? 0 : -0.5;
-      S.G[m] = lerp(S.G[m], glow, damp(9, dt));
-      const s = ease.out(span(el, 0.1 + m * 0.04, 0.5));
-      setBar(B, m, c.x, -0.499, 0, 0.012, 0.004, CARD.w * 0.94 * s, null, m === st.pick ? 0.9 : c.on ? 0.05 : 0.4);
-    });
+      // At rest a card breathes: a slow drift up and down and a little turn, each to its own time.
+      const idle = e * (S.reduced ? 0 : 1);
+      const y = lerp(c.y - 1.4, st.y[m], e) + 0.028 * Math.sin(el * 1.1 + m * 0.9) * idle;
+      const z = (1 - e) * -11 + st.z[m] + push;
+      eu.set(TILT + st.rx[m] + (1 - e) * 0.7, st.ry[m] + (1 - e) * TAU + (f < 1 ? f * TAU : 0) + 0.035 * Math.sin(el * 0.6 + m * 1.7) * idle, 0, 'YXZ');
+      qa.setFromEuler(eu);
+      const s = st.k[m] * lerp(0.6, 1, e) * (a > 0.001 ? 1 : 0);
+      st.rest[m * 3] = st.x[m]; st.rest[m * 3 + 1] = st.y[m]; st.rest[m * 3 + 2] = st.z[m];
+      S.put(m, st.x[m], y, z, qa, s);
+      const glow = m === st.pick ? 0.45 : m === hot ? 0.3 : !on ? -0.5 : st.pick >= 0 ? -0.12 : 0;
+      st.g[m] = lerp(st.g[m], glow, damp(9, dt));
+      S.G[m] = st.g[m] + flash + (on ? 0.14 * Math.exp(-((c.k - sweep) ** 2) * 1.4) * idle : 0);
+      // The hairline under the card: gold under the month that is picked.
+      const bs = ease.out(span(el, d0 + 0.6, 0.6));
+      setBar(B, m, st.x[m], y - 0.5 * s - 0.13, z, CARD.w * 0.86 * bs * st.k[m], 0.006, 0.012, null, m === st.pick ? 0.9 : on ? 0.06 : 0);
+    }
     B.mesh.instanceMatrix.needsUpdate = true;
     B.mesh.instanceColor.needsUpdate = true;
-    st.live = true;
+    wearFrame(S, st, dt, el);                                     // the hats go where their cards are (wear)
+    st.live = el > 0.8;
   },
   tap(S) {
     const st = S.state;
     if (st.hot < 0) return false;
-    st.hop = { m: st.hot, t: 0 };
     months.pin(S, st.kept === st.hot ? -1 : st.hot);              // the same card again puts the year back (one the reel picked is kept)
     return true;
   },
-  /** A hand picks month `m` (-1: the year again): it stands tall, and story.js says so, with the way back. */
+  /** A hand picks month `m` (-1: the year again): it comes forward, and story.js says so, with the way back. */
   pin(S, m) {
     const st = S.state;
-    st.pick = st.kept = m == null ? -1 : m;
-    if (st.pick >= 0) st.hop = { m: st.pick, t: 0 };
+    months.cue(S, m);
+    st.kept = st.pick;
     S.emit('pin', st.pick < 0 ? null : { month: st.pick });
   },
   /** The reel picks month `m` itself (-1 or null: the year again); the words are story.js's to change. */
   cue(S, m) {
     const st = S.state;
     st.pick = m == null ? -1 : m; st.kept = -1;
-    if (st.pick >= 0) st.hop = { m: st.pick, t: 0 };
+    if (st.pick >= 0) { st.flip[st.pick] = 0; st.waves.push({ m: st.pick, t: 0 }); }
   },
   spot(S) { const m = S.state.pick; return m >= 0 ? S.P[m] : null; },
-  exit(S) { barsOff(S); unwear(S); S.floor.receiveShadow = true; },   // (monthwear)
+  exit(S) { barsOff(S); unwear(S); wearOff(S); S.cards.receiveShadow = true; },   // (monthwear, wear)
 };
 
 // ---------------------------------------------------------------- 05 mix

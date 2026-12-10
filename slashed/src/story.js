@@ -451,21 +451,13 @@ const VIEW = {
       const pick = (m) => ({ cue: m, run: (el, ui) => VIEW.vendors.focus(el, m < 0 ? null : { month: m }, c, Y, ui) });
       return [pick(by[0]), pick(by[1]), pick(-1)];
     },
-    // The hint under the row, which becomes the way back once a month is picked (see `hint`).
+    // The hint sits at the head of the words, on the line of the eyebrow, and becomes the way back once a month is
+    // picked (see `hint`): never over the cards.
     html: (c, Y) => `
-      <p class="cue hint"><span class="h-do r" style="--d:2600">Tap a month to see its vendors</span><button class="h-back" data-act="back">Back to the year</button></p>
-      <div class="bl">${vendorsYear(c, Y)}</div>`,
+      <div class="bl"><div class="vb">${vendorsYear(c, Y)}</div><p class="hint vhint"><span class="h-do r" style="--d:2600">Tap a month</span><button class="h-back" data-act="back">Back to the year</button></p></div>`,
     probe: (d, c, Y, kept) => ({ label: MONTHS_LONG[d.month], hint: kept ? AGAIN : 'tap to see its vendors' }),
-    track(el, S, st) {
-      const cue = el.querySelector('.cue');
-      if (!cue || !st.anchor) return;
-      const p = S.project(st.anchor[0], st.anchor[1], st.anchor[2]);
-      const off = measure(el);
-      const w = measure(cue, true).ow, x = Math.min(off.width - w - 16, Math.max(16, p.x - off.left - w / 2));   // kept on the screen
-      cue.style.transform = `translate3d(${x.toFixed(1)}px, ${(p.y - off.top + 10).toFixed(1)}px, 0)`;
-    },
     focus(el, d, c, Y, ui) {
-      const box = el.querySelector('.bl');
+      const box = el.querySelector('.vb');
       el.classList.toggle('picked', !!d);
       box.classList.add('swap');
       ui.after(150, () => {
