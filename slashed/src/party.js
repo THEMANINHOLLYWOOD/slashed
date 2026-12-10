@@ -885,8 +885,9 @@ export class Party {
 
   /** The party changed: whoever runs the table now, who has left it, the bots at it. */
   tgChange() {
-    if (!this.active || this.replay || !this.players || this.phase === 'name') return;
-    this.dress();                                              // (someone's look or ink may be what changed)
+    if (!this.active || this.replay || !this.players) return;
+    this.dress();                                              // (someone's look or ink may be what changed: yours too, on the name screen, where your card already stands)
+    if (this.phase === 'name') return;
     const T = this.T, N = this.net;
     if (!T.on) {
       // Out of the party: the table is this device's own again (its bots, no room until Invite).
