@@ -139,6 +139,9 @@
    the small one is your power, its ring filling as it comes back. Names float over everyone else out there. */
 .ct { position: fixed; inset: 0; z-index: 6; pointer-events: none; font-family: var(--sans); color: var(--ink); }
 .ct[hidden] { display: none; }
+/* The menu is open: the game's label and buttons, the names over people and a vehicle's controls are set on the page
+   itself, above the menu's layer, and would lie over its words. They step out until it shuts. */
+html.mn-up .ct, html.mn-up .ct-tag, html.mn-up .vh, html.mn-up .ap-tag { visibility: hidden; }
 .ct-top {
   position: absolute; left: 50%; top: calc(var(--sat, 0px) + 60px); transform: translateX(-50%);
   display: flex; gap: 10px; align-items: baseline; padding: 7px 14px; border-radius: 999px; white-space: nowrap;

@@ -405,6 +405,7 @@ export class Menu {
     clearTimeout(this.closingT);
     this.el.classList.remove('closing');
     this.el.classList.add('open');
+    document.documentElement.classList.add('mn-up');           // (layers set on the page itself, above this one, step out: duo.css)
     this.onToggle && this.onToggle(true);
     this.btn.setAttribute('aria-expanded', 'true');
     m.pause && m.pause(true);
@@ -483,6 +484,7 @@ export class Menu {
     if (this.editing) this.renamed(true);
     this.open = false;
     this.el.classList.remove('open');
+    document.documentElement.classList.remove('mn-up');
     // The words leave first, each a little after the last, and then the screen comes back.
     this.el.classList.add('closing');
     clearTimeout(this.closingT);

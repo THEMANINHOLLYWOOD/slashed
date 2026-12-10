@@ -457,6 +457,10 @@ export class Court {
     if (!A) return;
     A.inner.remove(A.root); A.inner.remove(A.ring);
     A.ring.geometry.dispose(); A.ring.material.dispose();
+    // (Their figure's own shapes and paints go with it: twenty people getting on and off the train all ride would
+    // otherwise leave every figure ever built on the graphics card. Its printed textures are the stage's, and stay.)
+    if (A.F) { for (const g of A.F.geos || []) g.dispose(); for (const m of A.F.mats || []) m.dispose(); }
+    else { A.root.geometry.dispose(); A.root.material.dispose(); }
     for (const o of A.wingOwned) try { o.dispose(); } catch (_) { /* fine */ }
     A.tag.remove();
     this.them.delete(id);
