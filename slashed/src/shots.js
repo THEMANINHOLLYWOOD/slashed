@@ -295,6 +295,29 @@ const stream = {
 // ever change height, so nothing here can collide.
 
 const CAL = { col: 0.15, row: 0.5, w: 0.07, d: 0.07 };
+// A hand moves the view over the year, a little. On a phone the lens stands at one corner and up to a third of the days
+// are off the screen, so nobody could touch them. A drag slides the calendar under the finger (the day it took hold
+// of stays under it), only as far as it takes to bring any day to the middle of the room the words leave; let go
+// and it glides a little and rests where it is, and a tap still picks a day. A finger that has rested on a day
+// until it lit (`rest` seconds, about when the reel says it is held) reads the days it slides over, as it always did.
+// When the reel points at a day itself (cue) the view goes back to where the shot put it.
+// `slop`: css px that make a drag; `in`: how far inside the calendar's edge the middle of the view stays; `out`: how far
+// it goes any way from where the shot put it, whatever the edge says (a first drag always moves it); `far`: ground
+// further from the lens than this many times its distance to what it looks at (up by the horizon, where a hair's
+// move of a finger is a long way over the ground) is not held on to: there the view goes by a steady rule (`j`).
+const PAN = { rest: 0.28, slop: { touch: 9, mouse: 3 }, in: 0.5, out: 0.8, far: 1.8, glide: 7 };
+const CAL_UI = 'button, a, input, textarea, select, label, [role="dialog"], [role="menu"], .dive-panel';   // the page's own controls: a hand on them is not on the year
+const ga = [0, 0], gb = [0, 0], gc = [0, 0];
+
+/** Where the lens's line through a point of the frame (-1…1 each way) meets the tops of the days, as [x, z]; null at or over the horizon. */
+function calGround(S, x, y, out) {
+  const o = S.camera.position;
+  va.set(x, y, 0.5).unproject(S.camera).sub(o);
+  if (va.y > -1e-4) return null;
+  const t = (0.25 - o.y) / va.y;
+  out[0] = o.x + va.x * t; out[1] = o.z + va.z * t;
+  return out;
+}
 
 const calendar = {
   lens: { range: 3.2, near: 3.4, bloom: 0.6, streak: 0.6, fog: 0.026, haze: 0.9, par: 3 },
@@ -321,6 +344,7 @@ const calendar = {
     st.sx = st.x[p.spike.doy]; st.sz = st.z[p.spike.doy];
     st.anchor = [st.sx, st.top + 0.12, st.sz];
     st.hot = -1; st.rip = null; st.pin = -1;
+    st.pan = [0, 0]; st.shown = [0, 0]; st.vel = [0, 0]; st.hand = null; st.home = false;   // the view under a hand (PAN)
     const total = daily.length;
     st.index = (mm, d) => { const i = starts[mm] + d; const end = mm < 11 ? starts[mm + 1] : total; return i < Math.min(end, st.n) ? i : -1; };
     st.label = (i) => { let mm = 11; while (starts[mm] > i) mm--; return `${MONTHS_LONG[mm]} ${i - starts[mm] + 1}`; };
@@ -330,6 +354,7 @@ const calendar = {
     S.light({ from: [st.sx * 0.5 - 6, 13, st.sz * 0.5 + 4], at: [st.sx * 0.5, 0.2, st.sz * 0.5], angle: 17, power: 2600, haze: 0.8, rim: 1.6, rimFrom: [6, -1.5, -8], fill: 0.25 });
     // Framed with headroom, so the figure that lands on the spike stays in shot on a wide screen too.
     const at = [st.sx * 0.5, 1.4, st.sz * 0.5];
+    st.at = at; st.at0 = [at[0], at[2]];                              // (both ends of the move look at this one point: a hand moves it, `view`)
     S.shoot({ at, az: -46, el: 15, box: [3.9, 5.8], shift: [0, 0.2] }, { at, az: -31, el: 23, box: [5.0, 6.8], shift: [0, 0.22] }, 8, ease.out);
     // The months beside their rows, standing up to the lens, and the year beside them over January (calmarks). On a wide
     // screen at the head of each row, on the floor, nearest the lens. On a phone the heads are off the screen to the
@@ -343,15 +368,63 @@ const calendar = {
       showMarks(S, marks(S, `calendar-${p.year}-${tall ? 'end' : 'head'}`, items));
     }
   },
+  /** Which day the pointer's ray is on, or -1. (Where it meets the tops of the bars: the nearest day.) */
+  over(S) {
+    const st = S.state, hit = S.rayPlane(AY, -0.25);
+    if (!hit) return -1;
+    const d = Math.round(hit.x / CAL.col + 15), m = Math.round(hit.z / CAL.row + 5.5);
+    return m >= 0 && m < 12 && d >= 0 && d < 31 ? st.index(m, d) : -1;
+  },
+  /**
+   * The view under a hand (PAN). `pan` is how far the point the lens looks at has been slid over the ground from
+   * where the shot put it. It is kept to where the middle of the room the words leave is still on the calendar (a
+   * little inside its edge), and to a little way from where the shot's own framing has it, if that is further.
+   */
+  view(S, st, dt) {
+    const P = st.pan, V = st.vel, h = st.hand, held = !!h && h.mode === 'pan';
+    if (!held && !st.home && !P[0] && !P[1] && !V[0] && !V[1]) return;
+    if (!held) {
+      if (st.home) {                                                // the reel is pointing at a day: back to the shot's own view
+        const k = Math.exp(-3.4 * dt);
+        P[0] *= k; P[1] *= k; V[0] = V[1] = 0;
+        if (Math.hypot(P[0], P[1]) < 0.004) { P[0] = P[1] = 0; st.home = false; }
+      } else if (V[0] || V[1]) {                                    // let go: it glides to rest
+        const k = Math.exp(-PAN.glide * dt);
+        P[0] += V[0] * dt; P[1] += V[1] * dt; V[0] *= k; V[1] *= k;
+        if (Math.hypot(V[0], V[1]) < 0.03) V[0] = V[1] = 0;
+      }
+    }
+    // (The lens is where the last frame's `pan` put it, `shown`.)
+    if (held) {
+      // The ground the finger took hold of is kept under it: wherever the finger's line meets the ground now, the view
+      // is slid by what that is short of it. (So it holds through the lens's own move in, too.)
+      const g = calGround(S, S.ptr.x, S.ptr.y, ga), o = S.camera.position;
+      if (!g || Math.hypot(g[0] - o.x, 0.25 - o.y, g[1] - o.z) > PAN.far * S.camDist) h.g = null;   // too far off to hold: by `j` (drag) until it is near again
+      else if (!h.g) h.g = [g[0] + P[0] - st.shown[0], g[1] + P[1] - st.shown[1]];                // taken hold of, here
+      else { P[0] = st.shown[0] + h.g[0] - g[0]; P[1] = st.shown[1] + h.g[1] - g[1]; }
+    }
+    // Where the middle of the room would be with no hand on it is known from `shown`, and so how far it may go.
+    const w = S.words, c = calGround(S, 0, w ? clamp(1 - (w.top + w.bottom), -0.6, 0.3) : -0.1, gc);
+    const lim = [15 * CAL.col - PAN.in, 5.5 * CAL.row - PAN.in];
+    for (let k = 0; k < 2; k++) {
+      const c0 = c ? c[k] - st.shown[k] : 0, lo = Math.min(-lim[k], c0 - PAN.out), hi = Math.max(lim[k], c0 + PAN.out);
+      const to = clamp(c0 + P[k], lo, hi) - c0;
+      if (to !== P[k]) { P[k] = to; V[k] = 0; }
+    }
+    if (held && dt > 0) {                                           // what the finger is giving it, for when it lets go
+      const k = damp(20, dt);
+      V[0] = lerp(V[0], (P[0] - st.shown[0]) / dt, k); V[1] = lerp(V[1], (P[1] - st.shown[1]) / dt, k);
+    }
+    st.at[0] = st.at0[0] + P[0]; st.at[2] = st.at0[1] + P[1];
+    st.shown[0] = P[0]; st.shown[1] = P[1];
+  },
   update(S, dt, el) {
     const st = S.state, B = st.B, n = st.n;
-    // Which day is the pointer over? (Where its ray meets the tops of the bars.)
-    let hot = -1;
-    const hit = S.ptr.on ? S.rayPlane(AY, -0.25) : null;
-    if (hit) {
-      const d = Math.round(hit.x / CAL.col + 15), m = Math.round(hit.z / CAL.row + 5.5);  // nearest day
-      if (m >= 0 && m < 12 && d >= 0 && d < 31) hot = st.index(m, d);
-    }
+    calendar.view(S, st, dt);
+    // Which day is the pointer over? Not while a finger is sliding the view, nor in the first moment of a touch: a
+    // finger on its way across is not on a day (PAN). A cursor is on the day under it throughout.
+    const h = st.hand, passing = !!h && S.ptr.touch && (h.mode === 'pan' || (!h.mode && performance.now() - h.t < PAN.rest * 1000));
+    const hot = S.ptr.on && !passing ? calendar.over(S) : -1;
     if (hot !== st.hot) {
       st.hot = hot;
       S.emit('focus', hot < 0 ? null : { day: hot, label: st.label(hot), amount: st.daily[hot] });
@@ -385,12 +458,49 @@ const calendar = {
     B.mesh.instanceColor.needsUpdate = true;
   },
   tap(S) {
-    const st = S.state;
-    if (st.hot < 0) return false;
+    const st = S.state, hot = calendar.over(S);                       // (asked of the tap itself: a quick one is over before its day lights)
+    if (hot < 0) return false;
+    if (hot !== st.hot) { st.hot = hot; S.emit('focus', { day: hot, label: st.label(hot), amount: st.daily[hot] }); }
     st.rip = { x: st.x[st.hot], z: st.z[st.hot], t: 0 };
     calendar.pin(S, st.pin === st.hot ? -1 : st.hot);               // a tap keeps that day (again: lets it go)
     return true;
   },
+  /**
+   * A finger (or the button) comes down, not on the page's own controls: the view stops where it is. How far the
+   * ground goes for a move across the frame is measured there, a little lower down for a finger up by the horizon
+   * (`j`): the rule the view goes by while the finger is over ground too far off to hold (`view`).
+   */
+  down(S, e) {
+    const st = S.state, p = S.ptr;
+    if (st.hand && e && e.pointerId !== st.hand.id) return;
+    if (e && e.target && e.target.closest && e.target.closest(CAL_UI)) { st.hand = null; return; }
+    st.vel[0] = st.vel[1] = 0; st.home = false;
+    const y = Math.min(p.y, 0.3), g = calGround(S, p.x, y, ga), gx = g && calGround(S, p.x + 0.1, y, gb);
+    const j = gx ? [(gx[0] - g[0]) / 0.1, (gx[1] - g[1]) / 0.1, 0, 0] : null;
+    const gy = j && calGround(S, p.x, y - 0.1, gb);
+    if (gy) { j[2] = (g[0] - gy[0]) / 0.1; j[3] = (g[1] - gy[1]) / 0.1; }
+    st.hand = { id: e ? e.pointerId : 0, t: performance.now(), px: p.px, py: p.py, mode: null, g: null, j: gy ? j : null };
+  },
+  /** It moves. Past the slop it is sliding the view, unless it had rested on a day until the day lit: then it is reading the days. */
+  drag(S, dx, dy, e) {
+    const st = S.state, h = st.hand, p = S.ptr;
+    if (!h || (e && e.pointerId !== h.id)) return;
+    if (!h.mode) {
+      if (Math.hypot(p.px - h.px, p.py - h.py) < PAN.slop[p.touch ? 'touch' : 'mouse']) return;
+      // (Asked of the clock and of where the finger was put down, not of `hot`: the frame that lights the day may not have come yet.)
+      h.mode = !h.j || (p.touch && performance.now() - h.t >= PAN.rest * 1000 && calendar.over(S) >= 0) ? 'read' : 'pan';
+      return;                                                         // from here on, so the view does not jump as it starts
+    }
+    if (h.mode === 'pan' && !h.g) { st.pan[0] -= h.j[0] * dx + h.j[2] * dy; st.pan[1] -= h.j[1] * dx + h.j[3] * dy; }
+  },
+  up(S, e) {
+    const st = S.state, h = st.hand;
+    if (!h || (e && e.pointerId != null && e.pointerId !== h.id)) return;
+    st.hand = null;
+    if (h.mode !== 'pan' || (e && e.type === 'pointercancel')) st.vel[0] = st.vel[1] = 0;
+  },
+  /** Whether a hand is sliding the view just now (story.js: a quick drag down on the year is not a flick out of the reel). */
+  dragging(S) { const h = S.state.hand; return !!h && h.mode === 'pan'; },
   /** A hand keeps day `d` (-1: lets go): its bar stays up and lit with the figure on it. */
   pin(S, d) {
     const st = S.state;
@@ -402,6 +512,7 @@ const calendar = {
   cue(S, d) {
     const st = S.state, at = d == null || d < 0 ? st.spike.doy : d;
     st.cue = d == null ? -1 : d; st.pin = -1;
+    if (!calendar.dragging(S)) st.home = true;                        // (PAN: the view a hand left it on goes back to the shot's)
     st.rip = { x: st.x[at], z: st.z[at], t: 0 };
   },
   /** Where a hand would be to do what the reel has just done (story.js shows a touch there). */
