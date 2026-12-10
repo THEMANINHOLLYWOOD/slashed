@@ -23,7 +23,7 @@ import { Presence } from './presence.js';
 import { Crew } from './crew.js';
 import { Cursors } from './cursors.js';
 import { openShare, shareLink } from './share.js';
-import { fontsReady, setMoney, esc } from './util.js';
+import { fontsReady, fontsIn, setMoney, esc } from './util.js';
 import { Sound } from './sound.js';
 import { Menu } from './menu.js';
 import { Ask } from './ask.js';
@@ -966,6 +966,10 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     let got = 0;
     S.maps.forEach((m) => m.then(() => loader.to(0.24 + 0.2 * (++got / S.maps.length))));
     await Promise.race([Promise.all(S.maps), wait(20000)]);
+    // Every label of the visit is printed in the pass below, the pack's title first. On a connection slow enough that
+    // the fonts outlasted `fontsReady`, they get a few seconds more behind the loader before anything is printed in
+    // the system's serif instead. (With the fonts in, as on nearly every visit, this waits for nothing.)
+    await Promise.race([fontsIn(), wait(4000)]);
     const Y = getYear(state.year);
     await S.warm([
       ['pack', { year: state.year }],

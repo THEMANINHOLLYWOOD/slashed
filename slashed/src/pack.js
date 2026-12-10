@@ -19,7 +19,7 @@
 
 import * as THREE from 'three';
 import { CARD, TAU, AZ, lerp, smooth, damp, ease, span, canvas2d } from './kit.js';
-import { FONT } from './util.js';
+import { FONT, faceIn, whenFace } from './util.js';
 import { plasticMat, crinkleNormal, Sparks } from './plastic.js';
 
 const PW = 1.34, PH = 2.06;
@@ -194,9 +194,13 @@ export const pack = {
   setup(S, p) {
     const st = S.state, K = build(S);
     if (K.year !== p.year) {
-      drawPack(K.cg, K.bg, p.year || '');
-      K.map.needsUpdate = true; K.bump.needsUpdate = true;
+      const print = () => { drawPack(K.cg, K.bg, K.year || ''); K.map.needsUpdate = true; K.bump.needsUpdate = true; };
       K.year = p.year;
+      print();
+      // Printed before the web fonts were in (a slow connection: the page only waits for them so long), the title is
+      // set in the system's serif, a fifth wider than the pack was drawn for, and it used to stay that way for the
+      // whole visit. Now it prints itself again the moment they arrive.
+      if (!K.typed && !(K.typed = faceIn()) && !K.waiting) { K.waiting = true; whenFace(() => { K.typed = true; K.waiting = false; print(); }); }
     }
     st.K = K;
     st.phase = 'idle';
