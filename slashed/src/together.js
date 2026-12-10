@@ -81,7 +81,8 @@ const SAY_MAX = 80;
 const NAME_MAX = 18;
 const RING = 3;                 // seconds a proposed move waits before it goes
 // What a host bundles (`queue`): where people are and what their hands do, many times a second.
-const VOL = new Set(['here', 'at', 'fg', 'cur', 'cb']);
+const LOGS = 'slashed.partylog';     // the parties this device has been in, and what happened in them (`history`)
+const VOL = new Set(['here', 'at', 'fg', 'cur', 'cb', 'ap']);
 // How much of other people this device shows (`sees`): everyone, your group, your friends, or no one.
 export const SEE = { all: 'Everyone', crew: 'My group', friends: 'Friends', none: 'No one' };
 const BOTS = 0;                 // bots a party seats by itself: none (they come only from Add a bot, in the menu)
@@ -442,7 +443,8 @@ export class Together {
     }, { knocks: 6 });
     this.line('Joining the party…');
     try {
-      await room.join(name, { player: this.mine(), w: this.cb.where(), at: this.at >= 0 ? { i: this.at } : null }, prefixes || [PREFIX]);
+      // (The hello is made at each knock: a phone that slept and knocks again says where it is by then.)
+      await room.join(name, () => ({ player: this.mine(), w: this.cb.where(), at: this.at >= 0 ? { i: this.at } : null }), prefixes || [PREFIX]);
       return true;
     } catch (err) {
       if (this.room !== room) return false;
@@ -499,7 +501,7 @@ export class Together {
   }
 
   joined(id, hello) {
-    if (!this.host || !this.s) return;
+    if (!this.host || !this.s || id === this.id) return;       // (nobody knocks as the host)
     const P = cleanPerson({ ...(hello && hello.player), id, w: hello && hello.w, at: hello && hello.at, bot: false, ink: 0 });
     if (!P) return;
     let p = this.person(id);
@@ -627,6 +629,12 @@ export class Together {
         if (w) { if (w !== this.cb.where()) this.go(w, near ? { near } : {}); else if (near) this.near(near); }
         else if (H && H.id !== this.id && !H.w && this.cb.where() && this.cb.home) this.cb.home();
         if (this.cb.coach) setTimeout(() => this.cb.coach('slash'), 1400);
+      }
+      // The host has this device somewhere it is not (a hello that crossed a move): say again where it is, at most
+      // every two seconds.
+      if (!first && !this.host && !this.moving) {
+        const me = this.person(this.id);
+        if (me && okW(me.w) !== this.w && this.now - (this.toldAt || -9) > 2) { this.toldAt = this.now; this.tell(); }
       }
       this.changed();
       return;
@@ -973,10 +981,11 @@ export class Together {
   // ---------------------------------------------------------------- who you see
 
   /** How much of other people this device shows (kept on it): all | crew | friends | none. */
-  get see() { const v = raw('slashed.see').replace(/"/g, ''); return SEE[v] ? v : 'all'; }
+  get see() { if (!this.seeV) { const v = raw('slashed.see').replace(/"/g, ''); this.seeV = SEE[v] ? v : 'all'; } return this.seeV; }   // (asked for every figure, every frame: read once)
   set see(v) {
     if (!SEE[v]) return;
     write('slashed.see', v);
+    this.seeV = v;
     for (const w of WORLDS) { const A = this.worlds[w]; if (A && A.change) A.change(); }
     for (const f of this.seeHooks || []) try { f(v); } catch (_) { /* gone */ }
     this.line(v === 'none' ? 'You see no one now. The party is still on.' : `You see ${SEE[v].toLowerCase()} now.`);
@@ -1000,7 +1009,8 @@ export class Together {
   // ---------------------------------------------------------------- friends (kept on this device, by the other device's seed)
 
   friends() { const L = read('slashed.friends', []); return Array.isArray(L) ? L.filter((f) => f && okId(f.s)).slice(0, 200) : []; }
-  isFriend(id) { const sd = seedOfId(id); return !!sd && this.friends().some((f) => f.s === sd); }
+  /** (asked per person, per frame when only friends are shown: the seeds are read once and again when the list changes) */
+  isFriend(id) { const sd = seedOfId(id); if (!sd) return false; if (!this.frSet) this.frSet = new Set(this.friends().map((f) => f.s)); return this.frSet.has(sd); }
   /** Ask someone in the party to be friends (they see it and say yes or not). Asked by them already: you are now. */
   befriend(id) {
     const p = this.person(id);
@@ -1033,9 +1043,10 @@ export class Together {
     const L = this.friends().filter((f) => f.s !== sd);
     L.unshift({ s: sd, name: p.name, at: Date.now() });
     write('slashed.friends', L.slice(0, 200));
+    this.frSet = null;
     this.note(`${p.name} and ${this.person(this.id) ? this.person(this.id).name : 'you'} became friends`);
   }
-  unfriend(sd) { write('slashed.friends', this.friends().filter((f) => f.s !== sd)); }
+  unfriend(sd) { write('slashed.friends', this.friends().filter((f) => f.s !== sd)); this.frSet = null; }
   /** Whether someone has asked you to be friends and waits. */
   asked(id) { return !!(this.askedBy && this.askedBy.has(id)); }
   pending(id) { return !!(this.asking && this.asking.has(id)); }
@@ -1060,8 +1071,7 @@ export class Together {
     if (!e || typeof e !== 'object' || !this.s || !this.s.name) return;
     const x = words(e.x), t = Number(e.t) || Date.now();
     if (!x) return;
-    const all = read('slashed.parties', []);
-    const list = Array.isArray(all) ? all.filter((r) => r && typeof r === 'object' && okName(r.name)) : [];
+    const list = this.history();
     let r = list.find((q) => q.name === this.s.name);
     if (!r) { r = { name: this.s.name, from: t, to: t, people: [], log: [] }; list.unshift(r); }
     r.to = Math.max(r.to || 0, t);
@@ -1070,11 +1080,17 @@ export class Together {
     r.log.sort((a, b) => a.t - b.t);
     if (r.log.length > 120) r.log.splice(0, r.log.length - 120);
     list.sort((a, b) => (b.to || 0) - (a.to || 0));
-    write('slashed.parties', list.slice(0, 24));
+    write(LOGS, list.slice(0, 24));
   }
 
   /** The parties this device has been in, newest first: [{ name, from, to, people, log }]. */
-  history() { const L = read('slashed.parties', []); return Array.isArray(L) ? L.filter((r) => r && okName(r.name) && Array.isArray(r.log)) : []; }
+  history() {
+    // (Until now these sat under the key the table keeps its finished games in, and each write dropped the other's.
+    // What is still there from before is read once more from the old key; nothing is written to it from here.)
+    let L = read(LOGS, null);
+    if (!Array.isArray(L)) L = read('slashed.parties', []);
+    return Array.isArray(L) ? L.filter((r) => r && typeof r === 'object' && okName(r.name) && Array.isArray(r.log)) : [];
+  }
 
   // ---------------------------------------------------------------- hands (cursors.js): to whoever looks at the same thing
 

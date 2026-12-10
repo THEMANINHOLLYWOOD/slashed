@@ -186,8 +186,7 @@ export class Room {
         this.cb.joined && this.cb.joined(id, msg);
         return;
       }
-      msg.from = id;                            // a guest speaks only for themself
-      if (msg.relay) this.send(msg, id);
+      msg.from = id;                            // a guest speaks only for themself (and only to the host: what goes on to the others, the host writes)
       this.cb.message && this.cb.message(msg, id);
     });
     conn.on('close', gone);
@@ -260,7 +259,8 @@ export class Room {
         if (this.closed) { conn.close(); return reject(new Error('closed')); }
         conn.heard = Date.now();
         this.hub = conn;
-        conn.send({ t: 'hello', ...this.hello });
+        // (A hello may be a function: a guest that knocks again after a sleep says where it is now, not where it was.)
+        conn.send({ t: 'hello', ...(typeof this.hello === 'function' ? this.hello() : this.hello) });
         resolve(true);
       });
       conn.on('data', (msg) => {
@@ -304,7 +304,7 @@ export class Room {
 
   get guests() { return [...this.conns.keys()]; }
 
-  /** Host: to every guest (but `except`). Guest: to the host, marked to be passed on when `relay`. */
+  /** Host: to every guest (but `except`). Guest: to the host. */
   send(msg, except = null) {
     if (this.closed) return;
     if (this.isHost) { for (const [id, c] of this.conns) if (id !== except && c.open) c.send(msg); }
