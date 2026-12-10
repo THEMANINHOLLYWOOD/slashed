@@ -222,7 +222,7 @@ const MENUS = {
 // ---- where you are, and the way to everywhere else
 //
 // Every menu ends the same way: one row of the five places the year can be seen from (the one you are in is lit),
-// and under it the way out of whatever you are in (Spatial, a party). There is no other set of names: a party's
+// and under it the sound switch and the way out of whatever you are in (Spatial, a party). There is no other set of names: a party's
 // worlds are these same places (together.js WORLD), and in a party the row takes everyone ("Go together": each place
 // says how many of the party are there, and anyone can stay).
 const PLACES = [
@@ -264,6 +264,9 @@ function placed(m) {
     fn: () => { if (p.id === 'ride' && jump && !together.on) jump.fn(); else goPlace(p.id); },
   }));
   const exits = (m.links || []).filter((l) => !WAYS.has(l.label)).map((l) => ({ ...l, out: /^Leave/.test(l.label) }));
+  // Sound, on or off: the one switch there is, at the foot of every menu (M does the same from the keys). It is flipped
+  // inside the tap itself (`sync`: a browser only lets sound start from one), and the menu stays.
+  if (!sfx.mute) exits.unshift({ label: 'Sound', value: sfx.on ? 'On' : 'Off', sync: true, fn: () => sfx.toggle() });
   if (T) exits.push({ label: 'Leave the party', out: true, fn: () => together.leave() });
   const { links, ...rest } = m;
   void links;
@@ -360,7 +363,7 @@ const askHere = () => {
 story.cb.onAsk = journey.cb.onAsk = party.cb.onAsk = askHere;
 story.cb.onSpace = journey.cb.onSpace = party.cb.onSpace = () => enterSpace();   // "Spatial", beside Overview in every menu
 
-// There is no sound switch on screen. M mutes it and brings it back.
+// The sound switch is in the menu (`placed`, above). M mutes it and brings it back too.
 window.addEventListener('keydown', (e) => {
   if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target.closest && e.target.closest('input, textarea, [contenteditable]'))) sfx.toggle();
 });

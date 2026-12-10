@@ -1,8 +1,9 @@
 // The sound of the app itself. It is on. Browsers will not let a page make a
 // sound before someone has touched it, so it starts with the first tap or key
 // of a visit; whatever that tap sets off (the cut, usually) is heard with it.
-// M mutes it and brings it back, and that is remembered; a switch anywhere else
-// is the same switch (`toggle`, `set`, `on`).
+// Its one switch is at the foot of every menu (main.js `placed`); M does the same
+// from the keys. On or off is remembered (`sound.on`, and `set` / `toggle`), and
+// everything heard goes through this file, so off is silence everywhere.
 //
 // One palette, in D: felt (an upright piano played very quietly, a soft drum),
 // wood (one small woodblock), metal (a vibraphone, struck and bowed) and air.
