@@ -96,9 +96,10 @@
 .tg-game.stop .tg-g-v { pointer-events: auto; min-width: 140px; min-height: 120px; display: grid; place-items: center; font-family: var(--display); font-weight: 400; font-size: 88px; color: var(--gold-hi); }
 
 /* Out of the way of a menu, a sheet, Ask and the deep dive (a move proposed still shows: it is only three seconds). */
-body:has(.slash-menu.open) .tg-feed, body:has(.slash-menu.open) .tg-tour, body:has(.slash-menu.open) .tg-game,
-body:has(.sheet-backdrop) .tg-col, body:has(.ask.on) .tg-col, body:has(.dive.on) .tg-col { opacity: 0; }
-body:has(.slash-menu.open) .tg-feed, body:has(.sheet-backdrop) .tg-col, body:has(.ask.on) .tg-col { transition: opacity .2s var(--ease); }
+/* (src/over.js says which is open with a class on <body>; a class written twice weighs what body:has(.a.b) weighed.) */
+body.ov-menu.ov-menu .tg-feed, body.ov-menu.ov-menu .tg-tour, body.ov-menu.ov-menu .tg-game,
+body.ov-sheet .tg-col, body.ov-ask.ov-ask .tg-col, body.ov-dive.ov-dive .tg-col { opacity: 0; }
+body.ov-menu.ov-menu .tg-feed, body.ov-sheet .tg-col, body.ov-ask.ov-ask .tg-col { transition: opacity .2s var(--ease); }
 
 /* In a party the worlds' own chat goes: the party's is the one. */
 #party.in-tg .pt-bar, #party.in-tg .pt-feed { display: none; }

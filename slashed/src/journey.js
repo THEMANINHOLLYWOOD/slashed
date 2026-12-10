@@ -19,7 +19,7 @@
 // step through the year) if the stage is unavailable.
 
 import { account, MONTHS, MONTHS_LONG } from './data.js';
-import { usd, usdCompact, usdShort, num, pct, hourShort, esc, digitize, ease } from './util.js';
+import { usd, usdCompact, usdShort, num, pct, hourShort, esc, digitize, setDigits, ease } from './util.js';
 import { loadOwn, saveOwn, rideFor, suggest, draft, draftOf, newUid, MAX_OWN, WORDS } from './ownstops.js';
 import { SKYLINE, skyRun, GAP } from './skyline.js';   // in from the sky: where the train is at each moment of it (the stage reads the same)
 import { rideBar } from './scrub.js';   // the line along the bottom as a timeline to drag the train along: remove this line and the `rideBar` one below for the plain line
@@ -1683,7 +1683,8 @@ export class Journey {
           const sp = S.state.spots[i];
           el.style.transform = `translate3d(${sp.x.toFixed(1)}px, ${sp.y.toFixed(1)}px, 0)`;
           const act = this.out && this.playKey === sp.key;
-          el.className = 'jy-spot on' + (this.fact && this.fact.key === sp.key ? ' lit' : '') + (this.hot === sp.key ? ' hot' : '') + (act ? ' act' : '');
+          const cls = 'jy-spot on' + (this.fact && this.fact.key === sp.key ? ' lit' : '') + (this.hot === sp.key ? ' hot' : '') + (act ? ' act' : '');
+          if (el.className !== cls) el.className = cls;      // (written when it changes, not on every frame)
           if (act && el.dataset.v !== this.shown.act) el.dataset.v = this.shown.act;
         } else if (el.className !== 'jy-spot') el.className = 'jy-spot';
       }
@@ -1741,7 +1742,7 @@ export class Journey {
     for (const tw of this.tweens) {
       tw.t += dt;
       const p = Math.min(1, tw.t / tw.dur), e = ease.outCubic(p);
-      tw.el.innerHTML = digitize(tw.at(e));
+      setDigits(tw.el, tw.at(e));
       // Heard as well as seen: a tick for each step it climbs, a note where it lands.
       const k = Math.floor(e * 15);
       if (k > tw.k) { tw.k = k; if (p < 1) this.cb.onStep && this.cb.onStep(e); }

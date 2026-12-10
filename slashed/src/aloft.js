@@ -1328,7 +1328,7 @@ export class Aloft {
   }
 
   popStep(S, dt) {
-    if (!this.pops.length) { this.lock.classList.remove('on'); return; }
+    if (!this.pops.length) { if (this.lock.classList.contains('on')) this.lock.classList.remove('on'); return; }
     const F = this.F, PK = this.PK;
     let shown = null;
     for (const T of [...this.pops]) {
@@ -1386,10 +1386,10 @@ export class Aloft {
       const u = clamp((shown.T.t - 0.1) / 0.5), sc = lerp(2.4, 1, 1 - Math.pow(1 - u, 3));
       if (!p.behind) {
         this.lock.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) scale(${sc.toFixed(3)}) rotate(${(45 * (1 - u)).toFixed(1)}deg)`;
-        this.lock.classList.add('on');
+        if (!this.lock.classList.contains('on')) this.lock.classList.add('on');   // (written when it changes: a class set again is still news to whoever watches the page, boxes.js)
         this.lock.classList.toggle('locked', u >= 1);
       }
-    } else this.lock.classList.remove('on');
+    } else if (this.lock.classList.contains('on')) this.lock.classList.remove('on');
   }
 
   /** Pop: the balloon into bits of foil and a ring of light. */

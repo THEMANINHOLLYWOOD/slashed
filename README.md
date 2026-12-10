@@ -1246,6 +1246,7 @@ tools/
   bake_card.py      Blender script: bakes the card asset into texture maps
   sfx.py            makes every sound from the recordings it downloads (fetch, build, list)
   sfx_lab.py        the tools it is made with, and the measurements (measure, loops)
+  perf_trace.py     every mode traced in headless Chrome on this machine's GPU (see Performance)
 slashed/
   index.html
   api/ask.py        the chat's server side (a Vercel Python function; serve.py runs it locally)
@@ -1328,6 +1329,8 @@ slashed/
     fly.js          the Fly button in Spatial, and handing the stage to the plane and back
     flight.js       flying in Spatial: the plane, the slash rings and their silver fire, the cards to shoot down
     util.js         formatting, easing, fonts, icons
+    over.js         whether the menu, a sheet, Ask or the deep dive is up: as classes on the body, and for the frame
+    boxes.js        where an element is and how big, kept between frames until something moves it
 ```
 
 ## The chat
@@ -1493,13 +1496,68 @@ And anything see-through and two-sided that only adds light, or is flat, is
 drawn in one pass (`forceSinglePass`): three.js otherwise draws it twice a
 frame and re-resolves its program between the two.
 
-**Loading.** With no build step the browser would find each module only after
-reading the one that imports it (four round trips deep for the stage), so
-`index.html` names them all in `modulepreload` links and they come down
-together, along with the card's three maps. If a module is added or renamed,
-update that list: a missing entry only costs time, a wrong one costs a wasted
-request. The modules behind the share video and the spatial view are left out
-on purpose; they load when someone asks for them.
+**The page round the stage.** Measured on a real GPU with the CPU held back four
+and six times (Chrome's mobile emulation), most of a slow phone's frame outside
+Story is not the picture but the page: so the page is asked as little as
+possible while a frame is made.
+
+- *The loop draws by the clock* (`pacer` in `main.js`). On a 120 Hz screen it
+  lets every other frame go; a phone falling behind used to read as a slower
+  screen, stop letting frames go and draw flat out (78 a second in Story at 6×).
+- *No `:has()` on the body.* `body:has(.sheet-backdrop)` makes the browser look
+  at every element again whenever anything is added or taken away anywhere, and
+  something is on most frames: it was the largest single cost on a slow phone,
+  more than the drawing. `over.js` watches for the menu, a sheet, Ask and the
+  deep dive and says so in classes (`body.ov`, `body.ov-menu`, …): style
+  against those. Written twice (`body.ov.ov`) a class weighs what the `:has()`
+  it replaced weighed, so nothing else in the cascade moves. The frame asks
+  the same module whether something stands over the stage (`over()`), where it
+  used to search the page for it sixty times a second.
+- *Figures that count are written a digit at a time* (`setDigits` in
+  `util.js`), not as new markup: new markup every frame is new elements every
+  frame (and the glass, `glass.js`, does not look the page over again for a
+  change that is only digits).
+- *Nothing is measured twice.* `measure(el)` in `boxes.js` gives an element's
+  place and size, and keeps the answer until something that could change it
+  happens: a resize, a scroll, a font arriving, a class or an element changing
+  anywhere, a style written to it or to anything it sits in, a transition or
+  an animation running on it. Use it instead of `getBoundingClientRect()`,
+  `offsetWidth` and `clientWidth` in anything a frame calls (a read like that
+  makes the browser lay the page out in the middle of the frame), and write a
+  class, `hidden` or a `className` only when it changes: a write of the same
+  value still counts as a change, and throws the memory away. Open any view
+  with `?boxes=check` and every kept answer is compared with the page's own:
+  `(await import('/dev/boxes-check.js')).check()` should say `ok`, with most of
+  the asking saved.
+- *A view that has faded out rests* (`.view.rest`, a moment after `show` in
+  `main.js`): the streak round the reel's edge and the ride's glints stop where
+  they are until their view is back. A CSS animation that cannot be seen still
+  has its style worked out at every frame of the screen.
+
+Shadows of what is drawn as instances have depth materials of their own
+(`scene.js`, at the top), and what is drawn as instances has its own copy of the
+paper's white edge (`edgeI` in `rails.js`): a material shared between plain and
+instanced meshes has its program worked out again each time the renderer goes
+from one kind to the other, fourteen times a frame on the ride.
+
+The ratio the stage settles on is kept for the next visit
+(`slashed.ratio.v1`, two weeks), so a phone that cannot hold the full ratio
+starts where it ended up; and far short of the frame rate it steps down by as
+much as the shortfall says, not a quarter at a time.
+
+**Measuring.** `tools/perf_trace.py` plays every mode (the reel, Story, Spatial,
+the gondola, the vehicles, the party, the court, the camera) in headless Chrome
+on this machine's GPU, as a phone, with the processor slowed four and six
+times, and writes what a frame cost: frame times, the page's own work per
+frame, long tasks, draw calls, memory over three minutes, the GPU's time per
+frame, and the processor time the page and the GPU process used. `--root`
+serves another checkout (to measure `main` beside a branch) and `--compare`
+sets two runs side by side:
+
+```
+python3 tools/perf_trace.py --soak 180 --label after
+python3 tools/perf_trace.py --compare exports/perf/before exports/perf/after
+```
 
 ## Real devices
 

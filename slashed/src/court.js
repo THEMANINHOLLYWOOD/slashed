@@ -42,6 +42,7 @@ import { INKS, inkCss } from './together.js';
 import { TYPES } from './data.js';
 import { Moves, moveAt } from './moves.js';
 import { coach, coached } from './coach.js';
+import { measure } from './boxes.js';
 import { GOLD, GOLD_HI, hex } from './gold.js';
 import { canvas2d } from './kit.js';
 
@@ -1537,7 +1538,9 @@ export class Court {
    * (`st.roamOthers`, rails.js), and the cards they brush past give.
    */
   others(dt, S) {
-    const t = this.now, st = this.st, Fm = st && st.fig, box = S.renderer && S.renderer.domElement ? S.renderer.domElement.getBoundingClientRect() : { left: 0, top: 0 };
+    // (Where the picture is in the window: asked only with someone else out here, and then kept from frame to frame,
+    // boxes.js. It was read from the page on every frame, for nobody.)
+    const t = this.now, st = this.st, Fm = st && st.fig, box = this.them.size && S.renderer && S.renderer.domElement ? measure(S.renderer.domElement) : { left: 0, top: 0 };
     const crowd = st.crowd || (st.crowd = []), stops = st.roamOthers || (st.roamOthers = new Set());
     crowd.length = 0; stops.clear();
     for (const [id, A] of this.them) {

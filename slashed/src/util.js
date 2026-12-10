@@ -126,6 +126,43 @@ export function whenFace(fn, face = '"Instrument Serif"') {
 export const digitize = (text) =>
   [...String(text)].map((c) => (c >= '0' && c <= '9' ? `<span class="dg">${c}</span>` : esc(c))).join('');
 
+/**
+ * Write a counting figure into `el`, as `el.innerHTML = digitize(text)` does. From one frame of a count to the next a
+ * figure keeps its shape (digits and marks in the same places), and then only the characters that changed are written,
+ * into the nodes already there: nothing is made or thrown away, so the page is not styled and laid out again for a
+ * number going up (and a frame on which it did not move writes nothing at all). Any other shape is set whole.
+ */
+export function setDigits(el, text) {
+  const s = String(text), kids = el.childNodes;
+  const digit = (c) => c >= '0' && c <= '9';
+  // First see that what is there is this shape: a <span class="dg"> for each digit, one text node for each run between.
+  let k = 0, i = 0, same = true;
+  while (i < s.length && same) {
+    const n = kids[k++];
+    if (digit(s[i])) {
+      same = !!n && n.nodeType === 1 && n.className === 'dg' && n.childNodes.length === 1 && n.firstChild.nodeType === 3;
+      i++;
+    } else {
+      while (i < s.length && !digit(s[i])) i++;
+      same = !!n && n.nodeType === 3;
+    }
+  }
+  if (!same || k !== kids.length) { el.innerHTML = digitize(s); return; }
+  for (k = 0, i = 0; i < s.length; k++) {
+    const n = kids[k];
+    if (digit(s[i])) {
+      if (n.firstChild.data !== s[i]) n.firstChild.data = s[i];
+      i++;
+    } else {
+      let j = i;
+      while (j < s.length && !digit(s[j])) j++;
+      const run = s.slice(i, j);
+      if (n.data !== run) n.data = run;
+      i = j;
+    }
+  }
+}
+
 /** Split text into letters that animate in one after another. */
 export const letters = (text) =>
   [...String(text)].map((c, i) => `<span class="w" style="--i:${i}">${esc(c)}</span>`).join('');

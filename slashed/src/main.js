@@ -32,6 +32,7 @@ import { Ask } from './ask.js';
 import { wireFlight } from './fly.js';
 import { Lens } from './lens.js';
 import { keepViewport } from './viewport.js';
+import { over } from './over.js';
 // Liquid glass on the controls. Delete this one line to go back to plain type (see glass.css).
 import './glass.js';
 import './dragscroll.js';                         // rows that slide sideways drag with a mouse too
@@ -541,7 +542,15 @@ function show(view) {
   menu.use(MENUS[view] || null);
   ask.hide();
   if (view !== 'hub') lens.leave();
-  for (const v of ['intro', 'story', 'hub', 'party', 'journey']) $('#' + v).classList.toggle('on', v === view);
+  for (const v of ['intro', 'story', 'hub', 'party', 'journey']) {
+    const el = $('#' + v), on = v === view;
+    el.classList.toggle('on', on);
+    // A view that has faded out rests: the endless lights on it stop where they are until it is back (.view.rest in
+    // styles.css and journey.css). They were being styled on every frame behind whichever view was showing.
+    clearTimeout(el._rest);
+    if (on) el.classList.remove('rest');
+    else if (!el.classList.contains('rest')) el._rest = setTimeout(() => el.classList.add('rest'), 700);
+  }
   dunes.mood(MOODS[view]);
   sfx.scene(view);
   stageEl.classList.toggle('on', !!stage && view !== 'hub');
@@ -1075,19 +1084,28 @@ if (document.fonts && document.fonts.addEventListener) document.fonts.addEventLi
 // 240, none at 60 or 90. While the window is not the one in front (another app over it, or the page left on a second
 // screen) it draws half as often again; `stage.slack` tells the stage's governor (scene.js) that those slower frames
 // are by choice, not the device falling behind.
+//
+// A device that is falling behind misses some of the screen's frames, so the steps it sees are one screen frame, then
+// two, then one. Two things keep that from undoing the above (it did: a 120 Hz phone that could not keep up read as a
+// slower screen, stopped letting frames go, and drew 78 a second flat out where it was meant to draw 60 with room to
+// spare). The screen's own rate is read from the short steps only (a step half as long again as the estimate is a
+// missed frame, not a slower screen). And a frame is drawn by the clock, not by count: once the time its turn was
+// due has come. On a screen that is keeping up the two are the same frames exactly.
 const pacer = () => {
-  let prev = 0, gap = 1000 / 60, n = 0, each = 1;
+  let prev = 0, gap = 1000 / 60, each = 1, drawn = -1e9;
   return (now, away) => {
     const step = now - (prev || now);
     prev = now;
-    if (step > 0 && step < 50) gap += (step - gap) * 0.05;     // how often the screen asks, smoothed
+    // How often the screen asks: quickly down to a clearly shorter step, gently around the one it has.
+    if (step > 2 && step < gap * 0.8) gap += (step - gap) * 0.2;
+    else if (step >= gap * 0.8 && step < gap * 1.5) gap += (step - gap) * 0.05;
     // Screen frames to one of ours. Close to the line between two counts (a 165 Hz screen is) it keeps the one it
     // has, so the frames it draws stay evenly spaced instead of going every second one, then every third.
     const r = 1000 / 60 / gap, lo = Math.floor(r + 0.22), hi = Math.floor(r + 0.38);
     if (lo === hi) each = Math.max(1, lo);
     const every = each * (away ? 2 : 1);
-    if (++n < every) return false;
-    n = 0;
+    if (now - drawn < (every - 0.5) * gap) return false;
+    drawn = now;
     return true;
   };
 };
@@ -1111,8 +1129,7 @@ function frame(now) {
         // The stage only listens to the pointer while it is the thing on screen (on the overview: while it is over the
         // shelf the stage is standing in, hubring.js).
         stage.inputOn = (state.view === 'hub' ? !!hubRing && hubRing.input() : true)
-          && !document.querySelector('.sheet-backdrop, .slash-menu.open, .ask.on, .camx.on')
-          && (stage.shotName === 'globe' || !document.querySelector('.dive.on'));   // (the globe still turns beside its countries' books)
+          && !over(stage.shotName === 'globe');   // (the menu, a sheet, Ask, the deep dive or the camera: over.js; the globe still turns beside its countries' books)
         if (state.view !== 'hub' && !stage.lent) stage.update(dt);   // lent: the share sheet is stepping it
       }
       if (state.view === 'story') story.tick(dt);

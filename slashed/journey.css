@@ -74,6 +74,8 @@
 }
 .jy-spot.hot b, .jy-spot.lit b { transform: scale(1.8); }
 @keyframes jy-glint { 0% { transform: scale(.35); opacity: 0; } 30% { opacity: .85; } 100% { transform: scale(1.55); opacity: 0; } }
+/* (Behind another view the ride rests, main.js `show`: its lights stop where they are until it is back.) */
+.view.rest .jy-spot b::after { animation-play-state: paused; }
 #journey.point { cursor: pointer; }
 
 /* Said once, at the first stop, where "Ride again" stands at the last. */

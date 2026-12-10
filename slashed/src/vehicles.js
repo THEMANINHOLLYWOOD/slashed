@@ -1013,11 +1013,13 @@ export class Garage {
     const label = R ? (R.phase === 'out' ? 'Landing' : 'Get out') : 'Ride';
     if (this.$.goT.textContent !== label) this.$.goT.textContent = label;
     this.$.go.classList.toggle('on', !!R);
-    this.$.ico.hidden = !!R;
+    // (Each is written when it changes: an attribute set again to what it was is still a write, on every frame.)
+    const hide = (el, v) => { if (el.hidden !== v) el.hidden = v; };
+    hide(this.$.ico, !!R);
     const riding = !!(R && R.phase === 'ride');
-    this.$.track.hidden = !(riding && !R.auto);
-    this.$.alt.hidden = !(riding && R.air);
-    this.$.trick.hidden = !riding;
+    hide(this.$.track, !(riding && !R.auto));
+    hide(this.$.alt, !(riding && R.air));
+    hide(this.$.trick, !riding);
     if (riding && this.$.trick.textContent !== TRICK[R.kind]) this.$.trick.textContent = TRICK[R.kind];
     if (this.$.line.textContent && this.now - (this.lineT || 0) > 5 && (!R || R.auto)) this.$.line.textContent = '';
   }
