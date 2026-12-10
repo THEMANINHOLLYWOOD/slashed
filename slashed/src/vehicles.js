@@ -878,6 +878,14 @@ export class Garage {
     }
     this.puffs = new Puffs(this.inner(), 260, !!(st.K && st.K.reduced));
     this.used.clear();
+    // The road's and the smoke's programs are made off the frame, and they are on the page once they are (scene.js
+    // `ready`): made as they were first drawn, they held the frame you got out on.
+    if (S && S.ready) {
+      const pm = this.puffs.m;
+      g.visible = pm.visible = false;
+      S.ready(g).then(() => { g.visible = true; });
+      S.ready(pm).then(() => { pm.visible = true; });
+    }
   }
 
   clear() {
