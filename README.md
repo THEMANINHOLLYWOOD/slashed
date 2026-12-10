@@ -61,8 +61,19 @@ up (or why it failed). This repository is public: never commit a key.
   digits quickly for 10 and up), Esc leaves. A quick flick down also leaves.
 - **One control.** Every screen, the overview too, has one glass disc at the
   top right with a silver slash in it (`src/menu.js`, `menu.css`). Tap it and
-  it opens into a small panel: share, your stats, ask about your year, every
-  chapter (or stop) to go straight to. Every panel ends the same way: one row
+  it opens into a small panel that shows only what is wanted first: share,
+  your stats, ask about your year. A long list (the chapters, the stops) is
+  one line naming where you are, and opens in place when tapped (`list.fold`);
+  what is seldom wanted (Invite people, a file of your own, Add a bot, Make
+  your own stop) is under one quiet line, More (`more`, sorted in `placed()`).
+  In Story the first row is **Explore**: it opens into nine small icons in the
+  site's own line style, Train, Drive, Walk, Gondola, Balloon, Plane, Buggy,
+  Scooter, Skate, with the way you are going lit (`ways` in the model,
+  `waysKey()` in `journey.js`, `withRide()` in `main.js`). The ones that wait
+  for the train to stop are dimmed, and a tap on one says so under them. A
+  ride you are on is set down before the next is taken (`want()` / `grant()`
+  in `vehicles.js`). In a party, your slash colour and your card are folded
+  under "Your look". Every panel ends the same way: one row
   of the five places, Overview · Reel · Story · Spatial · Party, with the one
   you are in lit (`placed()` and `goPlace()` in `main.js`), and under it the
   way out of where you are (Leave Spatial, Leave the party). That row is the
@@ -412,7 +423,7 @@ the platform runs a room server of its own (`LIB` and the `Peer` options in
   (`slashed.room`), so a link sent yesterday finds the same host when they are
   back.
 
-**Who else is on Wrapped is real.** The menu's "On Wrapped now" lists everyone
+**Who else is on Wrapped is real.** The menu's "On Wrapped now" (shown only when someone else is here) lists everyone
 who has the site open, with the place they are in, and two words beside each:
 Join (you go into their party; if they have none, their page opens one) and
 Bring (your party opens and their page joins it). Neither asks the other
@@ -578,8 +589,8 @@ the page as before.
 `journey.css`). The buttons are the same liquid glass as the menu, with the
 activity's words in gold. Aboard at a stop there is one, Get out. Out of the train there are two: the page's **activity** and **Get back
 on** (back aboard and the ride carries on by itself; driving is in the menu,
-Drive the train). Nothing else stands at the foot: making a stop of your own
-is in the menu (Make your own stop), and its surface opens at the foot with a
+under Explore, Drive). Nothing else stands at the foot: making a stop of your own
+is in the menu (More, Make your own stop), and its surface opens at the foot with a
 Done to put it away.
 
 **Every page has an activity** (`ACTIVITY` in `journey.js`): the one thing on
@@ -683,7 +694,7 @@ the page holds at least 3.6 s longer after one.
 in `walker.js`, its cast in `cast.js`). At a stop the Get out button at the
 foot (or the menu) sends a paper figure down from the cab and the lens follows
 it; Get back on walks it back and it gets in, and the ride goes on (Drive the
-train, in the menu, puts it at the controls; key G gets out and back in).
+train, Drive under Explore in the menu, puts it at the controls; key G gets out and back in).
 Out there:
 
 - a tap on the ground walks there (twice runs); on a computer W A S D or the
@@ -752,7 +763,7 @@ preview another). Each has its own walk, gear, idle habits and signature:
 | Rocket | Helmet and goggles, a jetpack | Bounces and hovers on a puff of flame; stretches | Lunges on the jet |
 | Operator | Hard hat with a lamp, vest, a cog on its back, clipboard and wrench | Ticks the list and taps its hat; checks its watch | Three taps of the wrench |
 
-**Driving.** Drive the train (in the menu, while out): the figure is at the controls: hold
+**Driving.** Drive (under Explore in the menu): the figure is at the controls: hold
 ↑ (W, or the space bar; on a phone, hold anywhere) to open the regulator, let
 go and the train draws up. Ten seconds at a stop with no hand on it and the
 ride takes itself back over.

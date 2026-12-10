@@ -160,7 +160,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .mn-view .eyebrow + .mn-view-v { margin-top: 0 !important; }
 .mn-view-v { margin-left: auto; font: 400 15px/1 var(--sans); color: var(--ink); transition: opacity .35s var(--ease), filter .35s var(--ease); }
 .mn-view svg { flex: none; width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: butt; transition: transform .55s var(--spring); }
-.mn-chipset.open .mn-view svg { transform: rotate(45deg); }
+.mn-chipset.open .mn-view svg { transform: rotate(180deg); }   /* (a chevron: it turns over) */
 .mn-chipset.open .mn-view-v { opacity: 0; filter: blur(4px); }
 @media (hover: hover) { .mn-view:hover { color: var(--ink); } }
 .mn-chips { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .55s var(--ease); }
@@ -277,6 +277,53 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .slash-menu.open .mn-on { animation: mn-in .6s var(--ease) .2s both; }
 .slash-menu.closing .mn-on { animation: mn-out .26s var(--ease) both; }
 
+/* A fold: one line that opens where it stands into what it holds (menu.js `unfold`). Three of them: Explore (Story:
+   every way to get about, as icons), the chapters or stops (the one you are at, opening into all of them), and More
+   (what is seldom wanted). Closed, what it holds takes no room and cannot be reached by a key; opening, the room is
+   made first and its contents come up into it. */
+.mn-fold-b { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .5s var(--ease); }
+.mn-fold.open > .mn-fold-b { grid-template-rows: 1fr; }
+.mn-fold-in { min-height: 0; overflow: hidden; visibility: hidden; opacity: 0; transform: translate3d(0, 6px, 0); transition: opacity .22s var(--ease), transform .3s var(--ease), visibility 0s linear .5s; }
+.mn-fold.open > .mn-fold-b > .mn-fold-in { visibility: visible; opacity: 1; transform: none; transition: opacity .45s var(--ease) .1s, transform .5s var(--ease) .1s, visibility 0s; }
+.mn-fold-h svg { flex: none; width: 11px; height: 11px; transition: transform .5s var(--spring); }
+.mn-fold.open > .mn-fold-h svg { transform: rotate(180deg); }
+/* The quiet ones: a small name at the left, what is chosen at the right, a hairline over each. */
+.mn-fold.quiet { border-top: .5px solid var(--hair); }
+.mn-acts + .mn-fold.quiet, .mn-on + .mn-fold.quiet { margin-top: 10px; }
+.mn-chipset + .mn-fold.quiet { border-top: 0; }
+.mn-fold.quiet > .mn-fold-h { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 13px 0; text-align: left; color: var(--ink-2); transition: color .25s; }
+.mn-fold.quiet > .mn-fold-h .eyebrow { margin: 0; flex: none; }
+.mn-fold.quiet > .mn-fold-h .eyebrow + * { margin-top: 0 !important; }      /* (not the gap that follows an eyebrow elsewhere) */
+.mn-fold.quiet > .mn-fold-h svg { margin-left: auto; }
+.mn-fold-v { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 15px/1.2 var(--sans); color: var(--ink); transition: opacity .35s var(--ease); }
+.mn-fold-v + svg { margin-left: 0 !important; }
+.mn-fold.open > .mn-fold-h .mn-fold-v { opacity: .45; }
+@media (hover: hover) { .mn-fold.quiet > .mn-fold-h:hover { color: var(--ink); } }
+.mn-fold.quiet > .mn-fold-h:active { color: var(--ink); }
+.mn-fold.quiet .mn-list { padding-bottom: 6px; }
+/* In the party: how you look to it (your slash's colour, what your card wears). What it holds runs to the panel's
+   edges, as the card's strip of choices does (wear.css). */
+.mn-pty .mn-fold.quiet { margin-top: 8px; border-bottom: .5px solid var(--hair); animation: none !important; }
+.mn-look .mn-fold-in { --lk: 22px; margin: 0 calc(-1 * var(--lk)); padding: 0 var(--lk) 12px; }
+.mn-look .mn-fold-in > .mn-pty-k:first-child { margin-top: 2px; }
+@media (max-width: 640px) { .mn-look .mn-fold-in { --lk: 28px; } }
+/* Explore: a row like the others, the way in use said at its right; under it each way is an icon and a word. */
+.mn-ways > .mn-fold-h { width: 100%; }
+.mn-ways > .mn-fold-h small { display: inline-flex; align-items: center; gap: 9px; }
+.mn-go.mn-wy { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; margin: 4px 0 0; padding-bottom: 8px; }
+.mn-wy .mn-go-b.on { cursor: default; }
+.mn-wy .mn-go-b.off { opacity: .34; cursor: default; }
+.mn-wy .mn-go-b.off:hover, .mn-wy .mn-go-b.off:active { color: var(--ink-2); transform: none; }
+.mn-ways-note { margin: 0; padding: 0 0 10px; font: 400 12.5px/1.35 var(--sans); color: var(--ink-3); }
+.mn-ways-note.say { animation: mn-say .9s var(--ease) both; }
+@keyframes mn-say { 0%, 45% { color: var(--gold-hi); } }
+/* More: small plain rows, a quiet note at the right of each. */
+.mn-mr { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 14px; width: 100%; min-height: 44px; padding: 12px 0 10px; text-align: left; border-top: .5px solid var(--hair); font: 500 15.5px/1.2 var(--sans); color: var(--ink); transition: color .25s; }
+.mn-mr span { display: inline-block; transform-origin: left center; transition: transform .5s var(--spring); }
+.mn-mr small { flex: none; max-width: 100%; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
+@media (hover: hover) { .mn-mr:hover { color: var(--gold-hi); } .mn-mr:hover span { transform: translateX(5px); } }
+.mn-mr:active span { transform: translateX(8px) scale(.98); transition-duration: .12s; }
+
 /* The foot, the same in every menu: where you can go (five places, the one you are in lit; in a party each says how
    many are there), and under it the way out of whatever you are in. A cursor draws a line under a way out from the
    left (it leaves to the right); pressed, the word is squeezed. */
@@ -308,16 +355,17 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 @keyframes mn-picked { 0%, 40% { color: var(--gold-hi); text-shadow: 0 0 22px rgba(var(--glow), .75); } }
 
 /* Its contents come in one after another… */
-.slash-menu.open .mn-you, .slash-menu.open .mn-box, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot { animation: mn-in .6s var(--ease) both; }
+.slash-menu.open .mn-you, .slash-menu.open .mn-box, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-fold.quiet, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot { animation: mn-in .6s var(--ease) both; }
 .slash-menu.open .mn-act { animation-delay: calc(.06s + var(--i) * 45ms); }
-.slash-menu.open .mn-chipset { animation-delay: .2s; }
+.slash-menu.open .mn-chipset, .slash-menu.open .mn-fold.quiet { animation-delay: .2s; }
+.slash-menu.open .mn-fold.quiet ~ .mn-fold.quiet { animation-delay: .25s; }
 .slash-menu.open .mn-k { animation-delay: .16s; }
 .slash-menu.open .mn-list li { animation-delay: calc(.18s + var(--i) * 18ms); }
 .slash-menu.open .mn-foot { animation-delay: .3s; }
 .slash-menu.open .mn-box { animation-delay: .04s; }
 @keyframes mn-in { from { opacity: 0; transform: translate3d(0, 8px, 0); filter: blur(5px); } }
 /* …and leave the same way, quicker, before the panel goes. */
-.slash-menu.closing .mn-you, .slash-menu.closing .mn-box, .slash-menu.closing .mn-act, .slash-menu.closing .mn-chipset, .slash-menu.closing .mn-k, .slash-menu.closing .mn-list li, .slash-menu.closing .mn-foot { animation: mn-out .26s var(--ease) both; }
+.slash-menu.closing .mn-you, .slash-menu.closing .mn-box, .slash-menu.closing .mn-act, .slash-menu.closing .mn-chipset, .slash-menu.closing .mn-fold.quiet, .slash-menu.closing .mn-k, .slash-menu.closing .mn-list li, .slash-menu.closing .mn-foot { animation: mn-out .26s var(--ease) both; }
 .slash-menu.closing .mn-act { animation-delay: calc(var(--i) * 16ms); }
 .slash-menu.closing .mn-list li { animation-delay: calc(.03s + var(--i) * 6ms); }
 @keyframes mn-out { to { opacity: 0; transform: translate3d(0, -8px, 0); filter: blur(5px); } }
@@ -351,6 +399,13 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
   .mn-act { padding: 10px 0; font-size: clamp(23px, 6.6vw, 28px); }
   .mn-view { padding: 16px 0; }
   .mn-view-v, .mn-chip { font-size: 17px; }
+  .mn-fold.quiet > .mn-fold-h { padding: 16px 0; }
+  .mn-fold-v { font-size: 17px; }
+  .mn-mr { font-size: 18px; padding: 14px 0 12px; }
+  .mn-acts + .mn-fold.quiet, .mn-on + .mn-fold.quiet { margin-top: 14px; }
+  .mn-go.mn-wy { margin-top: 6px; padding-bottom: 10px; }
+  .mn-wy .mn-go-b { min-height: 62px; }
+  .mn-ways-note { font-size: 13.5px; }
   .mn-chip { padding: 9px 0; }
   .mn-k { margin: 26px 0 8px; }
   .mn-it { padding: 12px 0; }
@@ -363,11 +418,12 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
   .slash-menu.open .mn-pty:not(.still) { animation: mn-rise .85s var(--ease) .1s both; }
   .mn-link { font-size: 18px; padding: 8px 0; }
   /* The words come up from further down, out of focus, one after another. */
-  .slash-menu.open .mn-you, .slash-menu.open .mn-box, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot { animation: mn-rise .85s var(--ease) both; }
+  .slash-menu.open .mn-you, .slash-menu.open .mn-box, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-fold.quiet, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot { animation: mn-rise .85s var(--ease) both; }
   .slash-menu.open .mn-you { animation-delay: .08s; }
   .slash-menu.open .mn-box { animation-delay: .11s; }
   .slash-menu.open .mn-act { animation-delay: calc(.14s + var(--i) * 70ms); }
-  .slash-menu.open .mn-chipset { animation-delay: .34s; }
+  .slash-menu.open .mn-chipset, .slash-menu.open .mn-fold.quiet { animation-delay: .34s; }
+  .slash-menu.open .mn-fold.quiet ~ .mn-fold.quiet { animation-delay: .41s; }
   .slash-menu.open .mn-k { animation-delay: .38s; }
   .slash-menu.open .mn-list li { animation-delay: calc(.4s + var(--i) * 26ms); }
   .slash-menu.open .mn-foot { animation-delay: .5s; }
@@ -402,7 +458,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .mn-sub-b.fill { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
 .mn-sub-b.fill > * { flex: 1 1 auto; min-height: 0; }
 /* (Drawn again in place, the menu's rows do not come in a second time.) */
-.slash-menu.still .mn-in *:not(.gone):not(.picked), .slash-menu.still .mn-foot, .slash-menu.still .mn-foot * { animation: none !important; }
+.slash-menu.still .mn-in *:not(.gone):not(.picked):not(.say), .slash-menu.still .mn-foot, .slash-menu.still .mn-foot * { animation: none !important; }
 
 /* A bot's page: its name in its ink, what it is doing, and what it can be told, as plain words (the one in force
    underlined in light, like the ways to look). */
@@ -535,11 +591,14 @@ body.spatial .pline { display: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .mn, .slash-menu.open .mn { transition: opacity .2s, visibility 0s; transform: none; filter: none; }
-  .slash-menu.open .mn-you, .slash-menu.open .mn-box, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot,
-  .slash-menu.closing .mn-you, .slash-menu.closing .mn-box, .slash-menu.closing .mn-act, .slash-menu.closing .mn-chipset, .slash-menu.closing .mn-k, .slash-menu.closing .mn-list li, .slash-menu.closing .mn-foot { animation: none; }
+  .slash-menu.open .mn-you, .slash-menu.open .mn-box, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-fold.quiet, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot,
+  .slash-menu.closing .mn-you, .slash-menu.closing .mn-box, .slash-menu.closing .mn-act, .slash-menu.closing .mn-chipset, .slash-menu.closing .mn-fold.quiet, .slash-menu.closing .mn-k, .slash-menu.closing .mn-list li, .slash-menu.closing .mn-foot { animation: none; }
   .slash-btn .mn-badge.new, .mn-msg.fresh, .slash-menu.open .mn-pty:not(.still), .slash-menu.closing .mn-pty, .slash-menu.open .mn-on, .slash-menu.closing .mn-on { animation: none; }
   .mn-sub, .slash-menu.open.sub .mn-sub, .mn-you, .mn-box, .mn-in, .mn-foot { transition: opacity .2s; transform: none; filter: none; }
   .slash-menu.open .mn { transition: opacity .2s, visibility 0s; }
+  .mn-fold-b, .mn-fold-in, .mn-fold.open > .mn-fold-b > .mn-fold-in, .mn-fold-h svg { transition: none; transform: none; }
+  .mn-fold.open > .mn-fold-h svg { transform: rotate(180deg); }
+  .mn-ways-note.say { animation: none; }
 }
 
 /* A page in the menu has no back arrow: its own name, after the slash, is the way back (a tap on "/ Party"). */

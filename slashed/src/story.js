@@ -1892,7 +1892,7 @@ export class Story {
         ...(cb.onAsk ? [{ label: 'Ask about your year', stay: true, fn: () => cb.onAsk() }] : []),
       ],
       list: {
-        kicker: `Wrapped ${Y.year}`,
+        kicker: 'Chapters',
         items: [
           ...this.list.map((x, i) => ({ n: String(i + 1).padStart(2, '0'), label: x.kicker, value: x.big, on: i === this.i, fn: () => this.go(i) })),
           { n: '·', label: 'Every chapter', on: this.atIndex, fn: () => this.go(this.list.length) },

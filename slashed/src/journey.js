@@ -1484,23 +1484,41 @@ export class Journey {
 
   /** What the slash in the corner offers on the ride (menu.js): getting out and back in, every stop, the other ways
    *  through the year, out. It is the ride's only control: nothing else stands on the screen. */
+  /** What the menu's Explore row depends on, as a word (main.js draws an open menu again when it changes). */
+  waysKey() { return `${+this.out}${+!!this.drive}${+this.gond}${+!!this.move}${+this.done}${this.cap.stop === this.at ? 1 : 0}${+this.canGondola()}`; }
   menuModel() {
     const cb = this.cb, piece = cb.onShare ? this.shareOf() : null;
     const canOut = !this.out && this.active && !this.move && !this.done && this.cap.stop === this.at;
+    const riding = this.riding(), afoot = this.out || canOut, drive = !!this.drive && !this.out && !this.gond;
+    // Every way to get about is one row, Explore (menu.js `ways`): on the train, at its controls, on foot, up in the
+    // gondola. What there is to ride out at a stop joins them (vehicles.js, by way of main.js). The one in use is lit;
+    // walking waits for the train to stand at a stop, and says so.
+    const ways = {
+      label: 'Explore', gold: !this.done,
+      now: this.gond ? 'By gondola' : this.out ? 'On foot' : drive ? 'Driving' : 'By train',
+      note: afoot || this.done || !this.active ? '' : this.drive ? 'Switch to Train to walk or ride.' : 'The others open at the next stop.',
+      items: [
+        { id: 'train', label: 'Train', name: 'Ride the train', glyph: ic('train-simple'), on: !this.out && !this.gond && !drive,
+          fn: () => { if (this.gond) this.leaveGondola(); else if (this.out) this.getIn(); else if (this.drive) this.toggleDrive(); } },
+        { id: 'drive', label: 'Drive', name: 'Drive the train', glyph: ic('steering-wheel'), on: drive, off: !drive && (!this.active || this.done || !!this.move),
+          fn: () => { if (!this.drive) this.toggleDrive(); } },
+        { id: 'walk', label: 'Walk', name: 'Get out and walk', glyph: ic('person-simple-walk'), on: this.out && !riding, off: !afoot,
+          fn: () => { if (!this.out) this.getOut(); } },
+        ...(this.gond || this.canGondola() ? [{ id: 'gondola', label: 'Gondola', name: 'Take the gondola', glyph: ic('cable-car'), on: this.gond, fn: () => this.takeGondola() }] : []),
+      ],
+    };
     return {
+      ways, afoot,
       actions: [
-        // Out at a stop (and, riding alone, room to add one of your own), or back on the train and at its controls.
-        ...(canOut ? [{ label: 'Get out', hint: 'And walk around', gold: true, fn: () => this.getOut() }] : []),
-        ...(this.out ? [{ label: 'Back on the train', gold: true, fn: () => this.getIn() }, { label: 'Drive the train', hint: 'Hold to go', fn: () => this.swap() }] : []),
-        // The gondola: the year from above, and back down onto the train.
-        ...(this.gond ? [{ label: 'Back on the train', gold: !canOut, fn: () => this.leaveGondola() }]
-          : this.canGondola() ? [{ label: 'Take the gondola', hint: 'The year from above', fn: () => this.takeGondola() }] : []),
-        // Making the ride your own lives here, not at the foot of the screen: out at the stop, the surface opens.
-        ...((canOut || this.out) && this.solo() ? [{ label: 'Make your own stop', hint: 'After this one', fn: () => { if (!this.out) this.getOut(); this.ownWant = true; } }] : []),
         ...(this.done ? [{ label: 'Ride again', gold: true, fn: () => this.go(0) }] : []),
-        ...(piece ? [{ label: 'Share this stop', gold: !canOut && !this.out, fn: () => cb.onShare(this.shareOf()) }] : []),
-        ...(cb.onShare ? [{ label: 'Share your year', gold: !this.done && !piece && !canOut && !this.out, fn: () => cb.onShare() }] : []),
+        ...(piece ? [{ label: 'Share this stop', fn: () => cb.onShare(this.shareOf()) }] : cb.onShare ? [{ label: 'Share your year', fn: () => cb.onShare() }] : []),
         ...(cb.onAsk ? [{ label: 'Ask about your year', stay: true, fn: () => cb.onAsk() }] : []),
+      ],
+      // What is seldom wanted (menu.js `more`). Making the ride your own lives here, not at the foot of the screen:
+      // out at the stop, the surface opens.
+      more: [
+        ...(piece && cb.onShare ? [{ label: 'Share your year', fn: () => cb.onShare() }] : []),
+        ...(afoot && this.solo() ? [{ label: 'Make your own stop', hint: 'After this one', fn: () => { if (!this.out) this.getOut(); this.ownWant = true; } }] : []),
       ],
       list: { kicker: 'Stops', items: this.line.map((s, i) => ({ n: String(i + 1).padStart(2, '0'), label: s.kicker, value: s.fmt ? s.fmt(s.value) : '', on: i === this.at, fn: () => this.go(i) })) },
       links: [

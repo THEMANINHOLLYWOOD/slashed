@@ -10,6 +10,13 @@
 //     list: { kicker, items: [{ n, label, value, on, fn }] }, links: [{ label, fn }], pause(on) }
 // It is read again each time the menu opens, so it always says where you are.
 //
+// A menu shows only what is needed first; the rest is one tap in, and opens where it stands (a `.mn-fold`):
+//   ways: { label, now, note, items: [{ label, name, glyph, on, off, fn }] }   one row ("Explore", and at its right the way in
+//     use) that opens into every way to get about, as small icons: the one in use is lit, one that cannot be taken yet
+//     (`off`) is dim, and `note` says why;
+//   list.fold   the chapters or stops as one line naming the one you are at, opening into all of them;
+//   more: [{ label, hint, fn, stay, sync }]   a last quiet line, "More", for what is seldom wanted.
+//
 // On a phone it is not a panel but the whole screen: the year dims and blurs behind it and the words come up one
 // after another; closing, they leave the same way before the year comes back (`closing`, see hide). Every row
 // answers a cursor and a press in its own way (menu.css), and the one chosen lights for a breath before it acts.
@@ -82,6 +89,7 @@ export class Menu {
     this.youEl = el.querySelector('.mn-you');
     this.subEl = el.querySelector('.mn-sub');
     this.pane = null;                                // the page open inside the panel (enter), if one is
+    this.folds = new Set();                          // which folds stand open (kept while the menu is drawn again in place)
     this.you = null;
     this.boxEl = el.querySelector('.mn-box');
     this.badge = el.querySelector('.mn-badge');
@@ -123,16 +131,23 @@ export class Menu {
         const set = b.closest('.mn-chipset'), open = !set.classList.contains('open');
         set.classList.toggle('open', open);
         b.setAttribute('aria-expanded', String(open));
+        if (open) this.folds.add('chips'); else this.folds.delete('chips');
         return;
       }
-      const it = k[0] === 'a' ? m.actions[i] : k[0] === 'l' ? m.list.items[i] : k[0] === 'c' ? m.chips.items[i] : k[0] === 'p' ? m.places.items[i] : (m.exits || m.links)[i];
+      // A fold (Explore, the chapters, More) opens where it stands, and the menu stays.
+      if (k[0] === 'f') return this.unfold(b.closest('.mn-fold'));
+      const it = k[0] === 'a' ? m.actions[i] : k[0] === 'l' ? m.list.items[i] : k[0] === 'c' ? m.chips.items[i] : k[0] === 'p' ? m.places.items[i]
+        : k[0] === 'v' ? m.ways && m.ways.items[i] : k[0] === 'm' ? m.more && m.more[i] : (m.exits || m.links)[i];
       if (!it) return;
+      // A way that cannot be taken yet: the line under them says why, and nothing else happens.
+      if (it.off) { const n = b.closest('.mn-fold').querySelector('.mn-ways-note'); if (n) { n.classList.remove('say'); void n.offsetWidth; n.classList.add('say'); } return; }
       const fn = it.fn;
-      if (it.sync) { fn && fn(); this.refresh(); return; }            // (a switch, flipped in place inside the tap: Sound)
+      if (it.sync && it.value != null) { fn && fn(); this.refresh(); return; }   // (a switch, flipped in place inside the tap: Sound)
       // The one chosen lights for a breath, then the menu leaves and it happens.
       b.classList.add('picked');
       // (One that opens a page inside the panel keeps the menu: `stay`.)
-      if (it.stay) { setTimeout(() => { b.classList.remove('picked'); fn && fn(); }, this.reduced ? 0 : 110); return; }
+      if (it.stay) { setTimeout(() => { b.classList.remove('picked'); fn && fn(); if (k[0] === 'm') this.refresh(); }, this.reduced ? 0 : 110); return; }
+      if (it.sync) { this.go(fn); return; }                          // inside the tap: a share sheet
       if (k[0] === 'c') {
         // Among the chips, the one that will be lit afterwards: the one tapped, or the one a tap puts it back to.
         const to = m.chips.items[i].to, lit = (to != null && b.parentNode.querySelector(`[data-k="c${to}"]`)) || b;
@@ -161,6 +176,28 @@ export class Menu {
       if (e.key !== 'Tab' && e.key !== 'Enter' && e.key !== ' ') e.stopImmediatePropagation();
       else if (e.key === ' ' && !e.target.closest('button')) e.stopImmediatePropagation();
     }, true);
+  }
+
+  /**
+   * Open or close a fold. Opening, the panel follows it down as it grows, so what it holds is never left under the
+   * edge (and never so far that its own line goes off the top).
+   */
+  unfold(set) {
+    if (!set) return;
+    const open = !set.classList.contains('open'), name = set.dataset.f;
+    set.classList.toggle('open', open);
+    set.querySelector('.mn-fold-h').setAttribute('aria-expanded', String(open));
+    if (open) this.folds.add(name); else this.folds.delete(name);
+    if (!open) return;
+    const B = this.body, t0 = performance.now();
+    const top = (el) => { let y = 0; for (let e = el; e && e !== B; e = e.offsetParent) y += e.offsetTop; return y; };
+    const step = () => {
+      if (!set.isConnected || !set.classList.contains('open')) return;
+      const y = top(set), want = Math.min(y + 1, y + set.offsetHeight - B.clientHeight + 26);
+      if (want > B.scrollTop) B.scrollTop = want;
+      if (performance.now() - t0 < 700) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
   }
 
   /**
@@ -366,6 +403,7 @@ export class Menu {
     if (B.scrollHeight <= H + 1) return;
     const top = (el) => { let y = 0; for (let e = el; e && e !== B; e = e.offsetParent) y += e.offsetTop; return y; };
     for (const h of heads) {
+      if (h.closest('.mn-fold:not(.open)')) continue;                // (folded away: it takes no room)
       const next = h.nextElementSibling, row = next && (next.tagName === 'OL' ? next.firstElementChild : next);
       if (!row) continue;
       const y = top(h);
@@ -399,6 +437,7 @@ export class Menu {
     this.el.classList.remove('sub', 'wide', 'still');
     this.subEl.hidden = true;
     this.panel.style.height = '';
+    this.folds = new Set(m.ways && m.ways.open ? ['ways'] : []);
     this.body.innerHTML = this.render(m);
     this.camBtn.hidden = !(this.camera && this.camera.ok());
     this.editing = false;
@@ -418,7 +457,7 @@ export class Menu {
     const on = this.body.querySelector('.mn-it.on');
     this.body.scrollTop = 0;
     this.keep();
-    if (on && innerWidth > 640) on.scrollIntoView({ block: 'nearest' });   // (on a phone the menu opens at its head: what can be done here comes first)
+    if (on && innerWidth > 640 && !on.closest('.mn-fold:not(.open)')) on.scrollIntoView({ block: 'nearest' });   // (on a phone the menu opens at its head: what can be done here comes first)
   }
 
   /**
@@ -518,25 +557,52 @@ export class Menu {
 
   render(m) {
     const acts = (m.actions || []).map((a, i) => `
-      <button class="mn-act${a.gold ? ' gold' : ''}" data-k="a${i}" style="--i:${i}"><span>${esc(a.label)}</span>${a.hint ? `<small>${esc(a.hint)}</small>` : ''}</button>`).join('');
+      <button class="mn-act${a.gold ? ' gold' : ''}" data-k="a${i}" style="--i:${i + (m.ways ? 1 : 0)}"><span>${esc(a.label)}</span>${a.hint ? `<small>${esc(a.hint)}</small>` : ''}</button>`).join('');
+    const F = this.folds, caret = ic('caret-down', { w: 'regular' });
     const L = m.list;
-    const list = L && L.items.length ? `
-      <p class="eyebrow mn-k">${esc(L.kicker)}</p>
+    const rows = L && L.items.length ? `
       <ol class="mn-list">${L.items.map((it, i) => `
         <li style="--i:${Math.min(i, 16)}"><button class="mn-it${it.on ? ' on' : ''}" data-k="l${i}"${it.on ? ' aria-current="true"' : ''}>
           <span class="mn-l">${esc(it.label)}</span>${it.value ? `<span class="mn-v">${esc(it.value)}</span>` : ''}
         </button></li>`).join('')}
       </ol>` : '';
+    // A long list (the chapters, the stops) is one line saying which you are at; asked for, all of them open under it.
+    const at = L && L.fold ? L.items.find((x) => x.on) : null;
+    const list = !rows ? '' : L.fold ? `
+      <div class="mn-fold quiet${F.has('list') ? ' open' : ''}" data-f="list">
+        <button class="mn-fold-h" data-k="f0" aria-expanded="${F.has('list')}"><span class="eyebrow">${esc(L.kicker)}</span><span class="mn-fold-v">${esc(at ? at.label : '')}</span>${caret}</button>
+        <div class="mn-fold-b"><div class="mn-fold-in">${rows}</div></div>
+      </div>` : `<p class="eyebrow mn-k">${esc(L.kicker)}</p>${rows}`;
+    // The ways to get about (Story: the train, on foot, the gondola, everything there is to ride): one row, and in it
+    // each as a small icon.
+    const W = m.ways;
+    const ways = W && W.items.length ? `
+      <div class="mn-fold mn-ways${F.has('ways') ? ' open' : ''}" data-f="ways">
+        <button class="mn-act mn-fold-h${W.gold ? ' gold' : ''}" data-k="f0" style="--i:0" aria-expanded="${F.has('ways')}"><span>${esc(W.label)}</span><small>${esc(W.now || '')}${caret}</small></button>
+        <div class="mn-fold-b"><div class="mn-fold-in">
+          <div class="mn-go mn-wy">${W.items.map((g, i) => `
+            <button class="mn-go-b${g.on ? ' on' : ''}${g.off ? ' off' : ''}" data-k="v${i}" aria-label="${esc(g.name || g.label)}${g.on ? ' (now)' : ''}"${g.on ? ' aria-current="true"' : ''}${g.off ? ' aria-disabled="true"' : ''}>${g.glyph}<span>${esc(g.label)}</span></button>`).join('')}</div>
+          ${W.note ? `<p class="mn-ways-note" aria-live="polite">${esc(W.note)}</p>` : ''}
+        </div></div>
+      </div>` : '';
+    // What is seldom wanted: one quiet line at the end.
+    const M = m.more || [];
+    const more = M.length ? `
+      <div class="mn-fold quiet${F.has('more') ? ' open' : ''}" data-f="more">
+        <button class="mn-fold-h" data-k="f0" aria-expanded="${F.has('more')}"><span class="eyebrow">More</span>${caret}</button>
+        <div class="mn-fold-b"><div class="mn-fold-in">${M.map((a, i) => `
+          <button class="mn-mr" data-k="m${i}"><span>${esc(a.label)}</span>${a.hint ? `<small>${esc(a.hint)}</small>` : ''}</button>`).join('')}</div></div>
+      </div>` : '';
     // The ways to look: one line saying which is in use, that opens into the choices (a `sep` one, such as Spatial,
     // stands apart after a slash).
     const C = m.chips;
-    const cur = C ? C.items.find((c) => c.on) : null;
+    const cur = C ? C.items.find((c) => c.on) : null, copen = C && (C.open || F.has('chips'));
     const chips = C && C.items.length ? `
-      <div class="mn-chipset${C.open ? ' open' : ''}">
-        <button class="mn-view" data-k="t0" aria-expanded="${C.open ? 'true' : 'false'}"><span class="eyebrow">${esc(C.kicker)}</span><span class="mn-view-v">${esc(cur ? cur.label : '')}</span>${ic('caret-down', { w: 'regular' })}</button>
+      <div class="mn-chipset${copen ? ' open' : ''}">
+        <button class="mn-view" data-k="t0" aria-expanded="${copen ? 'true' : 'false'}"><span class="eyebrow">${esc(C.kicker)}</span><span class="mn-view-v">${esc(cur ? cur.label : '')}</span>${ic('caret-down', { w: 'regular' })}</button>
         <div class="mn-chips"><div class="mn-chips-in">${C.items.map((c, i) => `${c.sep ? '<span class="mn-sep" aria-hidden="true">/</span>' : ''}<button class="mn-chip${c.on ? ' on' : ''}${c.sep ? ' far' : ''}" data-k="c${i}" style="--i:${i}"${c.on ? ' aria-pressed="true"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>
       </div>` : '';
-    return `${m.party ? this.drawParty(m.party) : ''}${acts ? `<div class="mn-acts">${acts}</div>` : ''}${chips}${m.people ? this.drawPeople(m.people) : ''}${list}`;
+    return `${m.party ? this.drawParty(m.party) : ''}${ways || acts ? `<div class="mn-acts">${ways}${acts}</div>` : ''}${chips}${m.people ? this.drawPeople(m.people) : ''}${list}${more}`;
   }
 
   /** Who else is here now: a name and where they are, and what can be done about each (Join, Bring). */
@@ -567,9 +633,16 @@ export class Menu {
     const acts = (P.acts || []).map((a, i) => `<button class="mn-pty-a" data-k="b${i}">${esc(a.label)}</button>`).join('');
     const I = P.inks;
     const inks = I ? `<p class="mn-pty-k">${esc(I.kicker)}</p><div class="mn-inks">${I.items.map((c, i) => `<button class="mn-ink${c.on ? ' on' : ''}" data-k="i${i}" style="--c:${c.ink}" aria-label="Colour ${i + 1}"${c.on ? ' aria-pressed="true"' : ''}><i></i></button>`).join('')}</div>` : '';
+    // How you look to the party (your slash's colour, what your card wears) is one line until it is wanted.
+    const wear = wearHtml(P.wear), open = this.folds.has('look');
+    const look = inks || wear ? `
+      <div class="mn-fold quiet mn-look${open ? ' open' : ''}" data-f="look">
+        <button class="mn-fold-h" data-k="f0" aria-expanded="${open}"><span class="eyebrow">Your look</span><span class="mn-fold-v">${inks && wear ? 'Slash and card' : inks ? 'Slash' : 'Card'}</span>${ic('caret-down', { w: 'regular' })}</button>
+        <div class="mn-fold-b"><div class="mn-fold-in">${inks}${wear}</div></div>
+      </div>` : '';
     return `<section class="mn-pty${still ? ' still' : ''}" aria-label="Party">
       <p class="eyebrow mn-pty-h"><span>${esc(P.kicker)}</span>${P.note ? `<span class="mn-pty-note">${esc(P.note)}</span>` : ''}</p>
-      <ol class="mn-ppl">${ppl}</ol>${go}${inks}${wearHtml(P.wear)}
+      <ol class="mn-ppl">${ppl}</ol>${go}${look}
       ${acts ? `<div class="mn-pty-acts">${acts}</div>` : ''}
     </section>`;
   }

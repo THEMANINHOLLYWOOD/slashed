@@ -773,11 +773,28 @@ export class Garage {
   }
   /** The slash menu's lines for riding (main.js puts them under "Back on the train"): nothing else stands on screen
    *  for it but the one round button for the trick while you ride. */
-  menuItems() {
+  /**
+   * Asked for from the menu's Explore row (main.js `withRide`): a ride by its kind, or something to do once off the one
+   * being ridden (back on the train, on foot). It is granted as soon as it can be: what is being ridden lands first, and
+   * a figure still climbing down from the train is waited for.
+   */
+  want(what) { this.wish = { what, t: this.now, off: false }; }
+  grant() {
+    const W = this.wish;
+    if (!W) return;
+    const R = this.ride;
+    if (R) {
+      if (R.kind === W.what && R.phase === 'ride') { this.wish = null; return; }          // (already on it)
+      if (!W.off) { W.off = true; this.getOff(); }
+      W.t = this.now;                                                                     // (however long it takes to come down)
+      return;
+    }
+    if (typeof W.what === 'function') { this.wish = null; W.what(); return; }
+    if (!this.J.out || this.now - W.t > 12) { this.wish = null; return; }                 // (back aboard, or it never came to be)
     const F = this.fig();
-    if (!this.live || !this.J.out || !F || F.mode !== 'out' || F.i !== this.i) return [];
-    if (this.ride) return [{ label: `Get off the ${this.ride.name}`, fn: () => this.getOff() }];
-    return [{ label: 'Ride something', hint: 'Balloon, plane, buggy, scooter or skateboard', fn: () => this.tray(true) }];
+    if (!this.live || !F || F.mode !== 'out' || F.i !== this.i || F.air || F.crouch > 0) return;
+    this.wish = null;
+    this.mount(W.what);
   }
   tray(open) {
     this.$.tray.hidden = !open;
@@ -995,14 +1012,15 @@ export class Garage {
     this.now += dt;
     const C = this.court, S = this.stage();
     const live = !!C && C.live && C.i >= 0 && !!C.st && !!S && S.state === C.st;
-    if (!live) { this.off(); return; }
+    if (!live) { this.off(); this.grant(); return; }
     if (this.st !== C.st || this.i !== C.i) { this.st = C.st; this.build(C.i); }
     this.live = !!this.g;
-    if (!this.live) return;
+    if (!this.live) { this.grant(); return; }
     const F = this.fig(), J = this.J;
     // yours ends when you are no longer out here
     if (this.ride && (!F || F.ride !== this.ride)) { const R = this.ride; this.ride = null; this.drop(R.m); this.rideOver(R); }
     if (this.ride && (!J.out || F.mode !== 'out' || F.i !== this.i)) F.unride();
+    this.grant();
     this.others(dt);
     // what folds away
     for (let k = this.folding.length - 1; k >= 0; k--) {
