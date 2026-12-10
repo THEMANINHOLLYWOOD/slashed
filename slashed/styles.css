@@ -319,7 +319,14 @@ body.no-3d .slash-it { bottom: 46vh; }
 .ranks i::after { content: ""; position: absolute; left: 0; top: -1px; height: 3px; width: calc(var(--k) * 100%); background: rgba(245, 239, 226, .5); transform-origin: 0 50%; }
 .slide.on .ranks i::after { animation: draw .9s var(--ease) both; animation-delay: calc(1450ms + var(--i) * 120ms + var(--lead, 0ms)); }
 .ranks .amt { font: 500 13px/1 var(--sans); letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--ink-2); }
-.ranks .nm { white-space: nowrap; }
+.ranks .nm { white-space: nowrap; display: flex; align-items: center; }
+.ranks .amt { justify-self: end; text-align: right; }
+/* Every row on the same columns: one mark slot, the names, the bars all starting together, the amounts flush right. */
+.ranks .logo { width: 1.05em; height: 1.05em; margin-right: .55em; }
+@supports (grid-template-columns: subgrid) {
+  .ranks { display: grid; grid-template-columns: minmax(6.6em, max-content) minmax(0, 1fr) max-content; column-gap: 14px; }
+  .ranks li { grid-column: 1 / -1; grid-template-columns: subgrid; }
+}
 .ranks .lit { color: var(--gold); }
 .ranks .lit i::after { background: var(--gold); box-shadow: 0 0 14px rgba(var(--glow), .7); }
 .ranks .lit .amt { color: var(--gold); }

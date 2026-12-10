@@ -35,8 +35,8 @@ function reach(el, text = el.textContent) {
 }
 
 // How long the setup sentence holds the screen before a chapter's figure arrives.
-// (Short: it is one sentence, and the picture is already moving under it.)
-const LEAD = 1.6;
+// (One sentence, with the picture already moving under it, but left long enough to be read: at least HOLD once in.)
+const LEAD = 2.2;
 // One chapter gives way to the next in three moves, each begun before the last has ended. The words on screen let
 // go a piece at a time, top to bottom (OUT each, STEP apart, on the travelling curve: gentle at both ends). The
 // picture follows them down into the dark. And the next chapter's first words wait HAND, until the old ones have
@@ -59,11 +59,12 @@ const GAP = 0.9, AFTER = 0.35, TAIL = 2.2;
 // beat; a beat turns its words over (LAND) and stays BEAT_READ plus WORD for each word it changed (the eye is
 // already there); and the chapter's last words stay READ plus WORD for every word on screen, never less than DWELL.
 // The words are counted, not guessed: see reads. Motion is not slowed by any of it, only the holds between.
-// Pace (Dec 10): the reel never sits still for long. No hold between two things happening is more than about a second
-// (MAX_HOLD, MAX_READ), and a hold always has something moving round the screen (styles.css .fx). Anyone who wants
-// longer holds the reel: a finger down, a cursor on the words, or a hand on the stage stops the clock.
-const READ = 0.75, WORD = 0.04, DWELL = 1.7, BEAT_READ = 0.45, LAND = 0.35, RISE = 0.7;
-const MAX_READ = 1.0, MAX_HOLD = 1.0;
+// Pace (Dec 10, later): every set of words stays at least HOLD seconds once it is in, so it can be read and taken in
+// (more for more words, up to MAX_READ / MAX_HOLD), and a hold always has something moving round the screen
+// (styles.css .fx). Anyone who wants it faster taps (onward): the next thing comes at once, nothing skipped.
+const HOLD = 2.0;
+const READ = HOLD, WORD = 0.04, DWELL = 2.2, BEAT_READ = HOLD, LAND = 0.35, RISE = 0.7;
+const MAX_READ = 3.0, MAX_HOLD = 3.0;
 // The words come in quicker than they were first set (every --d in this file is scaled by PACE: styles.css --pace).
 const PACE = 0.45;
 // A chapter answers a hand this soon after its words start in, the first time it plays (it used to wait for its
@@ -80,6 +81,8 @@ const ONE = [['.line', 13], ['.note', 10.5], ['.hint .h-do', 10.5], ['.yr', 10.5
 const ONE_SEL = ONE.map((o) => o[0]).join(', ');
 /** How long `n` words that have just landed are left to be read, and the least the last words of a chapter are. */
 const readFor = (n) => Math.min(MAX_READ, READ + WORD * n);
+/** A beat's words, once turned over: at least HOLD, a little more for more of them. */
+const beatRead = (n) => Math.min(MAX_HOLD, BEAT_READ + WORD * n);
 const dwellFor = (n) => Math.max(DWELL, readFor(n));
 /** The words a reader counts in a line of text (a figure is one; a dot or a dash is none). */
 const wordsOf = (s) => String(s ?? '').replace(/<[^>]*>/g, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
@@ -257,7 +260,7 @@ const figure = (c, attrs = 'data-fit') =>
   `<div class="fitbox r" style="--d:300"><span class="mega" ${c.value != null ? 'data-count' : ''} ${attrs} data-final="${esc(c.big)}">${c.value != null ? esc(c.fmt(0)) : esc(c.big)}</span></div>`;
 
 // When the sealed pouch first changes what is in it, and how often after that (FIRST and STEP in sealed.js).
-const SEALED = { first: 3.0, step: 2.2 };
+const SEALED = { first: 3.0, step: 2.9 };
 
 /** What came back, a part at a time, then the whole of it. The words leave a little after the last. */
 function returnedBeats(c, Y) {
@@ -294,7 +297,7 @@ const twinOpen = (c) => wordsOf(c.kicker).length + 1 + wordsOf(c.line).length + 
 function twinAt(c, i) {
   if (i === 0) return Math.round(1500 * PACE);
   let t = (c.chip ? 2.1 : 1.5) * PACE + RISE + readFor(twinOpen(c) + twinWords(c.facts[0]));
-  for (let k = 1; k < i; k++) t += LAND + BEAT_READ + WORD * twinWords(c.facts[k]);
+  for (let k = 1; k < i; k++) t += LAND + beatRead(twinWords(c.facts[k]));
   return Math.round(t * 1000);
 }
 const twinEnd = (c) => { const n = c.facts.length - 1; return twinAt(c, n) / 1000 + LAND + dwellFor(twinOpen(c) + twinWords(c.facts[n])); };
@@ -1308,7 +1311,7 @@ export class Story {
   /** From one beat of chapter `i` to its next: the words turn over (LAND), then are read. */
   step(i, k) {
     const v = VIEW[this.list[i].id];
-    return Math.max(v.gap || GAP, Math.min(MAX_HOLD, LAND + BEAT_READ + WORD * (this.reads(i).beats[k] || 0)));
+    return Math.max(v.gap || GAP, LAND + beatRead(this.reads(i).beats[k] || 0));
   }
 
   /** From the last beat of chapter `i` until its last words have been read. */
