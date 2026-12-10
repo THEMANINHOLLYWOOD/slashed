@@ -15,15 +15,17 @@
 //              follows the story. A chapter that opens on a line of its own gets
 //              a question first (a chord with no third) and its answer when the
 //              figure arrives.
-//   the piano  one note as a chapter arrives, one when a number lands. Nothing else.
+//   the piano  one note as a chapter arrives, one when a number lands. Nothing else,
+//              but for the type, which gets its chord a note at a time.
 //   the clock  the woodblock and its answer while the pack waits to be cut
 //   the cut    a stroke of air as the blade lands, the drum as the pack lets go
 //   counting   the woodblock each time a number climbs a step, rising from D to
 //              the A above as it goes
 //   the type   the one chapter in D major: a bow gathering through its opening
 //              line, the soft drum, and the third arriving on the piano
-//   chimes     the vibraphone, and only for people: A then D is a name, D then A
-//              an invitation, the same higher and quicker is being right
+//   chimes     the vibraphone, two notes at a time: A then D is a name, D then A
+//              an invitation, the name's two higher and quicker is being right.
+//              One A and its echo is a payment landing a long way off.
 //   controls   the woodblock again, lower and softer; with a breath of air, the menu
 //
 // Everything here is a cue from somewhere else. This file knows nothing about

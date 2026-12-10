@@ -99,7 +99,7 @@ export class Samples {
           if (this.onReady) this.onReady(id);
         } catch { /* that one is not heard */ }
       }
-      // None, or too few to be the set (a browser that cannot decode AAC gets only the three short WAVs):
+      // None, or too few to be the set (a browser that cannot decode AAC gets only the four short WAVs):
       // better the synthesiser throughout than a visit with holes in it.
       if (this.got.size < ids.length * 0.7) this.dead = true;
     })();
