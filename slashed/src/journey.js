@@ -64,7 +64,8 @@ const ACTIVITY = {
   clock: [['office', 'Light the office'], ['run', 'Tip the dominoes'], ['tower', 'Wind the clock'], ['glass', 'Turn the hourglass'], ['fountain', 'Toss a coin'], ['tally', 'Add a mark'], ['lamp', 'Light the lamp'], ['house', 'Wake a house']],
   terminus: [['mint', 'Run the mint'], ['coins', 'Stack the coins'], ['bank', 'Open the bank'], ['moon', 'Raise the moon'], ['t', 'Shake a tree'], ['dome', 'Open the glasshouse'], ['house', 'Knock at the house']],
 };
-const OUT_IDLE = 20;             // seconds a visitor off the train can stand untouched before they are brought back aboard
+const OUT_IDLE = 60;             // seconds a visitor off the train can stand untouched before they are brought back aboard
+                                 // (riding alone; on a shared ride nobody is put back aboard by the clock, duo.js)
 const START = -0.4;           // the train rolls in along the summit, while the whole mountain is in view (rails.js has the same number)
 let skyAsked = false;         // whether the page's own link has been asked if it comes in from the sky (`open`)
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -1083,6 +1084,40 @@ export class Journey {
     if (this.at < this.n - 1) { if (this.out) this.getIn(); this.go(this.at + 1); }
   }
   /**
+   * The foot's buttons change (aboard, out, between stops) without a jolt: a button that stays glides to its new
+   * place instead of jumping there as the row re-centres, and one that goes fades down where it stood instead of
+   * vanishing. Called before the change; the function it returns plays it after. (Translate only: nothing is laid
+   * out again, and the glass keeps its size.)
+   */
+  barFlip() {
+    const bar = this.$.bar;
+    if (!bar || (this.stage && this.stage.reduced)) return null;
+    const was = new Map();
+    for (const b of bar.children) if (b.offsetWidth) was.set(b, b.getBoundingClientRect());
+    if (!was.size) return null;
+    return () => {
+      const ease = 'cubic-bezier(.22, 1, .36, 1)';
+      for (const [b, r0] of was) {
+        if (b.offsetWidth) {
+          const dx = r0.left - b.getBoundingClientRect().left;
+          if (Math.abs(dx) > 0.5 && b.animate) b.animate([{ translate: `${dx}px 0` }, { translate: '0 0' }], { duration: 620, easing: ease });
+          continue;
+        }
+        // Gone: a stand-in where it stood, fading down, then away.
+        const g = b.cloneNode(true);
+        const host = bar.offsetParent || this.root, hr = host.getBoundingClientRect(), hx = hr.left + host.clientLeft, hy = hr.top + host.clientTop;
+        g.removeAttribute('data-act'); g.setAttribute('aria-hidden', 'true'); g.tabIndex = -1;
+        Object.assign(g.style, { position: 'absolute', left: `${r0.left - hx}px`, top: `${r0.top - hy}px`, width: `${r0.width}px`, height: `${r0.height}px`,
+          margin: '0', display: 'inline-flex', opacity: '1', pointerEvents: 'none', zIndex: '4', animation: 'none' });
+        host.appendChild(g);
+        const end = () => g.remove();
+        if (g.animate) g.animate([{ opacity: 1, translate: '0 0', scale: '1' }, { opacity: 0, translate: '0 10px', scale: '.96' }], { duration: 380, easing: 'cubic-bezier(.4, 0, .2, 1)', fill: 'forwards' }).onfinish = end;
+        else end();
+        setTimeout(end, 600);
+      }
+    };
+  }
+  /**
    * The foot of the screen at a stop: "Get out" while aboard; out, the page's activity and "Get back on". The
    * cardboard tab at the right edge turns the page. Nothing stands there between stops, while a stop of one's own is
    * being made, or while driving.
@@ -1090,9 +1125,13 @@ export class Journey {
   foot(at, landed) {
     const R = this.root, out = this.out && at, own = this.own.on;
     const a = out ? this.activity() : null;
-    R.classList.toggle('barin', at && !this.out && !own && !this.drive && !this.gond);
-    R.classList.toggle('barout', !!out && !own);
-    R.classList.toggle('hasplay', !!a);
+    const bi = !!at && !this.out && !own && !this.drive && !this.gond, bo = !!out && !own, hp = !!a;
+    const sig = `${bi}${bo}${hp}`, swap = this.barSig !== undefined && sig !== this.barSig ? this.barFlip() : null;
+    this.barSig = sig;
+    R.classList.toggle('barin', bi);
+    R.classList.toggle('barout', bo);
+    R.classList.toggle('hasplay', hp);
+    if (swap) swap();
     const verb = a ? a.verb : '';
     if (verb !== this.shown.act) { this.shown.act = verb; if (verb) this.$.playV.textContent = verb; }
     const more = this.pg < this.pages - 1, on = at && landed && !own && !this.drive && (more || this.at < this.n - 1);
@@ -1156,6 +1195,8 @@ export class Journey {
     // (In from the sky, the ride is not taken on anywhere until the rider is aboard and the train is down on the line
     // and in: asked before that, it goes on from the first stop the moment it is. Nothing of the arrival is cut short.)
     if (this.landing) { this.move.then = i; return; }
+    // (A shared ride with someone off the train: it whistles and gives them a few seconds first, duo.js `depart`.)
+    if (i !== this.at && this.cb.depart && this.cb.depart(i, dur)) return;
     this.at = i;
     this.dwell = 0;
     this.stay = 0;
@@ -1409,8 +1450,17 @@ export class Journey {
       this.goal = m.from + (m.to - m.from) * sine(p);
       if (p >= 1) this.move = null;
     }
-    // …and where it is: it never jumps to its goal, it rolls there. (Closer behind a knob being dragged.)
-    this.pos += (this.goal - this.pos) * (1 - Math.exp(-(this.scrubbing ? 12 : 7) * dt));
+    // …and where it is: it never jumps to its goal, it rolls there. Behind a knob being dragged it rides a spring
+    // (critically damped: it sets off and draws up softly, however far the finger jumps, and never overshoots).
+    {
+      const was = this.pos;
+      if (this.scrubbing) {
+        const w = 8, v = this.pv || 0;
+        this.pv = v + (-w * w * (this.pos - this.goal) - 2 * w * v) * dt;
+        this.pos += this.pv * dt;
+      } else this.pos += (this.goal - this.pos) * (1 - Math.exp(-7 * dt));
+      this.pv = dt > 0 ? (this.pos - was) / dt : 0;
+    }
     // (Asked to go on while it was still coming in from the sky: now.)
     if (then != null && then !== this.at) this.go(then);
     if (live) {
@@ -1514,7 +1564,7 @@ export class Journey {
       if (this.down || this.fact || !landed || this.overlay || held || (S && S.state.keys && (S.state.keys.x || S.state.keys.y))) this.idle = 0;
       // (Typing a stop of their own, or waiting for it to be read, is not standing idle.)
       else if (this.own.mode === 'busy' || document.activeElement === this.$.ownIn) this.idle = 0;
-      else if ((this.idle += dt) > OUT_IDLE) this.getIn();
+      else if ((this.idle += dt) > OUT_IDLE && !this.root.classList.contains('duo')) this.getIn();
     }
 
     // Arrived and untouched, a page holds, then turns by itself; after the last, the train moves on.

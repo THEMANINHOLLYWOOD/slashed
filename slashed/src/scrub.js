@@ -240,9 +240,9 @@ export class Bar {
     if (!cancelled) this.at(e.clientX - this.left);
     if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
     this.dirty = false;
-    this.side.seek(this.ti, this.tf, false);                 // exactly there, set and all
+    this.side.seek(this.ti, this.tf, false, P.moved);        // exactly there, set and all
     this.held = false;
-    this.side.end();
+    this.side.end(P.moved);                                  // (moved: dragged; not: a tap)
     this.look();
   }
 
@@ -269,7 +269,7 @@ export class Bar {
   frame() {
     this.raf = 0;
     if (!this.held) return;
-    if (this.dirty) { this.dirty = false; this.side.seek(this.ti, this.tf, true); }
+    if (this.dirty) { this.dirty = false; this.side.seek(this.ti, this.tf, true, !!(this.press && this.press.moved)); }
     else this.side.idle(performance.now() - this.movedAt);
     if (this.side.busy()) this.raf = requestAnimationFrame(this.frame);   // the set has more to do: it does it while the finger rests
   }
@@ -601,8 +601,9 @@ export function rideBar(J) {
       J.letGo();
       J.scrubbing = true;
     },
-    seek(i, f) {
+    seek(i, f, live, moved) {
       if (!J.n) return;
+      if (!moved) { this.tap = i; return; }  // a tap is not a drag: the train waits for the finger to lift (end)
       J.move = null;
       J.goal = clamp(i + f - 0.5, 0, J.n - 1);
       const at = clamp(Math.round(J.goal), 0, J.n - 1);
@@ -610,9 +611,16 @@ export function rideBar(J) {
     },
     idle() {},
     busy: () => false,
-    end() {
+    end(moved) {
       J.scrubbing = false;
       if (!J.n) return;
+      // A tap on a stop's segment: the ride there, eased out and in (a glide, not a whip across the mountain).
+      if (!moved) {
+        const k = clamp(this.tap, 0, J.n - 1);
+        J.goal = J.pos;
+        J.go(k, clamp(1.4 + Math.abs(k - J.pos) * 0.8, 1.4, 4.2));
+        return;
+      }
       const i = clamp(Math.round(J.goal), 0, J.n - 1);
       J.go(i, clamp(0.6 + Math.abs(i - J.pos) * 2.2, 0.6, 2.4));
     },
