@@ -1027,7 +1027,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     hub.ring = hubRing;                               // the overview's shelves are turned and opened through it
     if (state.view === 'hub') hubRing.show($('#hub .ring-art'));
     if (state.view === 'intro') { stage.go('pack', { year: cur().year }); blade.arm(true); }
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, get duo() { return duo; }, together, travel, flight, menu, frame, pacer, dunes, blade, state, xr, share, sfx, year: () => cur(), own: { O, useOwn, leaveOwn, forgetOwn, openOwn, mod: ownMod } };
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, get duo() { return duo; }, get court() { return court; }, get garage() { return garage; }, together, travel, flight, menu, frame, pacer, dunes, blade, state, xr, share, sfx, year: () => cur(), own: { O, useOwn, leaveOwn, forgetOwn, openOwn, mod: ownMod } };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {

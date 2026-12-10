@@ -394,6 +394,9 @@ export class Together {
     } catch (err) {
       opened(false);
       if (this.room !== room) return;
+      // Taking over, but the party's name never came free: its host is still there (it was this device whose line
+      // went quiet). Back in as a guest, not out of the party.
+      if (claim && err && err.type === 'unavailable-id' && this.on) { this.room = null; this.join(name, { w: this.cb.where() }); return; }
       this.end(claim ? 'The party ended.' : 'The party would not open. Check the connection.');
     }
   }
