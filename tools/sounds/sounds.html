@@ -82,6 +82,7 @@
     import { kit as files, Samples } from '../src/sfx.js';
     import { Sound, LEVELS } from '../src/sound.js';
     import { rig, renderScore, piano as synthPiano, hold as synthHold, BEAT } from '../src/score.js';
+    import { touch as strike, KINDS } from '../src/touch.js';
 
     const BASE = new URL('../assets/sfx/', import.meta.url);
     const kit = files();
@@ -225,6 +226,8 @@
         if (send) { const s = ctx.createGain(); s.gain.value = send; last.connect(s); s.connect(bus.send); }
       };
       const p = {
+        // One of the touch instrument's sounds (src/touch.js), made now, on the bus the app gives them.
+        touch: (kind, dt = 0, o = {}) => strike(ctx, S.sub(LEVELS.hand / 0.8), S.t0 + dt, kind, o, 1),
         // A new file, at the level the app plays it.
         fresh: (id, dt = 0, { gain = 1, rate = 1, pan = 0, send = 0.2 } = {}) => k.play(ctx, bus, id, { t: S.t0 + dt, level: LEVELS[id] * via(id) * gain, rate, pan, send }),
         // An old file, the way the app played it.
@@ -420,6 +423,34 @@
       }
     }
 
+    /** The touch instrument: every kind of touch, by name, with what it is for. Nothing here is a file. */
+    function drawTouches() {
+      const root = document.getElementById('list');
+      const h = document.createElement('h2'); h.textContent = 'The touch instrument'; root.append(h);
+      const n = document.createElement('p'); n.className = 'note';
+      n.textContent = 'What a hand hears: made the moment something is touched (src/touch.js), never a file, so no two are quite alike. Each plays through the app\u2019s room at the level the app gives it. A run plays a few in a row, as the app would.';
+      root.append(n);
+      const ol = document.createElement('ol'); root.append(ol);
+      const RUNS = { ring: 5, coin: 5, tick: 6, step: 4, key: 5, bounce: 4 };
+      for (const [kind, K] of Object.entries(KINDS)) {
+        const li = document.createElement('li'), what = document.createElement('div');
+        const add = (cls, text) => { const s = document.createElement('span'); s.className = cls; s.textContent = text; what.append(s); };
+        add('name', kind); add('for', K.say);
+        const plays = document.createElement('div'); plays.className = 'plays';
+        const mk = (label, line) => {
+          const b = document.createElement('button');
+          b.type = 'button'; b.innerHTML = GLYPH + `<span>${label}</span>`;
+          b.setAttribute('aria-label', `${kind}: ${label.toLowerCase()}`);
+          b.addEventListener('click', () => play(line, 'new', b));
+          plays.append(b);
+        };
+        mk('Play', { fresh: (p) => p.touch(kind), seconds: 1.4 });
+        const r = RUNS[kind];
+        if (r) mk('A run', { fresh: (p) => { for (let i = 0; i < r; i++) p.touch(kind, i * (kind === 'tick' || kind === 'key' ? 0.09 : kind === 'step' ? 0.3 : 0.24), { n: i, p: i / (r - 1), force: 1 - i / r }); }, seconds: 2.6 });
+        li.append(what, plays); ol.append(li);
+      }
+    }
+
     // ------------------------------------------------------------ checking it without speakers
 
     const db = (x) => (x > 0 ? +(20 * Math.log10(x)).toFixed(1) : -Infinity);
@@ -448,6 +479,7 @@
 
     const index = await fetch(new URL('index.json', BASE), { cache: 'no-cache' }).then((r) => r.json()).catch(() => ({}));
     draw(index);
+    drawTouches();
     kit.load();
     loadOld(index);
   </script>

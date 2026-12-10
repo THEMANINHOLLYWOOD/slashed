@@ -134,9 +134,11 @@ const CUES = [
   ['chapter issued (cards dealt)', 'story', (s) => s.chapter({ i: 2, id: 'issued' }), ['riffle']],
   ['chapter map (payments land)', 'story', (s) => s.chapter({ i: 3, id: 'map' }), ['ping']],
   ['chapter standing (the type)', 'story', (s) => s.chapter({ i: 9, id: 'standing', lead: 2.2 }), ['rise', 'reveal', 'piano-f5', 'piano-a5']],
-  ["ui('tap')", 'hub', (s) => s.ui('tap'), ['tap']],
-  ["ui('open')", 'hub', (s) => s.ui('open'), ['open']],
-  ["ui('close')", 'hub', (s) => s.ui('close'), ['close']],
+  // (What a hand does is no file: the touch instrument, src/touch.js, makes it on the spot. Three of its 35 here;
+  // tools/sounds/measure.mjs reads every one.)
+  ["ui('tap') (the touch instrument)", 'hub', (s) => s.ui('tap'), []],
+  ["ui('open') (the touch instrument)", 'hub', (s) => s.ui('open'), []],
+  ["touch('go') (the touch instrument)", 'hub', (s) => s.touch('go'), []],
   ["ui('invite')", 'hub', (s) => s.ui('invite'), ['invite']],
   ['verdict(true)', 'party', (s) => s.verdict(true), ['right']],
   ['verdict(false)', 'party', (s) => s.verdict(false), ['wrong']],

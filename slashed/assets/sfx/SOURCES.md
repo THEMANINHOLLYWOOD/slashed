@@ -6,6 +6,10 @@ CC0 1.0, public domain: no credit is owed, and it is given anyway. None of these
 prompt. The set before this one (ElevenLabs text-to-sound, one take of each brief in `api/sfx.py`) is kept in
 `tools/sounds/old/`, off the site, so that `tools/sounds/sounds.html` can play old against new on your own machine.
 
+What a hand does (a button, a switch, a dial, a footstep, a door: 35 kinds, `src/touch.js`) is not a file at all. It is
+made in the browser at the moment it is needed, from oscillators and filtered noise, so it has no source and needs
+no licence. The `tap`, `open` and `close` files below are kept, but controls no longer play them.
+
 One line a file. Where a line says "synthesised", that part is filtered noise made in `tools/sfx.py`.
 
 | File | How it was made | Recorded material | Author, licence |

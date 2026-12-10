@@ -1152,8 +1152,9 @@ the page has been touched, so it wakes on the first press, lift of a finger or
 key, which is usually the stroke that cuts the pack. M mutes it and brings it
 back; the choice is kept in `localStorage` (`slashed.sound`).
 
-**One palette, in D**, and every sound in it is cut from a recording of a real
-thing. Nothing is generated from a prompt.
+**One palette, in D.** What the story says is cut from a recording of a real
+thing; what a hand does is made on the spot (below). Nothing is generated from
+a prompt.
 
 | Material | What was recorded | Where it is heard |
 | --- | --- | --- |
@@ -1199,6 +1200,35 @@ that length); the rest are `.m4a`. The whole set is about 570 kB. With no
 files (`/?sfx=0`, or none could be fetched) the synthesiser in `score.js`
 plays the visit instead. `/?mute=1` is a visit with no sound at all, for a
 browser driven by a script.
+
+**Touch.** Every control answers a hand, and no view has to say so. One
+listener (`src/hands.js`) hears any press on a button, link, tab, switch or
+slider and plays the sound of what that control is, read from its role, state,
+class and label: a tap, a pick, back, go, send, on and off, a detent for each
+step of a slider, a soft "no" for one that is disabled. A view that knows
+better is heard instead: it plays its own sound while the press is handled
+(`fx(kind)` from `src/sound.js`), or the control carries `data-sfx` (a kind,
+or `none`). Things that are not controls call `fx` too: footsteps, a jump and
+its landing, a ball off the floor, a ring flown through, a shutter, a message
+sent and one received.
+
+The sounds themselves are the touch instrument (`src/touch.js`): 35 kinds, in
+the same key and the same room as everything else, synthesised live from a
+struck bar, a noise grain, a thump and a breath of air. No files, so no
+licence, and no two alike: pitch and mallet vary a little every time, a thing
+done fast gets quieter, and a run of rings or points climbs the scale. Weight
+follows meaning (tick, tap, pick, go), direction follows sense (open, forward,
+on, sent and joined rise; close, back, off, received and left fall), a fifth
+is a plain answer, an octave a finish, a fourth "kept", and the one tritone
+"no". Flying has air past the ears that rises with speed and dies away by
+itself when nothing says it is flying. All of it goes through the one sound
+switch.
+
+Checked without a browser: `node tools/sounds/measure.mjs` reads every kind's
+level next to the recordings (a tap was set as loud as the woodblock it
+replaced), `node tools/sounds/check.mjs` runs the rules above and the
+listener, and `node tools/sounds/imports.mjs` checks every module's imports.
+As with the rest, nobody has listened to it yet.
 
 **Hearing them.** `/dev/sounds.html` plays every sound the way the app does,
 old against new. It is a private tool: the page and the set before this one
@@ -1277,6 +1307,7 @@ slashed/
   dev/score-check.js  measure the loop's score
   dev/sound-check.js  measure the app's own sound
   ../tools/sounds/  every sound, to play old against new and to read (sounds.html, old/): local only, not on the site
+                    and the checks that need no browser (measure.mjs, check.mjs, imports.mjs, webaudio.mjs)
   dev/reel-step.js  step the reel by hand and measure one chapter giving way to the next
   dev/ride-step.js  step Story by hand, go to any moment of any stop, and measure what is under its words
   dev/hub-step.js   hold the overview's clock and put a month opening in place at any moment
@@ -1325,6 +1356,8 @@ slashed/
     film.js         the loop as an MP4, encoded in the browser
     sound.js        the app's own sound: the music, and when each sound plays
     sfx.js          loads the sound files and plays them
+    touch.js        the touch instrument: 35 sounds for what a hand does, made on the spot
+    hands.js        hears every control on the page and plays what it is
     spatial.js      360° sky + floating captions for spatial mode
     fly.js          the Fly button in Spatial, and handing the stage to the plane and back
     flight.js       flying in Spatial: the plane, the slash rings and their silver fire, the cards to shoot down
