@@ -325,6 +325,9 @@ export class Dive {
       pin: el.querySelector('.dive-pin'),
     };
     this.$.panel.addEventListener('click', (e) => {   // (on the panel: it travels into the menu)
+      // The tap that opened the books (a landing on the globe, on lifting) is followed by its own click, and on a phone
+      // the books now fill the screen where the finger was: that click is not a pick.
+      if (performance.now() - (this.shownAt || 0) < 500) return;
       if (e.target.closest('[data-act="dive-close"]')) return this.hide();
       const r = e.target.closest('.dr-main');
       if (r) this.pick(Number(r.parentElement.dataset.k), { toggle: true });
@@ -463,6 +466,7 @@ export class Dive {
       this.$.rows.innerHTML = B.rows.map((r, k) => this.row(r, k)).join('');
       this.$.scroll.scrollTop = 0;
       this.k = -1;
+      this.shownAt = performance.now();
       // Inside the menu's panel, as a page of its own (its Back closes it), the way every menu item opens.
       const D = dock({ kicker: B.kicker || 'Your stats', label: B.title, onBack: () => this.hide() });
       if (D) {
