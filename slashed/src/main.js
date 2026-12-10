@@ -35,6 +35,7 @@ import { keepViewport } from './viewport.js';
 import './glass.js';
 import './dragscroll.js';                         // rows that slide sideways drag with a mouse too
 import { ic } from './icons.js';
+import { coach } from './coach.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -289,6 +290,18 @@ menu.you = { get: myName, set: (v) => { setMyName(v); party.renamed(); together.
 // or aside (where it is a panel on the right), and comes back as it closes.
 menu.onToggle = (open) => {
   sfx.ui(open ? 'open' : 'close');
+  // In a party, the first time the menu opens: a name glows (a tap takes you to them); out of one, the first person
+  // on Slashed now glows (a tap brings them in). Once each, never said.
+  if (open) requestAnimationFrame(() => requestAnimationFrame(() => {
+    const m = document.querySelector('#app > .slash-menu');
+    if (!m) return;
+    // One step a time, in the order a newcomer needs them: who is here, going somewhere together, a game, bringing more.
+    const steps = together.on
+      ? [['.mn-pty .mn-pp:not(.you) .mn-pp-b:not([disabled])', 'party-goto'], ['.mn-pl .mn-go-b:not(.on)', 'party-places'],
+         ['.mn-pty-acts .mn-pty-a:nth-child(n+4)', 'party-play'], ['.mn-pp-a', 'menu-bring']]
+      : [['.mn-pp-a', 'menu-bring']];
+    for (const [sel, key] of steps) { const el = m.querySelector(sel); if (el && coach(el, key)) break; }
+  }));
   if (!stage || state.spatial || document.querySelector('.dive.on')) return;
   if (!open) stage.room();
   else if (innerWidth <= 640) stage.room(0, 0, 0.88);
@@ -830,6 +843,10 @@ async function travel(w, opts = {}) {
 }
 const together = new Together({
   year: () => getYear(state.year), where, travel, menu, story, sfx,
+  // To the overview, where the person you joined is (together.js, on arriving in a party).
+  home: () => { if (state.spatial) leaveSpace(false, showHub); else if (state.view !== 'hub') showHub(); },
+  // The wordless walk-through (src/coach.js): what to tap next glows once.
+  coach: (what) => { if (what === 'slash') coach(document.querySelector('#app > .slash-menu.on .slash-btn'), 'party-slash'); },
   at: (w) => (w === 'ride' ? (Number.isFinite(journey.at) ? journey.at : -1) : w === 'reel' ? story.i : -1),
   flight: () => flight, stage: () => stage,
   // The leader's controls (together.js): everyone watching the reel into Spatial over it, or out of it, in place.

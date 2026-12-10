@@ -574,9 +574,13 @@ export class Together {
       if (first) {
         const H = this.person(s.host);
         this.line(H ? `You’re in ${H.name}’s party.` : 'You’re in.');
-        // Into the world the link was for, unless this is already it.
-        const w = this.want; this.want = '';
-        if (w && w !== this.cb.where()) this.go(w);
+        // Straight to where they are: the world the link or the bring was for, else wherever the host is now, beside
+        // them; the overview if that is where they are. Then the slash glows once: the party lives in it.
+        const w = this.want || (H && H.id !== this.id ? okW(H.w) : ''); this.want = '';
+        const near = H && H.id !== this.id && okW(H.w) === w ? H.id : null;
+        if (w) { if (w !== this.cb.where()) this.go(w, near ? { near } : {}); else if (near) this.near(near); }
+        else if (H && H.id !== this.id && !H.w && this.cb.where() && this.cb.home) this.cb.home();
+        if (this.cb.coach) setTimeout(() => this.cb.coach('slash'), 1400);
       }
       this.changed();
       return;

@@ -367,7 +367,6 @@
 @media (hover: hover) { .pr-x:hover { color: var(--ink); transform: rotate(90deg); } }
 .pr-x:active { transform: scale(.8); transition-duration: .1s; }
 /* At someone else's table the row of people to ask in is the host's. */
-#party.guest .pt-on, #party.guest .pt-people { display: none; }
 /* A line from nobody in particular: someone left, someone is waiting for the next game. */
 .pt-feed p.sys { color: var(--ink-2); font-style: italic; }
 

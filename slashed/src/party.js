@@ -45,6 +45,7 @@ import { Fx } from './partyfx.js';
 import { TYPE_MARK, markSvg } from './marks.js';
 import { Room, roomLink } from './room.js';
 import { ic } from './icons.js';
+import { coach } from './coach.js';
 
 // `move` is how the cards answer on stage (shot `podium` in shots.js).
 // `tease` is the host's aside under the question.
@@ -313,7 +314,8 @@ export class Party {
           <p class="eyebrow pt-on" hidden><i class="pt-live"></i>On Slashed now <b class="pt-count"></b></p>
           <div class="pt-people" role="list" hidden></div>
           <div class="actions">
-            <button class="link gold" data-act="start">Start</button>
+            <button class="link gold" data-act="invite" aria-label="Invite: send a link that brings them here">Invite</button>
+            <button class="link" data-act="start">Start</button>
             <button class="link" data-act="tour" aria-label="Play the tour: quiz, a stop game, the podium">Tour</button>
             <button class="link" data-act="bot">Add a bot</button>
           </div>
@@ -870,7 +872,7 @@ export class Party {
     if (!N || N.state !== 'open') return '';
     if (!N.host) return this.sitting === false ? 'A game is on. You sit down for the next one.' : `At ${this.hostName() || 'their'}’s table. Anyone here can start.`;
     const live = this.remote.filter((p) => !p.gone).length;
-    return live ? `Live: ${live + 1} at the table.` : 'Your table is live. Bring people in from the menu.';
+    return live ? `Live: ${live + 1} at the table.` : '';
   }
 
   hostName() { const N = this.net, h = N && this.players && this.players.find((p) => p.id === N.hostId); return h ? h.name : ''; }
@@ -1128,8 +1130,50 @@ export class Party {
     const seated = new Set(this.players.map((p) => p.id));
     const list = (P ? P.people : []).filter((p) => !seated.has(p.id)).slice(0, 12);
     this.el.count.textContent = list.length ? String(list.length) : '';
-    // (Who else is on Slashed is in the slash menu now, each a tap from being brought in: the lobby keeps to the table.)
-    this.el.on.hidden = this.el.people.hidden = true;
+    // Everyone else on Slashed right now, by name, right here: one tap brings them to this table, no question asked
+    // of them (together.js `bringPerson`). With nobody else on, the row and its heading are not there.
+    this.el.on.hidden = this.el.people.hidden = !list.length;
+    const sig = list.map((p) => p.id).join('|');
+    this.el.people.classList.toggle('full', this.players.length >= 6);
+    if (sig !== this.peopleFor) {
+      const keep = new Map([...this.el.people.children].map((el) => [el.dataset.id, el]));
+      const frag = document.createDocumentFragment();
+      list.forEach((p, i) => {
+        let el = keep.get(p.id);
+        if (!el) {
+          el = document.createElement('button');
+          el.className = 'pp'; el.dataset.act = 'ask'; el.dataset.id = p.id; el.setAttribute('role', 'listitem');
+          el.style.setProperty('--i', this.peopleFor == null ? i : 0);
+          el.innerHTML = `${disc(p)}<span class="pp-n">${esc(p.name)}</span><span class="pp-w"></span>`;
+        }
+        frag.appendChild(el);
+      });
+      this.el.people.replaceChildren(frag);
+      this.peopleFor = sig;
+    }
+    for (const el of this.el.people.children) {
+      const p = list.find((x) => x.id === el.dataset.id);
+      if (!p || el.classList.contains('asked')) continue;
+      el.querySelector('.pp-w').textContent = 'Bring in';
+      el.setAttribute('aria-label', `${p.name}. Bring them to your table`);
+    }
+    this.lead();
+  }
+
+  /**
+   * The lobby's next step, shown and not said: alone, inviting is the gold one (and the first face in the row, or
+   * Invite, glows once); with someone else at the table, Start is. A guest's next step is Start.
+   */
+  lead() {
+    const r = this.root, inv = r.querySelector('[data-act="invite"]'), st = r.querySelector('.party-lobby [data-act="start"]');
+    if (!inv || !st) return;
+    const company = this.players.filter((p) => !p.bot).length > 1 || (this.remote && this.remote.some((p) => !p.gone));
+    inv.classList.toggle('gold', !company); st.classList.toggle('gold', !!company);
+    if (this.phase !== 'lobby' || !this.active) return;
+    const first = this.el.people.hidden ? null : this.el.people.querySelector('.pp:not(.asked)');
+    if (company) coach(st, 'lobby-start');
+    else if (first) coach(first, 'lobby-bring');
+    else coach(inv, 'lobby-invite');
   }
   /** The people on Slashed changed (main.js, from presence.js). */
   peopleChanged() { if (this.active && this.phase === 'lobby') this.drawPeople(); }
