@@ -1,13 +1,15 @@
 // The sound of the app itself. It is on. Browsers will not let a page make a
 // sound before someone has touched it, so it starts with the first tap or key
 // of a visit; whatever that tap sets off (the cut, usually) is heard with it.
-// There is no switch on screen. M mutes it and brings it back, and that is
-// remembered.
+// M mutes it and brings it back, and that is remembered; a switch anywhere else
+// is the same switch (`toggle`, `set`, `on`).
 //
 // One palette, in D: felt (an upright piano played very quietly, a soft drum),
 // wood (one small woodblock), metal (a vibraphone, struck and bowed) and air.
-// Every sound is a file cut from a recording of one of those (src/sfx.js plays
-// them; tools/sfx.py makes them; assets/sfx/SOURCES.md says what each is).
+// What the story says is a file cut from a recording of one of those (src/sfx.js
+// plays them; tools/sfx.py makes them; assets/sfx/SOURCES.md says what each is).
+// What a hand does is answered by an instrument made on the spot in the same key
+// and the same room (src/touch.js): every button, detent, door and footfall.
 // The notes are D and A, so any of them sits over any chord the bed is on.
 //
 //   the bed    wind, a low D that never stops and one slow chord over it, held
@@ -26,7 +28,8 @@
 //   chimes     the vibraphone, two notes at a time: A then D is a name, D then A
 //              an invitation, the name's two higher and quicker is being right.
 //              One A and its echo is a payment landing a long way off.
-//   controls   the woodblock again, lower and softer; with a breath of air, the menu
+//   controls   the touch instrument (src/touch.js): small struck things, lighter the
+//              more often they are heard. `touch(kind)` here, or `fx(kind)` from anywhere
 //
 // Everything here is a cue from somewhere else. This file knows nothing about
 // the page; main.js tells it where the story is.
@@ -41,6 +44,7 @@
 
 import { rig, place, tick, piano, rise, blade, hit, hz, BEAT } from './score.js';
 import { kit as files } from './sfx.js';
+import { touch as strike, wind as airstream, KINDS } from './touch.js';
 import { asPlayback } from './util.js';
 
 const KEY = 'slashed.sound';
@@ -83,8 +87,25 @@ const LVL = {
 const KEYS = 5.8, PAD = 8.5;
 // A control by another name: the views ask for a 'riffle' when a page of the ride's story goes over.
 const UI = { riffle: 'page' };
+// The touch instrument's bus (src/touch.js), and the air past a flyer's ears at full speed. Set by measuring
+// (tools/sounds/measure.mjs) so that a tap is as loud as the woodblock it replaced, the menu as loud as its
+// old breath, and nothing a hand does is louder than what the story says.
+const HAND = 0.32, SKY = 0.4;
+// What `ui` still plays from a file: the few things that are an occasion, not a touch.
+const OCCASION = new Set(['invite', 'win', 'page', 'right', 'wrong']);
+// A sound that follows from a touch (a panel opening behind a tap) is played under it, not beside it.
+const FOLLOWS = new Set(['open', 'close', 'enter', 'leave', 'swipe', 'flip']);
+// A run of rings or points climbs the scale; left alone this long, the next one starts again from the bottom.
+const RUN = 4;
+
+// The one that is playing the app. Anything can make a touch sound through it without being handed it.
+let main = null;
+/** Any view: the sound of a touch, by name (src/touch.js lists them). Nothing while the sound is off. */
+export function fx(kind, o) { if (main) main.touch(kind, o); }
+/** The sound itself, for a view that was not handed it (whether it is on, and its switch). */
+export function sound() { return main; }
 // The mix, for the page that plays every sound on its own (dev/sounds.html).
-export const LEVELS = { ...LVL, keys: KEYS, pad: PAD, out: OUT };
+export const LEVELS = { ...LVL, keys: KEYS, pad: PAD, out: OUT, hand: HAND };
 
 export class Sound {
   /**
@@ -101,6 +122,10 @@ export class Sound {
     this.said = [];                   // the sounds a chapter set going, let go when it is
     this.rolling = false;             // the train is between stops
     this.lastTap = -1;
+    this.struck = {};                 // when each kind of touch was last heard
+    this.spoke = 0;                   // how many touches and controls have sounded (src/hands.js)
+    this.lastHand = -9;               // and when the last one did
+    this.runs = {};                   // a run of rings, of points: how far up the scale it is
     this.want = true;                 // on, unless M has muted it
     this.live = false;                // whether anything is sounding
     this.where = 'intro';
@@ -115,6 +140,7 @@ export class Sound {
     this.ducked = false;
     if (store) { try { this.want = localStorage.getItem(KEY) !== '0'; } catch { /* private mode: nothing kept */ } }
     if (this.mute) this.want = false;
+    if (!this.fixed && !main) main = this;
     if (!this.fixed) {
       // The files come in behind the first paint, so the first tap has them. Muted, they are not fetched at all.
       if (this.kit && this.want) setTimeout(() => this.kit.load(), 700);
@@ -201,7 +227,9 @@ export class Sound {
     this.loud = this.bus(0.68);       // the cut
     this.soft = this.bus(0.15);       // the synthesiser's hit, for the type
     this.air = this.bus(0.22);        // and its rise before it
-    this.fx = this.bus(0.8);          // the controls, and the party's verdicts
+    this.fx = this.bus(0.8);          // the party's verdicts, an invitation, a page of the ride
+    this.hand = this.bus(HAND);       // everything a hand does (src/touch.js)
+    this.sky = this.bus(0);           // the air, flying
     this.rail = this.bus(0);          // the train, on the ride
 
     // The pedal: a low D under everything. It breathes: a sixth of its level, every eleven seconds or so.
@@ -479,15 +507,66 @@ export class Sound {
   }
 
   /**
-   * A control was used: 'tap' (any button), 'open' and 'close' (the menu), 'riffle' (a page of the ride's story
-   * goes over), 'invite' (someone asks you into a party), 'win' (the party's final). The synthesiser has no
-   * voice for these: on it, the controls are silent.
+   * A control was used. Nearly all of them are the touch instrument's (`touch`, below). A few are an occasion and
+   * keep their recording: 'riffle' (a page of the ride's story goes over), 'invite' (someone asks you into a
+   * party), 'win' (a final). Without the files those few fall back on the instrument too.
    */
-  ui(kind) {
+  ui(kind, o) {
+    if (!this.live) return;
+    const id = UI[kind] || kind;
+    if (!OCCASION.has(id)) return this.touch(kind, o);
+    const t = this.ctx.currentTime;
+    if (t - (this.struck[id] ?? -9) < 0.4) return;                 // asked for twice by two parts of the page: once
+    this.struck[id] = t;
+    this.spoke++;
+    if (this.made) this.play(this.fx, id, { t: t + 0.003, send: id === 'invite' || id === 'win' ? 0.35 : 0.08 });
+    else strike(this.ctx, this.hand, t + 0.003, { invite: 'get', win: 'saved', page: 'flip', right: 'coin', wrong: 'no' }[id], {}, 1);
+  }
+
+  /**
+   * Something was touched, or something small happened: `kind` is one of the touch instrument's (src/touch.js,
+   * `KINDS`). `o.p` is a position along something (0 to 1), `o.force` how hard, `o.pan` where, `o.dir` which
+   * way, `o.n` how far into a run (a run of rings or points counts itself if it is not given), `o.level` a
+   * gain. The same thing again at once is dropped; again very soon, it is quieter, as a key is when typed fast.
+   */
+  touch(kind, o = {}) {
+    if (!this.live) return;
+    const K = KINDS[kind];
+    if (!K) return;
+    const t = this.ctx.currentTime;
+    const since = t - (this.struck[kind] ?? -9);
+    if (since < K.gap) return;
+    if (kind === 'join' && t - (this.struck.invite ?? -9) < 1.2) return;   // the invitation has just said so
+    this.struck[kind] = t;
+    let level = (o.level ?? 1) * (since < 0.13 ? 0.62 : since < 0.3 ? 0.82 : 1);
+    if (FOLLOWS.has(kind) && t - this.lastHand < 0.26) level *= 0.7;
+    if ((kind === 'ring' || kind === 'coin') && o.n == null) {
+      const r = this.runs[kind];
+      const n = r && t - r.at < RUN ? r.n + 1 : 0;
+      this.runs[kind] = { n, at: t };
+      o = { ...o, n };
+    }
+    this.spoke++;
+    this.lastHand = t;
+    strike(this.ctx, this.hand, t + 0.003, kind, o, level);
+  }
+
+  /**
+   * Flying: how fast, 0 (standing in the air, or not flying at all) to 1. The air is heard past the ears, more
+   * of it and higher the faster it goes. Nothing is made until the first time anyone flies.
+   */
+  fly(speed) {
     if (!this.live) return;
     const t = this.ctx.currentTime;
-    if (kind === 'tap') { if (t - this.lastTap < 0.07) return; this.lastTap = t; }
-    this.play(this.fx, UI[kind] || kind, { t: t + 0.003, send: kind === 'invite' || kind === 'win' ? 0.35 : 0.08 });
+    const s = speed > 0 ? Math.min(1, speed) : 0;
+    if (!this.stream) {
+      if (!s) return;
+      this.stream = airstream(this.ctx, this.sky);
+      this.fade(this.sky, SKY, t, 0.2);
+    }
+    if (s && t - (this.flownAt ?? -9) < 0.12) return;            // told every frame: it listens eight times a second
+    this.flownAt = s ? t : -9;
+    this.stream.set(s, t);
   }
 
   /** The party: you called it (on the synthesiser, the two notes of a name), or you did not. */

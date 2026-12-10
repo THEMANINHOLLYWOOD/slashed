@@ -25,6 +25,7 @@ import { Cursors } from './cursors.js';
 import { openShare, shareLink } from './share.js';
 import { fontsReady, fontsIn, setMoney, esc } from './util.js';
 import { Sound } from './sound.js';
+import { wireHands } from './hands.js';
 import { Menu } from './menu.js';
 import { setDock } from './dock.js';
 import { Ask } from './ask.js';
@@ -156,7 +157,7 @@ const story = new Story($('#story'), {
 const party = new Party($('#party'), {
   onClose: () => showHub(), onRound: (i) => sfx.chapter({ i: i + 1, id: 'party' }), ...counting,
   // The show's own sounds: a tick for each of the last three seconds, a soft one when anyone locks in, and whether you called it.
-  onTick: (s) => sfx.step(1 - s / 4), onLock: () => sfx.step(0.15), onVerdict: (called) => sfx.verdict(called),
+  onTick: (s) => sfx.step(1 - s / 4), onLock: (j, you) => sfx.touch('lock', { level: you === false ? 0.55 : 1 }), onVerdict: (called) => sfx.verdict(called),
   // The slash that opens the row: the pack's own blade and its sound, and a wave out through the dunes.
   blade,
   onCut: (d) => { sfx.cut(0.1); if (!reduced) dunes.pulse(d.x0 / innerWidth, d.y0 / innerHeight, d.x1 / innerWidth, d.y1 / innerHeight); },
@@ -364,14 +365,11 @@ window.addEventListener('keydown', (e) => {
   if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target.closest && e.target.closest('input, textarea, [contenteditable]'))) sfx.toggle();
 });
 
-// The controls have sounds of their own (src/sfx.js plays them; tools/sfx.py makes them). They are heard from here
-// so that no view has to know: any button answers a press (the slash in the corner has the menu's own breath
-// instead), being joined or brought into a party is the two notes of an invitation (presence, below), and the
+// The controls have sounds of their own (src/touch.js makes them, on the spot). They are heard from here so that
+// no view has to know (src/hands.js): any button, link, switch or slider answers a press with the sound of what
+// it is (the slash in the corner has the menu's own breath instead), being joined or brought into a party is the two notes of an invitation (presence, below), and the
 // party's final gets its flourish as the screen turns to it.
-document.addEventListener('click', (e) => {
-  const b = e.target.closest && e.target.closest('button, [role="button"]');
-  if (b && !b.closest('.slash-btn')) sfx.ui('tap');
-}, true);
+wireHands(sfx);
 document.addEventListener('animationstart', (e) => { if (e.animationName === 'mn-new') sfx.ui('invite'); });
 {
   const el = $('#party');
@@ -537,6 +535,7 @@ function show(view) {
   // Out of the overview the stage goes back where it lives (it stood in the hero, hubring.js), and starts from black.
   if (hubRing && view !== 'hub') hubRing.hide();
   if (stage && state.view === 'hub' && view !== 'hub') stage.dark();
+  const from = state.view;
   state.view = view;
   document.body.dataset.view = view;
   menu.use(MENUS[view] || null);
@@ -553,6 +552,8 @@ function show(view) {
   }
   dunes.mood(MOODS[view]);
   sfx.scene(view);
+  // Going somewhere is heard: into the party or the ride, and back out to the overview. (The reel says its own first chapter.)
+  if (from && from !== view) { if (view === 'hub') sfx.touch('leave'); else if (view === 'party' || view === 'journey') sfx.touch('enter'); }
   stageEl.classList.toggle('on', !!stage && view !== 'hub');
   if (view !== 'story') story.close();
   if (view !== 'party') party.close();
