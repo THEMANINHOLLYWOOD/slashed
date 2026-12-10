@@ -631,10 +631,11 @@ export class Together {
         if (this.cb.coach) setTimeout(() => this.cb.coach('slash'), 1400);
       }
       // The host has this device somewhere it is not (a hello that crossed a move): say again where it is, at most
-      // every two seconds.
+      // every two seconds. (Only once this device's own note of where it is has caught up with the page: a page still
+      // opening has not looked yet, and would say it is nowhere.)
       if (!first && !this.host && !this.moving) {
         const me = this.person(this.id);
-        if (me && okW(me.w) !== this.w && this.now - (this.toldAt || -9) > 2) { this.toldAt = this.now; this.tell(); }
+        if (me && okW(this.cb.where()) === this.w && okW(me.w) !== this.w && this.now - (this.toldAt || -9) > 2) { this.toldAt = this.now; this.tell(); }
       }
       this.changed();
       return;
