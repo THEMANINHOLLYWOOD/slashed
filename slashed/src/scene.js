@@ -488,7 +488,8 @@ export class CardScene {
     // A tap anywhere else on the design takes it too: someone touching the globe, the tower or a card means to touch
     // it, not to go on. It answers as it can (`poke`: the globe turns a little under the finger), and the chapter
     // waits. Only a tap on the empty room goes on.
-    if (!this.onDesign()) return false;
+    // (A shot that can say so by a sum answers for itself: the cast below goes through every mesh in the world.)
+    if (!(this.shot.hits ? this.shot.hits(this) : this.onDesign())) return false;
     if (this.shot.poke) this.shot.poke(this);
     this.tapped();
     return true;
@@ -497,6 +498,8 @@ export class CardScene {
   /** A tap that something took: where on it, for a party's leader to show everyone (together.js `onTap`). */
   tapped() {
     if (!this.onTap || this.mirrorTap) return;
+    const at = this.shot && this.shot.hitPoint && this.shot.hitPoint(this);
+    if (at) { this.onTap(at); return; }
     for (const h of this.caster.intersectObject(this.world, true)) {
       if (!h.object.isMesh || h.object === this.floor || h.object === this.beam || h.object.userData.backdrop) continue;
       this.onTap(h.point);

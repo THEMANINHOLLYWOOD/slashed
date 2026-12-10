@@ -876,7 +876,9 @@ export class Story {
     };
 
     r.addEventListener('pointerdown', (e) => {
-      if (this.diving) { if (!e.target.closest('button, a')) this.dive.hide(); return; }   // a tap beside the deep dive shuts it
+      // Beside the deep dive the stage is still there to be handled: a drag turns it and the books stay open, and it
+      // is a tap that shuts them (or, on another landing of the globe, opens that one's): see pointerup.
+      if (this.diving) { if (e.isPrimary && !e.target.closest('button, a')) down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, dive: true }; return; }
       if (e.target.closest('button, a')) return;
       // (One finger, or the main button: a second finger or a right click is not a hold, and its lifting may never come.)
       if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -926,16 +928,25 @@ export class Story {
       const held = this.paused && !down.moved;
       const dx = e.clientX - down.x, dy = e.clientY - down.y;
       const dtm = performance.now() - down.t;
-      const moved = down.moved;
+      const moved = down.moved, beside = down.dive;
       down = null;
       release();
+      if (beside) {
+        if (moved || !this.diving) return;
+        const S = this.stage;
+        if (S && !S.pending && S.shotName === 'globe' && S.shot.tap) { S.rayAt(e.clientX, e.clientY); if (S.shot.tap(S)) return; }
+        this.dive.hide();                                      // a tap beside the deep dive shuts it
+        return;
+      }
       if (moved) {
         // A quick flick straight down leaves the reel.
         if (dy > 90 && Math.abs(dx) < 70 && dtm < 380 && !document.body.classList.contains('spatial')) this.cb.onClose();
         else if (this.stage && this.stage.shot && (this.stage.shot.drag || this.stage.shot.down)) this.touched(2.6);   // they were turning something
         return;
       }
-      if (held || dtm > (this.atIndex ? 900 : 420)) return;
+      // (A finger resting on something on stage is a press on that thing: let go within a second, it is still a tap,
+      // however carefully it was put down. Anywhere else a slow press is a hold, which pauses.)
+      if ((held && !this.handOn) || dtm > (this.atIndex || this.handOn ? 900 : 420)) return;
       // The chapter is still playing through (it has the stage): a tap brings on the next thing in it, all of it.
       if (!this.free) { if (!this.atIndex && e.clientX >= r.clientWidth * 0.28 && !document.body.classList.contains('spatial')) this.onward(); return; }
       if (performance.now() - (this.openedAt || 0) < 1200) return;   // the second click of a double click on a case: the chapter it opened stays
@@ -1555,8 +1566,10 @@ export class Story {
   placeProbe(x, y) {
     const p = this.probeEl, r = this.root.getBoundingClientRect();
     const w = p.offsetWidth;
-    const left = Math.min(r.width - w - 12, Math.max(12, x - r.left + 16));
-    p.style.transform = `translate3d(${left.toFixed(0)}px, ${Math.max(12, y - r.top - 34).toFixed(0)}px, 0)`;
+    // Beside a cursor, up and to the right of it; over a finger, straight above it and clear of the fingertip.
+    const touch = !!(this.stage && this.stage.ptr.touch);
+    const left = Math.min(r.width - w - 12, Math.max(12, x - r.left + (touch ? -w / 2 : 16)));
+    p.style.transform = `translate3d(${left.toFixed(0)}px, ${Math.max(12, y - r.top - (touch ? 66 : 34)).toFixed(0)}px, 0)`;
   }
 
   /**

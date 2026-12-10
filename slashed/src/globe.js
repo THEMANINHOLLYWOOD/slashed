@@ -26,6 +26,73 @@ const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
 const ma = new THREE.Matrix4();
 const pr = {};
+const pv = new THREE.Vector3();
+const pw = new THREE.Vector3();
+const ctr = new THREE.Vector3();
+const eye = new THREE.Vector3();
+
+// A hand on the globe. A landing is a few pixels across and a route is a hairline, so neither is asked to be hit:
+// a finger within REACH of a landing has it (a cursor, which can be exact, a little less), and failing that a finger
+// within LINE of a drawn route has that route. A tap is given a little more than a press. A press only turns the
+// globe once it has travelled SLOP, so a tap never nudges what it was aimed at.
+const REACH = { touch: 46, mouse: 30 }, LINE = { touch: 24, mouse: 12 }, TAP = 1.2;
+const SLOP = { touch: 9, mouse: 3 };
+const FRICTION = 3.0, FLING = 5.5;                             // how soon a thrown globe comes to rest; the fastest it is thrown (rad/s)
+const GRACE = 1.4;                                             // let go, the globe stays as the hand left it this long before a named place takes it back
+const UI = 'button, a, input, textarea, select, label, [role="dialog"], [role="menu"], .dive-panel';
+const wrap = (a) => a - TAU * Math.round(a / TAU);
+const kindOf = (S) => (S.ptr.touch ? 'touch' : 'mouse');
+
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;
+  const t = l > 1e-6 ? clamp(((px - ax) * dx + (py - ay) * dy) / l) : 0;
+  return Math.hypot(px - ax - dx * t, py - ay - dy * t);
+}
+
+/**
+ * The route a point of the screen is on, or null: the nearest landing within `reach` pixels, else the nearest drawn
+ * route within `line`. Only what can be seen: not a landing on the far side, nor the part of a route behind the
+ * globe. `keep` (the one already picked) is kept until another is clearly nearer, so a finger that wavers between
+ * two landings that stand close together does not flicker from one to the other.
+ */
+function pickAt(S, K, px, py, reach, line, keep = null) {
+  K.rig.getWorldPosition(ctr);
+  S.camera.getWorldPosition(eye).sub(ctr).normalize();          // from the middle of the globe to the lens
+  const Rw = R * K.rig.getWorldScale(pw).x;
+  const seen = (p, edge) => {
+    pw.copy(p).sub(ctr);
+    const along = pw.dot(eye);
+    return along > edge * Rw || (along <= 0 && pw.lengthSq() - along * along > Rw * Rw);   // this side, or clear of the globe's edge
+  };
+  let best = null, bd = reach, kd = Infinity;
+  for (const arc of K.list) {
+    if (arc.grow < 0.2) continue;                               // not landed yet
+    pv.copy(arc.dot.position).applyMatrix4(K.spin.matrixWorld);
+    if (!seen(pv, 0.08)) continue;
+    S.project(pv.x, pv.y, pv.z, pr);
+    if (pr.behind) continue;
+    const d = Math.hypot(pr.x - px, pr.y - py);
+    if (arc === keep) kd = d;
+    if (d < bd) { bd = d; best = arc; }
+  }
+  if (best) return keep && keep !== best && kd < reach && kd < bd + 8 ? keep : best;
+  bd = line; kd = Infinity;
+  for (const arc of K.list) {
+    if (arc.grow < 0.5) continue;                               // a route still being drawn is not one yet
+    const P = arc.path;
+    let ax = 0, ay = 0, was = false, near = Infinity;
+    for (let i = 16; i < P.length; i += 4) {                    // (not where they all leave home as one)
+      pv.copy(P[i]).applyMatrix4(K.spin.matrixWorld);
+      const vis = seen(pv, 0.02);
+      S.project(pv.x, pv.y, pv.z, pr);
+      if (vis && was && !pr.behind) near = Math.min(near, segDist(px, py, ax, ay, pr.x, pr.y));
+      ax = pr.x; ay = pr.y; was = vis && !pr.behind;
+    }
+    if (arc === keep) kd = near;
+    if (near < bd) { bd = near; best = arc; }
+  }
+  return keep && best && keep !== best && kd < line && kd < bd + 6 ? keep : best;
+}
 
 /** Latitude/longitude → a unit direction. Longitude 0 faces +z; east is +x. */
 const dirOf = (lat, lon, out = new THREE.Vector3()) =>
@@ -104,6 +171,20 @@ function build(S) {
   return S.globeKit;
 }
 
+/** Where the pointer's ray meets the globe, as a direction in the globe's own turning frame; null when it misses. */
+function touchDir(S, K, out) {
+  const o = S.ray.origin, d = S.ray.direction;
+  pw.set(o.x - C[0], o.y - C[1], o.z - C[2]);
+  const b = pw.dot(d), c = pw.lengthSq() - R * R, h = b * b - c;
+  if (h < 0) return null;
+  const t = -b - Math.sqrt(h);
+  if (t <= 0) return null;
+  out.copy(d).multiplyScalar(t).add(o);                         // in the set's own space, where the ray is
+  K.spin.updateWorldMatrix(true, false);
+  ma.copy(K.spin.matrixWorld);
+  return out.applyMatrix4(S.local(ma).invert()).normalize();
+}
+
 // The routes are made afresh each time the globe comes on. Their geometry is given back; their materials are only
 // dropped, so that the programs they were drawn with are still compiled for the next ones (kit.js `disposeTree`):
 // disposed, the first frame of every later visit compiled them all again.
@@ -113,6 +194,7 @@ function clearArcs(K) {
     a.tube.geometry.dispose();
   }
   if (K.hq) { K.arcs.remove(K.hq, K.hqRing); K.hq = null; }
+  if (K.felt) { K.arcs.remove(K.felt); K.felt = null; }
   if (K.beads) { K.arcs.remove(K.beads); K.beads.geometry.dispose(); if (K.beads.material.map) K.beads.material.map.dispose(); K.beads = null; }
   K.list = [];
 }
@@ -160,7 +242,8 @@ export const globe = {
     K.hq.position.copy(hq).multiplyScalar(R * 1.004);
     K.hq.scale.setScalar(0.034);
     K.hqRing = ripple(hq, 0xf1f4ff);
-    K.arcs.add(K.hq, K.hqRing);
+    K.felt = ripple(hq, 0xf1f4ff);                              // where a finger meets the globe (down)
+    K.arcs.add(K.hq, K.hqRing, K.felt);
     places.forEach((c, i) => {
       const to = dirOf(c.lat, c.lon);
       const ang = hq.angleTo(to);
@@ -188,7 +271,7 @@ export const globe = {
         path: curve.getSpacedPoints(120),
         // Its payments in flight: more of them on a busier route, each crossing in a time set by the distance.
         n: Math.max(2, Math.min(BEADS, Math.round((c.payments || 120) / 70))),
-        period: 2.1 + 2.8 * (ang / Math.PI), flow: 0, landed: 0, rip: 9,
+        period: 2.1 + 2.8 * (ang / Math.PI), flow: 0, landed: 0, rip: 9, press: 0,
       });
     });
     st.far = K.list[0];
@@ -211,6 +294,7 @@ export const globe = {
     st.v1 = dirOf(clamp(hqLat * 0.55, -35, 35), hqLon + 12);
     st.v2 = slerpDir(hq, st.far.to, 0.8, new THREE.Vector3());   // far enough round to watch the longest one land
     st.yaw = 0; st.pitch = 0; st.yawV = 0; st.pitchV = 0; st.hot = null;
+    st.hand = null; st.letGo = 9; st.drift = 0; st.feltT = 9; st.rpx = 160; st.cx = 0; st.cy = 0;
     // The card flies the long one.
     S.heroOn();
     S.heroRig.scale.setScalar(0.3);
@@ -237,40 +321,59 @@ export const globe = {
     slerpDir(va.clone(), st.v2, b, vb).normalize();
     const named = st.cue ? K.list.find((x) => x.c.id === st.cue || (x.c.short || x.c.name) === st.cue) : null;
     if (named && el > 2) viewOf(st, named, vb);
+    // A hand on the globe has it. While a finger is down nothing else turns it, and for a breath after it is let
+    // go (GRACE) it stays as the hand left it, gliding on what it was thrown with; only then does a place being
+    // named take it back, what the drag turned easing out. (A place picked in the deep dive takes it at once.)
+    if (st.hand && !S.ptr.down) st.hand = null;                // (its lifting was never heard: a second finger's was taken for it)
+    const held = !!st.hand;
+    st.letGo = held && st.hand.moved ? 0 : st.letGo + dt;      // (counted from a turn of the globe: a tap leaves it be)
+    const mine = held || (named && st.letGo < GRACE);
     if (!st.look || el < 0.05) st.look = vb.clone();
-    else slerpDir(st.look.clone(), vb, damp(named ? 2.3 : 7, dt), st.look).normalize();
+    else if (!mine) slerpDir(st.look.clone(), vb, damp(named ? 2.3 : 7, dt), st.look).normalize();
     const lat = Math.asin(clamp(st.look.y, -1, 1)), lon = Math.atan2(st.look.x, st.look.z);
-    // A place being named takes the globe back from the hand: what a drag turned eases out.
-    // (A flick from a tap, `poke`, plays out first: the globe turns under the finger, then comes back to the place.)
+    // (A nudge from a tap, `poke`, plays out first: the globe turns under the finger, then comes back to the place.)
     st.pokeT = Math.max(0, (st.pokeT || 0) - dt);
-    if (named && !S.ptr.down && !st.pokeT) { st.yaw *= Math.exp(-2.4 * dt); st.pitch *= Math.exp(-2.4 * dt); st.yawV = st.pitchV = 0; }
-    if (!S.ptr.down) { st.yawV *= Math.exp(-2.2 * dt); st.pitchV *= Math.exp(-2.2 * dt); st.yaw += st.yawV * dt; st.pitch += st.pitchV * dt; }
+    // Left alone with nothing named, it turns slowly by itself; that turn is kept, so naming a place never jumps.
+    if (el > 6.8 && !named && !held && st.drift < 0.8) st.drift += 0.02 * dt;
+    if (named && st.drift) { st.yaw += st.drift; st.drift = 0; }
+    if (!held) {
+      if (Math.abs(st.yaw) > Math.PI) st.yaw = wrap(st.yaw);   // (the same way round, by the short way back)
+      if (named && !st.pokeT && st.letGo >= GRACE) { st.yaw *= Math.exp(-2.4 * dt); st.pitch *= Math.exp(-2.4 * dt); st.yawV = st.pitchV = 0; }
+      const f = Math.exp(-FRICTION * dt);
+      st.yawV *= f; st.pitchV *= f; st.yaw += st.yawV * dt; st.pitch += st.pitchV * dt;
+    }
+    if (Math.abs(st.pitch) >= 1.1) st.pitchV = 0;
     st.pitch = clamp(st.pitch, -1.1, 1.1);
-    qa.setFromAxisAngle(AX, lat * 0.85 + st.pitch);
-    // (The slow turn it takes once nothing is named fades in and out, so naming a place, or no longer, never jumps it.)
-    st.drift = lerp(st.drift == null ? (named ? 0 : 1) : st.drift, named ? 0 : 1, damp(1.2, dt));
-    qb.setFromAxisAngle(AY, -lon + st.yaw + (el > 6.8 ? Math.min(el - 6.8, 40) * 0.02 * st.drift : 0));
+    st.tilt = lat * 0.85 + st.pitch;
+    qa.setFromAxisAngle(AX, st.tilt);
+    qb.setFromAxisAngle(AY, -lon + st.yaw + st.drift);
     K.spin.quaternion.copy(qa).multiply(qb);
     K.spin.updateWorldMatrix(true, false);
+    // How big the globe is on the screen, so that it turns exactly as far as the finger moves (drag).
+    K.rig.getWorldPosition(ctr);
+    S.project(ctr.x, ctr.y, ctr.z, pr);
+    st.cx = pr.x; st.cy = pr.y;
+    pv.setFromMatrixColumn(S.camera.matrixWorld, 0).multiplyScalar(R * K.rig.getWorldScale(pw).x).add(ctr);
+    S.project(pv.x, pv.y, pv.z, pr);
+    st.rpx = Math.max(40, Math.hypot(pr.x - st.cx, pr.y - st.cy));
+    st.wide = clamp(170 / st.rpx, 0.6, 2.2);                    // what a ring under a finger is scaled by to be the same size on any screen
 
     // Arcs leave home one after another.
-    let hot = null, best = 30;
     for (const arc of K.list) {
       const k = ease.out(span(el, arc.at, arc.dur));
       const seg = Math.floor(k * 72);
       arc.tube.geometry.setDrawRange(0, seg * 6 * 6);
       arc.grow = lerp(arc.grow, k >= 1 ? 1 : 0, damp(8, dt));
-      // The pointer finds the nearest landing point that is on this side.
-      va.copy(arc.dot.position).applyMatrix4(K.spin.matrixWorld);
-      if (S.ptr.on && va.z > C[2] + 0.2) {
-        S.project(va.x, va.y, va.z, pr);
-        const d = Math.hypot(pr.x - S.ptr.px, pr.y - S.ptr.py);
-        if (d < best) { best = d; hot = arc; }
-      }
     }
-    if (st.still) hot = null;                                  // the deep dive has the globe: a passing cursor is not a pick
+    // The pointer finds the landing it is nearest, or the route it is on (pickAt). Not while it is turning the
+    // globe: a finger on its way across is not pointing at what it passes.
+    const hand = st.hand, turning = !!(hand && hand.moved), pressing = !!(hand && !hand.moved);
+    const kind = kindOf(S);
+    let hot = S.ptr.on && !turning && (!S.ptr.down || pressing) ? pickAt(S, K, S.ptr.px, S.ptr.py, REACH[kind], LINE[kind], st.hot) : null;
+    if (st.still && !pressing) hot = null;                     // the deep dive has the globe: a passing cursor is not a pick (a finger pressed on a landing is)
     if (hot !== st.hot) {
       st.hot = hot;
+      if (hot && pressing) { hot.press = 1; hot.rip = 0; }     // pressed: its landing rings at once, wide enough to show round a fingertip
       S.emit('focus', hot ? { place: hot.c } : null);
     }
     const shown = hot || named;                                  // a hand's, else the reel's
@@ -304,9 +407,17 @@ export const globe = {
       // Where one lands, the ground rings.
       arc.rip += dt;
       const r = clamp(arc.rip / 1.15);
-      arc.ring.scale.setScalar((0.025 + (arc.isFar || lit ? 0.17 : 0.11) * ease.out(r)) * (r < 1 ? 1 : 0.0001));
+      arc.press = Math.max(0, arc.press - dt / 1.15);
+      const wide = arc.press > 0 ? 0.26 * st.wide : 0;
+      const tip = arc.press > 0 ? 0.11 * st.wide : 0;           // (and starts as wide as a fingertip)         // (under a finger: out past the fingertip, whatever size the globe is drawn)
+      arc.ring.scale.setScalar((0.025 + tip + ((arc.isFar || lit ? 0.17 : 0.11) + wide) * ease.out(r)) * (r < 1 ? 1 : 0.0001));
       arc.ring.material.opacity = (1 - r) * (1 - r) * arc.dim * (0.7 + arc.hover * 0.6);
     }
+    // Where a finger came down on the globe itself: one soft ring there, riding the globe as it turns.
+    st.feltT += dt;
+    const fr = clamp(st.feltT / 0.7);
+    K.felt.scale.setScalar((0.03 + 0.34 * st.wide * ease.out(fr)) * (fr < 1 ? 1 : 0.0001));
+    K.felt.material.opacity = (1 - fr) * (1 - fr) * 0.5;
     for (; bi < pos.count; bi++) col.setXYZ(bi, 0, 0, 0);
     pos.needsUpdate = true; col.needsUpdate = true;
     // Home sends them: a slower ring of its own.
@@ -343,26 +454,99 @@ export const globe = {
     S.heroRig.scale.setScalar(0.3 * smooth(0, 0.08, k) * (1 - 0.35 * smooth(0.9, 1, k)));
     S.heroRig.visible = el > far.at;
   },
-  drag(S, dx, dy) {
-    const st = S.state;
-    st.yaw += dx * 1.9; st.pitch -= dy * 1.3;
-    st.yawV = dx * 1.9 * 40; st.pitchV = -dy * 1.3 * 40;
+  /**
+   * Whether the pointer's ray meets the ball (scene.js `tapAt`, before a bare tap nudges it), and where, in the
+   * room's own space (`tapped`, for a party's leader to show everyone). Worked out as a sum: the stage's own way, a
+   * cast through every mesh in the world, stalled every tap on the globe.
+   */
+  hits(S) { const K = S.state.K; return !!(K && touchDir(S, K, pv)); },
+  hitPoint(S) {
+    const o = S.ray.origin, d = S.ray.direction;
+    pw.set(o.x - C[0], o.y - C[1], o.z - C[2]);
+    const b = pw.dot(d), c = pw.lengthSq() - R * R, h = b * b - c;
+    if (h < 0) return null;
+    const t = -b - Math.sqrt(h);
+    if (t <= 0) return null;
+    const p = d.clone().multiplyScalar(t).add(o);               // in the set's own space, where the ray is
+    if (S.spatial) { S.world.updateMatrixWorld(); p.applyMatrix4(S.world.matrixWorld); }
+    return p;
   },
-  /** A tap on the globe away from any place: it turns a little under the finger, as if flicked. */
-  poke(S) { const st = S.state; st.yawV += 2.6; st.pokeT = 0.8; },
-  tap(S) {
+  /**
+   * A finger (or the button) comes down. On the page's own controls or a sheet over the stage it is not the globe's:
+   * nothing here answers it. Otherwise the globe is caught where it is, whatever it was gliding with, and a ring
+   * goes out from under the finger at once. One finger has it; a second one that lands meanwhile is ignored.
+   */
+  down(S, e) {
+    const st = S.state, K = st.K;
+    if (st.hand && e.pointerId !== st.hand.id) return;
+    if (e.target && e.target.closest && e.target.closest(UI)) { st.hand = null; return; }
+    const now = performance.now();
+    st.hand = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, moved: false, slop: SLOP[e.pointerType === 'touch' ? 'touch' : 'mouse'], trail: [{ t: now, x: e.clientX, y: e.clientY }] };
+    st.yawV = st.pitchV = 0;
+    if (K && K.felt && touchDir(S, K, va)) {
+      K.felt.position.copy(va).multiplyScalar(R * 1.003);
+      K.felt.quaternion.setFromUnitVectors(ZUP, va);
+      st.feltT = 0;
+    }
+  },
+  /** The finger moves: past SLOP it is turning the globe, which follows it exactly (as far on the screen as it goes). */
+  drag(S, dx, dy, e) {
+    const st = S.state, h = st.hand;
+    if (!h || !e || e.pointerId !== h.id) return;
+    const x = e.clientX, y = e.clientY;
+    if (!h.moved) {
+      if (Math.hypot(x - h.x0, y - h.y0) < h.slop) return;
+      h.moved = true; h.x = x; h.y = y;                        // from here on, so the globe does not jump as it starts
+    }
+    st.yaw += (x - h.x) / (st.rpx * Math.max(0.35, Math.cos(st.tilt || 0))); st.pitch = clamp(st.pitch + (y - h.y) / st.rpx, -1.1, 1.1);
+    h.x = x; h.y = y;
+    const now = performance.now();
+    h.trail.push({ t: now, x, y });
+    while (h.trail.length > 2 && now - h.trail[0].t > 120) h.trail.shift();
+  },
+  /** Let go: the globe keeps what the finger gave it in its last moments, and glides to rest. A finger that had stopped throws nothing. */
+  up(S, e) {
+    const st = S.state, h = st.hand;
+    if (!h || (e && e.pointerId != null && e.pointerId !== h.id)) return;
+    st.hand = null;
+    if (!h.moved || (e && e.type === 'pointercancel')) return;
+    const now = performance.now(), a = h.trail[0], b = h.trail[h.trail.length - 1], dt = (b.t - a.t) / 1000;
+    if (now - b.t > 90 || dt < 0.012) return;
+    st.yawV = clamp((b.x - a.x) / dt / (st.rpx * Math.max(0.35, Math.cos(st.tilt || 0))), -FLING, FLING);
+    st.pitchV = clamp((b.y - a.y) / dt / st.rpx, -FLING * 0.6, FLING * 0.6);
+  },
+  /** A tap on the globe away from any place: that part of it comes a little way toward the middle, under the finger. */
+  poke(S) {
     const st = S.state;
-    if (!st.hot) return false;
-    st.hot.at = S.el;                                          // send that one again
-    st.hot.flow = 0; st.hot.landed = 0;
-    S.emit('focus', { explore: st.hot.c.id });                 // and open its books (story.js passes it to the deep dive)
+    const px = (S.ptr.x * 0.5 + 0.5) * S.w_, py = (-S.ptr.y * 0.5 + 0.5) * S.h_;
+    st.yawV = clamp(-(px - st.cx) / st.rpx, -1, 1) * 1.5;
+    st.pitchV = clamp(-(py - st.cy) / st.rpx, -1, 1) * 0.8;
+    st.pokeT = 0.8;
+  },
+  /** A tap: the landing it is nearest (or the route it is on), found where the tap was, whoever made it. */
+  tap(S) {
+    const st = S.state, K = st.K;
+    if (!K) return false;
+    const px = (S.ptr.x * 0.5 + 0.5) * S.w_, py = (-S.ptr.y * 0.5 + 0.5) * S.h_;
+    const kind = kindOf(S);
+    // (A leader's tap shown on another screen lands where it did on theirs, however big the globe is on this one.)
+    const reach = Math.max(REACH[kind] * TAP, S.mirrorTap ? st.rpx * 0.32 : 0);
+    const arc = pickAt(S, K, px, py, reach, LINE[kind] * TAP, st.hot);
+    if (!arc) return false;
+    arc.at = S.el;                                             // send that one again
+    arc.flow = 0; arc.landed = 0; arc.press = 1; arc.rip = 0;
+    S.emit('focus', { explore: arc.c.id });                    // and open its books (story.js passes it to the deep dive)
     return true;
   },
   /**
    * The reel names a place (its id or its name; null: none): the globe turns to it, its route lights and the others
    * step back. `still` keeps a passing cursor from picking another one meanwhile (the deep dive is open).
    */
-  cue(S, name, still = false) { S.state.cue = name || null; S.state.still = !!still && !!name; },
+  cue(S, name, still = false) {
+    const st = S.state;
+    if (still && name && name !== st.cue) st.letGo = 9;        // picked in the deep dive: the globe goes to it now
+    st.cue = name || null; st.still = !!still && !!name;
+  },
   /** Where a hand would be to pick the place the reel has just named: its landing point, once that is on this side
    *  of the globe and has nearly stopped turning (story.js shows a touch there). */
   spot(S) {

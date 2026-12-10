@@ -24,6 +24,9 @@ const styled = new Promise((r) => { link.onload = link.onerror = r; });
 
 // ------------------------------------------------------------------ formats
 
+// The window's width, kept as it changes: read in a frame, `innerWidth` has the page lay itself out again first.
+let VW = innerWidth;
+addEventListener('resize', () => { VW = innerWidth; });
 const signed = (x) => `${x >= 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`;
 const times = (a, b) => { const r = a / Math.max(1e-9, b); return `${r >= 10 ? Math.round(r) : r.toFixed(1).replace(/\.0$/, '')}×`; };
 const big = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : num(n));
@@ -492,7 +495,7 @@ export class Dive {
     document.body.classList.remove('diving');
     this.el.classList.remove('on');
     this.el.setAttribute('aria-hidden', 'true');
-    this.$.pin.classList.remove('on');
+    this.$.pin.classList.remove('on'); this.pinOn = false; this.pinBox = null;
     if (this.D) {
       const D = this.D;
       this.D = null;
@@ -600,15 +603,20 @@ export class Dive {
     if (!this.open) return;
     const r = this.books && this.books.rows[this.k], S = this.story.stage, at = S && S.state && S.state.pin;
     const on = !!(r && r.pin && at && at.front && at.c && at.c.id === r.id);
-    pin.classList.toggle('on', on);
+    if (on !== this.pinOn) { this.pinOn = on; pin.classList.toggle('on', on); }
     if (!on) return;
-    if (pin.dataset.id !== String(r.id)) {
-      pin.dataset.id = String(r.id);
-      pin.firstChild.textContent = r.pin.k;
-      pin.lastChild.textContent = r.pin.v;
+    // Its size is read once for each thing it says (and again if the window changes): read every frame, it made the
+    // page lay itself out again each time, and the globe stuttered while the books were open.
+    if (pin.dataset.id !== String(r.id) || !this.pinBox || this.pinBox.W !== VW) {
+      if (pin.dataset.id !== String(r.id)) {
+        pin.dataset.id = String(r.id);
+        pin.firstChild.textContent = r.pin.k;
+        pin.lastChild.textContent = r.pin.v;
+      }
+      this.pinBox = { w: pin.offsetWidth, h: pin.offsetHeight, W: VW };
     }
-    const w = pin.offsetWidth, h = pin.offsetHeight;
-    const right = at.x + 18 + w < innerWidth - 12;          // beside the landing, on whichever side has room
+    const { w, h } = this.pinBox;
+    const right = at.x + 18 + w < VW - 12;                  // beside the landing, on whichever side has room
     const x = right ? at.x + 18 : at.x - 18 - w, y = Math.max(8, at.y - h / 2);
     pin.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
   }

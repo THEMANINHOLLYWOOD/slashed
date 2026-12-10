@@ -1111,7 +1111,8 @@ function frame(now) {
         // The stage only listens to the pointer while it is the thing on screen (on the overview: while it is over the
         // shelf the stage is standing in, hubring.js).
         stage.inputOn = (state.view === 'hub' ? !!hubRing && hubRing.input() : true)
-          && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on, .camx.on');
+          && !document.querySelector('.sheet-backdrop, .slash-menu.open, .ask.on, .camx.on')
+          && (stage.shotName === 'globe' || !document.querySelector('.dive.on'));   // (the globe still turns beside its countries' books)
         if (state.view !== 'hub' && !stage.lent) stage.update(dt);   // lent: the share sheet is stepping it
       }
       if (state.view === 'story') story.tick(dt);
