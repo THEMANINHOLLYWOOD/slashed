@@ -103,6 +103,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self.send_local(local)
         if self.path.split("?")[0] == "/api/sfx":
             return SFX.serve(self)
+        if self.path.split("?")[0] == "/api/ask" and ASK is not None:
+            return ASK.give_pass(self)
         if self.path.split("?")[0] == "/api/snap" or self.path.startswith("/s/"):
             return SNAP.get(self)
         super().do_GET()

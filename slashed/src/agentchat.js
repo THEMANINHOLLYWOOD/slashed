@@ -30,13 +30,12 @@
 // there is no model to reach (no key, offline, a local preview) an agent answers on the device from the year
 // (asklocal.js) and its own lines, so it never goes quiet. This file's stylesheet is agentchat.css (index.html).
 
-import { contextOf } from './ask.js';
+import { contextOf, post } from './ask.js';
 import { answerLocal } from './asklocal.js';
 import { agentsFor, addAgent, removeAgent, restoreAgent, onAgents, canAdd, MAX_UP, MAX_TOPIC, topicWords } from './agents.js';
 import { esc, icon, num, pct, keyboardHeight } from './util.js';
 import { ic } from './icons.js';
 
-const ENDPOINT = '/api/ask';
 const FRAME = '\u001e';                  // what the server puts round a note that is not words
 const MAX_CONTEXT = 39000;              // the server takes 40,000 characters of the year
 const MAX_QUESTION = 400;
@@ -151,9 +150,7 @@ function vetPaths(f) {
  * here: answer on the device from now on).
  */
 async function askAgent({ Y, agent, messages, signal, say }) {
-  const res = await fetch(ENDPOINT, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(bodyFor(Y, agent, messages)), signal,
-  });
+  const res = await post(JSON.stringify(bodyFor(Y, agent, messages)), signal);
   if (!res.ok) {
     const said = res.status === 404 || res.status === 405 ? '' : (await res.text()).trim();
     const err = new Error(said.length && said.length < 200 ? said : 'I couldn’t reach the answer just now. Try again.');

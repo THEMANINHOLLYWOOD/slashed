@@ -158,6 +158,21 @@ function vet(f) {
   return null;
 }
 
+let passing = null;
+/**
+ * POST a question to /api/ask. The server answers only a browser holding its pass (a cookie it sets on GET
+ * /api/ask): the first question of a visit, or one after the pass ran out, comes back 401, so the page gets a pass
+ * and asks again, once. agentchat.js asks through this too.
+ */
+export async function post(body, signal) {
+  const send = () => fetch(ENDPOINT, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal, credentials: 'same-origin' });
+  const res = await send();
+  if (res.status !== 401) return res;
+  passing = passing || fetch(ENDPOINT, { credentials: 'same-origin', cache: 'no-store' }).finally(() => { passing = null; });
+  await passing;
+  return send();
+}
+
 /**
  * Ask the model on the server about a year: `context` (contextOf), the conversation so far (`messages`, ending with
  * the question), and where it is being asked from (`surface`: '' for this panel, 'overview' for the page's own box,
@@ -166,12 +181,7 @@ function vet(f) {
  * take: say so) or `gone` (no model here: answer on the device from now on).
  */
 export async function askServer({ context, messages, surface = '', signal, say = () => {} }) {
-  const res = await fetch(ENDPOINT, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ context, messages: messages.slice(-HISTORY).map(({ role, content }) => ({ role, content })), ...(surface ? { surface } : {}) }),
-    signal,
-  });
+  const res = await post(JSON.stringify({ context, messages: messages.slice(-HISTORY).map(({ role, content }) => ({ role, content })), ...(surface ? { surface } : {}) }), signal);
   if (!res.ok) {
     const said = res.status === 404 || res.status === 405 ? '' : (await res.text()).trim();
     const err = new Error(said.length && said.length < 200 ? said : 'The chat isn’t set up yet.');

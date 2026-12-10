@@ -26,6 +26,14 @@ findings.
   or what a dropped-and-back person keeps: check the reconnect path (5f6b34c, e6298f9), that only the owner leads
   (750957d), that a per-device setting ("Who you see") never changes shared state like who keeps the ball, and that
   a message batched for later can't arrive older than one sent after it. `tools/party-test.mjs` plays it out.
+- **The court games** (court.js). Every phone must agree on who plays, the teams, who keeps the ball and the score,
+  whatever each one is set to see: decide them from the shared roster, never from whose figures a phone shows. A
+  keeper stays keeper (a newcomer never resets the ball, score or hole); an older word from the keeper can't undo a
+  newer shot (the ball's turn, `q`); a score only goes up within a match (`mid`). Anything random that every phone
+  plays out (pins) is seeded from the shot. `tools/court-test.mjs` plays these out, slow lines included.
+- **Ask** (api/ask.py) is paid per question. It answers only the site's own pages holding a pass, under limits no one
+  asking by hand reaches; never loosen the Origin check or the limits, and never let a 401 or 429 show as an error
+  (the page answers on the device instead).
 - **Failure paths.** A `busy` flag, a promise or a retry that a throw leaves stuck or spinning every frame.
 
 ## After a fix

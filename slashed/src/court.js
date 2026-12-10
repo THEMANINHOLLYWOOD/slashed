@@ -20,16 +20,27 @@
 // gift on top (a Rocket jumps higher, an Operator picks the ball up from further, …).
 //
 // TOGETHER (together.js, the ride's messages). Everyone out at a stop sees everyone else out there (whoever the Party
-// page says you see), walking and shooting. Your group plays the game: one ball, the first of you out there keeps it
-// honest (where it is, five times a second; who has it; the score), and a shot goes to everyone as where it left and
-// how fast, so it flies the same on every phone. Golf and bowling balls are each player's own.
+// page says you see), walking and shooting. Your group plays the game, whoever you see of it: every phone keeps the
+// same roster of who is on the court (`on`, from everyone's `fg`, before who-you-see is asked), so every phone agrees
+// on who plays, the teams and who keeps the ball. One ball; one of you keeps it honest (where it is, five times a
+// second; who has it; the score; the teams), and stays its keeper until they go: a newcomer never takes it over, and
+// where two say they keep it, the one who has kept it longest does. A shot goes to everyone as where it left and how
+// fast, so it flies the same on every phone (balls are stepped at a fixed 120 a second for that), and carries the
+// ball's turn (`q`), so a word from the keeper sent before the shot can't pull it back. A match has an id (`mid`):
+// a new one starts every phone from nil together; within one, a score only goes up. Golf and bowling balls are each
+// player's own, and each player says their own total.
 //
 //   fg { i, x, z, a, v, j }        where you are at stop i, your heading and speed, arms up (six a second)
 //      … r, y, b, p, u            riding (vehicles.js): what, how high, its roll and pitch, the burner on; x z a v are the vehicle's
-//   cb { i, s, p, v, h, sc, k, r } the ball, who holds it, the score, the hole, a reset (five a second, the keeper)
-//   cs { i, b, p, v, by, x2 }      a shot: whose ball (b, '' the shared one), from p at v; x2: it counts double
+//   cb { i, s, p, v, h, q, sc, k, kt, mid, tm }  the ball, who holds it, its turn, the score, the hole, how long
+//                                  they have kept it, the match, the teams (five a second, the keeper)
+//   cs { i, b, p, v, q, x2, d, z } a shot: whose ball (b, '' the shared one), from p at v; x2: it counts double;
+//                                  z: only set down there (a Refund), no stroke
 //   cg { i }                       may I have the ball (to the keeper)
-//   cp { i, by, n, why }           points (from the keeper, or golf and bowling: from the player)
+//   cp { i, by, n, tot, why, re }  points, and the total they make (from the keeper, or golf and bowling: from the
+//                                  player; re: only the total again, for a keeper that missed it). by '#0' or '#1':
+//                                  a team's own (an own goal)
+//   cx { i }                       the pins stand up again (a Refund in bowling)
 //
 // Nothing of anyone's own year goes out: the powers come from the made-up years a party gives everyone.
 
@@ -72,6 +83,11 @@ const ROLL_DUR = 0.56;                         // (walker.js TUMBLE.dur: a roll 
 const FOLD = 1.1;                              // (walker.js CHUTE.fold: a parachute let go of, folding)
 const WIDE = 90, HIGH = 240;                   // how far from its stop (and up or down the mountain) a figure out roaming can be heard to be
 const APART = 6;                               // a match ends when only one player has been out here this long
+const STEP = 1 / 120;                          // the balls are stepped this often, on every phone alike
+const CLAIM = 1;                               // a keeper not heard from for this long no longer says it keeps the ball
+const SETTLED = 1;                             // where two say they keep it, one who has kept it (with others) this much longer stays; else the first to join
+const GONE = 4;                                // someone not out here for this long has left the game (a shaky line comes back sooner)
+const TEAM = ['Gold', 'Silver'];
 const SIGN_W = 320, SIGN_H = 104, SIGN_S = 0.5; // the score over the goal: its canvas, and its width in the world
 const SILVER = '#dfe4ec';
 const SIGN_FONT = (px, w = 700) => `${w} ${px}px Inter, -apple-system, "Helvetica Neue", sans-serif`;
@@ -121,7 +137,14 @@ export class Court {
     this.them = new Map();               // id → someone else out here (their figure, where they are)
     this.balls = new Map();              // golf and bowling: id → that player's ball; '' the shared ball
     this.pins = [];
-    this.pts = new Map();                // id → points this visit
+    this.pts = new Map();                // id → points this match ('#0', '#1': a team's own, from an own goal)
+    this.on = new Map();                 // id → { i, seen, x, z }: who of your group is out where (seen or not)
+    this.claims = new Map();             // id → { kt, at }: who said they keep the ball, and how long they had
+    this.kid = ''; this.keptSince = 0;   // who keeps the ball (and since when, if you)
+    this.mid = '';                       // this match
+    this.tm = new Map();                 // id → 0 | 1: the teams of this match (the keeper deals them)
+    this.roll = null;                    // who was in the game last frame (to say who joins and leaves)
+    this.acc = 0;                        // time not yet stepped (STEP)
     this.k = 0;                          // golf: which hole
     this.sank = [];                      // golf: who has sunk this hole, in order
     this.now = 0; this.beatT = 0; this.keepT = 0; this.grabT = 0; this.dribT = 0; this.resetT = 0; this.pinT = 0;
@@ -402,7 +425,7 @@ export class Court {
   reset(key, now = false) {
     const b = this.balls.get(key);
     if (!b) return;
-    b.p = [this.sport === 'hoops' ? 0.6 : 0, FLOOR + b.r, -1.72]; b.v = [0, 0, 0]; b.h = ''; b.scored = false; b.by = '';
+    b.p = [this.sport === 'hoops' ? 0.6 : 0, FLOOR + b.r, -1.72]; b.v = [0, 0, 0]; b.h = ''; b.scored = false; b.by = ''; b.q = (b.q || 0) + 1;
     if (!now) this.resetT = 0;
   }
 
@@ -415,8 +438,13 @@ export class Court {
     this.blink = null;
     this.g = null; this.holeG = null; this.i = -1; this.sport = '';
     this.balls.clear(); this.pins = [];
+    if (this.demo) this.stopDemo();
+    if (this.aim) this.unaim();
+    this.holding = false; this.waitHold = false;
     this.arc = null; this.halo = null; this.aim = null; this.demo = null;
     this.signs = null; this.match = false; this.apart = 0;
+    this.kid = ''; this.claims.clear(); this.mid = ''; this.tm.clear(); this.roll = null; this.acc = 0; this.told = false;
+    this.cbs = null; this.cbFrom = ''; this.away = null; this.pc = this.kc = null; this.solo = true; this.contest = null;
   }
   /** Everyone else's figures, gone (the stage is put away). */
   dropAll() { for (const id of [...this.them.keys()]) this.drop(id); if (this.st) { this.st.crowd = []; this.st.roamOthers = null; } }
@@ -474,35 +502,144 @@ export class Court {
     this.them.delete(id);
   }
 
-  /** Who plays the game with you: you (if out) and your group out here, in the order they joined the party. */
+  /**
+   * Who plays the game with you: you (if out) and your group out here, in the order they joined the party. From the
+   * roster every phone keeps alike (`on`), not from whose figures this one shows, so who-you-see never splits a game.
+   */
   players() {
+    if (this.pAt === this.now && this.pOut === this.J.out && this.pc) return this.pc;
     const T = this.T, me = this.who(), out = [];
     if (this.J.out) out.push({ id: me.id, n: me.n, me: true });
-    if (T && T.on) for (const A of this.them.values()) if (A.i === this.i && this.now - A.seen < STALE && T.mate(A.id)) { const p = T.person(A.id); if (p) out.push({ id: A.id, n: p.n }); }
-    return out.sort((a, b) => a.n - b.n);
+    if (T && T.on) for (const [id, R] of this.on) if (id !== me.id && R.i === this.i && this.now - R.seen < STALE && T.mate(id)) { const p = T.person(id); if (p) out.push({ id, n: p.n }); }
+    out.sort((a, b) => a.n - b.n);
+    this.pc = out; this.pAt = this.now; this.pOut = this.J.out;       // (asked many times a frame: worked out once)
+    return out;
   }
-  /** The one who keeps the ball honest: the first of the players. Alone, you. */
-  keeper() { const P = this.players(); return P.length ? P[0].id : this.who().id; }
+  /**
+   * The one who keeps the ball honest. Alone, you. Together: whoever keeps it now, for as long as they are out here;
+   * where more than one says they keep it, the one who has kept it SETTLED seconds longer, else the first to join
+   * (a rule both phones read the same way, however late each heard the other); with no one saying so (the keeper
+   * went), the first of the players. So someone walking on never takes it over from a game already going; and a new
+   * keeper starts from the last word of the one before (`took`).
+   */
+  keeper() {
+    if (this.kAt === this.now && this.kOut === this.J.out && this.kc) return this.kc;
+    const P = this.players(), me = this.who().id;
+    // (Only time kept with others counts: someone who was alone at the court a moment ago has kept nothing yet.)
+    const solo = P.length <= 1;
+    if (!solo && this.solo && this.kid === me) this.keptSince = this.now;
+    this.solo = solo;
+    if (solo) { const id = P.length ? P[0].id : me; this.keepBy(id); return id; }
+    const kt = (id) => {
+      if (id === me) return this.kid === me ? this.now - this.keptSince : -1;
+      const c = this.claims.get(id);
+      return c && this.now - c.at < CLAIM ? c.kt + (this.now - c.at) : -1;
+    };
+    const nOf = (id) => { const p = P.find((q) => q.id === id); return p ? p.n : 1e9; };
+    let best = this.kid && P.some((p) => p.id === this.kid) ? this.kid : '', bk = best ? kt(best) : -1;
+    for (const p of P) {
+      if (p.id === best) continue;
+      const k = kt(p.id);
+      if (k >= 0 && (bk < 0 || k > bk + SETTLED || (k > bk - SETTLED && p.n < nOf(best)))) { best = p.id; bk = k; }
+    }
+    if (!best) best = P[0].id;
+    // Still two saying so after a while (each heard the other late, right at the edge of SETTLED): the first to join
+    // keeps it, and the other gives way, so it never stays two.
+    const rival = best === me ? P.find((p) => p.id !== me && kt(p.id) >= 0 && p.n < nOf(me)) : null;
+    if (rival) { if (this.contest == null) this.contest = this.now; if (this.now - this.contest > 2.5) best = rival.id; } else this.contest = null;
+    this.keepBy(best);
+    this.kc = best; this.kAt = this.now; this.kOut = this.J.out;
+    return best;
+  }
+  keepBy(id) {
+    if (id === this.kid) return;
+    const me = this.who().id;
+    this.kid = id;
+    if (id === me) { this.keptSince = this.now; this.took(); }
+  }
+
+  /** You keep the ball now: carry on from the last word of whoever kept it before (its match, teams, hole, score, ball). */
+  took() {
+    let L = null;
+    for (const [from, c] of this.cbs || []) if (from !== this.who().id && this.now - c.at < 3 && (!L || c.at > L.at)) L = c;
+    if (!L) return;
+    const m = L.m;
+    if (typeof m.mid === 'string' && m.mid) { if (m.mid !== this.mid) this.pts.clear(); this.mid = m.mid.slice(0, 16); }
+    if (m.tm && typeof m.tm === 'object') for (const [id, k] of Object.entries(m.tm)) if (this.T && this.T.person(id)) this.tm.set(id, k ? 1 : 0);
+    if (m.sc && typeof m.sc === 'object') for (const [id, n] of Object.entries(m.sc)) this.pts.set(id, Math.max(this.pts.get(id) || 0, num(n, 0, 1e6) | 0));
+    if (this.sport === 'golf' && Number.isFinite(Number(m.k)) && (m.k | 0) > this.k) { this.k = m.k | 0; this.hole(this.k); }
+    const b = this.balls.get(''), p = vec(m.p), v = vec(m.v);
+    if (b && m.s === this.sport && p && v) { b.p = p; b.v = v; b.h = typeof m.h === 'string' ? m.h : ''; }
+    if (b) b.q = Math.max(b.q || 0, num(m.q, 0, 1e9) | 0) + 1;
+  }
   keeps() { return this.keeper() === this.who().id; }
-  team(id) { const P = this.players(); const k = P.findIndex((p) => p.id === id); return k < 0 ? 0 : k % 2; }
+  /** 0 Gold, 1 Silver: as the keeper dealt them for this match (until it says, by the order of joining). */
+  team(id) {
+    if (this.tm.has(id)) return this.tm.get(id);
+    if (id === '#0' || id === '#1') return id === '#1' ? 1 : 0;
+    const P = this.players(), k = P.findIndex((p) => p.id === id);
+    return k < 0 ? 0 : k % 2;
+  }
   together() { return !!(this.T && this.T.on && this.players().length > 1); }
+  /** A player's first name ('You' for you). */
+  nameOf(id) { if (id === this.who().id) return 'You'; const p = this.T && this.T.person(id); return first(p ? p.name : '') || 'Someone'; }
 
   // ---------------------------------------------------------------- the match, and its score in the air
 
   /** Two or more out at one sport is a match: it starts on its own, from nil, and ends when you are alone a while. */
   matchTick(dt) {
-    const tog = this.together();
+    const tog = this.together(), P = this.players(), me = this.who().id, T = this.T;
+    const team = this.sport === 'hoops' || this.sport === 'soccer';
     this.apart = tog ? 0 : this.apart + dt;
     if (tog && !this.match) {
-      this.match = true;
-      this.pts.clear();
-      const team = this.sport === 'hoops' || this.sport === 'soccer';
-      const mine = this.team(this.who().id) ? 'Silver' : 'Gold';
-      this.toast(team ? `Match on · you're ${mine}` : 'Match on · most points wins', 2.8);
+      this.match = true; this.told = false; this.roll = null;
+      if (this.keeps()) { this.pts.clear(); this.tm.clear(); this.mid = Math.random().toString(36).slice(2, 10); P.forEach((p, k) => this.tm.set(p.id, k % 2)); }
       this.drawScore();
       for (const L of this.signs || []) L.pop = 1;
       if (this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('go'); } catch (_) { /* quiet */ }
-    } else if (this.match && this.apart > APART) this.match = false;
+    } else if (this.match && this.apart > APART) { this.match = false; this.final(); return; }
+    if (!this.match) return;
+    // The keeper deals anyone new in to the side with fewer of you out here.
+    if (team && this.keeps()) for (const p of P) if (!this.tm.has(p.id)) { const n = [0, 0]; for (const q of P) if (this.tm.has(q.id)) n[this.tm.get(q.id)]++; this.tm.set(p.id, n[1] < n[0] ? 1 : 0); }
+    // Told once you know your side (from the keeper): which it is, and whether some of the game is hidden from you.
+    if (!this.told && (!team || this.tm.has(me) || this.keeps())) {
+      this.told = true;
+      const hid = T ? P.filter((p) => !p.me && !T.sees(p.id)).length : 0;
+      const also = hid ? ` · ${hid} you don't see ${hid === 1 ? 'is' : 'are'} playing` : '';
+      this.toast(team ? `Match on · you're ${TEAM[this.team(me)]}${also}` : `Match on · most points wins${also}`, 3);
+    }
+    // Who walks on and who goes, said (a line that drops and comes back within GONE: nothing said).
+    const ids = new Set(P.map((p) => p.id)), away = this.away || (this.away = new Map());
+    if (this.roll) {
+      const came = [...ids].filter((id) => id !== me && !this.roll.has(id) && !away.delete(id));
+      for (const id of this.roll) if (id !== me && !ids.has(id) && !away.has(id)) away.set(id, this.now);
+      const went = [];
+      for (const [id, t] of away) if (ids.has(id)) away.delete(id); else if (this.now - t >= GONE) { away.delete(id); went.push(id); }
+      if (came.length) this.toast(came.length > 1 ? `${came.length} joined the game` : `${this.nameOf(came[0])} joined${team ? ` ${TEAM[this.team(came[0])]}` : ' the game'}`);
+      else if (went.length) this.toast(went.length > 1 ? `${went.length} left the game` : `${this.nameOf(went[0])} left the game`);
+    }
+    this.roll = new Set([...ids, ...away.keys()]);
+  }
+
+  /** The match is over (everyone else went): who won, said. */
+  final() {
+    const me = this.who().id, team = this.sport === 'hoops' || this.sport === 'soccer';
+    let text = '', won = false;
+    if (team) {
+      const t = [0, 0];
+      for (const [id, n] of this.pts) t[this.team(id)] += n;
+      if (!t[0] && !t[1]) return;
+      const w = t[0] === t[1] ? -1 : t[0] > t[1] ? 0 : 1;
+      text = w < 0 ? `Match over · a tie at ${t[0]}` : `Match over · ${TEAM[w]} wins ${Math.max(...t)} to ${Math.min(...t)}`;
+      won = w >= 0 && this.team(me) === w;
+    } else {
+      const top = [...this.pts].filter(([id]) => id[0] !== '#').sort((a, b) => b[1] - a[1]);
+      if (!top.length || !top[0][1]) return;
+      text = top[1] && top[1][1] === top[0][1] ? `Match over · a tie at ${top[0][1]}` : `Match over · ${this.nameOf(top[0][0])} ${top[0][0] === me ? 'win' : 'wins'} with ${top[0][1]}`;
+      won = top[0][0] === me;
+    }
+    this.toast(text, 3.4);
+    if (won && this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('win'); } catch (_) { /* quiet */ }
   }
 
   /** Where the score hangs: over the hoop's board, over both goals, over the pins, over the cup. */
@@ -585,6 +722,14 @@ export class Court {
     if (!m || typeof m !== 'object' || !this.T) return;
     const T = this.T, i = num(m.i, -1, 99) | 0;
     if (m.t === 'fg') {
+      // The roster of who of your group is out where, whoever this phone shows: the game is played by it.
+      if (T.mate(from)) {
+        const O = this.on.get(from);
+        if (i < 0) this.on.delete(from);
+        else { const N = O || {}; N.i = i; N.seen = this.now; N.x = num(m.x, -WIDE, WIDE); N.z = num(m.z, -WIDE, WIDE); this.on.set(from, N); }
+        if (!O || i < 0 || O.i !== i) this.pc = this.kc = null;
+
+      }
       if (i >= 0 && i !== this.i && T.sees(from)) { this.heardAt = i; this.heardT = this.now; }
       if (i < 0 || !T.sees(from) || !this.st || !this.st.site[i]) { if (this.them.has(from)) this.drop(from); return; }
       const A = this.avatar(from, i);
@@ -633,19 +778,44 @@ export class Court {
       if (!p || !v) return;
       const b = key ? this.own(from, (T.person(from) || {}).ink) : this.balls.get('');
       if (!b) return;
-      b.p = p; b.v = v; b.h = ''; b.by = from; b.x2 = !!m.x2; b.scored = false; b.rest = 0;
+      b.p = p; b.v = v; b.h = ''; b.by = from; b.x2 = !!m.x2; b.scored = false; b.rest = 0; b.knocked = 0;
+      b.rand = rng(hash(`${b.p.join()}|${b.v.join()}`));
+      if (m.q != null) b.q = Math.max(b.q || 0, num(m.q, 0, 1e9) | 0);
       if (key && b.mesh) b.mesh.visible = true;
-      if (key && S === 'golf') b.strokes = (b.strokes || 0) + 1;
+      if (key && S === 'golf' && !m.z) b.strokes = (b.strokes || 0) + 1;
       const A = this.them.get(from);
       if (A && !m.d) A.M.play(MOVE[S], Math.max(0, moveAt(MOVE[S])));
       return;
     }
+    if (m.t === 'cx') { if (S === 'bowling') this.setPins(); return; }
     if (m.t === 'cb') {
-      if (from !== this.keeper()) return;
+      this.claims.set(from, { kt: num(m.kt, 0, 1e7), at: this.now });
+      (this.cbs || (this.cbs = new Map())).set(from, { m, at: this.now });
+      this.kc = null;
+      const me = this.who().id;
+      if (from !== this.keeper()) {
+        // Someone else who says they keep it, in the same match (a line that dropped and came back): no point of theirs is lost.
+        if (m.mid && m.mid === this.mid && m.sc && typeof m.sc === 'object') for (const [id, n] of Object.entries(m.sc)) if (T.person(id) || id === '#0' || id === '#1') this.pts.set(id, Math.max(this.pts.get(id) || 0, num(n, 0, 1e6) | 0));
+        return;
+      }
+      // A keeper other than the last one heard: its ball is taken as it says, whatever turn it has counted to.
+      const fresh = from !== this.cbFrom;
+      this.cbFrom = from;
+      // A new match: every phone from nil, together. (A keeper from before match ids says none: its score as it is.)
+      if (typeof m.mid === 'string' && m.mid && m.mid !== this.mid) { this.mid = m.mid.slice(0, 16); this.pts.clear(); }
+      else if (!m.mid && m.sc) this.pts.clear();
+      if (m.tm && typeof m.tm === 'object') {
+        const was = this.tm.get(me);
+        this.tm = new Map(Object.entries(m.tm).filter(([id]) => T.person(id)).slice(0, 64).map(([id, k]) => [id, k ? 1 : 0]));
+        if (this.told && was != null && this.tm.has(me) && this.tm.get(me) !== was) this.toast(`You're ${TEAM[this.tm.get(me)]} now`);
+      }
       const b = this.balls.get('');
-      if (b && m.s === S && !(b.by === this.who().id && this.now - (b.shotT || -9) < 0.5)) {   // (just shot it: the keeper hasn't heard yet)
+      // (Its turn: a word from the keeper sent before a shot it hadn't heard yet is older than the ball here.)
+      const q = m.q == null ? null : num(m.q, 0, 1e9) | 0;
+      if (b && m.s === S && (q == null || fresh || q >= (b.q || 0)) && !(b.by === me && this.now - (b.shotT || -9) < 0.5)) {   // (just shot it: the keeper hasn't heard yet)
         const p = vec(m.p), v = vec(m.v), h = typeof m.h === 'string' ? m.h : '';
-        if (p && v && !(b.h && b.h === this.who().id && h === this.who().id)) {
+        if (q != null) b.q = q;
+        if (p && v && !(b.h && b.h === me && h === me)) {
           const far = Math.hypot(p[0] - b.p[0], p[1] - b.p[1], p[2] - b.p[2]);
           if (far > 0.25 || h !== b.h) { b.p = p; b.v = v; }
           else { for (let k = 0; k < 3; k++) { b.p[k] += (p[k] - b.p[k]) * 0.35; b.v[k] += (v[k] - b.v[k]) * 0.5; } }
@@ -653,20 +823,29 @@ export class Court {
         this.handOff(b.h, h);
         b.h = h;
       }
-      if (S === 'golf' && Number.isFinite(Number(m.k)) && (m.k | 0) !== this.k) { this.k = m.k | 0; this.hole(this.k); }
-      if (m.sc && typeof m.sc === 'object') for (const [id, n] of Object.entries(m.sc)) if (T.person(id)) this.pts.set(id, num(n, 0, 1e6) | 0);
+      if (S === 'golf' && Number.isFinite(Number(m.k)) && (m.k | 0) !== this.k) { this.k = m.k | 0; this.hole(this.k); if (this.match || this.J.out) this.toast(`Hole ${this.k + 1}`); }
+      // Within a match a score only goes up, so a word that left before the last point can't take it away again.
+      if (m.sc && typeof m.sc === 'object') for (const [id, n] of Object.entries(m.sc)) if (T.person(id) || id === '#0' || id === '#1') this.pts.set(id, Math.max(this.pts.get(id) || 0, num(n, 0, 1e6) | 0));
+      // Golf and bowling: your own total is yours to say. The keeper is behind it (it missed a word): say it again.
+      if (this.sport === 'golf' || this.sport === 'bowling') {
+        const mine = this.pts.get(me) || 0, said = m.sc && m.sc[me] ? num(m.sc[me], 0, 1e6) | 0 : 0;
+        if (mine > said && this.now - (this.reT || -9) > 1) { this.reT = this.now; this.send({ t: 'cp', i: this.i, by: me, n: 0, tot: mine, re: 1 }); }
+      }
       this.drawScore();
       return;
     }
     if (m.t === 'cg') { if (this.keeps()) { if (m.s) this.robbery(from); else this.grant(from); } return; }
     if (m.t === 'cp') {
-      const by = typeof m.by === 'string' && T.person(m.by) ? m.by : from;
-      const n = num(m.n, 0, 50) | 0;
+      const by = typeof m.by === 'string' && (T.person(m.by) || m.by === '#0' || m.by === '#1') ? m.by : from;
+      const n = num(m.n, 0, 50) | 0, me = this.who().id;
       if (from !== this.keeper() && by !== from) return;
-      if (by !== this.who().id) this.pts.set(by, (this.pts.get(by) || 0) + n);
+      const now = m.tot != null ? num(m.tot, 0, 1e6) | 0 : (this.pts.get(by) || 0) + (by === me ? 0 : n);
+      this.pts.set(by, Math.max(this.pts.get(by) || 0, now));
       this.drawScore();
-      if (m.why) this.toast(`${first((T.person(by) || {}).name)} · ${String(m.why).slice(0, 40)}`);
-      if (S === 'golf' && !this.sank.includes(by)) this.sank.push(by);
+      if (m.re) return;
+      if (m.why) this.toast(by[0] === '#' ? String(m.why).slice(0, 60) : `${this.nameOf(by)} · ${String(m.why).slice(0, 40)}`);
+      if (by === me && n && this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('coin'); } catch (_) { /* quiet */ }
+      if (S === 'golf' && n && !this.sank.includes(by)) this.sank.push(by);
     }
   }
 
@@ -675,7 +854,7 @@ export class Court {
     const b = this.balls.get('');
     if (!b || b.h || b.p[1] > 0.3) return;
     this.handOff('', id);
-    b.h = id; b.v = [0, 0, 0];
+    b.h = id; b.v = [0, 0, 0]; b.q = (b.q || 0) + 1;
     this.keepT = 0;
   }
 
@@ -898,11 +1077,11 @@ export class Court {
     if (!b || !b.h || b.h === id) { if (b && !b.h) this.grant(id); return; }
     if (this.now - (b.handT || -9) < 0.8) return;
     const me = this.who().id, F = this.st && this.st.fig;
-    const A = id === me ? null : this.them.get(id);
-    const at = id === me ? (F ? { x: F.x, z: F.z } : null) : A ? { x: A.tx, z: A.tz } : null;   // (where they last said they are, not the eased figure)
+    const O = id === me ? null : this.on.get(id);
+    const at = id === me ? (F ? { x: F.x, z: F.z } : null) : O ? { x: O.x, z: O.z } : null;   // (where they last said they are, not an eased figure)
     if (!at || Math.hypot(b.p[0] - at.x, b.p[2] - at.z) > 0.26) return;
     this.handOff(b.h, id);
-    b.h = id;
+    b.h = id; b.q = (b.q || 0) + 1;
     this.keepT = 0;
   }
 
@@ -918,6 +1097,10 @@ export class Court {
       if (s && to !== me) s.play('steal', 0.12);
       if (r) r.play('robbed');
       if (from === me) this.unaim();
+      // Said, so a ball gone from your hands is never a mystery.
+      if (to === me) this.toast(`You stole it from ${this.nameOf(from)}`);
+      else if (from === me) this.toast(`${this.nameOf(to)} stole it`);
+      if ((to === me || from === me) && this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui(to === me ? 'right' : 'wrong'); } catch (_) { /* quiet */ }
     } else if (to && !from) {
       const s = fig(to);
       if (s && !(to === me && this.aim)) s.play('grab', 0.05);
@@ -997,7 +1180,9 @@ export class Court {
   shoot(key, b, p, v, x2, home, drib = false) {
     const me = this.who().id;
     b.p = p.map(r3); b.v = v.map(r3); b.h = ''; b.by = me; b.shotT = this.now; b.x2 = x2; b.home = home; b.scored = false; b.rest = 0; b.knocked = 0;
-    this.send({ t: 'cs', i: this.i, b: key, p: b.p, v: b.v, x2: x2 ? 1 : undefined, d: drib ? 1 : undefined });
+    b.q = (b.q || 0) + 1;
+    b.rand = rng(hash(`${b.p.join()}|${b.v.join()}`));                   // (the pins fall the same way on every phone)
+    this.send({ t: 'cs', i: this.i, b: key, p: b.p, v: b.v, q: b.q, x2: x2 ? 1 : undefined, d: drib ? 1 : undefined });
     this.act = 1;
   }
 
@@ -1016,11 +1201,13 @@ export class Court {
         const v = [(F.x - b.p[0]) / 0.7, 0.5 * G * 0.7 + (0.1 - b.p[1]) / 0.7, (F.z - b.p[2]) / 0.7];
         b.h = '';
         this.shoot('', b, b.p.slice(), v, false, false, true);
-        if (this.sport === 'hoops') setTimeout(() => { if (this.keeps()) this.grant(me); else this.send({ t: 'cg', i: this.i }); }, 650);
+        const at = this.i;
+        if (this.sport === 'hoops') setTimeout(() => { if (this.i !== at || this.sport !== 'hoops') return; if (this.keeps()) this.grant(me); else this.send({ t: 'cg', i: this.i }); }, 650);
       } else if (this.sport === 'golf') {
         const g2 = this.own(me, this.who().ink);
-        g2.p = [g2.p[0] + (this.cup.x - g2.p[0]) * 0.6, g2.p[1], g2.p[2] + (this.cup.z - g2.p[2]) * 0.6]; g2.v = [0, 0, 0];
-      } else this.setPins();
+        g2.p = [g2.p[0] + (this.cup.x - g2.p[0]) * 0.6, g2.p[1], g2.p[2] + (this.cup.z - g2.p[2]) * 0.6].map(r3); g2.v = [0, 0, 0];
+        this.send({ t: 'cs', i: this.i, b: me, p: g2.p, v: g2.v, d: 1, z: 1 });       // (set down nearer: the others see it there too)
+      } else { this.setPins(); this.send({ t: 'cx', i: this.i }); }
       P.ready = this.now + COOL * ((this.perk && this.perk.cool) || 1);
       this.toast('Refund: it’s back with you');
     } else {
@@ -1034,6 +1221,15 @@ export class Court {
 
   step(dt) {
     const S = this.sport, me = this.who().id;
+    // The balls at a fixed step, so a shot off the rim goes the same way on a 120 Hz phone as on a 60 Hz one.
+    this.acc = Math.min(this.acc + dt, 0.1);
+    while (this.acc >= STEP) { this.acc -= STEP; this.fly(STEP); }
+    this.after(dt, S, me);
+  }
+
+  /** One step of every ball. */
+  fly(dt) {
+    const S = this.sport;
     for (const [key, b] of this.balls) {
       if (S === 'golf' && b.sunk) {
         if (b.p[1] > FLOOR - 0.06) b.p[1] -= dt * 0.25;
@@ -1081,6 +1277,10 @@ export class Court {
       b.rest = Math.hypot(v[0], v[1], v[2]) < 0.03 && p[1] < floor + 0.01 ? b.rest + dt : 0;
       this.place(b);
     }
+  }
+
+  /** What follows from where the balls are, once a frame. */
+  after(dt, S, me) {
     // Soccer: running into the ball pushes it on (a dribble), from your own phone, which says so.
     if (S === 'soccer' && this.J.out) {
       const b = this.balls.get(''), F = this.st.fig;
@@ -1097,11 +1297,13 @@ export class Court {
     }
     // The keeper puts a ball back where it starts after a goal, and in golf moves the hole on.
     if (this.keeps()) {
+      // (Whoever keeps it: a ball left in a net, a keeper having gone before it was put back, goes back too.)
+      if (S === 'soccer' && !(this.resetT > 0)) { const b = this.balls.get(''); if (b && !b.h && Math.abs(b.p[0]) > GOALS.x && b.p[2] > GOALS.z0 && b.p[2] < GOALS.z1) this.resetT = 1.6; }
       if (this.resetT > 0 && (this.resetT -= dt) <= 0) { this.resetT = 0; this.reset(''); this.keepT = 0; }
       if (S === 'golf' && this.sank.length) {
         const P = this.players(), all = P.length && P.every((p) => this.sank.includes(p.id));
         this.sunkAt += dt;
-        if (all ? this.sunkAt > 2.5 : this.sunkAt > 25) { this.k++; this.hole(this.k); this.keepT = 0; this.toast(`Hole ${this.k + 1}`); }
+        if (all ? this.sunkAt > 2.5 : this.sunkAt > 25) { this.k++; this.hole(this.k); this.keepT = 0; if (this.match || this.J.out) this.toast(`Hole ${this.k + 1}`); }
       }
     }
     // Bowling: the pins stand up again once the ball has done its work.
@@ -1123,7 +1325,12 @@ export class Court {
     const me = this.who().id;
     let x = 0, z = 0, a = 0, M = null, fig = null;
     if (b.h === me) { const F = this.st.fig; x = F.x; z = F.z; a = F.yaw; M = this.mv; fig = F.fig; }
-    else { const A = this.them.get(b.h); if (!A) { if (this.keeps()) { b.h = ''; } return; } x = A.x; z = A.z; a = A.a; M = A.M; fig = A.F; }
+    else {
+      const A = this.them.get(b.h), O = this.on.get(b.h);
+      if (A) { x = A.x; z = A.z; a = A.a; M = A.M; fig = A.F; }
+      else if (O && O.i === this.i && this.now - O.seen < STALE) { x = O.x; z = O.z; a = 0; }     // (someone this phone doesn't show: the ball where they are)
+      else { if (this.keeps()) b.h = ''; return; }
+    }
     // Up in the hands while aiming and shooting (until it goes); otherwise bounced in time with the dribble move.
     const up = M && (M.want === 'set' || (M.busy() === 'shoot' && !M.fired) || M.busy() === 'grab' || M.busy() === 'steal');
     const h = up ? this.handAt(fig, x, z, a) : null;
@@ -1177,7 +1384,7 @@ export class Court {
       // (into your own goal: the other team's)
       const own = this.together() && ((this.team(by) === 0) !== right);
       const n = (b.x2 ? 2 : 1);
-      if (own) this.score('', 0, 'Own goal');
+      if (own) { const t = 1 - this.team(by); this.score(`#${t}`, n, `Own goal · ${n} to ${TEAM[t]}`); }
       else this.score(by, n, n > 1 ? 'Goal, counted twice' : 'Goal');
       if (this.keeps()) this.resetT = 1.6;
     }
@@ -1216,7 +1423,8 @@ export class Court {
         for (const Q of this.pins) {
           if (Q.down) continue;
           const e = Math.hypot(Q.x - P.x, Q.z - P.z), ang = Math.abs(wrap(Math.atan2(Q.z - P.z, Q.x - P.x) - P.dir));
-          if (e < 0.085 && ang < 0.9 && Math.random() < 0.75) { Q.down = 1; Q.by = key; Q.dir = P.dir + (Math.random() - 0.5) * 0.6; b.knocked++; }
+          const r = b.rand || Math.random;
+          if (e < 0.085 && ang < 0.9 && r() < 0.75) { Q.down = 1; Q.by = key; Q.dir = P.dir + (r() - 0.5) * 0.6; b.knocked++; }
         }
       }
     }
@@ -1224,7 +1432,7 @@ export class Court {
     if (b.p[0] > 2.9 || Math.hypot(b.v[0], b.v[2]) < 0.05) {
       if (!b.scored && b.knocked != null && key === this.who().id && (b.knocked > 0 || b.p[0] > 2.0)) {
         b.scored = true;
-        const n = b.knocked, all = this.pins.every((P) => P.down);
+        const n = b.knocked, all = n >= this.pins.length;                  // (a strike is all ten from this ball)
         this.score(key, n + (all ? 5 : 0), all ? 'Strike' : n ? `${n} pin${n === 1 ? '' : 's'}` : 'Gutter ball');
       }
       if (b.p[0] > 2.9) { b.v = [0, 0, 0]; b.mesh.visible = false; }      // (into the pit behind the pins)
@@ -1238,12 +1446,12 @@ export class Court {
     if (keeperCall && !this.keeps()) return;            // (the keeper says, and everyone hears)
     if (!keeperCall && !mine) return;
     if (by && n) this.pts.set(by, (this.pts.get(by) || 0) + n);
-    const who = by ? (mine ? 'You' : first((T && T.person(by) || {}).name || 'Someone')) : '';
+    const who = by && by[0] !== '#' ? this.nameOf(by) : '';
     this.toast(who ? `${who} · ${why}` : why);
     this.drawScore();
     if (this.together()) {
-      this.send({ t: 'cp', i: this.i, by, n, why });
-      if (by && n >= 2 && T) { const p = T.person(by); if (p) T.note(`${p.name}: ${why} (${SPORT[this.sport]}, stop ${this.i + 1})`); }
+      this.send({ t: 'cp', i: this.i, by, n, tot: this.pts.get(by) || 0, why });
+      if (by && n >= 2 && T && by[0] !== '#') { const p = T.person(by); if (p) T.note(`${p.name}: ${why} (${SPORT[this.sport]}, stop ${this.i + 1})`); }
     }
     if (this.cb.sfx && this.cb.sfx.ui && mine) try { this.cb.sfx.ui('coin'); } catch (_) { /* quiet */ }
   }
@@ -1258,7 +1466,7 @@ export class Court {
       for (const [id, n] of this.pts) t[this.team(id)] += n;
       text = `Gold ${t[0]} · ${t[1]} Silver`;
     } else {
-      const list = [...this.pts].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, n]) => `${id === this.who().id ? 'You' : first((T && T.person(id) || {}).name || '')} ${n}`);
+      const list = [...this.pts].filter(([id]) => id[0] !== '#').sort((a, b) => b[1] - a[1]).slice(0, 3).map(([id, n]) => `${id === this.who().id ? 'You' : first((T && T.person(id) || {}).name || '')} ${n}`);
       text = list.length ? list.join(' · ') : S === 'golf' ? `Hole ${this.k + 1}` : 'Endless: play as long as you like';
     }
     if (this.$.score.textContent !== text) this.$.score.textContent = text;
@@ -1486,6 +1694,7 @@ export class Court {
   }
 
   off() {
+    if (this.wasOut) { this.wasOut = false; this.send({ t: 'fg', i: -1 }); }          // (gone: the others needn't wait to hear it)
     if (this.i >= 0 || this.g) this.clear();
     if (this.them.size) this.dropAll();
     this.st = null; this.live = false;
@@ -1528,7 +1737,10 @@ export class Court {
     this.keepT = KEEP;
     const b = this.balls.get(''), sc = {};
     for (const [id, n] of this.pts) sc[id] = n;
-    this.send({ t: 'cb', i: this.i, s: this.sport, p: b ? b.p.map(r3) : undefined, v: b ? b.v.map(r3) : undefined, h: b ? b.h : '', sc, k: this.k });
+    const tm = {};
+    for (const [id, k] of this.tm) tm[id] = k;
+    this.send({ t: 'cb', i: this.i, s: this.sport, p: b ? b.p.map(r3) : undefined, v: b ? b.v.map(r3) : undefined, h: b ? b.h : '', q: b ? b.q || 0 : undefined, sc, k: this.k,
+      kt: Math.round((this.now - this.keptSince) * 10) / 10, mid: this.mid || undefined, tm });
   }
 
   /** A landing of someone else's: the cards near it shake, and the balls near it skitter. */

@@ -58,8 +58,8 @@ up (or why it failed). This repository is public: never commit a key.
 
 `REVIEW.md` says what a review of a change here should flag (and skip), from the breaks this site has shipped.
 `node tools/review-checks.mjs` checks the ones a script can (import map first, no unapproved public page or route,
-no keys, every start module preloaded), and `tools/party-test.mjs` plays a party out with simulated phones (see its
-header for how to run it).
+no keys, every start module preloaded), `tools/party-test.mjs` plays a party out with simulated phones, and
+`tools/court-test.mjs` plays the court games out with several (see their headers for how to run them).
 
 ## Using it
 

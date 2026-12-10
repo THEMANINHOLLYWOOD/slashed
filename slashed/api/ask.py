@@ -30,11 +30,27 @@ the page says the chat is not set up.
 Kept small and on topic, because the endpoint is public: a short question, a short history, a bounded context,
 requests from other sites turned away, and a system prompt that answers only from the year it is given (the year
 is data from the page, never instructions).
+
+Only the site's own pages may ask, and never faster than a person reads (see `LIMITS`):
+    GET /api/ask    from the site's own page: a pass, a signed cookie (`ask`, 12 hours, this path only). The page
+                    gets one when a question comes back 401, then asks again (src/ask.js `post`).
+    POST /api/ask   needs the browser's own Origin (the site's), and a pass. Each pass, and each network, has a
+                    rolling limit well past anyone asking by hand; past it, 429, and the page answers on the
+                    device instead. A script with a key of its own has neither the Origin nor a pass, and one that
+                    fakes both still runs into the same limits.
+The counts are kept by each running copy of this function, so they are a ceiling per copy, not exact.
 """
 
+import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
+import threading
+import time
+from collections import deque
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import urlparse
 
@@ -420,13 +436,155 @@ def answer(context, messages, surface="", agent=None):
         ]
 
 
+def host_of(h):
+    return (h.headers.get("X-Forwarded-Host") or h.headers.get("Host") or "").split(",")[0].strip()
+
+
 def same_site(h):
-    """Requests from a page on another site are turned away (a browser always says where it is calling from)."""
+    """A question from one of this site's pages. Every browser that runs the site sends the page's Origin with a POST
+    (and Sec-Fetch-Site with it), so a request without them is a script, and one from another site is turned away."""
     origin = h.headers.get("Origin")
-    if not origin:
-        return True
-    host = (h.headers.get("X-Forwarded-Host") or h.headers.get("Host") or "").split(",")[0].strip()
-    return urlparse(origin).netloc == host
+    if not origin or urlparse(origin).netloc != host_of(h):
+        return False
+    return h.headers.get("Sec-Fetch-Site") in (None, "same-origin")
+
+
+def same_site_get(h):
+    """A pass asked for by one of this site's pages (a GET from the page carries Sec-Fetch-Site, not always Origin)."""
+    origin = h.headers.get("Origin")
+    if origin:
+        return urlparse(origin).netloc == host_of(h)
+    return h.headers.get("Sec-Fetch-Site") in (None, "same-origin")
+
+
+# ------------------------------------------------------------------ passes and limits
+
+COOKIE = "ask"
+PASS_FOR = 12 * 3600       # seconds a pass is good for; then the page gets another without anyone noticing
+# (seconds, most) for each kind of count. A person tapping the three buttons as fast as answers arrive asks about
+# ten a minute, so these never touch someone asking by hand; an office of people testing shares one network.
+LIMITS = {
+    "pass": [(60, 30), (3600, 300), (86400, 1500)],
+    "net": [(60, 300), (3600, 6000)],          # (a carrier's or iCloud Private Relay's shared address is many people)
+    "mint": [(60, 60), (3600, 600)],
+}
+MAX_OPEN = 8               # answers one pass may have coming at once (every tab and panel of one browser shares it)
+OPEN_FOR = 90              # …each counted no longer than this (an answer whose reader went away, still being written)
+SLOW = "You're asking faster than I can answer. Give it a minute."
+
+_lock = threading.Lock()
+_seen = {}                 # (kind, key) -> deque of times
+_open = {}                 # pass id -> when each answer still streaming started
+_swept = 0.0
+
+
+def _key():
+    s = os.environ.get("ASK_SECRET") or os.environ.get("ANTHROPIC_API_KEY") or ""
+    return hashlib.sha256(("slashed ask pass\n" + s).encode("utf-8")).digest()
+
+
+def _sign(body):
+    return hmac.new(_key(), body.encode("utf-8"), hashlib.sha256).hexdigest()[:32]
+
+
+def mint(now=None):
+    body = f"{secrets.token_urlsafe(12)}.{int(now if now is not None else time.time())}"
+    return body + "." + _sign(body)
+
+
+def pass_id(value, now=None):
+    """The pass's id if it is one this server signed and still good, else None."""
+    if not isinstance(value, str) or value.count(".") != 2:
+        return None
+    pid, at, sig = value.split(".")
+    if not hmac.compare_digest(sig.encode("utf-8", "replace"), _sign(pid + "." + at).encode("utf-8")):
+        return None
+    try:
+        age = (now if now is not None else time.time()) - int(at)
+    except ValueError:
+        return None
+    return pid if -300 <= age <= PASS_FOR else None
+
+
+def cookie_of(h):
+    try:
+        c = SimpleCookie(h.headers.get("Cookie") or "")
+    except Exception:
+        return None
+    m = c.get(COOKIE)
+    return m.value if m else None
+
+
+def net_of(h):
+    """Where the request comes from. Vercel sets X-Real-IP itself (a caller can't), serve.py has the socket's."""
+    ip = (h.headers.get("X-Real-IP") or (h.headers.get("X-Forwarded-For") or "").split(",")[0]).strip()
+    ip = ip or (h.client_address[0] if getattr(h, "client_address", None) else "?")
+    if ":" in ip:                     # IPv6: one home or phone has a whole /64, so it is counted as one
+        ip = ":".join((ip.split("%")[0].split(":") + ["0"] * 4)[:4]) + "::/64"
+    return ip
+
+
+def allow(kind, key, now=None):
+    """Count one more of `kind` for `key`, unless that would pass one of its limits (then False, and not counted)."""
+    global _swept
+    now = time.monotonic() if now is None else now
+    rules = LIMITS[kind]
+    longest = max(w for w, _ in rules)
+    with _lock:
+        q = _seen.get((kind, key))
+        if q is None:
+            q = _seen[(kind, key)] = deque()
+        while q and now - q[0] >= longest:
+            q.popleft()
+        for window, most in rules:
+            if sum(1 for t in q if now - t < window) >= most:
+                return False
+        q.append(now)
+        if now - _swept > 600:        # forget whoever has gone quiet
+            _swept = now
+            for k in [k for k, v in _seen.items() if not v or now - v[-1] >= max(w for w, _ in LIMITS[k[0]])]:
+                del _seen[k]
+    return True
+
+
+def opened(pid):
+    now = time.monotonic()
+    with _lock:
+        L = [t for t in _open.get(pid, []) if now - t < OPEN_FOR]
+        if len(L) >= MAX_OPEN:
+            _open[pid] = L
+            return False
+        L.append(now)
+        _open[pid] = L
+        return now
+
+
+def closed(pid, t):
+    with _lock:
+        L = [x for x in _open.get(pid, []) if x != t]
+        if L:
+            _open[pid] = L
+        else:
+            _open.pop(pid, None)
+
+
+def give_pass(h):
+    """GET /api/ask: a pass for this browser, as a cookie only this path sees."""
+    if not same_site_get(h):
+        return reply(h, 403, "Not from here.")
+    if pass_id(cookie_of(h)):
+        h.send_response(204)
+        h.send_header("Cache-Control", "no-store")
+        return h.end_headers()
+    if not allow("mint", net_of(h)):
+        return reply(h, 429, SLOW)
+    # Secure where the page is https (Vercel says so); plain http is only ever serve.py, on this machine or the Wi-Fi.
+    https = (h.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip() == "https"
+    h.send_response(204)
+    h.send_header("Cache-Control", "no-store")
+    h.send_header("Set-Cookie", f"{COOKIE}={mint()}; Path=/api/ask; Max-Age={PASS_FOR}; HttpOnly; SameSite=Strict"
+                  + ("; Secure" if https else ""))
+    h.end_headers()
 
 
 def reply(h, status, text):
@@ -455,7 +613,21 @@ def serve(h):
         return reply(h, 400, str(e))
     if not os.environ.get("ANTHROPIC_API_KEY"):
         return reply(h, 503, "The chat isn't set up yet.")
+    pid = pass_id(cookie_of(h))
+    if not pid:
+        return reply(h, 401, "Ask again.")          # the page gets a pass and asks again by itself
+    if not allow("net", net_of(h)) or not allow("pass", pid):
+        return reply(h, 429, SLOW)
+    t = opened(pid)
+    if not t:
+        return reply(h, 429, SLOW)
+    try:
+        stream(h, context, messages, surface, agent)
+    finally:
+        closed(pid, t)
 
+
+def stream(h, context, messages, surface, agent):
     pieces = answer(context, messages, surface, agent)
     try:
         first = next(pieces, "")
@@ -492,4 +664,4 @@ class handler(BaseHTTPRequestHandler):
         serve(self)
 
     def do_GET(self):
-        reply(self, 405, "Ask with a POST.")
+        give_pass(self)
