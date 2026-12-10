@@ -25,7 +25,8 @@ export const BG = '#060504';
 const INK = '#f5efe2';
 const INK2 = 'rgba(245,239,226,.6)';
 const INK3 = 'rgba(245,239,226,.38)';
-export { GOLD } from './gold.js';   // the highlight: the brand's gold, for the word or figure that matters and for you
+import { GOLD } from './gold.js';
+export { GOLD };                    // the highlight: the brand's gold, for the word or figure that matters and for you
 export const SILVER = '#dde2ea'; // the world: labels and the room, the metal the gold stands against
 
 // The shared links that have a page of their own (written by dev/pages.py, pictures by dev/og.js): what such a
