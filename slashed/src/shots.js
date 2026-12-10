@@ -20,6 +20,8 @@ import { wreath } from './wreath.js';   // the finale as a loop (the year's shar
 import { FAN, skySetup, skyFrame, skyOff, stackLift, sheetAt } from './partysky.js';   // what a party's answer throws into the air: remove this line and the lines marked "partysky"
 import { wear, unwear } from './monthwear.js';   // each month's card in its own outfit: remove this line and the lines marked "monthwear"
 import { marks, showMarks } from './calmarks.js';   // the months beside the charts along the year: remove this line and the lines marked "calmarks"
+import { mixWords, dropWords } from './words3d.js';   // the labels as solids in Spatial: remove this line and the lines marked "words3d"
+import { agentFrame, agentOff } from './agent3d.js';   // the agents chapter's figure in Spatial: remove this line and the lines marked "agent3d"
 
 const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
@@ -749,7 +751,11 @@ const ribbon = {
       S.G[i] = lerp(S.G[i], i === hot ? 1 : cued ? 0.5 : x.top ? 0.22 * st.grow : 0, damp(9, dt));
     }
     st.live = true;
+    // In Spatial the labels stand beside their runs as solids, the one being talked about big and gold.   (words3d)
+    const head = hot >= 0 ? st.seg[hot] : st.pinK >= 0 ? st.pinK : st.cue >= 0 ? st.cue : st.parts.findIndex((x) => x.top);
+    mixWords(S, st, el, dt, head);
   },
+  exit(S) { dropWords(S, S.state); },                            // (words3d)
   tap(S) {
     const st = S.state;
     if (st.hot < 0) return false;
@@ -1419,6 +1425,7 @@ const agents = {
       }
     }
     u.uHover.value = lerp(u.uHover.value, hover, damp(8, dt));
+    agentFrame(S, st, el, dt, S.wall);                       // in Spatial, a figure of its own in front of the wall (agent3d)
   },
   drag(S, dx, dy) { S.state.boost = clamp(S.state.boost + dy * 3.2, -1.6, 2.4); },
   /** Show everything (0), only API calls (1) or only MCP calls (2); the wall lurches as it re-sorts. */
@@ -1427,7 +1434,7 @@ const agents = {
     S.wall.material.uniforms.uFilter.value = kind;
     S.state.boost = 2.2;
   },
-  exit(S) { if (S.wall) S.wall.visible = false; },
+  exit(S) { if (S.wall) S.wall.visible = false; agentOff(S); },   // (agent3d)
 };
 
 // ---------------------------------------------------------------- 10 returned

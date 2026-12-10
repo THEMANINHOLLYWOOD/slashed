@@ -491,6 +491,9 @@ const VIEW = {
     probe: (d, c, Y, kept) => ({ label: `${c.parts[d.part].label} · ${pct(c.parts[d.part].share)}`, hint: kept ? AGAIN : KEEP }),
     track(el, S, st) {
       if (!st.anchors) return;
+      // In Spatial the labels stand in the set as solids (words3d.js): the page's own give way to them.   (words3d)
+      const box = el.querySelector('.tags'), w = st.words3d ? st.words3d.show : 0, op = w > 0.01 ? (1 - w).toFixed(3) : '';
+      if (box && box.style.opacity !== op) box.style.opacity = op;
       const off = el.getBoundingClientRect();
       const tags = [...el.querySelectorAll('.tag')];
       const at = tags.map((t, i) => S.project(st.anchors[i][0], st.anchors[i][1], st.anchors[i][2]));
