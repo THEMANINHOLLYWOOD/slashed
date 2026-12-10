@@ -280,6 +280,22 @@ export class Together {
   }
 
   /** A line in the corner. `who`: a person (their name in their ink); none: the party itself says it. */
+  /**
+   * The one clear sign of coming and going, at the top in glass: you are in (and whose party, with a dot for each
+   * person in it), you are out, someone came, someone went. A word or two and a dot; it settles and goes.
+   */
+  cue(kind, text, people = []) {
+    let el = this.cueEl;
+    if (!el) { el = this.cueEl = document.createElement('div'); el.className = 'tg-cue'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
+    const dots = people.slice(0, 8).map((p, i) => `<i style="--c:${inkCss(p.ink)};--i:${i}"></i>`).join('');
+    el.className = `tg-cue ${kind}`;
+    el.innerHTML = `<span class="tg-cue-d">${dots || '<i></i>'}</span><span class="tg-cue-t">${esc(text)}</span>`;
+    void el.offsetWidth;
+    el.classList.add('show');
+    clearTimeout(this.cueT);
+    this.cueT = setTimeout(() => el.classList.remove('show'), kind === 'out' ? 2600 : 2200);
+  }
+
   line(text, who = null, { mine = false } = {}) {
     if (!text) return;
     const el = document.createElement('p');
@@ -355,6 +371,7 @@ export class Together {
     this.openHost(this.s.name, 0);
     this.botsSoon(1.4);
     this.changed();
+    this.cue('in', 'Party on', this.s.people);
   }
 
   async openHost(name, claim) {
@@ -417,7 +434,7 @@ export class Together {
     const R = this.room;
     this.room = null;
     if (R) { R.leave(); R.close(); }
-    this.end(quiet ? '' : 'You left the party.');
+    this.end(quiet ? '' : 'You left the party');
   }
 
   end(why = '') {
@@ -433,7 +450,9 @@ export class Together {
     document.documentElement.classList.remove('in-party');
     crowd.quiet = false;
     crowd.release();
-    if (why) this.line(why);
+    // Out: said once, plainly, at the top, and the slash's ring lets go with it.
+    if (was && why) this.cue('out', why.replace(/\.$/, ''));
+    else if (why) this.line(why);
     if (was) for (const w of WORLDS) this.worlds[w] && this.worlds[w].change && this.worlds[w].change();
     this.ring();
   }
@@ -573,7 +592,7 @@ export class Together {
       this.s = s;
       if (first) {
         const H = this.person(s.host);
-        this.line(H ? `You’re in ${H.name}’s party.` : 'You’re in.');
+        this.cue('in', H && H.id !== this.id ? `In ${H.name}’s party` : 'You’re in', s.people);
         // Straight to where they are: the world the link or the bring was for, else wherever the host is now, beside
         // them; the overview if that is where they are. Then the slash glows once: the party lives in it.
         const w = this.want || (H && H.id !== this.id ? okW(H.w) : ''); this.want = '';
@@ -586,7 +605,7 @@ export class Together {
       return;
     }
     if (m.t === 'full') { this.end('That party is full: twenty is the most.'); return; }
-    if (m.t === 'kick') { const by = this.person(okId(m.by)); this.leave(true); this.line(by ? `${by.name} took you out of the party.` : 'You were taken out of the party.'); return; }
+    if (m.t === 'kick') { const by = this.person(okId(m.by)); this.leave(true); this.cue('out', by ? `${by.name} took you out` : 'Out of the party'); return; }
     if (m.t === 'all') { this.heardAll(m); return; }
     if (m.t === 'b') { if (Array.isArray(m.a)) for (const x of m.a.slice(0, 400)) if (x && typeof x === 'object' && x.t !== 'b') this.fromHost(x); return; }
     if (m.t === 'lg') { this.logged(m.e); return; }
@@ -662,11 +681,11 @@ export class Together {
     for (const p of S.people) {
       if (p.id === this.id) continue;
       const k = was.get(p.id);
-      if (!k && was.size) { this.line('is here.', p); if (p.bot) this.botHello(p); }
+      if (!k && was.size) { if (p.bot) { this.line('is here.', p); this.botHello(p); } else this.cue('plus', `${p.name} joined`, [p]); }
       else if (k && k.w !== p.w && p.w && p.w === this.w) this.line(`${WORLD[p.w].is}.`, p);
       else if (k && k.w !== p.w && k.w && k.w === this.w && p.w) this.line(`went to ${WORLD[p.w].to}.`, p);
     }
-    for (const [id, k] of was) if (id !== this.id && !S.people.some((p) => p.id === id)) this.line('left.', k);
+    for (const [id, k] of was) if (id !== this.id && !S.people.some((p) => p.id === id)) { if (k.bot) this.line('left.', k); else this.cue('minus', `${k.name} left`, [k]); }
     this.known = new Map(S.people.map((p) => [p.id, { name: p.name, ink: p.ink, w: p.w, bot: p.bot }]));
     this.seeTrip();
     this.seeTour();

@@ -217,3 +217,21 @@ html.veiled .cr-pill, body.intro .cr-pill, body[data-view="intro"] .cr-pill { di
 .cr-more[open] > summary { color: var(--ink); }
 .cr-more .cr-h { background: none; margin: 0; }
 @media (prefers-reduced-motion: reduce) { .cr-pg > *, .cr-pg .cr-list li { animation: none !important; } }
+
+/* ---- coming and going (together.js `cue`): one glass chip at the top, a dot for each person, a word or two. */
+.tg-cue { position: fixed; z-index: 75; top: calc(var(--sat, 0px) + 14px); left: 50%; display: flex; align-items: center; gap: 9px; max-width: calc(100vw - 140px); height: 36px; padding: 0 15px 0 12px; border-radius: 99px;
+  background: rgba(14, 15, 18, .5); -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2), 0 10px 30px rgba(0, 0, 0, .35);
+  font: 500 13px/1 var(--sans); color: var(--ink); white-space: nowrap; pointer-events: none;
+  opacity: 0; transform: translate3d(-50%, -14px, 0) scale(.94); transition: opacity .45s var(--ease), transform .7s var(--spring); }
+.tg-cue.show { opacity: 1; transform: translate3d(-50%, 0, 0) scale(1); }
+.tg-cue-t { overflow: hidden; text-overflow: ellipsis; }
+.tg-cue-d { display: flex; flex: none; }
+.tg-cue-d i { width: 8px; height: 8px; margin-left: -2px; border-radius: 50%; background: rgb(var(--c, 242, 246, 255)); box-shadow: 0 0 0 1.5px rgba(14, 15, 18, .9), 0 0 10px rgba(var(--c, 242, 246, 255), .6); }
+.tg-cue-d i:first-child { margin-left: 0; }
+.tg-cue.show .tg-cue-d i { animation: tg-cue-in .6s var(--spring) both; animation-delay: calc(var(--i, 0) * 60ms + 120ms); }
+.tg-cue.out .tg-cue-d i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ink-3); }
+.tg-cue.show.out .tg-cue-d i, .tg-cue.show.minus .tg-cue-d i { animation: tg-cue-off .9s var(--ease) .25s both; }
+.tg-cue.out .tg-cue-t, .tg-cue.minus .tg-cue-t { color: var(--ink-2); }
+@keyframes tg-cue-in { from { transform: scale(0); } }
+@keyframes tg-cue-off { to { transform: scale(.4); opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .tg-cue { transition: opacity .3s; } .tg-cue-d i { animation: none !important; } }

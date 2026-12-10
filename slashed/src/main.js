@@ -1088,13 +1088,15 @@ if (params.get('view') === 'story' && /^[a-z0-9]{6,12}$/.test(params.get('room')
 } else if (params.get('room') || params.get('join')) {
   // (`join` is the oldest kind of link, which carried a player rather than a room: it opens the party.)
   const room = /^[a-z0-9]{6,12}$/.test(params.get('room') || '') ? params.get('room') : null;
-  const w = WORLDS.includes(params.get('w')) ? params.get('w') : 'table';
+  // (A link sent from the overview names no world: it lands on the overview, and the party then takes you on to
+  // wherever the host is by the time you are in, beside them: together.js, on arriving.)
+  const w = WORLDS.includes(params.get('w')) ? params.get('w') : room ? '' : 'table';
   const url = new URL(location.href);
   url.searchParams.delete('room'); url.searchParams.delete('join'); url.searchParams.delete('w');
   if (url.searchParams.get('view') === 'party' && w !== 'table') url.searchParams.delete('view');
   history.replaceState(null, '', url);
   if (room) together.join(room, { w });
-  if (w === 'ride') showJourney(); else if (w === 'reel' || w === 'sky') startReel(); else showParty();
+  if (w === 'ride') showJourney(); else if (w === 'reel' || w === 'sky') startReel(); else if (w === 'table') showParty(); else showHub();
 } else if (params.get('view') === 'party') showParty();
 else if (params.get('view') === 'story') showJourney();
 else if (params.get('view') === 'hub') showHub();
