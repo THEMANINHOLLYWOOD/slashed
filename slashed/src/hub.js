@@ -307,7 +307,6 @@ export class Hub {
       <div class="hub-scroll">
         <div class="hub-inner">
           <header class="hub-nav">
-            <button class="orb" data-act="intro" aria-label="Back to start">${icon.back}</button>
             <button class="orb gold" data-act="share" aria-label="Share your type">${icon.share}</button>
           </header>
           <div class="hub-title">

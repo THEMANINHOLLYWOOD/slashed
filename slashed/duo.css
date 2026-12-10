@@ -201,7 +201,7 @@ html.in-court #journey .jy-hint { opacity: 0 !important; pointer-events: none !i
 }
 .vh button:active { transform: scale(.96); }
 .vh button[hidden], .vh div[hidden] { display: none; }
-.vh svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.vh svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: butt; stroke-linejoin: miter; }
 .vh-pads {
   position: absolute; left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(var(--sab, 0px) + 108px);
   display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 8px;

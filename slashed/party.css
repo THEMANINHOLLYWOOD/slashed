@@ -363,7 +363,7 @@
 /* A bot's row says so, with a ✕ to take it from the table (for testing; anyone at the table can). */
 .pr-r { display: inline-flex; align-items: center; gap: 2px; }
 .pr-x { width: 26px; height: 26px; margin: -8px -8px -8px 0; display: grid; place-items: center; color: var(--ink-3); cursor: pointer; transition: color .25s, transform .45s var(--spring); }
-.pr-x svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.pr-x svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: butt; }
 @media (hover: hover) { .pr-x:hover { color: var(--ink); transform: rotate(90deg); } }
 .pr-x:active { transform: scale(.8); transition-duration: .1s; }
 /* At someone else's table the row of people to ask in is the host's. */

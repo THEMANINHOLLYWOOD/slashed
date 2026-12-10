@@ -174,7 +174,7 @@ body.blade #intro { cursor: none; }
 #intro.named .intro-line { opacity: 1; transform: none; filter: none; }
 #intro.cut .skip { opacity: 0; pointer-events: none; transition: opacity .4s; }
 .skip {
-  position: absolute; right: 12px; top: calc(var(--sat) + 10px); height: 44px; padding: 0 12px; cursor: pointer;
+  position: absolute; left: 12px; top: calc(var(--sat) + 10px); height: 44px; padding: 0 12px; cursor: pointer;
   font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3);
   animation: rise 1s var(--ease) 1.6s both;
 }
@@ -694,7 +694,7 @@ button.pr-n { color: var(--gold); cursor: pointer; }
   background: linear-gradient(140deg, #26221f 0%, #121110 56%, #1d1a18 100%);
   box-shadow: inset 0 1px 0 rgba(240, 244, 255, .14), inset 0 0 0 .5px rgba(240, 244, 255, .08), 0 5px 14px rgba(0, 0, 0, .45);
 }
-.bdg svg { flex: none; width: 12px; height: 12px; color: var(--gold); fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+.bdg svg { flex: none; width: 12px; height: 12px; color: var(--gold); fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: butt; stroke-linejoin: miter; }
 .bdg svg .f { fill: currentColor; stroke: none; }
 .bdg em { font-style: normal; }
 /* The first says who they are: its word is gold too, and its edge catches a little of it. */

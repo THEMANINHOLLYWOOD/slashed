@@ -210,6 +210,7 @@ const MENUS = {
   flight: () => placed(together.wrap(flightMenu())),
   aloft: () => placed(together.wrap(flight.aloft.menu())),     // aloft: the flight over the reel
   hub: () => placed(together.wrap(hubMenu())),
+  intro: () => placed(together.wrap(introMenu())),   // the opening too: the slash is in the corner on every screen
 };
 
 // ---- where you are, and the way to everywhere else
@@ -272,6 +273,10 @@ function hubMenu() {
       ...(own ? [] : [{ label: 'Ask about your year', stay: true, fn: () => askHere() }]),
     ],
   };
+}
+/** The opening's menu: past the pack, straight to the year. */
+function introMenu() {
+  return { actions: [{ label: 'Play the reel', gold: true, fn: () => startReel() }, { label: 'See the overview', fn: () => showHub() }] };
 }
 function flightMenu() {
   const F = flight && flight.ctl;

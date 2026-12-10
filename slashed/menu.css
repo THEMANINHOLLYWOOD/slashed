@@ -11,7 +11,7 @@ body.own-on .slash-menu .mn-badge, body.own-on .slash-menu .mn-box { display: no
    leans the slash further over (open: turns the ✕ a quarter); pressed, the mark is squeezed. */
 .slash-btn { position: absolute; z-index: 2; top: calc(var(--sat) + 11px); right: 12px; width: 44px; height: 44px; display: grid; place-items: center; pointer-events: auto; color: var(--silver); animation: mn-fade .9s var(--ease) 1s both; }
 .slash-btn svg { width: 24px; height: 24px; overflow: visible; transition: transform .5s var(--spring); }
-.slash-btn path { fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; transform-box: fill-box; transform-origin: center; transition: transform .55s var(--spring), opacity .3s var(--ease); }
+.slash-btn path { fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: butt; transform-box: fill-box; transform-origin: center; transition: transform .55s var(--spring), opacity .3s var(--ease); }
 .slash-btn .s1 { transform: rotate(22deg); }
 .slash-btn .s2 { transform: rotate(-45deg) scaleY(0); opacity: 0; }
 .slash-menu.open .slash-btn { color: var(--ink); }
@@ -116,7 +116,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .mn-msg-go { position: relative; flex: none; padding: 12px 2px; font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--gold-hi); transition: letter-spacing .5s var(--ease), transform .5s var(--spring); }
 .mn-msg-go::after { content: ""; position: absolute; left: 2px; right: 2px; bottom: 7px; height: 1px; background: currentColor; opacity: .55; transform: scaleX(.35); transform-origin: left; transition: transform .5s var(--ease), opacity .3s; }
 .mn-msg-x { flex: none; width: 30px; height: 30px; margin-right: -8px; display: grid; place-items: center; color: var(--ink-3); transition: color .25s, transform .5s var(--spring); }
-.mn-msg-x svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.mn-msg-x svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: butt; }
 @media (hover: hover) {
   .mn-msg-go:hover { color: var(--ink); }
   .mn-msg-go:hover::after { transform: none; opacity: .9; }
@@ -157,7 +157,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
    `.eyebrow + *`) pushed it 14px down, half of that showing as "Front row" sitting low beside "View" and the +. */
 .mn-view .eyebrow + .mn-view-v { margin-top: 0 !important; }
 .mn-view-v { margin-left: auto; font: 400 15px/1 var(--sans); color: var(--ink); transition: opacity .35s var(--ease), filter .35s var(--ease); }
-.mn-view svg { flex: none; width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; transition: transform .55s var(--spring); }
+.mn-view svg { flex: none; width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: butt; transition: transform .55s var(--spring); }
 .mn-chipset.open .mn-view svg { transform: rotate(45deg); }
 .mn-chipset.open .mn-view-v { opacity: 0; filter: blur(4px); }
 @media (hover: hover) { .mn-view:hover { color: var(--ink); } }
@@ -229,7 +229,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .mn-pp-b:not([disabled]) .mn-pp-w { color: var(--ink-2); }
 .mn-pp-p { font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--gold); font-variant-numeric: tabular-nums; }
 .mn-pp-x { flex: none; width: 40px; height: 44px; margin-right: -12px; display: grid; place-items: center; color: var(--ink-3); transition: color .25s, transform .5s var(--spring); }
-.mn-pp-x svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; }
+.mn-pp-x svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: butt; }
 .mn-pp.gone { animation: mn-gone .3s var(--ease) forwards; overflow: hidden; pointer-events: none; }
 @media (hover: hover) {
   .mn-pp-b:not([disabled]):hover .mn-pp-n { color: var(--gold-hi); transform: translateX(4px); }
@@ -240,7 +240,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .mn-pty-k { margin: 12px 0 2px; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 .mn-go { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 0 -6px; }
 .mn-go-b { position: relative; min-height: 58px; display: grid; justify-items: center; align-content: center; gap: 6px; border-radius: 14px; color: var(--ink-2); transition: color .25s, background .3s var(--ease), transform .5s var(--spring); }
-.mn-go-b svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: round; }
+.mn-go-b svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: butt; }
 .mn-go-b span { font: 500 11px/1 var(--sans); letter-spacing: 0; }
 .mn-go-b b { position: absolute; top: 7px; left: calc(50% + 13px); font: 500 9.5px/1 var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .mn-go-b.on { color: var(--gold); background: rgba(242, 246, 255, .045); }
@@ -389,7 +389,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .slash-menu.open.sub .mn-sub { opacity: 1; transform: none; filter: none; pointer-events: auto; transition: opacity .5s var(--ease) .18s, transform .65s var(--ease) .18s, filter .5s var(--ease) .18s; }
 .mn-sub-h { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 52px; padding: 6px 18px 0 12px; }
 .mn-back { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 10px; font: 500 13px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); transition: color .25s, transform .5s var(--spring); }
-.mn-back svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform .5s var(--spring); }
+.mn-back svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: butt; stroke-linejoin: miter; transition: transform .5s var(--spring); }
 @media (hover: hover) { .mn-back:hover { color: var(--ink); } .mn-back:hover svg { transform: translateX(-3px); } }
 .mn-back:active { transform: scale(.94); transition-duration: .1s; }
 .mn-sub-k { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
