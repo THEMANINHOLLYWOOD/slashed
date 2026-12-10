@@ -679,9 +679,23 @@ Out there:
   moment it does something of its own while the lens comes in close and to the
   side to watch;
 - the page can still be turned, and drag still looks round;
-- twenty seconds with no hand on anything and it is brought back aboard, so
-  the ride never waits on a tap. An invite to a party is held until it is back
-  in.
+- it is not kept to the page: the whole mountain is its to run about
+  (`terrain.js`, `st.ground`, from what `rails.js` built). It walks off an
+  edge and drops, and a ledge it walks into (a stack, the line's deck, the
+  train's roof) it goes up in one leap if it is no taller than `LEAP_MAX`;
+  the space bar or a tap on it sized to the ledge in front. A tap anywhere it
+  can see sends it there, up and down as it must. Off the page the lens
+  follows from behind and rises over whatever would come between them
+  (`roamFrame` in `rails.js`). Get back on runs it back if it is near, and
+  puts it back in the cab at once if it is far off;
+- steel balls lie about each stop and wherever it roams (`marbles.js`): they
+  roll off what they lie on, drop and bounce, glance off stacks and cards,
+  knock into each other, are pushed and kicked by its feet (harder from
+  anything it rides) and scattered by its landings, and the train shoves
+  aside or carries off any in its way;
+- a minute with no hand on anything (and it standing still) and it is brought
+  back aboard, so the ride never waits on a tap. An invite to a party is held
+  until it is back in.
 
 **Who gets out** depends on the year's type (`CAST` in `cast.js`; `?type=` to
 preview another). Each has its own walk, gear, idle habits and signature:

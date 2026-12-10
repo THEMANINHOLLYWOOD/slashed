@@ -41,6 +41,11 @@ const SNUG = 0.047;
 // of either while it walks, for each of the cast (measured off the figures themselves: tools walk-measure.mjs).
 const HEADROOM = { plain: [0.40, 0.225], globetrotter: [0.367, 0.231], admachine: [0.355, 0.225], saas: [0.343, 0.303], nightshift: [0.403, 0.228], rocket: [0.388, 0.22], operator: [0.357, 0.228] };
 const HOP = 0.15;                            // lower than this it hops over
+// Off the page (terrain.js, `st.ground`): the whole mountain is its to run about. A ledge it walks into it goes up in
+// one leap if it is no taller than LEAP_MAX (it springs as high as the ledge needs and a little over, and comes down on
+// top); an edge it walks off it drops from. A step of up to STEP_UP it just steps up.
+const LEAP_MAX = 3.2, STEP_UP = 0.075, PUSH = 0.1;
+const PAGE_X = 3.3, PAGE_Z = -0.72;           // the page's own sheet (rails.js): its half-width, and its front edge just behind the line
 const COL = 0.01;                            // a standing card is seen as columns this wide (`profile`)
 // In the engine's own terms (it is drawn 1.05 ahead of the train's middle, rails.js buildTrain): where the driver
 // stands, at the outer window and high enough that its head fills it; where it crosses the cab's sides, by the doorway
@@ -82,6 +87,7 @@ const WING = { ...WING_SHAPE, swing: [6.4, 0.3], roof: 0.668, cab: [-0.59, -0.07
 const mixP = (P, Q, w) => { if (w <= 0) return; if (w >= 1) { P.set(Q); return; } for (let k = 0; k < NP; k++) P[k] += (Q[k] - P[k]) * w; };
 
 const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), PJ = { x: 0, y: 0 }, PJ2 = { x: 0, y: 0 };
+const WP = [0, 0];
 const GA = new THREE.Vector3(), GB = new THREE.Vector3(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), B1 = new THREE.Box3();
 const RC = new THREE.Raycaster();
 const QI = new THREE.Quaternion(), M2Q = new THREE.Quaternion(), VC = new THREE.Vector3();
@@ -299,6 +305,7 @@ class Walker {
     this.bumped = new Set();
     this.ghosts = new Set();
     this.ride = null;          // what it is riding, if anything (vehicles.js)
+    this.pushT = 0; this.pushH = 0; this.leap = null; this.carBox = null; this.LND = { floor: 0, wall: false, high: 0, ceil: Infinity };
     this.C = C; this.sky = null; this.wing = null; this.hangT = this.hangK = 0; this.roofY = 0.508; this.aboard = false;
     this.tilt = new THREE.Quaternion();     // how far it hangs off upright, under its wing (`glide`)
     this.fitCab(C);
@@ -313,6 +320,14 @@ class Walker {
    * while it is in the air under its wing: the train rolls in under that.
    */
   get afoot() { return this.mode === 'out' || this.mode === 'script'; }
+  /** Out and off its stop's page: up the mountain, along the line, on the train (rails.js follows it differently). */
+  get roam() {
+    if (this.mode !== 'out' || this.i < 0) return false;
+    const z0 = this.grid ? this.grid.z0 : -3.5;
+    return Math.abs(this.x) > SIDE + 0.15 || this.z < z0 - 0.15 || this.z > FRONT + 0.12 || Math.abs((this.floor ?? FLOOR) - FLOOR) > 0.12;
+  }
+  /** Going somewhere, or in the air: not standing idle (journey.js brings an idle visitor back aboard). */
+  get busy() { return this.mode === 'out' && (!!this.path || this.air || this.crouch > 0 || this.v > 0.1 || !!this.act); }
 
   // ------------------------------------------------------------------ the cab
 
@@ -449,6 +464,94 @@ class Walker {
     return y;
   }
 
+  // ------------------------------------------------------------------ the mountain (terrain.js)
+
+  /** (x, z) of stop i's terms, in the world's. */
+  toWorld(x, z, o = this.st.site[this.i]) {
+    const c = Math.cos(o.psi), s = Math.sin(o.psi);
+    WP[0] = o.x + x * c + z * s; WP[1] = o.z - x * s + z * c;
+    return WP;
+  }
+  /** The train's three cars as boxes in this stop's terms (each car's own outline, where it stands now). */
+  trainBoxes() {
+    const cars = this.st.cars, o = this.st.site[this.i];
+    if (!cars || !o) return null;
+    if (!this.carBox) {
+      // Each car's outline in its own terms, measured once (the figure is not in the cab while it is out).
+      this.carBox = cars.map((car) => {
+        const b = new THREE.Box3();
+        car.updateMatrixWorld(true);
+        M1.copy(car.matrixWorld).invert();
+        car.traverse((m) => {
+          if (!m.isMesh || !m.geometry || m === this.fig.root || !m.visible) return;
+          let p = m.parent;
+          while (p && p !== car) { if (p === this.fig.root) return; p = p.parent; }
+          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+          b.union(B1.copy(m.geometry.boundingBox).applyMatrix4(M2.multiplyMatrices(M1, m.matrixWorld)));
+        });
+        return b;
+      });
+      this.boxes = cars.map(() => ({ x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0 }));
+    }
+    const c = Math.cos(o.psi), s = Math.sin(o.psi);
+    cars.forEach((car, k) => {
+      const b = this.carBox[k], q = this.boxes[k], dx = car.position.x - o.x, dz = car.position.z - o.z;
+      const lx = dx * c - dz * s, lz = dx * s + dz * c, ly = car.position.y - o.y;
+      q.x0 = lx + b.min.x; q.x1 = lx + b.max.x; q.y0 = ly + b.min.y; q.y1 = ly + b.max.y; q.z0 = lz + b.min.z; q.z1 = lz + b.max.z;
+    });
+    return this.boxes;
+  }
+  /**
+   * What feet at height y find at (x, z), in the stop's terms: the floor they can stand on, and whether something
+   * is in the way (a stack's side, the deck's, the train's) and how high its top is. On the page this is the page
+   * (and whatever lies flat on it); off it, the mountain (terrain.js); and the train standing at the stop.
+   */
+  land(x, z, y) {
+    const R = this.LND, T = this.st.ground, o = this.st.site[this.i], tall = this.room[0];
+    R.floor = FLOOR; R.wall = false; R.high = 0; R.ceil = Infinity;
+    if (!T || !o) { R.floor = this.ground(x, z); return R; }
+    const W = this.toWorld(x, z), P = T.probe(W[0], W[1], y + o.y, tall);
+    R.floor = P.floor - o.y; R.wall = P.wall; R.high = P.high - o.y; R.ceil = P.ceil - o.y;
+    // The page's own sheet (and what lies flat on it) over the cards it is laid on.
+    // (rails.js lays it from PAGE_Z, just behind the line, back as far as its spine needs.)
+    const sp = this.K.spines ? this.K.spines[this.i] ?? -4.5 : -4.5, back = PAGE_Z - Math.max(7.8, 2 * (PAGE_Z - sp) + 0.15);
+    if (Math.abs(x) <= PAGE_X && z >= back && z <= PAGE_Z && R.floor < FLOOR + 0.03) R.floor = Math.max(R.floor, Math.abs(x) <= SIDE ? this.ground(x, z) : FLOOR);
+    const B = this.trainBoxes();
+    if (B) for (const b of B) {
+      if (x < b.x0 - 0.01 || x > b.x1 + 0.01 || z < b.z0 - 0.01 || z > b.z1 + 0.01) continue;
+      if (b.y1 <= y + STEP_UP) R.floor = Math.max(R.floor, b.y1);
+      else if (b.y0 < y + tall) { R.wall = true; R.high = Math.max(R.high, b.y1); }
+    }
+    return R;
+  }
+  /** Whether something stands in its way at (x, z) for feet at y: a card (the page's plan), or the mountain's ground. */
+  solid(x, z, y = this.y) { return this.shut(x, z) || (!!this.st.ground && this.land(x, z, y).wall); }
+  /** The highest thing a ray (in the stop's terms, from p along d) meets first: the mountain, the line, the train. */
+  sight(p, d, far = 90) {
+    if (!this.st.ground) return Infinity;
+    // (The ground's own heights, the page's sheet and the train's roofs; the sheets laid flat on the page are too thin
+    // to matter to where a tap lands, and sounding them takes a ray each.)
+    const T = this.st.ground, o = this.st.site[this.i], B = this.trainBoxes();
+    const tops = (x, z) => {
+      const W = this.toWorld(x, z);
+      let h = T.top(W[0], W[1]) - o.y;
+      if (Math.abs(x) <= PAGE_X && z <= PAGE_Z && z > -9) h = Math.max(h, FLOOR);
+      if (B) for (const b of B) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) h = Math.max(h, b.y1);
+      return h;
+    };
+    let s0 = 0, s = 0.05;
+    while (s < far) {
+      const x = p[0] + d[0] * s, y = p[1] + d[1] * s, z = p[2] + d[2] * s;
+      if (y <= tops(x, z)) {
+        let a = s0, b = s;
+        for (let k = 0; k < 8; k++) { const m = (a + b) / 2; if (p[1] + d[1] * m <= tops(p[0] + d[0] * m, p[2] + d[2] * m)) b = m; else a = m; }
+        return b;
+      }
+      s0 = s; s += 0.03 + s * 0.012;
+    }
+    return Infinity;
+  }
+
   /**
    * Out of the cab, back to its doorway and down onto the ground beside the line, and a few steps into the set.
    * (Through the doorway side-on: there is room for it that way and not for its shoulders, so it turns to the page
@@ -486,7 +589,11 @@ class Walker {
         { fn: () => this.seat() },
       ];
     };
-    this.goTo(dx, DOOR_Z, hurry || Math.hypot(dx - this.x, DOOR_Z - this.z) > 1.1, up);
+    // Off roaming the mountain, far from the train or up or down a ledge from it: it is put back in the cab at once
+    // (the lens comes back to the train with it). Near, it runs back to the doorway (straight there if off the page).
+    const far = Math.hypot(dx - this.x, DOOR_Z - this.z);
+    if (this.st.ground && (far > 6 || Math.abs(this.y - FLOOR) > 0.3 || this.air)) { this.boarding = false; this.seat(); return; }
+    this.goTo(dx, DOOR_Z, hurry || far > 1.1, up, this.roam);
   }
 
   // ------------------------------------------------------------------ from the sky
@@ -760,7 +867,7 @@ class Walker {
   cell(x, z) {
     const g = this.grid;
     if (!g) return 0;
-    if (z > FRONT || z < g.z0 || Math.abs(x) > SIDE) return 3;
+    if (z > FRONT || z < g.z0 || Math.abs(x) > SIDE) return this.st.ground ? 0 : 3;   // (the mountain's own ground answers there: `land`)
     let c = 0;
     for (const r of g.rects) {
       if (r.kind === 4 || x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
@@ -879,8 +986,10 @@ class Walker {
     const x = fx * keys.y - fz * keys.x, z = fz * keys.y + fx * keys.x, m = Math.hypot(x, z) || 1;
     return { x: x / m, z: z / m, run: !!keys.run };
   }
-  goTo(x, z, run, then = null) {
-    this.path = this.route(x, z) || [{ x, z }];
+  goTo(x, z, run, then = null, straight = false) {
+    // (Off the page there is no plan of it to route through: straight there, up and down what is in the way.)
+    this.path = (!straight && this.route(x, z)) || [{ x, z }];
+    this.stuckT = 0;
     this.pace = (run ? RUN : WALK) * this.style.pace;
     this.then = then;
   }
@@ -895,6 +1004,28 @@ class Walker {
   jump(boost = 1) {
     if (this.mode !== 'out' || this.air || this.crouch > 0 || this.duckK > 0.3) return;   // (not under something: its head would go into it)
     this.crouch = 0.075; this.boost = boost * ((this.cast && this.cast.jump) || 1);
+    // A ledge just in front of it (a stack, the deck, the train's roof): the jump is sized to go up onto it.
+    const top = this.ledge();
+    if (top != null) {
+      this.boost = Math.max(this.boost, Math.sqrt(2 * G * (top - this.y + 0.16)) / LEAP);
+      this.crouch = 0.075 + 0.05 * clamp((top - this.y) / LEAP_MAX);     // (a deeper crouch for a bigger spring)
+      this.leap = { top, v: Math.max(this.v, 0.5) };
+    } else this.leap = null;
+  }
+  /** The top of a ledge in front of it it can leap onto (no taller than LEAP_MAX over its feet), or null. */
+  ledge() {
+    if (!this.st.ground || this.i < 0) return null;
+    const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+    for (let d = 0.06; d <= 0.62; d += 0.04) {
+      const L = this.land(this.x + fx * d, this.z + fz * d, this.y);
+      if (!L.wall) continue;
+      const top = L.high;                                   // (`land` answers in one object: keep it before asking again)
+      if (top - this.y <= STEP_UP || top - this.y > LEAP_MAX) return null;
+      // (Room on top for it to stand: no slab just over it.)
+      const R = this.land(this.x + fx * (d + 0.12), this.z + fz * (d + 0.12), top);
+      return R.wall && R.high > top + STEP_UP ? null : top;
+    }
+    return null;
   }
   /**
    * Go up to something that can be touched and have a go at it; the card answers when it is hit (`fire`). What it
@@ -1016,19 +1147,26 @@ class Walker {
       if (hx < q.fp.x0 - X || hx > q.fp.x1 - X || hy < 0 || hy > q.fp.h) continue;
       best = s; to = { x: hx, z: q.z + 0.15 };
     }
-    const sg = d[1] < -1e-4 ? (FLOOR - p[1]) / d[1] : Infinity;
+    // Where the tap meets the ground: the page; or, with the whole mountain to roam (terrain.js), whatever it meets
+    // first, the page, a stack, the line's deck or the train's roof, and there it goes (up and down as it must).
+    const free = !!st.ground;
+    const sg = free ? this.sight(p, d) : d[1] < -1e-4 ? (FLOOR - p[1]) / d[1] : Infinity;
     if (sg < best && sg < 1e4) to = { x: p[0] + d[0] * sg, z: p[2] + d[2] * sg };
     if (!to) return;
-    to.x = clamp(to.x, -SIDE + 0.05, SIDE - 0.05);
-    to.z = clamp(to.z, (this.grid ? this.grid.z0 : -3.5) + 0.05, FRONT - 0.02);
+    const onPage = (x, z) => Math.abs(x) <= SIDE && z <= FRONT && z >= (this.grid ? this.grid.z0 : -3.5);
+    if (!free || (onPage(to.x, to.z) && !this.roam)) {
+      to.x = clamp(to.x, -SIDE + 0.05, SIDE - 0.05);
+      to.z = clamp(to.z, (this.grid ? this.grid.z0 : -3.5) + 0.05, FRONT - 0.02);
+    }
     if (this.ride) { if (this.ride.tap) this.ride.tap(this, to); return; }                   // vehicles.js: steer there
     const now = performance.now(), twice = this.lastTap && now - this.lastTap.t < 380 && Math.hypot(this.lastTap.x - tp.x, this.lastTap.y - tp.y) < 48;
     this.lastTap = { t: now, x: tp.x, y: tp.y };
     this.cancel();
-    this.goTo(to.x, to.z, twice || Math.hypot(to.x - this.x, to.z - this.z) > 1.0);
-    const m = this.mark;
+    const far = Math.hypot(to.x - this.x, to.z - this.z);
+    this.goTo(to.x, to.z, twice || far > 1.0, null, free && (this.roam || !onPage(to.x, to.z)));
+    const m = this.mark, L = this.land(to.x, to.z, 1e4);
     m.t = 0; m.m.visible = true;
-    m.m.position.set(X + to.x, this.ground(to.x, to.z) + 0.002, to.z);
+    m.m.position.set(X + to.x, L.floor + 0.002, to.z);
   }
 
   // ------------------------------------------------------------------ each frame
@@ -1181,27 +1319,44 @@ class Walker {
     this.duckK += (this.duckW - this.duckK) * damp(this.duckW > this.duckK ? 10 : 5, dt);
     if (this.duckK > 0.05) want = Math.min(want, lerp(want, WALK * 1.15, smooth(0.05, 0.6, this.duckK)));
     this.v += (want - this.v) * damp(this.air ? 0.8 : want > this.v ? 7 : 11, dt);
+    // (On its way up onto a ledge it keeps going over it: `jump`.)
+    if (this.air && this.leap) this.v = Math.max(this.v, this.leap.v);
     let nx = this.x + fx * this.v * dt, nz = this.z + fz * this.v * dt;
-    // Into a card, it slides along it; out of bounds it stops. (If it is already in one, it may walk out.)
-    if (this.shut(nx, nz) && !this.shut(this.x, this.z)) {
-      if (!this.shut(nx, this.z)) nz = this.z;
-      else if (!this.shut(this.x, nz)) nx = this.x;
-      else { nx = this.x; nz = this.z; this.v *= 0.5; }
+    // Into a card, or the side of a stack, the deck or the train, it slides along it; out of bounds it stops. (If it
+    // is already in one, it may walk out.)
+    let stopped = false;
+    if (this.solid(nx, nz) && !this.solid(this.x, this.z)) {
+      if (!this.solid(nx, this.z)) nz = this.z;
+      else if (!this.solid(this.x, nz)) nx = this.x;
+      else { nx = this.x; nz = this.z; if (!this.air) this.v *= 0.5; }
+      stopped = true;
     }
+    // Pressing on into a ledge: up it goes, in one leap, if it can be (`ledge`). Nothing to press: it just does.
+    // (Sent somewhere it can't get to, up a face too tall, it gives up after a moment rather than walk on the spot.)
+    if (stopped && !this.air && this.crouch <= 0 && want > 0.1 && this.st.ground) {
+      if ((this.pushT += dt) > PUSH && this.ledge() != null) { this.pushT = 0; this.jump(); }
+      if (this.path && (this.stuckT = (this.stuckT || 0) + dt) > 1.2) { this.path = null; this.then = null; this.stuckT = 0; }
+    } else { this.pushT = 0; if (!stopped) this.stuckT = 0; }
     // Something low just ahead: over it.
     const ahead = 0.07 + this.v * 0.13;
     if (!this.air && this.crouch <= 0 && this.duckK < 0.05 && this.v > 0.15 && this.cell(this.x + fx * ahead, this.z + fz * ahead) === 1) this.jump(0.85);
     this.vx = (nx - this.x) / dt; this.vz = (nz - this.z) / dt;
     this.x = nx; this.z = nz;
 
-    // Up and down (on whatever lies under it: the page, or a sheet laid on it).
-    const fl = (this.floor = this.ground(this.x, this.z));
+    // Up and down (on whatever lies under it: the page, or a sheet laid on it; off the page, the mountain's own
+    // ground, the line's deck or the train's roof). Off an edge, it drops.
+    const LD = this.land(this.x, this.z, this.y), fl = (this.floor = LD.floor), th = this.room[0];
     if (this.crouch > 0) { this.crouch -= dt; if (this.crouch <= 0) { this.crouch = 0; this.vy = LEAP * this.boost; this.air = true; } }
     if (this.air) {
       this.vy -= G * dt;
       this.y += this.vy * dt;
-      if (this.y <= fl) { this.landK = clamp(-this.vy / LEAP, 0.4, 1); this.y = fl; this.air = false; this.vy = 0; this.landT = 0; }
-    } else this.y = fl;
+      if (this.y + th > LD.ceil && this.vy > 0) { this.vy = 0; this.y = Math.max(fl, LD.ceil - th); }    // (its head under the deck)
+      if (this.y <= fl) {
+        this.landed = { v: -Math.min(0, this.vy), t: 0 };      // (marbles.js: a landing knocks what lies about)
+        this.landK = clamp(-this.vy / LEAP, 0.4, 1); this.y = fl; this.air = false; this.vy = 0; this.landT = 0; this.leap = null;
+      }
+    } else if (fl < this.y - STEP_UP) { this.air = true; this.vy = 0; this.leap = null; }
+    else this.y += (fl - this.y) * (Math.abs(fl - this.y) < 0.002 ? 1 : damp(30, dt));
     this.landT += dt;
     if (this.gaze && (this.gaze.t -= dt) <= 0) this.gaze = null;
     if (this.watch && (this.watch.t += dt) > 2.6) this.watch = null;

@@ -84,6 +84,8 @@ import { spreads } from './spreads.js';
 import { makeWalker } from './walker.js';
 import { flats, trimTrain } from './railfuse.js';
 import { SKYLINE, skyRun } from './skyline.js';
+import { terrain } from './terrain.js';  // the whole mountain as ground, to roam and roll on (walker.js, marbles.js)
+import { marbles } from './marbles.js';  // steel balls loose about the set that feet and wheels knock about
 import { gondola } from './gondola.js';   // the ropeway over the mountain: remove this line and the `ropeway` lines below
 
 const GAP = 26;                 // track between two stops
@@ -2682,7 +2684,56 @@ function follow(S, st, i, tall) {
   f.aim = rel(o, w.x, F.y, w.z);
   f.aim2 = rel(o, w.x, F.y + 0.38, w.z);
   f.light = lamp3(o, clamp(w.x, -LEVEL, LEVEL));
-  return f;
+  // Off the page, out on the mountain (walker.js `roam`): the lens goes over to following it from behind, eased.
+  const rk = (cam.roam = (cam.roam || 0) + ((F.roam && st.ground ? 1 : 0) - (cam.roam || 0)) * (dt > 0 ? damp(F.roam ? 1.4 : 2.2, dt) : 1));
+  if (rk < 0.002) { cam.rth = th; return f; }
+  const r = roamFrame(st, i, tall, th);
+  return rk > 0.998 ? r : blend(f, r, ease.inOut(rk));
+}
+/**
+ * Following the visitor about the mountain, off its stop's page: from behind it and a little above, turning round
+ * after it as it goes (and not while it stands), up over anything (a stack, the line's deck) that would come between
+ * them, and in closer where even that will not do. The lamp goes with it.
+ */
+function roamFrame(st, i, tall, th0) {
+  const o = st.site[i], F = st.fig, w = st.walk, cam = F.cam, dt = st.dt || 0, T = st.ground;
+  if (cam.rth == null) cam.rth = th0;
+  if (cam.ry == null) cam.ry = F.y;
+  // (Behind its heading, as it moves: the shorter way round from where the lens is.)
+  if (F.v > 0.15 || F.air) {
+    const want = Math.atan2(-Math.cos(F.yaw), Math.sin(F.yaw)) * DEG;
+    let e = want - cam.rth; e -= 360 * Math.round(e / 360);
+    cam.rth += e * (dt > 0 ? damp(F.air ? 0.6 : 1.3, dt) : 1);
+  }
+  cam.ry += (F.y - cam.ry) * (dt > 0 ? damp(F.air ? 3 : 6, dt) : 1);
+  const th = cam.rth, fy = cam.ry + 0.26, P = rel(o, w.x, fy, w.z);
+  // Up until nothing stands between it and the lens; closer in if that is not enough.
+  const sees = (D, e) => {
+    const c = Math.cos(e / DEG), dx = Math.sin(th / DEG) * c, dz = Math.cos(th / DEG) * c, dy = Math.sin(e / DEG);
+    for (let s = 0.25; s <= D + 0.3; s += 0.15) {
+      const q = rel(o, w.x + dx * s, fy + dy * s, w.z + dz * s);
+      if (T.top(q[0], q[2]) > q[1] - 0.12) return false;
+    }
+    return true;
+  };
+  let D = tall ? 2.7 : 2.3, E = 20;
+  while (E < 66 && !sees(D, E)) E += 4;
+  while (D > 0.9 && !sees(D, E)) D -= 0.2;
+  const k = dt > 0 ? damp(2.4, dt) : 1;
+  if (cam.rel == null) { cam.rel = E; cam.rD = D; }
+  cam.rel += (E - cam.rel) * (E > cam.rel ? damp(5, dt || 1) : k); cam.rD += (D - cam.rD) * (D < cam.rD ? damp(6, dt || 1) : k);
+  // (Never into the ground itself, eased or not: straight up over it.)
+  const low = (Dd, e) => {
+    const c = Math.cos(e / DEG), q = rel(o, w.x + Math.sin(th / DEG) * c * Dd, fy + Math.sin(e / DEG) * Dd, w.z + Math.cos(th / DEG) * c * Dd);
+    return T.top(q[0], q[2]) > q[1] - 0.2;
+  };
+  for (let n = 0; n < 30 && cam.rel < 80 && (low(cam.rD * 0.5, cam.rel) || low(cam.rD, cam.rel) || low(cam.rD * 1.25, cam.rel)); n++) cam.rel += 2;      // (the frame can be drawn closer in than asked, to fit the words)
+  const fov = tall ? 54 : 46;
+  return {
+    box: [0.01, 2 * cam.rD * Math.tan((fov * Math.PI) / 360)], shift: [0, tall ? -0.12 : -0.08],
+    at: P, az: o.deg + th, el: cam.rel, focus: 0, fov, tilt: 0.6, band: 0.1, stop: i,
+    aim: rel(o, w.x, F.y, w.z), aim2: rel(o, w.x, F.y + 0.38, w.z), light: lampAt(P),
+  };
 }
 // In from the sky (journey.js `from: 'sky'`): the figure flies down under a paper wing onto the train, which is out on
 // a track it lays itself in the air (walker.js `fromSky`, `skyTrack`), and the train brings it round and down onto
@@ -3023,6 +3074,7 @@ function dropKit(S, st) {
   // (Materials are dropped, not disposed, so that their programs are still there the next time: kit.js `disposeTree`.)
   if (st.extras) { for (const e of st.extras) if (e.drop) e.drop(); st.extras = null; st.front = 0; st.footPad = 0; }
   if (st.flats) st.flats.wake();
+  if (st.marbles) { st.marbles.dispose(); st.marbles = null; }
   if (st.hill) { for (const m of st.hill.meshes) { K.root.remove(m); m.dispose(); } st.hill.mesh.geometry.dispose(); st.hill.ghost.dispose(); }
   S.world.remove(K.root);
   disposeTree(K.root, true);
@@ -3108,6 +3160,7 @@ export const rails = {
     st.wheelSet = trimTrain(st, K);
     st.hill = mountain(K, S, path, st.site);
     st.piers = piers(K, path, st.n, st.hill);
+    st.ground = terrain(st, RAILKIT);
     st.air = air(K, S, path, st.site, st.hill);
     // The gondola's ropeway, folded away until it is asked for (gondola.js). (Never at the cost of the ride.)
     try { st.ropeway = typeof gondola === 'function' ? gondola(K, st, path, rel) : null; } catch (e) { st.ropeway = null; console.warn('gondola', e); }
@@ -3129,6 +3182,7 @@ export const rails = {
     // …who is a paper figure (walker.js): it drives the train, and gets out and walks about. What the Journey asks of
     // it: the keys held, a jump, the thing nearest it, back aboard (from a tap on the train), and Drive.
     st.fig = makeWalker(K, st, C, GAP, p.type);
+    st.marbles = marbles(K, st);              // steel balls lying about, for its feet and the train to knock about
     return this.ready(S, p, st);
   },
 
@@ -3366,6 +3420,7 @@ export const rails = {
     }
     st.dt = dt;
     if (st.fig) st.fig.update(S, st, dt, t);
+    if (st.marbles) st.marbles.update(S, st, dt);
     if (st.ropeway) { st.ropeway.want(!!st.gondola && !st.share, st.pos, !!st.share); st.ropeway.update(S, st, dt); }
     let f = direct(S, st, dt);
     const frame = (g) => {

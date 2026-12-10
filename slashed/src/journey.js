@@ -1669,7 +1669,7 @@ export class Journey {
     const away = live && S.state.fig && S.state.fig.away;
     // Nobody out of the train is left there: untouched for long enough, they are brought back aboard and the ride goes on.
     if (this.out) {
-      if (this.down || this.fact || !landed || this.overlay || held || (S && S.state.keys && (S.state.keys.x || S.state.keys.y))) this.idle = 0;
+      if (this.down || this.fact || !landed || this.overlay || held || (S && S.state.keys && (S.state.keys.x || S.state.keys.y)) || (S && S.state.fig && S.state.fig.busy)) this.idle = 0;
       // (Typing a stop of their own, or waiting for it to be read, is not standing idle.)
       else if (this.own.mode === 'busy' || document.activeElement === this.$.ownIn) this.idle = 0;
       else if ((this.idle += dt) > OUT_IDLE && !this.root.classList.contains('duo')) this.getIn();
