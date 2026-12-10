@@ -1672,6 +1672,7 @@ export class Story {
     this.Y = Y;
     this.type = type;
     this.active = true;
+    this.waiting = false;
     this.list = chapters(Y, { type }).filter((c) => VIEW[c.id]);
     this.lengths = []; this.plans = []; this.readsOf = [];
     this.ticksEl.innerHTML = this.list.map((c, i) =>
@@ -2138,7 +2139,8 @@ export class Story {
     if (!this.active || this.frozen) return;                 // frozen: the share sheet is open over it
     // A hand on the line along the bottom (scrub.js): the chapter stands where it has been taken to, as the stage
     // does, until it is let go.
-    const held = !!(this.bar && this.bar.held);
+    // (waiting: the first-visit look at the menu is on, and the reel has not begun.)
+    const held = !!(this.bar && this.bar.held) || !!this.waiting;
     if (held) dt = 0;
     for (let k = this.leavings.length - 1; k >= 0; k--) {
       const l = this.leavings[k];

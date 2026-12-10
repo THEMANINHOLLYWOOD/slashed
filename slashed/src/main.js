@@ -36,6 +36,7 @@ import './glass.js';
 import './dragscroll.js';                         // rows that slide sideways drag with a mouse too
 import { ic } from './icons.js';
 import { coach } from './coach.js';
+import { menuIntro } from './menuintro.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -527,6 +528,14 @@ function show(view) {
 function startReel(opts = {}) {
   show('story');
   story.open(cur(), { type: state.type, ...opts });
+  // The very first reel on this device: before it begins, a look at the slash in the corner (src/menuintro.js).
+  let inParty = false;
+  try { inParty = !!together.on; } catch { /* (before the party is set up) */ }
+  if (!opts.at && !inParty && !state.spatial) {
+    story.waiting = true;
+    const shown = menuIntro(() => document.querySelector('#app > .slash-menu.on .slash-btn'), () => { story.waiting = false; }, { reduced });
+    if (!shown) story.waiting = false;
+  }
 }
 
 // Party and Story are the demo's: shared with other people (and Story's own stops drafted by the model on the
