@@ -1097,7 +1097,9 @@ export class Story {
     if (this.stage && this.stage.pending) return;
     const c = this.chapter, el = this.slidesEl.children[this.i];
     if (!c || !el) return;
-    if (!!d !== !!this.pin || (d && !sameThing(d, this.pin))) fx(d ? 'pick' : 'back');   // kept under a tap, or let go
+    // Kept under a tap, or let go by one: heard. (Let go by the reel moving on, with no hand near it: not.)
+    const ptr = this.stage && this.stage.ptr, byHand = ptr && (ptr.down || performance.now() - ptr.t < 700);
+    if (byHand && (!!d !== !!this.pin || (d && !sameThing(d, this.pin)))) fx(d ? 'pick' : 'back');
     this.pin = d || null;
     el.classList.toggle('pinned', !!d);
     this.hold = d ? 7 : 0;
@@ -1580,7 +1582,7 @@ export class Story {
       p.innerHTML = html; p._now = html;
       // A finger run along the picture: a detent for each thing it passes over. (A cursor only passing by is silent.)
       const ptr = this.stage && this.stage.ptr;
-      if (ptr && (ptr.down || ptr.touch)) fx('tick');
+      if (ptr && ptr.down) fx('tick');
     }
     p.classList.add('on');
     if (this.stage) this.placeProbe(this.stage.ptr.px, this.stage.ptr.py);

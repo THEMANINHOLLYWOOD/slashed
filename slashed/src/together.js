@@ -1174,12 +1174,12 @@ export class Together {
     const A = this.worlds[this.w];
     if (A && A.said && p.w === this.w) A.said(p, text, mine);       // (the world shows it its own way too: a bubble, a nudge)
     this.line(text, p, { mine });
-    snd(mine ? 'send' : 'get', mine ? {} : { level: 0.7 });
+    snd(mine ? 'send' : 'get', mine ? {} : { level: 0.5 });
   }
 
   heardEmo(p, e, mine = false) {
     const A = this.worlds[this.w];
-    snd('pop', mine ? {} : { level: 0.5 });
+    snd('pop', mine ? {} : { level: 0.4 });
     if (A && A.emo && p.w === this.w && A.emo(p, e, mine)) return;   // the world has a place for it (a disc at the table)
     const x = innerWidth - 40, y = innerHeight - (this.floor || 0) - 90;
     this.fx.react(e, { name: mine ? '' : p.name.split(' ')[0], x, y, top: innerHeight * 0.4, mine });

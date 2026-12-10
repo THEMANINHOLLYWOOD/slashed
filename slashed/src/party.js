@@ -1334,7 +1334,7 @@ export class Party {
     while (this.el.feed.childElementCount > 3) this.el.feed.firstElementChild.remove();
     if (this.reduced) setTimeout(() => el.remove(), 6500);
     this.nudge(j);
-    snd(p.you ? 'send' : 'get', p.you ? {} : { level: 0.6 });
+    snd(p.you ? 'send' : 'get', p.you ? {} : { level: 0.45 });   // (the table talks a lot: what others say is kept under what you do)
     if (note) this.note({ p: j, m: text });
   }
 
@@ -1390,7 +1390,7 @@ export class Party {
     if (this.speaks(p)) this.send({ t: 'emo', id: p.id, e: emoji, keep: note, relay: 1 });
     const chip = this.phase === 'round' && this.root.dataset.phase === 'round' ? this.chip(j) : null;
     const box = this.fx.root.getBoundingClientRect(), L = this.lane();
-    if (!mine) snd('pop', { level: 0.5 });
+    if (!mine) snd('pop', { level: 0.4 });
     if (mine) this.fx.react(emoji, { x: L.x, y: L.y - 26, top: L.top, mine: true });
     else if (chip && chip.offsetParent) {
       const r = chip.querySelector('.pc-a').getBoundingClientRect();
