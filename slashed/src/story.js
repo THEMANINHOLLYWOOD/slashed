@@ -356,7 +356,7 @@ const VIEW = {
     html: (c, Y) => `
       <div class="tl">${kicker(c)}${yearLine(Y)}</div>
       <div class="pin"><span class="mega" data-count data-final="${esc(c.big)}">${esc(c.fmt(0))}</span></div>
-      <div class="bl"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('A bar for every day of the year. Tap one to keep it.')}</div>`,
+      <div class="bl"><p class="line late">${esc(c.line)}</p>${rankTag(c, 0, 'wait')}${hint('Drag to move around the year. Tap a day to keep it.')}</div>`,
     probe: (d, c, Y, kept) => ({ label: dayShort(Y, d.day), hint: kept ? AGAIN : KEEP }),
     enter: (el, ctx, c) => ctx.follow(el.querySelector('[data-count]'), c.value, c.fmt, { dur: 2000, delay: 900 }),
     // The figure hops off the spike to an ordinary day, then to the runner-up, then home.
@@ -940,7 +940,9 @@ export class Story {
       }
       if (moved) {
         // A quick flick straight down leaves the reel.
-        if (dy > 90 && Math.abs(dx) < 70 && dtm < 380 && !document.body.classList.contains('spatial')) this.cb.onClose();
+        // (Not when that drag was sliding the thing on stage itself, the year's calendar under a finger: shots.js PAN.)
+        const sliding = !!(this.stage && this.stage.shot && this.stage.shot.dragging && this.stage.shot.dragging(this.stage));
+        if (dy > 90 && Math.abs(dx) < 70 && dtm < 380 && !sliding && !document.body.classList.contains('spatial')) this.cb.onClose();
         else if (this.stage && this.stage.shot && (this.stage.shot.drag || this.stage.shot.down)) this.touched(2.6);   // they were turning something
         return;
       }

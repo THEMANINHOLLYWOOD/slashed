@@ -241,7 +241,7 @@ Copy and rules live in `src/chapters.js`; the shot behind each is in `src/shots.
 | # | Chapter | On stage | Touch it, and the words change |
 | - | --- | --- | --- |
 | 1 | Volume | A ribbon of cards crossing the light | Each card is a month: touch one and the figure becomes that month's volume |
-| 2 | Biggest day | A calendar of 365 bars; the figure lands on the tallest | Touch any day: the figure moves onto it and reads that day |
+| 2 | Biggest day | A calendar of 365 bars; the figure lands on the tallest | Touch any day: the figure moves onto it and reads that day. Drag to slide the view along the year, so every day comes within reach on a phone; rest a finger, then slide, to read days as it passes |
 | 3 | Cards | Every card issued dropped onto one twisting tower | Run a hand up it: the figure is that card's number and the month it was issued. Drag winds it, tap sends a twist |
 | 4 | Top vendors | Twelve cards, one per month; months the vendor was not paid stand back | **Pick a card:** the figure, line and ranked list become that month. Pick it again for the year |
 | 5 | Spend mix | One bar made of a cascade of cards, a run per category | Touch a run: its label becomes the headline, with its share and amount |
