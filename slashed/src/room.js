@@ -28,6 +28,7 @@
 //   await room.join(name, hello, prefixes) → true once the host has the hello (each prefix tried in turn)
 //   room.send(msg)               host: to every guest; guest: to the host (who passes it on)
 //   room.to(id, msg)             host: to one guest
+//   room.cut(id, ms)             host: close one guest's line (someone turned away: a full party)
 //   room.close()
 
 const LIB = 'https://cdn.jsdelivr.net/npm/peerjs@1.5.5/+esm';
@@ -314,6 +315,20 @@ export class Room {
   to(id, msg) {
     const c = this.conns.get(id);
     if (c && c.open) c.send(msg);
+  }
+
+  /**
+   * Host: close one guest's line (after `ms`, so a last message sent to them, such as `full`, gets there first).
+   * Their leaving is not reported: they were never let in.
+   */
+  cut(id, ms = 0) {
+    const c = this.conns.get(id);
+    if (!c) return;
+    setTimeout(() => {
+      if (this.conns.get(id) !== c) return;
+      this.conns.delete(id);
+      try { c.close(); } catch (_) { /* gone already */ }
+    }, ms);
   }
 
   /** Host: to some guests (ids), the same message. */

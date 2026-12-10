@@ -448,9 +448,11 @@ Join (you go into their party; if they have none, their page opens one) and
 Bring (your party opens and their page joins it). Neither asks the other
 person first: it is there so that a party of real people is one tap away while
 parties are being tested. The party table's lobby shows the same people in a
-row. It is one PeerJS room that every page joins (`src/presence.js`; no server
-of the brand's own), and a page gives its name and the place it is in, nothing
-else. It is off while someone's own data is on screen. Delete the
+row. It is PeerJS rooms that the pages join, twenty-five people to a room: one
+visitor's page holds each, and whoever finds one full goes on to the next, so
+with a hundred people on there are four or five rooms and each person sees the
+others in theirs (`src/presence.js`; no server of the brand's own). A page
+gives its name and the place it is in, nothing else. It is off while someone's own data is on screen. Delete the
 `new Presence(...)` statement in `main.js` and it is gone. Nobody is made up
 any more: the stand-ins that used to invite you are deleted, and `crowd.js`
 only lends the bots their names and lines.
