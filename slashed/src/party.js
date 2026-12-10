@@ -309,8 +309,8 @@ export class Party {
           <p class="eyebrow">Slashed Party</p>
           <h2 class="party-h">Who’s in?</h2>
           <ol class="party-roster"></ol>
-          <p class="eyebrow pt-on"><i class="pt-live"></i>On Slash now <b class="pt-count"></b></p>
-          <div class="pt-people" role="list"></div>
+          <p class="eyebrow pt-on" hidden><i class="pt-live"></i>On Slashed now <b class="pt-count"></b></p>
+          <div class="pt-people" role="list" hidden></div>
           <div class="actions">
             <button class="link gold" data-act="start">Start</button>
             <button class="link" data-act="invite">Invite</button>
@@ -360,7 +360,7 @@ export class Party {
     const $ = (s) => root.querySelector(s);
     this.el = {
       step: $('.party-step'), form: $('.party-form'), input: $('.party-input'), hello: $('.party-name .party-note'),
-      roster: $('.party-roster'), note: $('.party-lobby .party-note'), people: $('.pt-people'), count: $('.pt-count'),
+      roster: $('.party-roster'), note: $('.party-lobby .party-note'), people: $('.pt-people'), count: $('.pt-count'), on: $('.pt-on'),
       strip: $('.pt-strip'), drain: $('.pt-drain'), sec: $('.pt-sec'), lock: $('.pt-lock'),
       q: $('.party-q'), tease: $('.pt-tease'), hint: $('.party-hint'), stake: $('.pt-stake'),
       labels: $('.party-labels'), next: $('.pt-next'), nextBar: $('.pt-next i'), nextWord: $('.pt-next span'),
@@ -370,7 +370,6 @@ export class Party {
     };
     this.fx = new Fx(root, { reduced: this.reduced });
     this.bind();
-    crowd.on('change', () => { if (this.active && this.phase === 'lobby') this.drawPeople(); });
   }
 
   bind() {
@@ -506,7 +505,7 @@ export class Party {
     const cb = this.cb, said = ((this.replay ? this.replay.chat : this.chat) || []).length;
     return {
       actions: [
-        ...(cb.onAsk ? [{ label: 'Ask about your year', fn: () => cb.onAsk() }] : []),
+        ...(cb.onAsk ? [{ label: 'Ask about your year', stay: true, fn: () => cb.onAsk() }] : []),
         ...(said ? [{ label: 'Read the chat', hint: String(said), fn: () => this.showLog(true) }] : []),
       ],
       links: [
@@ -1116,11 +1115,16 @@ export class Party {
     this.setStage();
   }
 
-  /** Who else is on Slash right now: a row to ask people in from. Rebuilt only when the faces change. */
+  /**
+   * Who else is on Slashed right now (presence.js): real people, each a tap away from this table. Nobody is made up:
+   * with nobody else on, the row and its heading are not there. Rebuilt only when the faces change.
+   */
   drawPeople() {
+    const P = this.T && this.T.presence;
     const seated = new Set(this.players.map((p) => p.id));
-    const list = crowd.online().filter((p) => !seated.has(p.id)).slice(0, 12);
-    this.el.count.textContent = String(crowd.count);
+    const list = (P ? P.people : []).filter((p) => !seated.has(p.id)).slice(0, 12);
+    this.el.count.textContent = list.length ? String(list.length) : '';
+    this.el.on.hidden = this.el.people.hidden = !list.length;
     const sig = list.map((p) => p.id).join('|');
     const full = this.players.length >= 6;
     this.el.people.classList.toggle('full', full);
@@ -1142,45 +1146,24 @@ export class Party {
     }
     for (const el of this.el.people.children) {
       const p = list.find((x) => x.id === el.dataset.id);
-      if (!p || el.classList.contains('asked') || el.classList.contains('no')) continue;
-      el.querySelector('.pp-w').textContent = p.busy ? p.where : 'Ask in';
-      el.classList.toggle('busy', p.busy);
-      el.setAttribute('aria-label', `${p.name}. ${p.where}. Ask them into your party`);
+      if (!p || el.classList.contains('asked')) continue;
+      el.querySelector('.pp-w').textContent = 'Bring in';
+      el.setAttribute('aria-label', `${p.name}. Bring them to your table`);
     }
   }
+  /** The people on Slashed changed (main.js, from presence.js). */
+  peopleChanged() { if (this.active && this.phase === 'lobby') this.drawPeople(); }
 
-  /** Ask someone from the row into the party. They answer in a second or two. */
+  /** Bring someone from the row to this table: their page joins this party (together.js `bringPerson`). */
   ask(id, el) {
     if (!el || el.classList.contains('asked') || this.phase !== 'lobby') return;
     if (this.players.length >= 6) { this.el.note.textContent = 'The table is full: six is the most.'; return; }
-    const person = crowd.online().find((p) => p.id === id);
-    if (!person) return;
-    el.classList.remove('no'); el.classList.add('asked');
-    el.querySelector('.pp-w').textContent = 'Asked';
-    const token = this.token;
-    crowd.invite(id).then(({ ok, line: said }) => {
-      if (token !== this.token || !this.active) return;
-      if (!ok || this.players.length >= 6) {
-        el.classList.remove('asked'); el.classList.add('no');
-        el.querySelector('.pp-w').textContent = ok ? 'Table full' : 'Busy';
-        if (!ok && this.phase === 'lobby') this.el.note.textContent = `${person.name}: ${said}`;
-        setTimeout(() => { el.classList.remove('no'); this.peopleFor = ''; if (this.active && this.phase === 'lobby') this.drawPeople(); }, 3200);
-        return;
-      }
-      if (this.tgOn()) {                                       // in a party: one of the party's (it comes back through tgChange)
-        this.T.addBot(false, person.id);
-        this.later(1.2 + Math.random(), () => { const j = this.ix(person.id); if (j > 0) this.say(j, said); });
-        return;
-      }
-      const g = this.guestOf(person);
-      this.bench();
-      this.botList.push(g);
-      this.seat();
-      this.share();
-      this.cb.onLock && this.cb.onLock(0);
-      if (this.phase === 'lobby') { this.lobby(g.id); this.el.note.textContent = `${person.name} is in.`; }
-      this.later(0.5 + Math.random(), () => this.say(this.players.findIndex((p) => p.id === g.id), said));
-    });
+    if (!(this.T && typeof this.T.bringPerson === 'function')) return;
+    el.classList.add('asked');
+    el.querySelector('.pp-w').textContent = 'Bringing';
+    this.T.bringPerson(id);
+    // (Seated, they leave the row by themselves. If they never arrive, the row offers them again.)
+    setTimeout(() => { el.classList.remove('asked'); this.peopleFor = ''; if (this.active && this.phase === 'lobby') this.drawPeople(); }, 8000);
   }
 
   /**

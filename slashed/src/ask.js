@@ -16,7 +16,10 @@
 // device from the year itself (asklocal.js), pictures, ways on and all. With the model, what it wants drawn or done
 // arrives after its words as small framed notes in the same stream (see `FRAME`, and api/ask.py).
 //
-// Phones get a sheet from the bottom that rides up on the keyboard; wide screens get a panel down the right.
+// It opens inside the slash menu (menu.js `enter`): what the menu held fades out, the conversation and its box take
+// the panel, and Back brings the menu's rows back. Where there is no slash menu (the overview's own ask handing a
+// quiz over before there was one) it is a panel of its own: a sheet from the bottom on a phone, down the right on a
+// wide screen.
 // The conversation is kept on this device (localStorage, one per year, the last 40 messages) and comes back when
 // the panel opens again; "Clear" in its corner forgets it.
 //
@@ -120,7 +123,7 @@ function starters() {
 }
 
 /** What is kept as the answer when something was done and nothing said. */
-const ACTED = { online: 'Here is who is on Slash right now.', message: 'Sent.', invite: 'Asked them into a party.' };
+const ACTED = { online: 'Here is who is on Slashed right now.', message: 'Said.', invite: 'Bringing them into a party.' };
 
 /** What a note from the server may ask for, checked before anything is drawn or done with it. */
 function vet(f) {
@@ -213,16 +216,21 @@ export class Ask {
       <div class="ask-scrim" aria-hidden="true"></div>
       <section class="ask-panel" role="dialog" aria-modal="true" aria-label="Ask about your year">
         <header class="ask-head"><p class="eyebrow ask-k"></p><span class="ask-tools"><button class="ask-clear" type="button" hidden>Clear</button><button class="ask-x" aria-label="Close">${icon.close}</button></span></header>
-        <div class="ask-log" aria-live="polite"></div>
-        <form class="ask-form" autocomplete="off">
-          <input class="ask-in" name="q" type="text" maxlength="${MAX_QUESTION}" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Your question">
-          <button class="ask-send" type="submit" aria-label="Ask" disabled>${up}</button>
-        </form>
+        <div class="ask-body">
+          <div class="ask-log" aria-live="polite"></div>
+          <form class="ask-form" autocomplete="off">
+            <input class="ask-in" name="q" type="text" maxlength="${MAX_QUESTION}" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Your question">
+            <button class="ask-send" type="submit" aria-label="Ask" disabled>${up}</button>
+          </form>
+        </div>
       </section>`;
     el.style.display = 'none';
     styled.then(() => el.style.removeProperty('display'));
     host.appendChild(el);
     this.panel = el.querySelector('.ask-panel');
+    this.bodyEl = el.querySelector('.ask-body');     // the conversation and its box: in this panel, or in the menu's
+    this.tools = el.querySelector('.ask-tools');
+    this.host = null;                                // the slash menu, while it is open inside it
     this.kicker = el.querySelector('.ask-k');
     this.log = el.querySelector('.ask-log');
     this.form = el.querySelector('.ask-form');
@@ -258,7 +266,7 @@ export class Ask {
 
     // While it is open the keys are its own: Esc closes it, and nothing reaches the view underneath (typing still types).
     window.addEventListener('keydown', (e) => {
-      if (!this.open) return;
+      if (!this.open || this.host) return;           // (inside the menu the keys are the menu's: Esc is Back)
       // A share sheet over it has the keys while it is up: its Esc closes the sheet, not this.
       if (document.querySelector('#sheet-root .sheet-backdrop')) return;
       if (e.key === 'Escape') { e.preventDefault(); this.hide(); }
@@ -271,6 +279,7 @@ export class Ask {
       const kb = () => {
         const h = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
         el.style.setProperty('--kb', `${h}px`);
+        this.bodyEl.style.setProperty('--kb', `${h}px`);
         if (this.follow) this.log.scrollTop = this.log.scrollHeight;
       };
       vv.addEventListener('resize', kb);
@@ -278,8 +287,11 @@ export class Ask {
     }
   }
 
-  /** Open on a year: `{ Y, pause }`, where pause(on) holds the view underneath while it is open. */
-  show({ Y, pause = null, acts = null } = {}) {
+  /**
+   * Open on a year: `{ Y, pause, acts, menu }`. With `menu` (the slash menu) it opens inside it; without, as a panel of
+   * its own, where pause(on) holds the view underneath while it is open (the menu does its own holding).
+   */
+  show({ Y, pause = null, acts = null, menu = null } = {}) {
     if (!Y || Y.own) return;                         // (someone's own year: Ask is off, main.js)
     this.acts = acts;
     if (this.year !== Y.year) {                      // another year: another conversation
@@ -293,24 +305,47 @@ export class Ask {
     }
     this.kicker.textContent = `Ask · ${Y.year}`;
     this.input.placeholder = `Ask about ${Y.year}`;
-    this.pause = pause;
+    if (this.open && this.host === menu) return;
+    if (this.open) this.hide();
+    // Into the menu's panel (the Clear word with it, beside Back), or back in its own.
+    const inside = !!menu && menu.enter({
+      el: this.bodyEl, tools: this.clearBtn, kicker: `Ask · ${Y.year}`, label: 'Ask about your year', wide: true, fill: true,
+      onLeave: () => this.left(),
+    });
+    this.host = inside ? menu : null;
+    if (!inside) {
+      if (this.bodyEl.parentNode !== this.panel) this.panel.appendChild(this.bodyEl);
+      if (this.clearBtn.parentNode !== this.tools) this.tools.insertBefore(this.clearBtn, this.tools.firstChild);
+      this.el.classList.add('on');
+      this.el.setAttribute('aria-hidden', 'false');
+      this.pause = pause;
+      pause && pause(true);
+    }
     this.open = true;
-    this.el.classList.add('on');
-    this.el.setAttribute('aria-hidden', 'false');
-    pause && pause(true);
+    this.bodyEl.classList.add('on');
     // A keyboard comes up by itself only where it doesn't cover the screen.
-    if (matchMedia('(pointer: fine)').matches) setTimeout(() => this.open && this.input.focus({ preventScroll: true }), 120);
+    if (matchMedia('(pointer: fine)').matches) setTimeout(() => this.open && this.input.focus({ preventScroll: true }), inside ? 320 : 120);
     this.log.scrollTop = this.msgs.length ? this.log.scrollHeight : 0;
   }
 
   hide() {
     if (!this.open) return;
+    if (this.host) { this.host.hide(); return; }     // (the menu goes, and tells this it has been left)
     this.open = false;
+    this.bodyEl.classList.remove('on');
     this.el.classList.remove('on');
     this.el.setAttribute('aria-hidden', 'true');
     this.input.blur();
     this.pause && this.pause(false);
     this.pause = null;
+  }
+
+  /** The menu went back to its own rows, or closed: the conversation is kept, and is here when it is opened again. */
+  left() {
+    this.open = false;
+    this.host = null;
+    this.input.blur();
+    setTimeout(() => { if (!this.open) this.bodyEl.classList.remove('on'); }, 400);
   }
 
   /** What has been asked on this device, or (nothing yet) one line and three ways in. */
@@ -408,19 +443,6 @@ export class Ask {
     return p;
   }
 
-  /** Everyone else on Slash (crowd.js), if that part of the app is there. */
-  async crowd() {
-    if (this.people === undefined) {
-      try { this.people = (await import('./crowd.js')).crowd; } catch (_) { this.people = null; }
-      // What they say back is written into the conversation, under whichever answer is newest.
-      if (this.people && this.people.on) this.people.on('message', (m) => {
-        const t = this.log.querySelector('.ask-turn:last-child');
-        if (t && m && m.from && m.text) this.did(t, `${m.from.name || m.from}: ${m.text}`, 'said');
-      });
-    }
-    return this.people;
-  }
-
   /** Do something in the app: the panel says what, and for a move elsewhere gets out of the way first. */
   async run(act, turn) {
     const A = this.acts || {};
@@ -430,39 +452,27 @@ export class Ask {
     else if ((d === 'party' || d === 'story' || d === 'share' || d === 'spatial' || d === 'overview') && A[d]) leave(() => A[d]());
     else if (d === 'angle' && A.angle) A.angle(act.angle);
     else if (d === 'online' || d === 'message' || d === 'invite') {
-      const C = await this.crowd();
-      if (!C) { this.did(turn, 'There is nobody to reach from here yet.'); return; }
+      // The people are the ones on Slashed now (presence.js, through main.js): nobody is made up, nobody answers by
+      // script. Someone is brought into a party; words reach them there.
+      const list = A.people ? A.people() : [];
+      const back = { kind: 'Back', label: 'Back to my year', ask: ways(this.Y)[0].ask };
+      const start = { kind: 'Go', label: 'Start a party', ask: 'Start a party' };
       if (d === 'online') {
-        const on = C.online().slice(0, 5);
-        this.did(turn, on.length ? `On Slash now: ${on.map((p) => p.name).join(', ')}.` : 'Nobody you know is on Slash right now.');
-        if (on.length) this.repath(turn, [
-          { kind: 'Say', label: `Message ${on[0].name}`, ask: `Message ${on[0].name}: how did your year come out?` },
-          { kind: 'Play', label: `Invite ${on[on.length > 1 ? 1 : 0].name} to a party`, ask: `Invite ${on[on.length > 1 ? 1 : 0].name}` },
-          { kind: 'Go', label: 'Start a party', ask: 'Start a party' },
-        ]);
+        this.did(turn, list.length ? `On Slashed now: ${list.slice(0, 5).map((p) => p.name).join(', ')}.` : 'Nobody else is on Slashed right now.');
+        this.repath(turn, list.length ? [{ kind: 'Play', label: `Bring ${list[0].name} into a party`, ask: `Invite ${list[0].name}` }, start, back] : [start, back]);
         return;
       }
-      const p = C.find(act.to);
-      if (!p) { this.did(turn, `I can’t find “${act.to}” on Slash right now. Ask who’s online.`); return; }
-      const back = { kind: 'Back', label: 'Back to my year', ask: ways(this.Y)[0].ask };
+      const want = String(act.to || '').trim().toLowerCase();
+      const p = list.find((x) => String(x.name).toLowerCase() === want) || list.find((x) => want && String(x.name).toLowerCase().startsWith(want));
+      if (!p) { this.did(turn, `“${act.to}” is not on Slashed right now. Ask who’s on.`); return; }
       if (d === 'message') {
-        C.message(p.id, act.text);
-        this.did(turn, `Sent to ${p.name}: “${act.text}”`, 'sent');
-        const next = /biggest month/i.test(act.text) ? ['Ask how their year went', 'how did your year come out?'] : ['Compare biggest months', 'what was your biggest month?'];
-        this.repath(turn, [
-          { kind: 'Say', label: next[0], ask: `Message ${p.name}: ${next[1]}` },
-          { kind: 'Play', label: `Invite ${p.name} to a party`, ask: `Invite ${p.name}` },
-          back,
-        ]);
-      } else {
-        this.did(turn, `Asking ${p.name} into a party…`, 'sent');
-        const r = await C.invite(p.id);
-        this.did(turn, r && r.line ? `${p.name}: ${r.line}` : r && r.ok ? `${p.name} is in.` : `${p.name} can’t right now.`, 'said');
-        this.repath(turn, [
-          r && r.ok && A.party ? { kind: 'Go', label: 'Open the party', ask: 'Start a party' } : { kind: 'Play', label: 'See who else is on', ask: 'Who is online?' },
-          { kind: 'Say', label: `Message ${p.name}`, ask: `Message ${p.name}: how did your year come out?` },
-          back,
-        ]);
+        const said = !!(A.say && A.say(p.id, act.text));
+        this.did(turn, said ? `Said in the party: “${act.text}”` : `Words reach people in a party. Bring ${p.name} in, then say it there.`, said ? 'sent' : '');
+        this.repath(turn, said ? [start, back] : [{ kind: 'Play', label: `Bring ${p.name} into a party`, ask: `Invite ${p.name}` }, back]);
+      } else if (A.bring) {
+        A.bring(p.id);
+        this.did(turn, `Bringing ${p.name} into your party…`, 'sent');
+        this.repath(turn, [{ kind: 'Go', label: 'Open the party', ask: 'Start a party' }, back]);
       }
     }
   }

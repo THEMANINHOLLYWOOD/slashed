@@ -47,7 +47,7 @@ const HINT_DRIVE = FINE ? 'Hold ↑ to drive · Let go to stop' : 'Hold to drive
 const DACC = 0.075, DMAX = 0.3, CRUISE = 0.12, DRAG = 0.012, DRIVE_IDLE = 10;
 // Where the link sent with a shared stop goes: the page of the reel's chapter on the same subject (share.js, `shareLink`).
 const LINKS = { depart: 'issued', volume: 'volume', spike: 'spike', vendors: 'mix', map: 'map', agents: 'agents', clock: 'clock', terminus: 'returned' };
-// A phone: a tap on the picture is a hand on the set, never a turn of the page (that is the cardboard tab's, `.jy-flip`,
+// A phone: a tap on the picture is a hand on the set, never a turn of the page (that is the glass tab's, `.jy-flip`,
 // or a flick), so reaching for something on the set can never send the train on by mistake.
 const COARSE = !FINE;
 // What each page is for, once you are out of the train: the one thing on it made to be played with, and what the
@@ -1282,7 +1282,7 @@ export class Journey {
         ...(this.done ? [{ label: 'Ride again', gold: true, fn: () => this.go(0) }] : []),
         ...(piece ? [{ label: 'Share this stop', gold: !canOut && !this.out, fn: () => cb.onShare(this.shareOf()) }] : []),
         ...(cb.onShare ? [{ label: 'Share your year', gold: !this.done && !piece && !canOut && !this.out, fn: () => cb.onShare() }] : []),
-        ...(cb.onAsk ? [{ label: 'Ask about your year', fn: () => cb.onAsk() }] : []),
+        ...(cb.onAsk ? [{ label: 'Ask about your year', stay: true, fn: () => cb.onAsk() }] : []),
       ],
       list: { kicker: 'Stops', items: this.line.map((s, i) => ({ n: String(i + 1).padStart(2, '0'), label: s.kicker, value: s.fmt ? s.fmt(s.value) : '', on: i === this.at, fn: () => this.go(i) })) },
       links: [

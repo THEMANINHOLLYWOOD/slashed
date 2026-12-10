@@ -804,3 +804,6 @@ html.sideways #app, html.sideways #stage, html.sideways #sheet-root, html.sidewa
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
 }
+
+/* A row being dragged sideways with a mouse (src/dragscroll.js): the hand stays closed, and nothing is selected. */
+html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }

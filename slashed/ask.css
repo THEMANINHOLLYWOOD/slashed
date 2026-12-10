@@ -31,9 +31,16 @@
   .ask-panel { left: auto; right: 12px; top: calc(var(--sat) + 12px); bottom: 12px; width: min(440px, 38vw); height: auto; transform: translate3d(32px, 0, 0); }
 }
 
+/* The conversation and its box: in this panel, or lifted into the slash menu's (menu.js enter), where it rides the
+   phone's keyboard by its own padding. */
+.ask-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.mn-sub .ask-body { padding-bottom: var(--kb, 0px); transition: padding-bottom .25s var(--ease); }
+.mn-sub .ask-log { padding-top: 6px; }
+@media (max-width: 640px) { .mn-sub .ask-log { padding-left: 28px; padding-right: 28px; } .mn-sub .ask-form { margin: 0 14px 6px; } }
+
 .ask-head { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 0 24px; }
 .ask-tools { display: flex; align-items: center; gap: 10px; margin-top: 0 !important; }   /* (not the gap that follows an eyebrow elsewhere) */
-.ask-clear { padding: 8px 4px; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); transition: color .2s; }
+.ask-clear { min-height: 40px; padding: 8px 4px; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); transition: color .2s; }
 .ask-clear[hidden] { display: none; }
 @media (hover: hover) { .ask-clear:hover { color: var(--ink); } }
 .ask-x { width: 40px; height: 40px; display: grid; place-items: center; color: var(--ink-2); }
@@ -56,9 +63,9 @@
 .ask-sugs { margin: 0; padding: 0; list-style: none; }
 @media (max-height: 720px) and (max-width: 819px) { .ask-sugs { display: none; } }   /* a short phone: the three ways in are enough */
 .ask-sugs button { display: block; width: 100%; padding: 11px 0; text-align: left; border-top: .5px solid var(--hair); font: 400 15.5px/1.2 var(--sans); color: var(--ink-2); transition: color .2s, opacity .2s; }
-.ask.on .ask-hello h2, .ask.on .ask-hello p, .ask.on .ask-sugs li { animation: ask-in .6s var(--ease) both; }
-.ask.on .ask-hello p { animation-delay: .06s; }
-.ask.on .ask-sugs li { animation-delay: calc(.12s + var(--i) * 45ms); }
+.ask-body.on .ask-hello h2, .ask-body.on .ask-hello p, .ask-body.on .ask-sugs li { animation: ask-in .6s var(--ease) both; }
+.ask-body.on .ask-hello p { animation-delay: .06s; }
+.ask-body.on .ask-sugs li { animation-delay: calc(.12s + var(--i) * 45ms); }
 
 /* A question in the display face; its answer under it, plainly. */
 .ask-turn { animation: ask-in .5s var(--ease) both; scroll-margin-top: 12px; }   /* (brought to the top, it clears the fade) */
@@ -124,7 +131,7 @@
 .ask-path { padding: 10px 14px 10px 16px; animation: ask-in .55s var(--ease) both; animation-delay: calc(.25s + var(--i) * 70ms); }
 .ask-turn.kept .ask-path { animation: none; }
 .ask-paths.used { display: none; }
-.ask.on .ask-way { animation: ask-in .6s var(--ease) both; animation-delay: calc(.12s + var(--i) * 60ms); }
+.ask-body.on .ask-way { animation: ask-in .6s var(--ease) both; animation-delay: calc(.12s + var(--i) * 60ms); }
 @media (hover: hover) {
   .ask-way:hover, .ask-path:hover { background: rgba(242, 246, 255, .085); box-shadow: inset 0 0 0 .5px rgba(var(--sheen), .5), 0 10px 26px -16px rgba(var(--sheen), .5); transform: translateY(-1px); }
   .ask-path:hover i { transform: translateX(4px); opacity: 1; }
@@ -251,8 +258,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ask-panel, .ask.on .ask-panel { transition: opacity .2s, visibility 0s; transform: none; filter: none; }
-  .ask.on .ask-hello h2, .ask.on .ask-hello p, .ask.on .ask-sugs li, .ask-turn { animation: none; }
-  .ask.on .ask-way, .ask-path, .ask-did, .vz.fresh .vz-bar, .vz.fresh .vz-rb i, .vz.fresh .vz-row, .vz.fresh .vz-track, .vz.fresh .vz-key, .vz.fresh .vz-pb i, .vz.fresh .vz-pair, .vz-big, .vz-spark polyline { animation: none; }
+  .ask-body.on .ask-hello h2, .ask-body.on .ask-hello p, .ask-body.on .ask-sugs li, .ask-turn { animation: none; }
+  .ask-body.on .ask-way, .ask-path, .ask-did, .vz.fresh .vz-bar, .vz.fresh .vz-rb i, .vz.fresh .vz-row, .vz.fresh .vz-track, .vz.fresh .vz-key, .vz.fresh .vz-pb i, .vz.fresh .vz-pair, .vz-big, .vz-spark polyline { animation: none; }
   .ask-dots i { animation-duration: 2.4s; }
   .vz-share { animation: none; }
 }

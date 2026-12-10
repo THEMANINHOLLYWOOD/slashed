@@ -41,7 +41,7 @@
   opacity: 0; pointer-events: none; transition: opacity .7s var(--ease);
 }
 #journey.done .jy-again { opacity: 1; pointer-events: auto; }
-/* At a stop the foot has its cut-out buttons (below, `.jy-bar`) and the right edge its page tab (`.jy-flip`); the rest
+/* At a stop the foot has its glass buttons (below, `.jy-bar`) and the right edge its page tab (`.jy-flip`); the rest
    (the party, sharing, making a stop of your own) is the menu's (journey.js `menuModel`). */
 
 /* Someone has taken hold of the picture to look round: the words step back until they let go. */
@@ -182,48 +182,36 @@
 .jy-ticks .tick.own.now i { height: 17px; }
 @media (max-width: 359px) { .jy-ticks:has(.tick.own) .tick { width: 14px; } .jy-ticks:has(.tick.own) .tick.own { width: 9px; } }
 
-/* ------------------------------------------------------------------ the foot of a stop: cardboard cut-outs
+/* ------------------------------------------------------------------ the foot of a stop: glass
    (journey.js, `foot`). Aboard at a stop: "Get out". Out of the train: the page's activity and "Get back on". They
-   are die-cut card, the same stock the stops are folded from: a corrugated edge, a soft emboss, a gold rule. They
-   rise into place one after another and spring when pressed. */
+   are the same liquid glass as the slash and the overview's dock (glass.js dresses them: `.lg.lg-pill`): silver, the
+   page behind showing through, with the activity's words in gold, because it is the one thing to do here. They rise
+   into place one after another and swell when pressed. (They were cardboard cut-outs, in the stock the stops are
+   folded from: a colour of their own that nothing else in the app had.) */
 .jy-bar {
   position: absolute; z-index: 4; left: var(--pad); right: var(--pad); bottom: calc(var(--sab) + 46px);
   display: flex; justify-content: center; align-items: flex-end; gap: 10px; pointer-events: none;
 }
 @media (max-height: 700px) { .jy-bar { bottom: calc(var(--sab) + 38px); } }
 .jy-b {
-  --card: #e9e4d8; --card-lo: #c9c1ae;
-  position: relative; display: none; align-items: center; gap: 8px; height: 46px; padding: 0 18px 0 14px; border: 0; border-radius: 6px 14px 6px 14px;
-  font: 600 15px/1 var(--sans); letter-spacing: -.012em; color: #2a2418; white-space: nowrap; cursor: pointer;
-  background:
-    linear-gradient(180deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 45%),
-    repeating-linear-gradient(90deg, rgba(120, 100, 60, .07) 0 2px, rgba(255, 255, 255, 0) 2px 5px),
-    linear-gradient(180deg, var(--card), var(--card-lo));
-  box-shadow: inset 0 -3px 0 rgba(110, 90, 50, .28), inset 0 1px 0 rgba(255, 255, 255, .8), 0 1px 0 rgba(0, 0, 0, .4), 0 14px 26px -10px rgba(0, 0, 0, .8);
-  text-shadow: 0 1px 0 rgba(255, 255, 255, .5);
-  pointer-events: auto; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
-  opacity: 0; transform: translate3d(0, 18px, 0) rotate(-2deg) scale(.92);
-  transition: transform .55s var(--spring), opacity .35s var(--ease), filter .3s var(--ease);
+  display: none; align-items: center; gap: 8px; border: 0;
+  font: 500 15px/1 var(--sans); letter-spacing: -.012em; color: var(--ink); white-space: nowrap; cursor: pointer;
+  pointer-events: auto; touch-action: manipulation; opacity: 0;
 }
-/* The corrugated edge along its foot, as if it had been cut out of a box. */
-.jy-b::after {
-  content: ""; position: absolute; left: 8px; right: 8px; bottom: -4px; height: 5px; border-radius: 0 0 3px 3px; pointer-events: none;
-  background: radial-gradient(circle at 3px 0, var(--card-lo) 2.2px, rgba(0, 0, 0, 0) 2.6px) 0 0 / 6px 5px repeat-x;
-  opacity: .9;
-}
-.jy-b:active { transform: translate3d(0, 2px, 0) scale(.95) !important; filter: brightness(.94); transition-duration: .12s; }
-.jy-b-play { --card: #f6dca6; --card-lo: #d9a85a; color: #3a2508; }
+#journey .jy-b { height: 46px; padding: 0 20px 0 16px; transition: transform .7s var(--spring), opacity .4s var(--ease), box-shadow .35s var(--ease), background .35s var(--ease); }
+#journey .jy-b-play { color: var(--gold); }
 .jy-ico { position: relative; width: 18px; height: 18px; flex: 0 0 18px; display: block; }
 .jy-ico-walk { background: radial-gradient(circle at 50% 18%, currentColor 2.6px, rgba(0, 0, 0, 0) 3px), linear-gradient(currentColor, currentColor) 50% 42% / 2.6px 7px no-repeat, linear-gradient(32deg, rgba(0,0,0,0) 44%, currentColor 44% 58%, rgba(0,0,0,0) 58%) 35% 100% / 7px 8px no-repeat, linear-gradient(-32deg, rgba(0,0,0,0) 44%, currentColor 44% 58%, rgba(0,0,0,0) 58%) 65% 100% / 7px 8px no-repeat; }
 .jy-ico-play { clip-path: polygon(22% 10%, 92% 50%, 22% 90%); background: currentColor; transform: scale(.82); }
 .jy-ico-train { background: linear-gradient(currentColor, currentColor) 50% 30% / 14px 9px no-repeat, radial-gradient(circle, currentColor 2.3px, rgba(0,0,0,0) 2.7px) 4px 13px / 5px 5px no-repeat, radial-gradient(circle, currentColor 2.3px, rgba(0,0,0,0) 2.7px) 10px 13px / 5px 5px no-repeat; border-radius: 2px; }
-#journey.barin .jy-b-out, #journey.barout.hasplay .jy-b-play, #journey.barout .jy-b-in { display: inline-flex; animation: jy-b-in .6s var(--spring) both; }
+#journey.barin .jy-b-out, #journey.barout.hasplay .jy-b-play, #journey.barout .jy-b-in { display: inline-flex; animation: jy-b-in .7s var(--ease) backwards; }
 #journey.barout .jy-b-in { animation-delay: .08s; }
-#journey.barin .jy-b, #journey.barout .jy-b { opacity: 1; transform: none; }
-@keyframes jy-b-in { from { opacity: 0; transform: translate3d(0, 22px, 0) rotate(-3deg) scale(.9); } }
-/* The activity calls a little, now and then, until it has been played with. */
-#journey.barout.hasplay .jy-b-play { animation: jy-b-in .6s var(--spring) both, jy-b-call 3.4s var(--ease-io) 2.2s infinite; }
-@keyframes jy-b-call { 0%, 82%, 100% { transform: none; } 88% { transform: translate3d(0, -4px, 0) rotate(-1.5deg); } 94% { transform: translate3d(0, 0, 0) rotate(1deg); } }
+#journey.barin .jy-b, #journey.barout .jy-b { opacity: 1; }
+@keyframes jy-b-in { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.96); } }
+/* The activity calls a little, now and then, until it has been played with: its glyph, not the glass (which keeps
+   its own swell for the hand). */
+#journey.barout.hasplay .jy-b-play .jy-ico { animation: jy-b-call 3.4s var(--ease-io) 2.2s infinite; }
+@keyframes jy-b-call { 0%, 80%, 100% { transform: scale(.82); } 88% { transform: scale(1.08); } 94% { transform: scale(.78); } }
 /* While the buttons are up the hint and "Ride again" stand above them, and a looking hand dims them. */
 #journey.barin .jy-hint, #journey.barout .jy-hint { bottom: calc(var(--sab) + 104px); }
 #journey.looking .jy-b { opacity: .35; }
@@ -233,44 +221,36 @@
 .jy-spot.act b { transform: scale(2.1); background: #fff2d2; box-shadow: 0 0 16px 5px rgba(var(--glow), .75); }
 .jy-spot.act b::after { border-width: 2px; animation-duration: 1.6s; }
 .jy-spot.act::after {
-  content: attr(data-v); position: absolute; left: 0; bottom: 14px; transform: translateX(-50%); padding: 5px 9px; border-radius: 4px 9px 4px 9px;
-  font: 600 11.5px/1 var(--sans); letter-spacing: 0; white-space: nowrap; color: #3a2508; text-shadow: none;
-  background: linear-gradient(180deg, #f9e6bd, #ddb069); box-shadow: 0 6px 14px -6px rgba(0, 0, 0, .8);
+  content: attr(data-v); position: absolute; left: 0; bottom: 14px; transform: translateX(-50%); padding: 6px 11px; border-radius: 999px;
+  font: 500 11.5px/1 var(--sans); letter-spacing: 0; white-space: nowrap; color: var(--gold); text-shadow: none;
+  /* a small piece of the same glass, darker, so its words read over the lit set */
+  background: linear-gradient(180deg, rgba(242, 246, 255, .09), rgba(242, 246, 255, .02)), rgba(11, 12, 14, .55);
+  -webkit-backdrop-filter: blur(8px) saturate(1.6); backdrop-filter: blur(8px) saturate(1.6);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .24), 0 8px 18px -8px rgba(0, 0, 0, .8);
   animation: jy-tag .5s var(--spring) both;
 }
 @keyframes jy-tag { from { opacity: 0; transform: translate(-50%, 6px) scale(.85); } }
 
 /* ------------------------------------------------------------------ the page tab (journey.js, `flip`)
-   A cardboard tab standing in from the right edge, the way a page sticks out of a pop-up book, with a hole punched
-   through it for a thumb. A press turns the page; after a stop's last page it goes on to the next stop. Every so
-   often its corner lifts, so it reads as something that turns. */
+   A tall capsule of the same glass by the right edge: an arrow, "Flip", and which page of how many. A press turns the
+   page; after a stop's last page it goes on to the next stop. Every so often its arrow leans on, so it reads as
+   something that turns. (glass.js dresses it: `.lg.lg-tall`.) */
 .jy-flip {
-  --card: #e9e4d8; --card-lo: #c4bba6;
-  position: absolute; z-index: 4; right: 0; bottom: calc(var(--sab) + 118px); width: 74px; height: 92px; padding: 0 0 12px 14px; border: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; cursor: pointer;
-  border-radius: 16px 0 0 16px; color: #2a2418; text-shadow: 0 1px 0 rgba(255, 255, 255, .5);
-  background:
-    linear-gradient(90deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 40%),
-    repeating-linear-gradient(0deg, rgba(120, 100, 60, .07) 0 2px, rgba(255, 255, 255, 0) 2px 5px),
-    linear-gradient(90deg, var(--card), var(--card-lo));
-  box-shadow: inset 3px 0 0 rgba(255, 255, 255, .7), inset 0 -3px 0 rgba(110, 90, 50, .25), -10px 12px 26px -12px rgba(0, 0, 0, .85);
-  /* the thumb hole, punched right through */
-  -webkit-mask: radial-gradient(circle at 54% 30%, rgba(0, 0, 0, 0) 13px, #000 13.5px); mask: radial-gradient(circle at 54% 30%, rgba(0, 0, 0, 0) 13px, #000 13.5px);
-  pointer-events: none; opacity: 0; transform: translate3d(80px, 0, 0); transform-origin: 100% 50%;
-  transition: transform .6s var(--spring), opacity .35s var(--ease);
-  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  position: absolute; z-index: 4; right: max(12px, calc(var(--pad) - 8px)); bottom: calc(var(--sab) + 118px); width: 58px; height: 90px; padding: 2px 0 0; border: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer; color: var(--ink);
+  pointer-events: none; opacity: 0; touch-action: manipulation;
 }
-/* the hole's rim: a gold ring of torn fibre, so the eye finds it */
-.jy-flip-hole { position: absolute; left: 54%; top: 30%; width: 31px; height: 31px; margin: -15.5px 0 0 -15.5px; border-radius: 50%; box-shadow: 0 0 0 2px rgba(var(--glow), .9), 0 0 14px 2px rgba(var(--glow), .45); pointer-events: none; animation: jy-hole 2.4s var(--ease-io) infinite; }
-@keyframes jy-hole { 0%, 100% { box-shadow: 0 0 0 2px rgba(var(--glow), .9), 0 0 10px 1px rgba(var(--glow), .35); } 50% { box-shadow: 0 0 0 2px rgba(var(--glow), 1), 0 0 18px 5px rgba(var(--glow), .6); } }
-.jy-flip-w { font: 700 13px/1 var(--sans); letter-spacing: -.01em; }
-.jy-flip-n { font: 500 11px/1 var(--sans); opacity: .62; }
-#journey.canflip .jy-flip { pointer-events: auto; opacity: 1; transform: none; animation: jy-peel 4.2s var(--ease-io) 1.4s infinite; }
-@keyframes jy-peel { 0%, 78%, 100% { transform: none; } 84% { transform: perspective(300px) rotateY(-28deg) translate3d(-6px, 0, 0); } 90% { transform: perspective(300px) rotateY(6deg); } }
-#journey.canflip .jy-flip:active { animation: none; transform: perspective(300px) rotateY(-38deg) translate3d(-10px, 0, 0); transition-duration: .15s; }
-/* A page has turned: the tab flips over with it. */
-#journey.canflip .jy-flip.flipped { animation: jy-flipped .7s var(--spring), jy-peel 4.2s var(--ease-io) 3s infinite; }
-@keyframes jy-flipped { 0% { transform: perspective(300px) rotateY(-90deg); } 100% { transform: none; } }
+#journey .jy-flip { transform: translate3d(22px, 0, 0) scale(var(--lg-s, 1)); transition: transform .7s var(--spring), opacity .4s var(--ease), box-shadow .35s var(--ease), background .35s var(--ease); }
+/* the arrow: two strokes, gold, so the eye finds it */
+.jy-flip-hole { width: 10px; height: 10px; margin: 0 4px 3px 0; border: solid var(--gold); border-width: 1.6px 1.6px 0 0; border-radius: 1px; transform: rotate(45deg); pointer-events: none; }
+.jy-flip-w { font: 500 13px/1 var(--sans); letter-spacing: -.01em; }
+.jy-flip-n { font: 500 11px/1 var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+#journey.canflip .jy-flip { pointer-events: auto; opacity: 1; transform: scale(var(--lg-s, 1)); }
+#journey.canflip .jy-flip .jy-flip-hole { animation: jy-peel 4.2s var(--ease-io) 1.4s infinite; }
+@keyframes jy-peel { 0%, 78%, 100% { transform: rotate(45deg); } 86% { transform: translate3d(5px, 0, 0) rotate(45deg); } 93% { transform: translate3d(-1px, 0, 0) rotate(45deg); } }
+/* A page has turned: the arrow goes through with it, and comes back in from the left. */
+#journey.canflip .jy-flip.flipped .jy-flip-hole { animation: jy-flipped .6s var(--ease), jy-peel 4.2s var(--ease-io) 3s infinite; }
+@keyframes jy-flipped { 0% { transform: rotate(45deg); opacity: 1; } 45% { transform: translate3d(12px, 0, 0) rotate(45deg); opacity: 0; } 46% { transform: translate3d(-12px, 0, 0) rotate(45deg); opacity: 0; } 100% { transform: rotate(45deg); opacity: 1; } }
 #journey.looking .jy-flip { opacity: .4; }
 
 /* The surface for a stop of one's own, opened from the menu: it can be put away again. */
@@ -289,7 +269,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .jy-b, .jy-flip, #journey.barin .jy-b, #journey.barout .jy-b, #journey.canflip .jy-flip, #journey.canflip .jy-flip.flipped, .jy-flip-hole, .jy-spot.act::after { animation: none !important; transition-duration: .2s; }
+  .jy-b, .jy-flip, #journey.barin .jy-b, #journey.barout .jy-b, #journey.barout.hasplay .jy-b-play .jy-ico, #journey.canflip .jy-flip, #journey.canflip .jy-flip .jy-flip-hole, .jy-spot.act::after { animation: none !important; transition-duration: .2s; }
   .jy-cap > * { transition-duration: .2s; transition-delay: 0s; filter: none; transform: none; }
   .jy-own, #journey.own .jy-own { transform: none; transition-duration: .2s; transition-delay: 0s; }
   .jo-body > * { animation: none; }

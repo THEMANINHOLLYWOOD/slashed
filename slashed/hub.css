@@ -68,6 +68,7 @@
 
 .months {
   display: flex; gap: 24px; overflow-x: auto; padding: 20px var(--pad) 4px; scrollbar-width: none;
+  overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; cursor: grab;   /* swiped by a finger, dragged by a mouse (dragscroll.js); a swipe past its end is not the browser's Back */
   -webkit-mask-image: linear-gradient(90deg, #000 86%, transparent); mask-image: linear-gradient(90deg, #000 86%, transparent);
 }
 .months::-webkit-scrollbar { display: none; }

@@ -1723,7 +1723,7 @@ export class Story {
       actions: [
         { label: c ? 'Share this' : 'Share your year', gold: true, fn: () => cb.onShare(this.type, this.shareOf()) },
         ...(books ? [{ label: 'Your stats', hint: books.pill, fn: () => this.dive.show() }] : []),
-        ...(cb.onAsk ? [{ label: 'Ask about your year', fn: () => cb.onAsk() }] : []),
+        ...(cb.onAsk ? [{ label: 'Ask about your year', stay: true, fn: () => cb.onAsk() }] : []),
       ],
       list: {
         kicker: `Slashed ${Y.year}`,

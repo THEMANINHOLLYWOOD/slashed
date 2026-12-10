@@ -52,6 +52,13 @@ body[data-view="party"] .slash-btn .mn-badge, body[data-view="party"] .mn-box { 
 /* While the plane is up the flight's layer is over the views; the slash stays above it. */
 .slash-menu.fly { z-index: 72; }
 
+/* On the overview too, now: the one control in the corner is the slash everywhere. It sits level with the page's own
+   back glyph, and takes the place of the share glyph that stood in this corner (Share is in the menu, and in the
+   dock at the foot of the page). */
+body[data-view="hub"] .slash-btn { top: calc(var(--sat) + 8px); }
+@media (max-width: 640px) { body[data-view="hub"] .slash-btn { right: var(--pad); } }   /* (its right edge is the year pill's, as the share glyph's was) */
+body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: none; }
+
 /* Behind the panel: the screen dims a little, and a tap there closes it (and never reaches the view). */
 .mn-scrim { position: absolute; inset: 0; background: rgba(4, 3, 2, 0); transition: background .4s var(--ease); }
 .slash-menu.open .mn-scrim { pointer-events: auto; background: rgba(4, 3, 2, .42); }
@@ -72,7 +79,7 @@ body[data-view="party"] .slash-btn .mn-badge, body[data-view="party"] .mn-box { 
   background: linear-gradient(150deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .08) 26%, rgba(255, 255, 255, 0) 50%, rgba(255, 255, 255, .05) 76%, rgba(255, 255, 255, .2));
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
 }
-.slash-menu.open .mn { transform: none; opacity: 1; filter: none; visibility: visible; pointer-events: auto; transition: transform .62s var(--spring), opacity .3s var(--ease), filter .4s var(--ease); }
+.slash-menu.open .mn { transform: none; opacity: 1; filter: none; visibility: visible; pointer-events: auto; transition: transform .62s var(--spring), opacity .3s var(--ease), filter .4s var(--ease), height .62s var(--ease), width .62s var(--ease); }
 .mn-in {
   position: relative;   /* (what is in it is measured from it: menu.js keep) */
   flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 16px 22px 14px;
@@ -249,10 +256,42 @@ body[data-view="party"] .slash-btn .mn-badge, body[data-view="party"] .mn-box { 
 .slash-menu.open .mn-pty:not(.still) { animation: mn-in .6s var(--ease) .05s both; }
 .slash-menu.closing .mn-pty { animation: mn-out .26s var(--ease) both; }
 
-/* The other ways through the year, in a row, and (last) the way out. A cursor draws a line under one from the
+/* Who else is on Slashed now (presence.js), in every menu: a dot in their ink, the name, where they are under it,
+   and the two things to do: Join (in gold: into their party) and Bring (them into yours). Under them, a bot. */
+.mn-on { margin-top: 12px; }
+.mn-on-h { display: flex; align-items: baseline; margin: 18px 0 2px; }
+.mn-on .mn-pp { max-height: 64px; }
+.mn-on .mn-pp-b { grid-template-columns: 10px minmax(0, 1fr); grid-template-rows: auto auto; row-gap: 4px; align-content: center; min-height: 54px; }
+.mn-on .mn-pp-d { grid-row: 1 / span 2; }
+.mn-on .mn-pp-w { grid-column: 2; max-width: none; color: var(--ink-3); }
+.mn-pp-acts { flex: none; display: flex; margin-right: -9px; }
+.mn-pp-a { position: relative; min-width: 44px; min-height: 44px; padding: 0 9px; font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); transition: color .25s, transform .5s var(--spring); }
+.mn-pp-a:first-child { color: var(--gold-hi); }
+@media (hover: hover) { .mn-pp-a:hover { color: var(--ink); } }
+.mn-pp-a:active { transform: scale(.92); transition-duration: .1s; }
+.mn-on-none { margin: 4px 0 6px; font: 400 13.5px/1.4 var(--sans); color: var(--ink-3); }
+.mn-on-add { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; width: 100%; min-height: 44px; padding: 12px 0 10px; text-align: left; border-top: .5px solid var(--hair); font: 500 15.5px/1.2 var(--sans); color: var(--ink); transition: color .25s, transform .5s var(--spring); }
+.mn-on-add small { flex: none; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
+@media (hover: hover) { .mn-on-add:hover { color: var(--gold-hi); } }
+.mn-on-add:active { transform: scale(.98); transition-duration: .1s; }
+.slash-menu.open .mn-on { animation: mn-in .6s var(--ease) .2s both; }
+.slash-menu.closing .mn-on { animation: mn-out .26s var(--ease) both; }
+
+/* The foot, the same in every menu: where you can go (five places, the one you are in lit; in a party each says how
+   many are there), and under it the way out of whatever you are in. A cursor draws a line under a way out from the
    left (it leaves to the right); pressed, the word is squeezed. */
 .mn-foot { flex: none; display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 0 22px; padding: 10px 0 14px; border-top: .5px solid var(--hair); }
 .mn-foot[hidden] { display: none; }
+.mn-foot.placed { display: block; padding-top: 12px; }
+.mn-pl-k { margin: 0 0 4px; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
+.mn-go.mn-pl { grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); gap: 0; }
+.mn-pl .mn-go-b { min-height: 56px; }
+.mn-pl .mn-go-b.on { cursor: default; }
+.mn-exits { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 4px; }
+.mn-exits .mn-link { font-size: 15px; color: var(--ink-2); }
+.mn-exits .mn-link.out { display: inline-flex; align-items: center; gap: 8px; }
+.mn-exits .mn-link.out::before { content: ""; width: 9px; height: 9px; flex: none; border-left: 1.4px solid currentColor; border-bottom: 1.4px solid currentColor; transform: translateX(2px) rotate(45deg); opacity: .7; }
+.mn-exits .mn-link.out::after { left: 17px; }
 .mn-link { position: relative; padding: 6px 0; font: 500 16.5px/1.2 var(--sans); color: var(--ink-2); transition: color .25s, transform .5s var(--spring); }
 .mn-link:last-child { color: var(--ink-3); }
 .mn-link::after { content: ""; position: absolute; left: 0; right: 0; bottom: 3px; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: right; transition: transform .5s var(--ease); }
@@ -334,6 +373,81 @@ body[data-view="party"] .slash-btn .mn-badge, body[data-view="party"] .mn-box { 
   @keyframes mn-rise { from { opacity: 0; transform: translate3d(0, 26px, 0); filter: blur(12px); } }
 }
 
+/* ------------------------------------------------------------- a page inside the panel (menu.js enter) */
+/* Ask about your year, a bot's page. What the menu held fades out where it stands (up a little, out of focus) and
+   the page comes up in its place a beat later; the panel glides to the size the page needs. Back, and it is undone. */
+.mn-you, .mn-box, .mn-in, .mn-foot { transition: opacity .34s var(--ease), transform .5s var(--ease), filter .34s var(--ease); }
+.slash-menu.sub .mn-you, .slash-menu.sub .mn-box, .slash-menu.sub .mn-in, .slash-menu.sub .mn-foot {
+  opacity: 0; transform: translate3d(0, -10px, 0); filter: blur(7px); pointer-events: none; visibility: hidden; animation: none;
+  transition: opacity .3s var(--ease), transform .42s var(--ease), filter .3s var(--ease), visibility 0s linear .32s;
+}
+.slash-menu.wide .mn { width: min(440px, calc(100vw - 24px)); }
+.mn-sub {
+  position: absolute; inset: 0; display: flex; flex-direction: column; pointer-events: none;
+  opacity: 0; transform: translate3d(0, 14px, 0); filter: blur(7px);
+  transition: opacity .28s var(--ease), transform .4s var(--ease), filter .28s var(--ease);
+}
+.mn-sub[hidden] { display: none; }
+.slash-menu.open.sub .mn-sub { opacity: 1; transform: none; filter: none; pointer-events: auto; transition: opacity .5s var(--ease) .18s, transform .65s var(--ease) .18s, filter .5s var(--ease) .18s; }
+.mn-sub-h { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 52px; padding: 6px 18px 0 12px; }
+.mn-back { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 10px; font: 500 13px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); transition: color .25s, transform .5s var(--spring); }
+.mn-back svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform .5s var(--spring); }
+@media (hover: hover) { .mn-back:hover { color: var(--ink); } .mn-back:hover svg { transform: translateX(-3px); } }
+.mn-back:active { transform: scale(.94); transition-duration: .1s; }
+.mn-sub-k { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-sub-h .mn-sub-t { margin-top: 0 !important; display: flex; align-items: center; min-height: 40px; }   /* (not the gap that follows an eyebrow elsewhere) */
+.mn-sub-b { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; padding: 2px 22px 18px; }
+.mn-sub-b::-webkit-scrollbar { display: none; }
+.mn-sub-b.fill { display: flex; flex-direction: column; overflow: hidden; padding: 0; }
+.mn-sub-b.fill > * { flex: 1 1 auto; min-height: 0; }
+/* (Drawn again in place, the menu's rows do not come in a second time.) */
+.slash-menu.still .mn-in *:not(.gone):not(.picked), .slash-menu.still .mn-foot, .slash-menu.still .mn-foot * { animation: none !important; }
+
+/* A bot's page: its name in its ink, what it is doing, and what it can be told, as plain words (the one in force
+   underlined in light, like the ways to look). */
+.mn-pg-n { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; font: 500 21px/1.2 var(--sans); letter-spacing: -.01em; color: var(--ink); }
+.mn-pg-n b { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mn-pg-n em { font: 500 9.5px/1 var(--sans); font-style: normal; color: var(--ink-3); }
+.mn-pg-w { margin: 6px 0 10px; font: 400 13px/1.35 var(--sans); color: var(--ink-2); }
+.mn-pg-two { display: flex; gap: 4px 22px; border-top: .5px solid var(--hair); border-bottom: .5px solid var(--hair); }
+.mn-pg-b { position: relative; min-height: 46px; font: 400 15.5px/1.2 var(--sans); color: var(--ink-3); transition: color .25s, transform .5s var(--spring); }
+.mn-pg-b::after { content: ""; position: absolute; left: 0; right: 0; bottom: 10px; height: 1px; border-radius: 1px; background: rgba(var(--glow), .95); box-shadow: 0 0 8px rgba(var(--glow), .6); transform: scaleX(0); transform-origin: left; transition: transform .5s var(--ease); }
+.mn-pg-b.on { color: var(--ink); }
+.mn-pg-b.on::after { transform: none; }
+.mn-pg .mn-pty-k { margin: 14px 0 2px; }
+.mn-pg-says { display: flex; flex-wrap: wrap; gap: 0 20px; }
+.mn-pg-say { min-height: 40px; font: 400 15px/1.2 var(--sans); color: var(--ink-2); transition: color .25s, transform .5s var(--spring); }
+.mn-pg-f { display: flex; align-items: baseline; gap: 12px; margin-top: 2px; }
+.mn-pg-in { flex: 1; min-width: 0; padding: 8px 0 7px; border: 0; border-bottom: 1px solid var(--hair); border-radius: 0; outline: 0; background: none; font: 400 16px/1.2 var(--sans); color: var(--ink); caret-color: var(--gold); transition: border-color .3s; }
+.mn-pg-in:focus { border-bottom-color: var(--gold); }
+.mn-pg-in::placeholder { color: var(--ink-3); }
+.mn-pg-send { flex: none; min-height: 40px; padding: 0 2px; font: 500 12.5px/1 var(--sans); color: var(--gold-hi); }
+.mn-pg-emos { display: flex; gap: 2px; margin-left: -8px; }
+.mn-pg-emo { width: 44px; height: 44px; font-size: 21px; line-height: 1; transition: transform .5s var(--spring); }
+.mn-pg-out { display: block; min-height: 44px; margin-top: 10px; font: 400 14.5px/1 var(--sans); color: var(--ink-3); transition: color .25s; }
+@media (hover: hover) {
+  .mn-pg-b:hover, .mn-pg-say:hover, .mn-pg-out:hover { color: var(--gold-hi); }
+  .mn-pg-emo:hover { transform: translateY(-2px) scale(1.12); }
+}
+.mn-pg-b:active, .mn-pg-say:active, .mn-pg-emo:active { transform: scale(.92); transition-duration: .1s; }
+
+@media (max-width: 640px) {
+  /* The whole screen: the page's own line sits level with the ✕ (which closes the menu), Back at the left. */
+  .slash-menu.wide .mn { width: auto; }
+  .mn-sub { padding: calc(var(--sat) + 11px) 0 calc(var(--sab) + 4px); }
+  .mn-sub-h { min-height: 44px; padding: 0 68px 0 16px; }
+  .mn-sub-b { padding: 14px 28px 22px; }
+  .mn-foot.placed { padding-top: 14px; }
+  .mn-pl .mn-go-b { min-height: 60px; }
+  .mn-exits .mn-link { font-size: 16.5px; }
+  .mn-on .mn-pp-n { font-size: 18px; }
+  .mn-on-add { font-size: 18px; padding: 14px 0 12px; }
+  .mn-pp-a { font-size: 13.5px; }
+  .mn-pg-n { font-size: 24px; }
+  .mn-pg-b, .mn-pg-say { font-size: 17px; }
+  .slash-menu.open .mn-on { animation: mn-rise .85s var(--ease) .36s both; }
+}
+
 /* ------------------------------------------------------------- the line along the bottom: how far through */
 /* A thin glass rail with a gold fill, like the slashes along the top. A tap on it goes to that part of the year. */
 .pline {
@@ -410,5 +524,7 @@ body.spatial .pline { display: none; }
   .mn, .slash-menu.open .mn { transition: opacity .2s, visibility 0s; transform: none; filter: none; }
   .slash-menu.open .mn-you, .slash-menu.open .mn-box, .slash-menu.open .mn-act, .slash-menu.open .mn-chipset, .slash-menu.open .mn-k, .slash-menu.open .mn-list li, .slash-menu.open .mn-foot,
   .slash-menu.closing .mn-you, .slash-menu.closing .mn-box, .slash-menu.closing .mn-act, .slash-menu.closing .mn-chipset, .slash-menu.closing .mn-k, .slash-menu.closing .mn-list li, .slash-menu.closing .mn-foot { animation: none; }
-  .slash-btn .mn-badge.new, .mn-msg.fresh, .slash-menu.open .mn-pty:not(.still), .slash-menu.closing .mn-pty { animation: none; }
+  .slash-btn .mn-badge.new, .mn-msg.fresh, .slash-menu.open .mn-pty:not(.still), .slash-menu.closing .mn-pty, .slash-menu.open .mn-on, .slash-menu.closing .mn-on { animation: none; }
+  .mn-sub, .slash-menu.open.sub .mn-sub, .mn-you, .mn-box, .mn-in, .mn-foot { transition: opacity .2s; transform: none; filter: none; }
+  .slash-menu.open .mn { transition: opacity .2s, visibility 0s; }
 }

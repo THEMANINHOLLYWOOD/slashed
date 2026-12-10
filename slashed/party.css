@@ -269,6 +269,7 @@
 /* ------------------------------------------------------------------ the lobby: who else is on Slash right now */
 .pt-on { display: flex; align-items: center; gap: 8px; margin-top: 2px; color: var(--ink-2); animation: rise .9s var(--ease) .3s both; }
 .pt-on::before { content: none; }
+.pt-on[hidden], .pt-people[hidden] { display: none; }   /* nobody else is on: no heading over an empty row */
 .pt-on b { color: var(--gold); font-weight: 500; font-variant-numeric: tabular-nums; }
 .pt-live { width: 6px; height: 6px; border-radius: 50%; background: var(--gold); animation: pt-live 1.8s var(--ease) infinite; }
 @keyframes pt-live { from { box-shadow: 0 0 0 0 rgba(var(--glow), .6); } to { box-shadow: 0 0 0 9px rgba(var(--glow), 0); } }

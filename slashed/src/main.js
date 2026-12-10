@@ -18,7 +18,8 @@ import { Journey, rideOf } from './journey.js';
 // One party across every world (together.js): who is here and where, the one chat, going places together, the tour.
 // Story ridden together (duo.js, duorail.js, duo.css) and the sky party (skyparty.js) are fetched only when a party
 // goes there.
-import { Together, PREFIX, OLD_PREFIX, WORLDS } from './together.js';
+import { Together, PREFIX, OLD_PREFIX, WORLDS, WORLD, myId } from './together.js';
+import { Presence } from './presence.js';
 import { openShare } from './share.js';
 import { fontsReady, setMoney, esc } from './util.js';
 import { Sound } from './sound.js';
@@ -30,6 +31,7 @@ import { Lens } from './lens.js';
 import { keepViewport } from './viewport.js';
 // Liquid glass on the controls. Delete this one line to go back to plain type (see glass.css).
 import './glass.js';
+import './dragscroll.js';                         // rows that slide sideways drag with a mouse too
 
 const $ = (s, r = document) => r.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -46,6 +48,7 @@ const state = {
 // (they can go back to the demo and keep it to hand). Nothing of it is ever sent anywhere: while it is on screen Ask,
 // Party and Story are not offered, since each of those would carry it off this device (ownMode below).
 const O = { S: null, Y: null, showing: false, sign: '$', mod: null };
+let presence = null;                               // who else is on Slashed now (presence.js), made further down
 const ownMod = () => O.mod || (O.mod = import('./own.js').catch((err) => { O.mod = null; throw err; }));
 /** The year on screen: theirs while it is showing, the demo's otherwise. */
 const cur = () => (O.showing && O.Y ? O.Y : getYear(state.year));
@@ -183,12 +186,75 @@ const menu = new Menu($('#app'));
 // Each world's menu begins with the party (together.js), while one is on. While the plane is up the menu is the
 // flight's own (flight.menuModel(), once the flight has one) with the party at its head.
 const MENUS = {
-  story: () => together.wrap(withOwn(story.menuModel())),
-  journey: () => together.wrap(journey.menuModel()),
-  party: () => together.wrap(party.menuModel()),
-  flight: () => together.wrap(flightMenu()),
-  aloft: () => together.wrap(flight.aloft.menu()),             // aloft: the flight over the reel
+  story: () => placed(together.wrap(withOwn(story.menuModel()))),
+  journey: () => placed(together.wrap(journey.menuModel())),
+  party: () => placed(together.wrap(party.menuModel())),
+  flight: () => placed(together.wrap(flightMenu())),
+  aloft: () => placed(together.wrap(flight.aloft.menu())),     // aloft: the flight over the reel
+  hub: () => placed(together.wrap(hubMenu())),
 };
+
+// ---- where you are, and the way to everywhere else
+//
+// Every menu ends the same way: one row of the five places the year can be seen from (the one you are in is lit),
+// and under it the way out of whatever you are in (Spatial, a party). There is no other set of names: a party's
+// worlds are these same places (together.js WORLD), and in a party the row takes everyone ("Go together": each place
+// says how many of the party are there, and anyone can stay).
+const PLACES = [
+  { id: 'hub', label: 'Overview', glyph: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.6" height="6.6" rx="1.6"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.6"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.6"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.6"/></svg>' },
+  ...['reel', 'ride', 'sky', 'table'].map((w) => ({ id: w, w, label: WORLD[w].label, glyph: WORLD[w].glyph })),
+];
+/** The place on screen: 'hub' | 'reel' | 'ride' | 'sky' | 'table' ('' on the opening). */
+function placeNow() {
+  if (state.spatial || (flight && flight.on)) return 'sky';
+  return { hub: 'hub', story: 'reel', journey: 'ride', party: 'table' }[state.view] || '';
+}
+/** To a place, from wherever this is. In a party with other people it is proposed to everyone (together.js). */
+function goPlace(id) {
+  const at = placeNow();
+  if (id === at) return;
+  const aloft = flight && flight.aloft && flight.aloft.on;
+  // Out of the flight over the reel and back into the reel it is over: the lens glides home, the chapter stays.
+  if (id === 'reel' && aloft) { state.spaceFrom = 'story'; leaveSpace(); return; }
+  if (id === 'hub') { if (state.spatial) leaveSpace(false, showHub); else showHub(); return; }
+  if (together.on) { together.together(id); return; }
+  if (id === 'sky') { enterSpace(); return; }
+  if (state.spatial) { travel(id); return; }       // out of Spatial in its own dark, and into the next place
+  if (id === 'reel') startReel(); else if (id === 'ride') showJourney(); else if (id === 'table') showParty();
+}
+const WAYS = new Set(['The reel', 'Story', 'Party', 'Spatial', 'Overview']);
+/** A view's menu with the row of places at its foot, and under it the ways out (its own, then the party's). */
+function placed(m) {
+  if (!m) return m;
+  const at = placeNow(), T = together.on && together.s ? together : null;
+  const own = O.showing;                           // (their own year: the reel and the overview are all there is of it)
+  // Spatial has its own way down to Story (the jump, and the glide to the train). It was a line of its own at the head
+  // of the menu, beside a Story in the row of places that went there another way: two doors to one room. Now the row's
+  // Story is that way down, and the line is gone. (In a party the trip is proposed to everyone, as from anywhere.)
+  const jump = (m.actions || []).find((a) => a.label === 'Travel to Story');
+  let actions = jump ? m.actions.filter((a) => a !== jump) : m.actions;
+  if (jump && actions.length && !actions.some((a) => a.gold)) actions = [{ ...actions[0], gold: true }, ...actions.slice(1)];
+  const items = PLACES.filter((p) => !own || p.id === 'hub' || p.id === 'reel' || (p.id === 'sky' && state.view !== 'hub')).map((p) => ({
+    label: p.label, glyph: p.glyph, on: p.id === at, n: T && T.s.people.length > 1 ? T.count(p.w || '') : 0,   // (who is where, once there is more than you)
+    fn: () => { if (p.id === 'ride' && jump && !together.on) jump.fn(); else goPlace(p.id); },
+  }));
+  const exits = (m.links || []).filter((l) => !WAYS.has(l.label)).map((l) => ({ ...l, out: /^Leave/.test(l.label) }));
+  if (T) exits.push({ label: 'Leave the party', out: true, fn: () => together.leave() });
+  const { links, ...rest } = m;
+  void links;
+  return { ...rest, ...(actions ? { actions } : {}), places: { kicker: T && T.company ? 'Go together' : 'Go to', items }, exits };
+}
+/** The overview's menu: what its dock does, said as words, and (as everywhere) the people and the places. */
+function hubMenu() {
+  const own = O.showing;
+  return {
+    actions: [
+      { label: 'Play the reel', gold: true, fn: () => startReel() },
+      { label: 'Share your year', fn: () => shareFrom(hub.sharePiece ? hub.sharePiece() : null) },
+      ...(own ? [] : [{ label: 'Ask about your year', stay: true, fn: () => askHere() }]),
+    ],
+  };
+}
 function flightMenu() {
   const F = flight && flight.ctl;
   if (F && typeof F.menuModel === 'function') return F.menuModel();
@@ -217,11 +283,17 @@ const ASK_ACTS = {
   spatial: () => enterSpace(),
   overview: () => showHub(),
   angle: (name) => stage && stage.setAngle(name),
+  // The people on Slashed now (presence.js), to name, to bring into a party, and to say something to in one.
+  people: () => (presence ? presence.people : []),
+  bring: (id) => together.bringPerson(id),
+  say: (id, text) => { if (!together.on || !together.person(id)) return false; together.say(text); return true; },
 };
+// It opens inside the slash menu (menu.js `enter`): everything the menu held fades out, Ask takes its place, and Back
+// brings the menu's own rows back. Where there is no slash menu to open into, it is a panel of its own, as it was.
 const askHere = () => {
   if (O.showing) return;                           // (their own year is never put to the model: ownMode)
-  const m = MENUS[state.view] ? MENUS[state.view]() : null;
-  ask.show({ Y: getYear(state.year), pause: m && m.pause ? m.pause : null, acts: ASK_ACTS });
+  const m = menu.provider ? null : MENUS[state.view] ? MENUS[state.view]() : null;
+  ask.show({ Y: getYear(state.year), pause: m && m.pause ? m.pause : null, acts: ASK_ACTS, menu: menu.provider ? menu : null });
 };
 story.cb.onAsk = journey.cb.onAsk = party.cb.onAsk = askHere;
 story.cb.onSpace = journey.cb.onSpace = party.cb.onSpace = () => enterSpace();   // "Spatial", beside Overview in every menu
@@ -303,6 +375,7 @@ function ownMode(on) {
     if (together.on) together.leave(true);
   }
   together.off = own;                              // no Party row in any menu, and no room opens or is joined
+  if (presence) presence.hide(own);                // …and this page is not among the people on Slashed now
   introLine();
 }
 
@@ -428,15 +501,6 @@ function showParty(opts = {}) {
   show('party');
   party.open(getYear(state.year), opts);
 }
-
-// People on Slash can ask you into a party wherever you are on the site (nudge.js; until there is a real room
-// they are crowd.js's stand-ins). Nothing pops up over the year for it: the slash in the corner wears a +1, and the
-// invite is answered inside the menu (menu.js, `inbox`). It loads late and by itself: delete this statement and
-// nobody asks.
-setTimeout(() => import('./nudge.js').then(({ nudges }) => nudges({
-  menu,
-  join: (from) => showParty({ host: from }),
-})).catch(() => {}), 4000);
 
 // From the overview, Story is an arrival: the page falls away into the dark, and out of it the mountain
 // comes up with the lens coming down onto it (rails.js, `arrive`). From anywhere else it simply opens.
@@ -764,6 +828,18 @@ const together = new Together({
   },
 });
 party.together(together);
+
+// Who else has Slashed open right now (presence.js): they are listed in every slash menu, each with Join (go into
+// their party) and Bring (their page comes into yours). For trying parties out: it asks nobody first. Removable: this
+// statement, its import, the `let presence` at the head of this file and the line in ownMode.
+presence = new Presence({
+  me: () => ({ name: myName(), at: placeNow(), room: together.on && together.s ? together.s.name : '', n: together.on && together.s ? together.s.people.length : 0 }),
+  bring: (o) => together.brought({ ...o, w: o.w === 'hub' ? '' : o.w }),
+  open: (o) => together.hostFor(o),
+}, myId());
+together.presence = presence;
+presence.on(() => { if (menu.open) menu.refresh(); party.peopleChanged(); });
+setInterval(() => presence.tell(), 1500);
 
 // While a headset is presenting, it drives the frame loop instead of the window.
 function xrFrame(time) {

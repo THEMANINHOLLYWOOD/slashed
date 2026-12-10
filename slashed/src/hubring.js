@@ -149,7 +149,15 @@ export class HubRing {
     on('pointerdown', () => {
       this.press = b;
       this.touchT = performance.now();
-      if (b === this.cur) S.inputOn = true; else this.want = b;
+      if (b === this.cur) { S.inputOn = true; return; }
+      // A finger (or a button) down on a shelf that is asleep wakes it inside the press itself, so that this very
+      // gesture drags it. (Left to the next frame, the stage was not yet listening when the press arrived, and the
+      // first swipe on every shelf but the one awake did nothing.)
+      if (this.on && !this.held && S.lent && this.cur && b.el.isConnected) {
+        if (this.cur.el.isConnected) S.update(0);            // the box it leaves keeps a picture of a frame drawn now
+        this.wake(b);
+        S.inputOn = true;
+      } else this.want = b;
     });
     on('focus', () => { if (b !== this.cur) this.want = b; });     // reached with the keyboard: it comes alive
     on('click', (e) => this.tap(b, e));

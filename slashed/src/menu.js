@@ -22,6 +22,16 @@
 // keeps it here: the slash wears a small +1 (the count) until it is answered, and the panel opens with it at its
 // head, one line each, with the one thing to do about it (Join) and a way to put it away.
 //
+// A row may open a page of its own inside the panel instead of leaving it (`enter`): everything in the panel fades
+// out, the page takes its place (the panel growing to hold it on a wide screen), and Back brings it all back. Ask
+// about your year is one (ask.js), a bot's controls another (together.js). An action marked `stay` keeps the menu
+// open for it.
+//
+// Where you can go is the same row in every menu, at its foot (`places` in the model: Overview, Reel, Story, Spatial,
+// Party; the one you are in is lit, and in a party each says how many are there), and under it the ways out of
+// whatever you are in (`exits`: Leave Spatial, Leave the party). Who else is on Slash now is a section of its own
+// (`people`: a name, where they are, and Join / Bring).
+//
 // In a party (together.js) every world's menu begins with the party: `party` in the model,
 //   { kicker, note, people: [{ name, ink, where, you, bot, lead, pts, fn, x }], go: { kicker, items: [{ label, glyph,
 //     on, n, fn }] }, acts: [{ label, sync, fn }] }
@@ -52,7 +62,11 @@ export class Menu {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="s1" d="M12 5.2v13.6"/><path class="s2" d="M12 5.2v13.6"/></svg>
         <span class="mn-badge" aria-hidden="true" hidden></span><i class="mn-ring" aria-hidden="true"></i>
       </button>
-      <nav class="mn" aria-label="Menu"><div class="mn-you" hidden></div><div class="mn-box" hidden></div><div class="mn-in"></div><div class="mn-foot"></div></nav>`;
+      <nav class="mn" aria-label="Menu"><div class="mn-you" hidden></div><div class="mn-box" hidden></div><div class="mn-in"></div><div class="mn-foot"></div>
+        <section class="mn-sub" hidden>
+          <header class="mn-sub-h"><button class="mn-back" type="button" data-back aria-label="Back to the menu"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.6 2 3.6 6l4 4"/></svg><span>Back</span></button><p class="eyebrow mn-sub-k"></p><span class="mn-sub-t"></span></header>
+          <div class="mn-sub-b"></div>
+        </section></nav>`;
     el.style.display = 'none';
     styled.then(() => el.style.removeProperty('display'));
     host.appendChild(el);
@@ -61,6 +75,8 @@ export class Menu {
     this.body = el.querySelector('.mn-in');
     this.foot = el.querySelector('.mn-foot');
     this.youEl = el.querySelector('.mn-you');
+    this.subEl = el.querySelector('.mn-sub');
+    this.pane = null;                                // the page open inside the panel (enter), if one is
     this.you = null;
     this.boxEl = el.querySelector('.mn-box');
     this.badge = el.querySelector('.mn-badge');
@@ -85,10 +101,12 @@ export class Menu {
     this.btn.addEventListener('click', () => (this.open ? this.hide() : this.show()));
     el.querySelector('.mn-scrim').addEventListener('pointerdown', (e) => { e.preventDefault(); this.hide(); });
     this.panel.addEventListener('click', (e) => {
+      if (e.target.closest('[data-back]')) { this.back(); return; }
       const b = e.target.closest('[data-k]');
-      if (!b || !this.model || this.picking) return;
+      if (!b || !this.model || this.picking || this.pane) return;
       const k = b.dataset.k, i = Number(k.slice(1)), m = this.model;
       if ('qgbx'.includes(k[0])) return this.partyPick(b, k[0], i);
+      if (k[0] === 'o' || k[0] === 'n') return this.peoplePick(b, k);
       // The ways to look are one quiet line until it is asked for: then the choices unfold in place, and the menu stays.
       if (k[0] === 't') {
         const set = b.closest('.mn-chipset'), open = !set.classList.contains('open');
@@ -96,9 +114,13 @@ export class Menu {
         b.setAttribute('aria-expanded', String(open));
         return;
       }
-      const fn = k[0] === 'a' ? m.actions[i].fn : k[0] === 'l' ? m.list.items[i].fn : k[0] === 'c' ? m.chips.items[i].fn : m.links[i].fn;
+      const it = k[0] === 'a' ? m.actions[i] : k[0] === 'l' ? m.list.items[i] : k[0] === 'c' ? m.chips.items[i] : k[0] === 'p' ? m.places.items[i] : (m.exits || m.links)[i];
+      if (!it) return;
+      const fn = it.fn;
       // The one chosen lights for a breath, then the menu leaves and it happens.
       b.classList.add('picked');
+      // (One that opens a page inside the panel keeps the menu: `stay`.)
+      if (it.stay) { setTimeout(() => { b.classList.remove('picked'); fn && fn(); }, this.reduced ? 0 : 110); return; }
       if (k[0] === 'c') {
         // Among the chips, the one that will be lit afterwards: the one tapped, or the one a tap puts it back to.
         const to = m.chips.items[i].to, lit = (to != null && b.parentNode.querySelector(`[data-k="c${to}"]`)) || b;
@@ -114,6 +136,13 @@ export class Menu {
     // While it is open the keys are its own: Esc closes it, and nothing reaches the view underneath.
     window.addEventListener('keydown', (e) => {
       if (!this.open) return;
+      if (this.pane) {
+        // A share sheet over it has the keys while it is up: its Esc closes the sheet, not this.
+        if (document.querySelector('#sheet-root .sheet-backdrop')) return;
+        if (e.key === 'Escape') { e.preventDefault(); this.back(); }
+        e.stopImmediatePropagation();
+        return;
+      }
       if (e.key === 'Escape' && this.editing) { e.preventDefault(); e.stopImmediatePropagation(); this.renamed(false); return; }
       if (e.key === 'Enter' && this.editing) return;                 // the field's own form keeps it
       if (e.key === 'Escape') { e.preventDefault(); this.hide(); this.btn.focus({ preventScroll: true }); }
@@ -128,8 +157,11 @@ export class Menu {
     if (!P) return;
     const it = kind === 'q' ? P.people[i] : kind === 'x' ? P.people[i] : kind === 'g' ? P.go.items[i] : P.acts[i];
     if (!it) return;
+    // (A bot's row opens its controls, a page inside the panel.)
+    if (kind === 'q' && it.open) { b.classList.add('picked'); setTimeout(() => { b.classList.remove('picked'); it.open(); }, this.reduced ? 0 : 110); return; }
     const fn = kind === 'x' ? it.x : it.fn;
     if (!fn) return;
+    if (it.stay) { fn(); setTimeout(() => this.refresh(), 60); return; }      // (acts in place: Add a bot)
     if (kind === 'x') { b.closest('.mn-pp').classList.add('gone'); fn(); setTimeout(() => this.refresh(), 360); return; }
     b.classList.add('picked');
     if (it.sync) { this.hide(); fn(); return; }                       // inside the tap: a keyboard, a share sheet
@@ -137,17 +169,120 @@ export class Menu {
     setTimeout(() => { this.picking = false; this.hide(); fn(); }, this.reduced ? 0 : 130);
   }
 
-  /** The party has changed while the menu is open: its section is drawn again in place (the rest stays). */
+  /**
+   * Something the menu shows has changed while it is open (the party, who is on Slash): it is drawn again in place,
+   * without its entrance, and stays where it was scrolled to. A page open inside it hears of it instead (`refresh`).
+   */
   refresh() {
     if (!this.open || !this.provider) return;
-    const el = this.body.querySelector('.mn-pty');
+    if (this.pane) { if (this.pane.refresh) this.pane.refresh(); return; }
+    if (this.picking || this.editing) return;
     const m = this.provider();
-    if (!m || !el || !m.party) return;
-    this.model.party = m.party;
-    const t = document.createElement('div');
-    t.innerHTML = this.drawParty(m.party, true);
-    el.replaceWith(t.firstElementChild);
-    if (this.body.scrollTop < 2) this.keep();
+    if (!m) return;
+    const top = this.body.scrollTop;
+    this.model = m;
+    this.el.classList.add('still');
+    this.body.innerHTML = this.render(m);
+    this.drawFoot(m);
+    this.body.scrollTop = top;
+    if (top < 2) this.keep();
+  }
+
+  /** A pick among the people on Slash now: `o<i>_<j>` one of a person's acts, `n0` the line under them (Add a bot). */
+  peoplePick(b, k) {
+    const P = this.model && this.model.people;
+    if (!P) return;
+    const [i, j] = k.slice(1).split('_').map(Number);
+    const it = k[0] === 'n' ? P.add : P.items[i] && P.items[i].acts[j];
+    if (!it || !it.fn) return;
+    b.classList.add('picked');
+    if (it.stay) { setTimeout(() => { it.fn(); this.refresh(); }, this.reduced ? 0 : 110); return; }
+    this.picking = true;
+    setTimeout(() => { this.picking = false; this.hide(); it.fn(); }, this.reduced ? 0 : 130);
+  }
+
+  // ---------------------------------------------------------------- a page inside the panel
+
+  /**
+   * Open a page inside the panel: `{ el, kicker, tools, wide, fill, onLeave(), refresh() }`. What the menu held fades
+   * out and `el` comes up in its place under a line of its own (Back, the page's name, its `tools`). On a wide screen
+   * the panel glides to the height the page needs (`fill`: all there is) and, `wide`, a little wider. Closed, the menu
+   * opens straight onto it.
+   */
+  enter(pane) {
+    if (!this.provider || !pane || !pane.el) return false;
+    const fresh = !this.open;
+    if (fresh) this.show();
+    if (!this.open) return false;
+    if (this.editing) this.renamed(true);
+    const was = this.pane;
+    this.pane = pane;
+    if (was && was !== pane && was.onLeave) was.onLeave();
+    const S = this.subEl, P = this.panel;
+    clearTimeout(this.subT); clearTimeout(this.sizeT);
+    S.querySelector('.mn-sub-k').textContent = pane.kicker || '';
+    const T = S.querySelector('.mn-sub-t');
+    T.textContent = '';
+    if (pane.tools) T.appendChild(pane.tools);
+    const B = S.querySelector('.mn-sub-b');
+    B.textContent = '';
+    B.appendChild(pane.el);
+    B.classList.toggle('fill', !!pane.fill);
+    B.scrollTop = 0;
+    S.hidden = false;
+    S.setAttribute('aria-label', pane.label || pane.kicker || 'Menu');
+    const from = P.offsetHeight;
+    this.el.classList.add('sub');
+    this.el.classList.toggle('wide', !!pane.wide);
+    if (innerWidth > 640) {
+      // (a phone's menu is the whole screen: there is nothing to size)
+      P.style.height = '9999px';
+      const most = P.offsetHeight;                          // (the panel's own max-height has the last word)
+      const cs = getComputedStyle(B);
+      const need = pane.fill ? most : Math.min(most, S.querySelector('.mn-sub-h').offsetHeight + pane.el.offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 2);
+      if (fresh || this.reduced) P.style.height = `${need}px`;
+      else { P.style.height = `${from}px`; void P.offsetHeight; P.style.height = `${need}px`; }
+      // Once there, a page that fills keeps filling if the window changes.
+      if (pane.fill) this.sizeT = setTimeout(() => { if (this.pane === pane) P.style.height = '100vh'; }, 720);
+    }
+    this.body.scrollTop = 0;
+    return true;
+  }
+
+  /** Back from a page inside the panel: it leaves, and the menu's own rows come back as they are now. */
+  back() {
+    const p = this.pane;
+    if (!p) return;
+    this.pane = null;
+    const m = this.provider ? this.provider() : null, P = this.panel;
+    clearTimeout(this.sizeT);
+    const from = P.offsetHeight;
+    P.style.height = '';
+    this.el.classList.remove('sub', 'wide', 'still');
+    if (m) { this.model = m; this.body.innerHTML = this.render(m); this.drawYou(); this.drawFoot(m); }
+    this.body.scrollTop = 0;
+    this.keep();
+    const to = P.offsetHeight;
+    if (innerWidth > 640 && !this.reduced && Math.abs(to - from) > 2) {
+      P.style.height = `${from}px`;
+      void P.offsetHeight;
+      P.style.height = `${to}px`;
+      this.sizeT = setTimeout(() => { if (!this.pane) P.style.height = ''; }, 720);
+    }
+    this.unpane(340);
+    if (p.onLeave) p.onLeave();
+  }
+
+  /** The page's box is emptied once it has faded (what it held is its owner's, and is only let go of). */
+  unpane(after) {
+    clearTimeout(this.subT);
+    this.subT = setTimeout(() => {
+      if (this.pane) return;
+      this.subEl.hidden = true;
+      this.subEl.querySelector('.mn-sub-b').textContent = '';
+      this.subEl.querySelector('.mn-sub-t').textContent = '';
+      if (!this.open) { this.el.classList.remove('sub', 'wide'); this.panel.style.height = ''; }
+    }, this.reduced ? 0 : after);
   }
 
   /**
@@ -190,14 +325,17 @@ export class Menu {
     if (!this.provider || this.open) return;
     const m = this.model = this.provider();
     if (!m) return;
+    clearTimeout(this.subT); clearTimeout(this.sizeT);
+    this.pane = null;
+    this.el.classList.remove('sub', 'wide', 'still');
+    this.subEl.hidden = true;
+    this.panel.style.height = '';
     this.body.innerHTML = this.render(m);
     this.editing = false;
     this.drawYou();
     this.drawn = null;
     this.drawBox();
-    // The ways on stay at the foot of the panel, however long the list above them.
-    this.foot.innerHTML = (m.links || []).map((l, i) => `<button class="mn-link" data-k="k${i}">${esc(l.label)}</button>`).join('');
-    this.foot.hidden = !(m.links || []).length;
+    this.drawFoot(m);
     this.open = true;
     clearTimeout(this.closingT);
     this.el.classList.remove('closing');
@@ -287,6 +425,23 @@ export class Menu {
     this.onToggle && this.onToggle(false);
     this.btn.setAttribute('aria-expanded', 'false');
     if (this.model && this.model.pause) this.model.pause(false);
+    // A page inside goes with the panel (its owner hears it has been left).
+    const p = this.pane;
+    if (p) { this.pane = null; this.unpane(560); if (p.onLeave) p.onLeave(); }
+  }
+
+  /**
+   * The foot of the panel, the same in every menu: where you can go (`places`, the one you are in lit), and under it
+   * the ways out of whatever you are in (`exits`; a model without places gives its `links` here, as before).
+   */
+  drawFoot(m) {
+    const P = m.places, X = m.exits || m.links || [];
+    const places = P && P.items.length ? `<p class="mn-pl-k">${esc(P.kicker)}</p><div class="mn-go mn-pl" style="--n:${P.items.length}">${P.items.map((g, i) => `
+      <button class="mn-go-b${g.on ? ' on' : ''}" data-k="p${i}" aria-label="${esc(P.kicker)}: ${esc(g.label)}${g.n ? `, ${g.n} there` : ''}${g.on ? ' (you are here)' : ''}"${g.on ? ' aria-current="page"' : ''}>${g.glyph}<span>${esc(g.label)}</span>${g.n ? `<b>${g.n}</b>` : ''}</button>`).join('')}</div>` : '';
+    const exits = X.length ? `<div class="mn-exits">${X.map((l, i) => `<button class="mn-link${l.out ? ' out' : ''}" data-k="k${i}">${esc(l.label)}</button>`).join('')}</div>` : '';
+    this.foot.innerHTML = places + exits;
+    this.foot.classList.toggle('placed', !!places);
+    this.foot.hidden = !(places || exits);
   }
 
   render(m) {
@@ -309,14 +464,28 @@ export class Menu {
         <button class="mn-view" data-k="t0" aria-expanded="${C.open ? 'true' : 'false'}"><span class="eyebrow">${esc(C.kicker)}</span><span class="mn-view-v">${esc(cur ? cur.label : '')}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>
         <div class="mn-chips"><div class="mn-chips-in">${C.items.map((c, i) => `${c.sep ? '<span class="mn-sep" aria-hidden="true">/</span>' : ''}<button class="mn-chip${c.on ? ' on' : ''}${c.sep ? ' far' : ''}" data-k="c${i}" style="--i:${i}"${c.on ? ' aria-pressed="true"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>
       </div>` : '';
-    return `${m.party ? this.drawParty(m.party) : ''}${acts ? `<div class="mn-acts">${acts}</div>` : ''}${chips}${list}`;
+    return `${m.party ? this.drawParty(m.party) : ''}${acts ? `<div class="mn-acts">${acts}</div>` : ''}${chips}${m.people ? this.drawPeople(m.people) : ''}${list}`;
+  }
+
+  /** Who else is on Slash now: a name and where they are, and what can be done about each (Join, Bring). */
+  drawPeople(P) {
+    const rows = (P.items || []).map((p, i) => `
+      <li class="mn-pp" style="--c:${p.ink || '242,246,255'};--i:${i}">
+        <span class="mn-pp-b"><i class="mn-pp-d" aria-hidden="true"></i><span class="mn-pp-n">${esc(p.name)}</span><span class="mn-pp-w">${esc(p.where || '')}</span></span>
+        <span class="mn-pp-acts">${(p.acts || []).map((a, j) => `<button class="mn-pp-a" data-k="o${i}_${j}" aria-label="${esc(a.label)} ${esc(p.name)}">${esc(a.label)}</button>`).join('')}</span>
+      </li>`).join('');
+    return `<section class="mn-on" aria-label="${esc(P.kicker)}">
+      <p class="eyebrow mn-k mn-on-h"><span>${esc(P.kicker)}</span>${P.note ? `<span class="mn-pty-note">${esc(P.note)}</span>` : ''}</p>
+      ${rows ? `<ol class="mn-ppl">${rows}</ol>` : `<p class="mn-on-none">${esc(P.empty || '')}</p>`}
+      ${P.add ? `<button class="mn-on-add" data-k="n0">${esc(P.add.label)}${P.add.hint ? `<small>${esc(P.add.hint)}</small>` : ''}</button>` : ''}
+    </section>`;
   }
 
   drawParty(P, still = false) {
     if (P.start) return '';
     const ppl = (P.people || []).map((p, i) => `
       <li class="mn-pp${p.you ? ' you' : ''}" style="--c:${p.ink};--i:${i}">
-        <button class="mn-pp-b" data-k="q${i}"${p.fn ? '' : ' disabled'} aria-label="${esc(p.name)}, ${esc(p.where)}${p.fn ? '. Go to them' : ''}">
+        <button class="mn-pp-b" data-k="q${i}"${p.fn || p.open ? '' : ' disabled'} aria-label="${esc(p.name)}, ${esc(p.where)}${p.open ? '. Tell it what to do' : p.fn ? '. Go to them' : ''}">
           <i class="mn-pp-d" aria-hidden="true"></i><span class="mn-pp-n">${esc(p.name)}${p.bot ? '<em>bot</em>' : ''}</span><span class="mn-pp-w">${esc(p.where)}</span>${p.pts ? `<b class="mn-pp-p">${esc(p.pts)}</b>` : ''}
         </button>${p.x ? `<button class="mn-pp-x" data-k="x${i}" aria-label="Send ${esc(p.name)} away"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>` : ''}
       </li>`).join('');

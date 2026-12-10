@@ -26,7 +26,7 @@
 //                 emo   { e, as }              a reaction (one of a fixed few)
 //                 w     { w, m, to }           a world's own message, to everyone in world w (or one person, `to`)
 //                 trip  { to } | { cancel }    propose that everyone goes to world `to` (or take it back)
-//                 bot   { op: add|drop, id }   bots in or out
+//                 bot   { op: add|drop|follow|stay|go|lead, id, w }   a bot in or out, or told what to do (see `botDo`)
 //                 tour  { k: start|stop|res|quiz, leg, score, scores }
 //   host → all    hi    { s, you }             welcome, with the whole state
 //                 s     { s }                  the state, whenever it changes (coalesced to one per 80 ms)
@@ -58,10 +58,10 @@ export const OLD_PREFIX = { ride: OLD.ride.prefix, sky: OLD.sky.prefix };
 export const WORLDS = ['table', 'ride', 'sky', 'reel'];
 const G = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const WORLD = {
-  table: { label: 'Table', to: 'the table', at: 'At the table', is: 'is at the table too', glyph: G('<rect x="3" y="7.5" width="5.2" height="9" rx="1.1"/><rect x="9.4" y="5.5" width="5.2" height="11" rx="1.1"/><rect x="15.8" y="7.5" width="5.2" height="9" rx="1.1"/><path d="M3 19.5h18"/>') },
-  ride: { label: 'Ride', to: 'the ride', at: 'On the ride', is: 'is on the ride too', glyph: G('<path d="M8.6 3.5 5 20.5M15.4 3.5 19 20.5M6.4 14h11.2M7.4 9.2h9.2M8.2 5.6h7.6"/>') },
-  sky: { label: 'Sky', to: 'the sky', at: 'In the sky', is: 'is in the sky too', glyph: G('<path d="M3 13.2 21 6l-5.4 13.4-3.4-4.6L3 13.2Z" stroke-linejoin="round"/><path d="m12.2 14.8 3.2-5.4"/>') },
-  reel: { label: 'Reel', to: 'the reel', at: 'Watching the reel', is: 'is watching too', glyph: G('<rect x="3.5" y="5.5" width="17" height="13" rx="2.6"/><path d="M10.4 9.4v5.2l4.4-2.6z"/>') },
+  table: { label: 'Party', to: 'the party table', at: 'At the party table', is: 'is at the party table too', glyph: G('<rect x="3" y="7.5" width="5.2" height="9" rx="1.1"/><rect x="9.4" y="5.5" width="5.2" height="11" rx="1.1"/><rect x="15.8" y="7.5" width="5.2" height="9" rx="1.1"/><path d="M3 19.5h18"/>') },
+  ride: { label: 'Story', to: 'Story', at: 'In Story', is: 'is in Story too', glyph: G('<path d="M8.6 3.5 5 20.5M15.4 3.5 19 20.5M6.4 14h11.2M7.4 9.2h9.2M8.2 5.6h7.6"/>') },
+  sky: { label: 'Spatial', to: 'Spatial', at: 'In Spatial', is: 'is in Spatial too', glyph: G('<path d="M3 13.2 21 6l-5.4 13.4-3.4-4.6L3 13.2Z" stroke-linejoin="round"/><path d="m12.2 14.8 3.2-5.4"/>') },
+  reel: { label: 'Reel', to: 'the reel', at: 'Watching the reel', is: 'is watching the reel too', glyph: G('<rect x="3.5" y="5.5" width="17" height="13" rx="2.6"/><path d="M10.4 9.4v5.2l4.4-2.6z"/>') },
 };
 // The inks people wear in a party: their name in the chat, their mark in the menu, their coach, their plane's trail.
 export const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96]];
@@ -107,7 +107,8 @@ function cleanPerson(o) {
   if (!o || typeof o !== 'object') return null;
   const id = okId(o.id);
   if (!id) return null;
-  return { id, name: tidy(o.name) || 'Guest', ink: int(o.ink, 0, INKS.length - 1), w: okW(o.w), at: cleanAt(o.at), bot: !!o.bot, yr: cleanYr(o.yr), n: int(o.n, 0, 1e6) };
+  // (a bot: who it follows, `f`, and whether it has been told to stay where it is, `st`)
+  return { id, name: tidy(o.name) || 'Guest', ink: int(o.ink, 0, INKS.length - 1), w: okW(o.w), at: cleanAt(o.at), bot: !!o.bot, yr: cleanYr(o.yr), n: int(o.n, 0, 1e6), ...(o.bot ? { f: okId(o.f) || '', st: !!o.st } : {}) };
 }
 function cleanState(s) {
   if (!s || typeof s !== 'object') return null;
@@ -170,6 +171,7 @@ export class Together {
     this.game = null;            // a leg game running here
     this.leg = { id: '', k: '' };
     this.tourSaid = '';
+    this.presence = null;        // who else is on Slashed now (presence.js; main.js hands it over)
     this.build();
   }
 
@@ -339,13 +341,17 @@ export class Together {
       left: (id) => this.left(id),
     });
     this.host = true;
+    let opened = null;
+    this.opened = new Promise((r) => { opened = r; });
     try {
       const got = await room.host(claim ? name : null, { claim });
+      opened(this.room === room);
       if (this.room !== room) return;
       if (got !== this.s.name) { this.s.name = got; this.dirty(); }
       // Links of the old kinds this device once gave out reach the party too.
       for (const k of Object.keys(OLD)) { const n = raw(OLD[k].keep); if (okName(n)) room.alias(OLD[k].prefix, n); }
     } catch (err) {
+      opened(false);
       if (this.room !== room) return;
       this.end(claim ? 'The party ended.' : 'The party would not open. Check the connection.');
     }
@@ -459,7 +465,7 @@ export class Together {
         const w = okW(m.w), at = cleanAt(m.at), name = m.name != null ? tidy(m.name) : p.name;
         if (w === p.w && (at ? at.i : -1) === (p.at ? p.at.i : -1) && name === p.name) return;
         p.w = w; p.at = at; if (name) p.name = name;
-        if (from === this.s.lead) this.follow();
+        this.follow();
         this.dirty();
         return;
       }
@@ -470,7 +476,7 @@ export class Together {
         return this.route({ t: 'w', w, m: m.m, from }, to ? { to } : { w, except: from });
       }
       case 'trip': return this.tripFrom(m, from);
-      case 'bot': return m.op === 'drop' ? this.dropBot(okId(m.id)) : this.addBot(false, okId(m.id));
+      case 'bot': return m.op === 'drop' ? this.dropBot(okId(m.id)) : m.op === 'add' || !m.op ? this.addBot(false, okId(m.id), from) : this.botDo(String(m.op), okId(m.id), okW(m.w), from);
       case 'tour': return this.tourFrom(m, from);
       default: return undefined;
     }
@@ -494,7 +500,7 @@ export class Together {
     if (as && (!bot || !bot.bot)) return;
     const out = { t: m.t, from, as: as || undefined };
     if (m.t === 'say') { out.text = words(m.text); if (!out.text) return; } else { if (!FACES.has(m.e)) return; out.e = m.e; }
-    this.route(out, bot ? { w: bot.w, except: from } : { except: from });
+    this.route(out, bot && bot.w ? { w: bot.w, except: from } : { except: from });
   }
 
   // ---------------------------------------------------------------- the guests
@@ -583,13 +589,15 @@ export class Together {
     const S = this.s;
     if (!S) return;
     const was = this.known;
+    // (A bot is announced as anyone is: it is how a party is tried out with nobody else there.)
     for (const p of S.people) {
-      if (p.id === this.id || p.bot) continue;
+      if (p.id === this.id) continue;
       const k = was.get(p.id);
-      if (!k && was.size) this.line('is here.', p);
+      if (!k && was.size) { this.line('is here.', p); if (p.bot) this.botHello(p); }
       else if (k && k.w !== p.w && p.w && p.w === this.w) this.line(`${WORLD[p.w].is}.`, p);
+      else if (k && k.w !== p.w && k.w && k.w === this.w && p.w) this.line(`went to ${WORLD[p.w].to}.`, p);
     }
-    for (const [id, k] of was) if (!k.bot && id !== this.id && !S.people.some((p) => p.id === id)) this.line('left.', k);
+    for (const [id, k] of was) if (id !== this.id && !S.people.some((p) => p.id === id)) this.line('left.', k);
     this.known = new Map(S.people.map((p) => [p.id, { name: p.name, ink: p.ink, w: p.w, bot: p.bot }]));
     this.seeTrip();
     this.seeTour();
@@ -599,11 +607,12 @@ export class Together {
     // An open menu shows the party as it is now.
     const M = this.cb.menu;
     if (M && M.open) {
-      const U = S.tour, sig = `${this.w}|${S.lead}|${S.people.map((p) => `${p.id}:${p.name}:${p.w}:${p.at ? p.at.i : -1}:${U ? U.pts[p.id] : ''}`).join(',')}|${U ? `${U.leg}${U.ph}` : ''}`;
+      const U = S.tour, sig = `${this.w}|${S.lead}|${S.people.map((p) => `${p.id}:${p.name}:${p.w}:${p.at ? p.at.i : -1}:${p.f || ''}:${p.st ? 1 : 0}:${U ? U.pts[p.id] : ''}`).join(',')}|${U ? `${U.leg}${U.ph}` : ''}`;
       if (sig !== this.menuSig) { this.menuSig = sig; M.refresh(); }
     }
     // A world's party code comes when someone is in it with you.
     if (this.w && this.cb.need) this.cb.need(this.w);
+    if (this.presence) this.presence.tell();
   }
 
   /** The slash says a party is on: a thin ring in your ink, and how many are here. */
@@ -630,8 +639,8 @@ export class Together {
     this.dirty();
   }
 
-  /** A bot in (`cid`: someone from the crowd who said yes, crowd.js). */
-  addBot(quiet = false, cid = null) {
+  /** A bot in (`cid`: someone from the crowd who said yes, crowd.js). It follows whoever asked for it (`by`). */
+  addBot(quiet = false, cid = null, by = this.id) {
     if (!this.on) return false;
     if (!this.host) { this.room && this.room.send({ t: 'bot', op: 'add', id: cid || undefined }); return true; }
     const S = this.s;
@@ -639,8 +648,8 @@ export class Together {
     const ids = new Set(S.people.map((p) => p.id));
     const c = (cid && !ids.has(cid) && crowd.people.find((x) => x.id === cid)) || crowd.online().find((x) => !x.busy && !ids.has(x.id)) || crowd.people.find((x) => !ids.has(x.id));
     if (!c) return false;
-    const lead = this.person(S.lead);
-    S.people.push({ id: c.id, name: tidy(c.name), ink: this.freeInk(), w: (lead && lead.w) || this.w || 'table', at: null, bot: true, yr: cleanYr(spoof(this.cb.year(), c.id)), n: this.seq++ });
+    const who = this.person(by) || this.person(S.lead);
+    S.people.push({ id: c.id, name: tidy(c.name), ink: this.freeInk(), w: (who && who.w) || '', at: who && who.at ? { ...who.at } : null, bot: true, f: who ? who.id : '', st: false, yr: cleanYr(spoof(this.cb.year(), c.id)), n: this.seq++ });
     if (S.tour) S.tour.pts[c.id] = S.tour.pts[c.id] || 0;
     if (!quiet) this.dirty();
     return true;
@@ -655,11 +664,64 @@ export class Together {
     this.dirty();
   }
 
-  /** Host: the bots go where the leader goes. */
+  /**
+   * Tell a bot what to do, from any device (the host carries it out): `follow` (whoever said so, from now on), `stay`
+   * (where it is, whoever moves), `go` to world `w` by itself (and stay there), `lead` everyone to world `w` (it
+   * proposes the move as a person would: the line, the ring, Stay).
+   */
+  botDo(op, id, w = '', by = this.id) {
+    if (!this.on || !id) return;
+    if (!this.host) { this.room && this.room.send({ t: 'bot', op, id, w: w || undefined }); return; }
+    const p = this.person(id), who = this.person(by);
+    if (!p || !p.bot) return;
+    if (op === 'follow') { p.f = who ? who.id : ''; p.st = false; this.follow(); }
+    else if (op === 'stay') p.st = true;
+    else if (op === 'go' && okW(w)) { p.w = w; p.at = null; p.st = true; }
+    else if (op === 'lead' && okW(w)) {
+      // It goes ahead and waits there; once the move has had its time it follows again, if it was following.
+      const was = !p.st;
+      p.w = w; p.at = null; p.st = true;
+      if (was) setTimeout(() => { const q = this.person(id); if (this.host && q && q.st && q.w === w) { q.st = false; this.follow(); this.dirty(); } }, (RING + 5) * 1000);
+      if (this.humans().length > 1 || (who && who.w !== w)) { this.tripFrom({ to: w }, id); return; }
+    } else return;
+    this.dirty();
+  }
+
+  /** Host: each bot goes where the one it follows goes (the leader, if it follows nobody), unless told to stay. */
   follow() {
-    const lead = this.person(this.s.lead);
-    if (!lead || !lead.w) return;
-    for (const p of this.s.people) if (p.bot && p.w !== lead.w) { p.w = lead.w; p.at = null; }
+    const S = this.s, lead = this.person(S.lead);
+    let moved = false;
+    for (const p of S.people) {
+      if (!p.bot || p.st) continue;
+      const to = (p.f && this.person(p.f)) || lead;
+      if (!to || to.bot || !to.w) continue;
+      const i = to.at ? to.at.i : -1;
+      if (p.w !== to.w) { p.w = to.w; p.at = to.at ? { i } : null; moved = true; }
+      else if ((p.at ? p.at.i : -1) !== i) { p.at = to.at ? { i } : null; moved = true; }
+    }
+    return moved;
+  }
+
+  /** A bot that has just come says hello, where the world it is in has no welcome of its own (the ride and the table do). */
+  botHello(p) {
+    if (p.w === 'ride' || p.w === 'table' || !this.botMine(p)) return;
+    setTimeout(() => { if (this.person(p.id)) this.botSay(p.id, crowdLine('hello') || 'hey'); }, 1300 + Math.random() * 1200);
+  }
+
+  /** Whether this device speaks for that bot: its world's driver, or (nobody in its world) the host. */
+  botMine(p) { return p && p.bot && (p.w && this.driver(p.w) ? this.drives(p.w) : this.host); }
+
+  /** You said something, or reacted: a bot beside you answers, as someone would (the ride and the table have their own). */
+  botsAnswer(kind, e = '') {
+    if (this.w === 'ride' || this.w === 'table') return;
+    const b = pick(this.s ? this.s.people.filter((p) => p.bot && p.w === this.w && this.botMine(p)) : []);
+    if (!b) return;
+    clearTimeout(this.ansT);
+    this.ansT = setTimeout(() => {
+      if (!this.person(b.id)) return;
+      if (kind === 'emo') this.botEmo(b.id, Math.random() < 0.6 ? e : pick(EMOS));
+      else this.botSay(b.id, crowdLine('reply') || pick(['ha', 'noted', 'love that', 'say less']));
+    }, 1000 + Math.random() * 1500);
   }
 
   /** A bot in a world says something (from the device that runs that world's bots: its driver). */
@@ -667,7 +729,7 @@ export class Together {
     const p = this.person(id);
     if (!this.on || !p || !p.bot || !(text = words(text))) return;
     this.heardSay(p, text);
-    if (this.host) this.route({ t: 'say', from: this.id, as: id, text }, { w: p.w, except: this.id });
+    if (this.host) this.route({ t: 'say', from: this.id, as: id, text }, { w: p.w || null, except: this.id });
     else if (this.room) this.room.send({ t: 'say', as: id, text });
   }
 
@@ -675,7 +737,7 @@ export class Together {
     const p = this.person(id);
     if (!this.on || !p || !p.bot || !FACES.has(e)) return;
     this.heardEmo(p, e);
-    if (this.host) this.route({ t: 'emo', from: this.id, as: id, e }, { w: p.w, except: this.id });
+    if (this.host) this.route({ t: 'emo', from: this.id, as: id, e }, { w: p.w || null, except: this.id });
     else if (this.room) this.room.send({ t: 'emo', as: id, e });
   }
 
@@ -737,6 +799,7 @@ export class Together {
     this.heardSay(me, text, true);
     if (this.host) this.route({ t: 'say', from: this.id, text }, { except: this.id });
     else if (this.room) this.room.send({ t: 'say', text });
+    this.botsAnswer('say');
   }
 
   emo(e) {
@@ -748,6 +811,7 @@ export class Together {
     this.heardEmo(me, e, true);
     if (this.host) this.route({ t: 'emo', from: this.id, e }, { except: this.id });
     else if (this.room) this.room.send({ t: 'emo', e });
+    if (Math.random() < 0.5) this.botsAnswer('emo', e);
   }
 
   heardSay(p, text, mine = false) {
@@ -794,7 +858,7 @@ export class Together {
       const me = this.person(this.id);
       if (!me) return;
       me.w = this.w; me.at = at;
-      if (this.s.lead === this.id) this.follow();
+      this.follow();
       this.dirty();
     } else if (this.room) this.room.send({ t: 'me', w: this.w, at, name: name ? tidy(myName()) : undefined });
   }
@@ -829,7 +893,7 @@ export class Together {
     w = okW(w);
     if (!this.on || !w) return this.go(w);
     if (this.humans().length < 2) {
-      // Only bots here: they simply come along.
+      // Only bots here: they simply come along (those not told to stay).
       if (this.host) { this.s.lead = this.id; this.dirty(); }
       return this.go(w);
     }
@@ -845,7 +909,7 @@ export class Together {
     const to = okW(m.to);
     if (!to) return;
     S.trip = { id: rand(6), by: tour ? '' : from, to, tour };
-    if (!tour) S.lead = from;
+    if (!tour && !(this.person(from) || {}).bot) S.lead = from;
     this.dirty();
     const id = S.trip.id;
     clearTimeout(this.tripT);
@@ -1156,23 +1220,21 @@ export class Together {
   // ---------------------------------------------------------------- the menu's Party section
 
   /**
-   * The Party section for the head of a world's menu (menu.js `party`): who is here and where, going together,
-   * Invite, talking, the tour, leaving. Not in a party: one line to start one here.
+   * The Party section for the head of a world's menu (menu.js `party`): who is here and where (a tap on someone goes
+   * to them; on a bot, opens its page), and a row of small words: talking, Invite, this world's game, the tour, a bot.
+   * Going somewhere together is the menu's own row of places, at its foot (main.js `placed`), and so is leaving.
    */
   section() {
     const sync = this.coarse;
-    if (!this.on || !this.s) {
-      return { kicker: 'Party', start: { label: 'Start a party here', hint: 'Invite people in', fn: () => { this.start(); this.invite(); } } };
-    }
     const S = this.s, me = this.id, U = S.tour;
     const people = S.people.slice().sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.n - b.n)).map((p) => ({
       id: p.id, name: p.id === me ? 'You' : p.name, ink: inkCss(p.ink), you: p.id === me, bot: p.bot, lead: p.id === S.lead,
-      where: this.whereOf(p), pts: U ? num(U.pts[p.id] || 0) : '',
-      fn: p.id !== me && p.w && p.w !== this.w ? () => this.toPerson(p.id) : null,
+      where: p.bot ? this.botLine(p) : this.whereOf(p), pts: U ? num(U.pts[p.id] || 0) : '',
+      fn: !p.bot && p.id !== me && p.w && p.w !== this.w ? () => this.toPerson(p.id) : null,
+      open: p.bot ? () => this.botPage(p.id) : null,
       x: p.bot ? () => this.dropBot(p.id) : null,
     }));
     const n = S.people.filter((p) => p.id !== me).length;
-    const go = WORLDS.map((w) => ({ id: w, label: WORLD[w].label, glyph: WORLD[w].glyph, on: w === this.w, n: S.people.filter((p) => p.w === w).length, fn: () => this.together(w) }));
     const acts = [
       { label: 'Say something', sync, fn: () => this.openBar() },
       { label: 'Invite', sync: true, fn: () => this.invite() },
@@ -1181,25 +1243,160 @@ export class Together {
     if (game && !U && !this.game) acts.push({ label: game, fn: () => this.playHere() });
     if (!U && this.w === 'table') acts.push({ label: 'Play the tour', fn: () => this.startTour() });
     if (U && U.ph !== 'done') acts.push({ label: 'End the tour', fn: () => this.stopTour() });
-    if (S.people.length < MAX) acts.push({ label: 'Add a bot', fn: () => this.addBot() });
-    acts.push({ label: 'Leave the party', fn: () => this.leave() });
+    if (S.people.length < MAX) acts.push({ label: 'Add a bot', stay: true, fn: () => this.addBot() });
     const note = U ? (U.ph === 'done' ? 'Tour over' : `Tour ${U.leg + 1}/${LEGS.length} · ${LEGS[U.leg].name}`) : `${n + 1} here`;
-    return { kicker: 'Party', note, people, go: { kicker: n ? 'Go together' : 'Go', items: go }, acts };
+    return { kicker: 'Party', note, people, acts };
   }
 
   whereOf(p) {
-    if (!p.w) return 'Looking around';
+    if (!p.w) return 'On the overview';
     const i = p.at ? p.at.i : -1;
     if (p.w === 'ride' && i >= 0) return `${WORLD.ride.at} · stop ${i + 1}`;
     if (p.w === 'reel' && i >= 0) { const st = this.cb.story, c = st && st.list && st.list[i]; return c && c.kicker ? `${WORLD.reel.at} · ${c.kicker}` : WORLD.reel.at; }
     return WORLD[p.w].at;
   }
 
-  /** A view's menu with the Party section at its head (not in one: a way to start one, among what can be done here). */
+  /** What a bot is doing, in a few words: who it follows (or that it stays), and where it is. */
+  botLine(p) {
+    const f = p.st ? null : this.person(p.f) || this.person(this.s.lead);
+    const what = p.st ? 'Staying' : f ? (f.id === this.id ? 'Following you' : `Following ${f.name}`) : '';
+    const at = p.w ? WORLD[p.w].label : 'Overview';
+    return what ? `${what} · ${at}` : at;
+  }
+
+  /** How many of the party are in world `w` ('' : on the overview). */
+  count(w) { return this.s ? this.s.people.filter((p) => p.w === w).length : 0; }
+  /** Whether anyone else (a person, not a bot) is in the party: a move is then proposed, not simply made. */
+  get company() { return this.on && this.humans().length > 1; }
+
+  /**
+   * A view's menu with the party in it: in one, the Party section at its head; and always (unless someone's own year
+   * is on screen) who else is on Slashed now, with Join and Bring, and a bot to try a party with.
+   */
   wrap(model) {
     if (!model || this.off) return model;        // (`off`: someone's own year is on screen, main.js; nothing of it leaves the device)
-    if (!this.on) return { ...model, actions: [...(model.actions || []), { label: 'Party', hint: 'Bring people here', fn: () => { this.start(); this.invite(); } }] };
-    return { ...model, party: this.section() };
+    const people = this.peopleModel();
+    if (!this.on || !this.s) return { ...model, actions: [...(model.actions || []), { label: 'Party', hint: 'Invite people here', fn: () => { this.start(); this.invite(); } }], people };
+    return { ...model, party: this.section(), people };
+  }
+
+  /** Who else is on Slashed now (presence.js), for the menu (menu.js `people`): each with Join and Bring. */
+  peopleModel() {
+    const P = this.presence;
+    const mine = new Set(this.s ? this.s.people.map((p) => p.id) : []);
+    const AT = { hub: 'Overview', reel: 'Reel', ride: 'Story', sky: 'Spatial', table: 'Party' };
+    const items = (P ? P.people : []).filter((p) => !mine.has(p.id)).slice(0, 12).map((p) => ({
+      id: p.id, name: p.name, ink: inkCss(p.ink),
+      where: `${AT[p.at] || 'Looking around'}${p.room && p.n > 1 ? ` · party of ${p.n}` : ''}`,
+      acts: [
+        { label: 'Join', fn: () => this.joinPerson(p.id) },
+        { label: 'Bring', fn: () => this.bringPerson(p.id) },
+      ],
+    }));
+    const full = this.s && this.s.people.length >= MAX;
+    return {
+      kicker: 'On Slashed now', note: items.length ? String(items.length) : '',
+      items, empty: P ? 'Nobody else is here right now.' : '',
+      add: this.on || full ? null : { label: 'Add a bot', hint: 'Starts a party; it follows you', stay: true, fn: () => { this.start(); this.addBot(); } },
+    };
+  }
+
+  /** Into their party, where they are. If they have none, their page opens one first. */
+  async joinPerson(id) {
+    const P = this.presence, p = P && P.people.find((x) => x.id === id);
+    if (!p || this.off) return;
+    const W = { reel: 'reel', ride: 'ride', sky: 'sky', table: 'table' };
+    let room = p.room;
+    if (!room) { this.line(`Asking ${p.name}’s page to open a party…`); P.open(id); room = await P.roomOf(id); }
+    if (!room) { this.line(`${p.name} could not be reached.`); return; }
+    const now = P.people.find((x) => x.id === id) || p;
+    this.join(room, { w: W[now.at] || '' });
+  }
+
+  /** Have them join you: a party starts here if there is none, and their page comes into it, to the place you are in. */
+  async bringPerson(id) {
+    const P = this.presence, p = P && P.people.find((x) => x.id === id);
+    if (!p || this.off) return;
+    if (!this.on) this.start();
+    this.line(`Bringing ${p.name} here…`);
+    // (the room must be open before they knock on it)
+    const ok = this.host ? await this.opened : true;
+    if (!ok || !this.on || !this.s) return;
+    P.bring(id, { room: this.s.name, w: this.w || 'hub' });
+  }
+
+  /** Someone's page asked this one into their party (presence.js): it goes, to where they are. */
+  brought({ room, w, by }) {
+    if (this.off || !okName(room)) return;
+    if (this.on && this.s && this.s.name === room) { if (okW(w) && w !== this.cb.where()) this.go(w); return; }
+    this.line(`${tidy(by) || 'Someone'} brought you into their party.`);
+    this.join(room, { w: okW(w) });
+  }
+
+  /** Someone wants to join this page: a party opens here for them to come into. */
+  hostFor({ by }) {
+    if (this.off) return;
+    if (!this.on) { this.start(); this.line(`${tidy(by) || 'Someone'} is joining you.`); }
+  }
+
+  // ---------------------------------------------------------------- a bot's page, inside the menu
+
+  /**
+   * A bot's page in the slash menu (menu.js `enter`): what it is doing, and everything it can be told. Follow me or
+   * stay; go somewhere by itself; take everyone somewhere (it proposes the move as a person would); say a line or
+   * react; send it away. Its head line keeps up with the party while the page is open.
+   */
+  botPage(id) {
+    const M = this.cb.menu;
+    if (!M || !M.enter || !this.person(id)) return;
+    const el = document.createElement('div');
+    el.className = 'mn-pg';
+    const draw = () => {
+      const p = this.person(id);
+      if (!p) { M.back(); return; }
+      const mine = !p.st && (p.f ? p.f === this.id : this.s.lead === this.id);
+      const grid = (op) => ['reel', 'ride', 'sky', 'table'].map((w) => `<button type="button" class="mn-go-b${p.w === w ? ' on' : ''}" data-op="${op}" data-w="${w}" aria-label="${op === 'go' ? 'Send it to' : 'It takes everyone to'} ${esc(WORLD[w].label)}">${WORLD[w].glyph}<span>${esc(WORLD[w].label)}</span></button>`).join('');
+      const keep = el.querySelector('.mn-pg-in'), typed = keep ? keep.value : '', had = keep && document.activeElement === keep;
+      el.style.setProperty('--c', inkCss(p.ink));
+      el.innerHTML = `
+        <p class="mn-pg-n"><i class="mn-pp-d" aria-hidden="true"></i><b>${esc(p.name)}</b><em>bot</em></p>
+        <p class="mn-pg-w">${esc(this.botLine(p))}</p>
+        <div class="mn-pg-two">
+          <button type="button" class="mn-pg-b${mine ? ' on' : ''}" data-op="follow"${mine ? ' aria-pressed="true"' : ''}>Follow me</button>
+          <button type="button" class="mn-pg-b${p.st ? ' on' : ''}" data-op="stay"${p.st ? ' aria-pressed="true"' : ''}>Stay here</button>
+        </div>
+        <p class="mn-pty-k">Send it to</p><div class="mn-go">${grid('go')}</div>
+        <p class="mn-pty-k">Have it take everyone to</p><div class="mn-go">${grid('lead')}</div>
+        <p class="mn-pty-k">Have it say</p>
+        <div class="mn-pg-says">${['hey', 'let’s go', 'nice', 'wait for me'].map((t) => `<button type="button" class="mn-pg-say" data-say="${esc(t)}">${esc(t)}</button>`).join('')}</div>
+        <form class="mn-pg-f" autocomplete="off"><input class="mn-pg-in" type="text" maxlength="${SAY_MAX}" placeholder="Or type a line for it" aria-label="A line for ${esc(p.name)} to say" enterkeyhint="send"><button type="submit" class="mn-pg-send" aria-label="Say it">Say</button></form>
+        <p class="mn-pty-k">Have it react</p>
+        <div class="mn-pg-emos">${EMOS.map((e) => `<button type="button" class="mn-pg-emo" data-emo="${e}" aria-label="React ${e}">${e}</button>`).join('')}</div>
+        <button type="button" class="mn-pg-out" data-op="drop">Send ${esc(p.name)} away</button>`;
+      const input = el.querySelector('.mn-pg-in');
+      input.value = typed;
+      if (had) input.focus({ preventScroll: true });
+    };
+    const lit = (b) => { b.classList.remove('picked'); void b.offsetWidth; b.classList.add('picked'); };
+    el.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b || b.type === 'submit') return;
+      lit(b);
+      if (b.dataset.say) return this.botSay(id, b.dataset.say);
+      if (b.dataset.emo) return this.botEmo(id, b.dataset.emo);
+      const op = b.dataset.op;
+      if (op === 'drop') { this.dropBot(id); M.back(); return; }
+      if (op === 'lead') { this.botDo('lead', id, b.dataset.w); M.hide(); return; }      // (the move is watched happen)
+      if (op) this.botDo(op, id, b.dataset.w || '');
+    });
+    el.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = el.querySelector('.mn-pg-in'), text = words(input.value);
+      input.value = '';
+      if (text) this.botSay(id, text);
+    });
+    draw();
+    M.enter({ el, kicker: 'Party · bot', label: 'A bot in your party', refresh: draw });
   }
 
   /** Invite: the share sheet on a phone, the clipboard on a computer. The link lands in the world you are in. */
