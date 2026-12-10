@@ -862,6 +862,7 @@ export class Party {
     if (!T.on) return;
     const port = T.port('table', { message: (m, from) => this.hear(m, from), joined: (id, hello) => this.arrived(id, hello) }, () => ({ player: this.pack(this.players[0]) }));
     this.net = { room: port, host: port.isHost, state: 'open', hostId: T.driver('table'), ready: Promise.resolve(), port: true };
+    this.fullAt = Date.now();                                  // (the port has just said hello: no second knock for a moment)
     this.joinRoom = null;
     clearInterval(this.awayTimer);
     let last = performance.now();
@@ -889,7 +890,13 @@ export class Party {
     if (!N) { this.link(); return; }
     if (!N.port) return;
     if (N.hostId !== T.driver('table')) { this.unlink(); this.link(); return; }
-    if (!this.hosting()) return;
+    if (!this.hosting()) {
+      // At the table without a seat (a full table someone may just have left, or a phone that slept and was taken
+      // for gone): knock again, a few seconds apart at most. Mid-game the host only says "wait" again.
+      const me = T.person(T.id);
+      if (this.sitting !== true && me && me.w === 'table' && Date.now() - (this.fullAt || 0) > 4000 && N.room.hello) { this.fullAt = Date.now(); N.room.hello(); }
+      return;
+    }
     const at = new Set(T.here('table').map((p) => p.id));
     for (const p of this.remote.slice()) if (!at.has(p.id)) this.departed(p.id);
     this.waiting = this.waiting.filter((p) => at.has(p.id));
@@ -935,6 +942,7 @@ export class Party {
     clearInterval(this.awayTimer);
     if (N) N.room.close();
     this.remote = []; this.waiting = [];
+    this.tableFull = false;
   }
 
   /** The line under the lobby that says where this table is. */
@@ -943,7 +951,7 @@ export class Party {
     if (this.ended) return this.ended;
     if (this.joinRoom && (!N || N.state === 'connecting')) return 'Joining the party…';
     if (!N || N.state !== 'open') return '';
-    if (!N.host) return this.sitting === false ? 'A game is on. You sit down for the next one.' : `At ${this.hostName() || 'their'}’s table. Anyone here can start.`;
+    if (!N.host) return this.sitting === false ? (this.tableFull ? 'The table is full: six play at a time. You sit down when a seat frees.' : 'A game is on. You sit down for the next one.') : `At ${this.hostName() || 'their'}’s table. Anyone here can start.`;
     const live = this.remote.filter((p) => !p.gone).length;
     return live ? `Live: ${live + 1} at the table.` : '';
   }
@@ -975,7 +983,13 @@ export class Party {
     p.bot = false; p.remote = true; p.id = id;
     this.ended = null;
     const here = this.remote.findIndex((x) => x.id === id);
-    if (here < 0 && 1 + this.remote.length + this.waiting.length >= 6) { this.net.room.to(id, { t: 'full', from: this.players[0].id }); return; }
+    if (here < 0 && 1 + this.remote.length + this.waiting.length >= 6) {
+      // Six sit at a table. In a party the table is the party's one table, so a seventh is told who is sat and waits
+      // for a seat (sent off to "a table of their own" they would knock here again at once, and for ever).
+      if (this.net.port) this.net.room.to(id, { t: 'wait', full: 1, host: this.players[0].id, players: this.roster(), from: this.players[0].id });
+      else this.net.room.to(id, { t: 'full', from: this.players[0].id });
+      return;
+    }
     if (this.phase !== 'lobby') {
       if (here >= 0) { this.remote[here].gone = false; const q = this.players.find((x) => x.id === id); if (q) q.gone = false; return; }
       this.waiting = [...this.waiting.filter((x) => x.id !== id), p];
@@ -1100,9 +1114,13 @@ export class Party {
     this.heard(() => {
       const j = this.ix(msg.id != null ? String(msg.id) : from);
       switch (msg.t) {
-        case 'roster': if (this.guest()) this.setRoster(msg); break;
-        case 'wait': if (this.guest()) this.setRoster(msg, true); break;
-        case 'full': if (this.guest()) this.unreachable('full'); break;
+        case 'roster': if (this.guest()) { this.setRoster(msg); if (this.sitting) this.tableFull = false; } break;
+        case 'wait': if (this.guest()) { this.tableFull = !!msg.full; this.fullAt = Date.now(); this.setRoster(msg, true); } break;
+        case 'full':
+          if (!this.guest()) break;
+          if (this.net.port) { this.tableFull = true; this.fullAt = Date.now(); this.sitting = false; if (this.phase === 'lobby') this.lobby(); }   // (an older host's word for it)
+          else this.unreachable('full');
+          break;
         case 'round':
           if (!this.guest()) break;
           if (msg.players) this.setRoster(msg, false, true);
