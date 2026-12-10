@@ -268,7 +268,7 @@ body.no-3d .slash-it { bottom: 46vh; }
    back by an equal negative margin: the layout is the same as without it (story.js fit allows for it). The shade
    under the type is a drop shadow: a text shadow would be drawn over the metal. */
 @property --sx { syntax: '<percentage>'; inherits: false; initial-value: 112%; }
-.mega, .tag.top span, .poster b {
+.mega, .tag.top span, .tag span.gilt, .poster b {
   background-image: var(--gold-sheen), var(--gold-metal);
   background-size: 260% 100%, 100% 100%; background-position: var(--sx) 0, 0 0; background-repeat: no-repeat;
   -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
@@ -276,7 +276,7 @@ body.no-3d .slash-it { bottom: 46vh; }
   filter: drop-shadow(0 0 22px rgba(var(--glow), .2)) drop-shadow(0 1px 18px rgba(0, 0, 0, .72));
 }
 .mega { padding: .2em .07em .24em; margin: -.2em -.07em -.24em; }
-.slide.landed .mega, .slide.landed .tag.top span, .slide.landed .poster b { --sx: -12%; transition: --sx 2.4s cubic-bezier(.45, .05, .25, 1) .2s; }
+.slide.landed .mega, .slide.landed .tag.top span, .slide.landed .tag span.gilt, .slide.landed .poster b { --sx: -12%; transition: --sx 2.4s cubic-bezier(.45, .05, .25, 1) .2s; }
 .line { font: 400 clamp(23px, 6.7cqw, 38px)/1.1 var(--display); letter-spacing: -.012em; max-width: 17em; text-wrap: balance; }
 .bc .line { margin-left: auto; margin-right: auto; }
 .note { font: 400 clamp(13px, 3.6cqw, 15.5px)/1.5 var(--sans); color: var(--ink-2); max-width: 34ch; }
@@ -357,7 +357,8 @@ body.no-3d .slash-it { bottom: 46vh; }
 .tags { position: absolute; inset: 0; }
 .tag { position: absolute; left: 0; top: 0; display: flex; align-items: baseline; gap: 10px; white-space: nowrap; will-change: transform; }
 .tag b { font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.tag span { font: 500 clamp(16.5px, 4.64cqw, 22.5px)/1 var(--sans); letter-spacing: -.006em; transition: font-size .6s var(--ease), color .4s var(--ease); }
+/* (No transition on the size: a label that takes or gives up the headline is carried there by a transform, story.js morphTags.) */
+.tag span { font: 500 clamp(16.5px, 4.64cqw, 22.5px)/1 var(--sans); letter-spacing: -.006em; transition: color .4s var(--ease); }
 .tag.top { flex-direction: column-reverse; align-items: flex-start; gap: 8px; }
 .tag.top span { font-size: 25cqw; line-height: .82; letter-spacing: -.025em; color: var(--gold); padding: .2em .06em .24em; margin: -.2em -.06em -.24em; }
 .tag.top b { font-size: 13px; color: var(--gold); }

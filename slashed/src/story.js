@@ -188,6 +188,103 @@ function emWidth(text, el = null) {
   return widths.get(key);
 }
 
+/**
+ * Where a word is on screen right now, and how large it reads: the left end of its middle line (`x`, `y`) and its
+ * type size as drawn (`f`), with whatever a morph has done to it so far counted in. `ox`, `oy` are that same point
+ * in the word's own box: what a morph scales it about. `o` is how much of it shows.
+ */
+function pose(n) {
+  const r = n.getBoundingClientRect(), cs = getComputedStyle(n), h = n.offsetHeight || 1;
+  const k = r.height > 0 ? r.height / h : 1;
+  const pl = parseFloat(cs.paddingLeft) || 0, pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+  const ox = pl, oy = pt + (h - pt - pb) / 2;
+  return { x: r.left + ox * k, y: r.top + oy * k, f: (parseFloat(cs.fontSize) || 1) * k, ox, oy, o: parseFloat(cs.opacity) };
+}
+
+/** A morph in flight is stopped where it is: its label is back in the plain layout its classes give it. */
+function settle(t) {
+  if (!t._morph) return;
+  const m = t._morph;
+  t._morph = null;
+  m.anims.forEach((a) => { a.onfinish = null; try { a.cancel(); } catch { /* already gone */ } });
+  if (m.held) t.lastElementChild.style.fontSize = '';
+  t.lastElementChild.classList.remove('gilt');
+  t.lastElementChild.style.webkitTextFillColor = '';
+}
+
+const MORPH = { dur: 560, ease: 'cubic-bezier(.16, .84, .24, 1)' };   // (--ease: it leaves at once and settles)
+
+/**
+ * The headline passes from one label to another (05 mix). `change` makes the change itself (the classes, and the
+ * size the new headline is set at); this carries every label from where it was to where it now belongs.
+ *
+ * Nothing is laid out again on the way. A label used to snap to its new arrangement in one frame (the name jumping
+ * left to where its share had been, still small) and then have its type size animated, which is a new layout and a
+ * new set of glyphs on every frame: on a phone that read as a glitch. Now each word is set once, at the larger of
+ * the two sizes it passes between (so its letters are only ever drawn smaller than they were set, and stay sharp),
+ * and a transform alone takes it across: the name grows or shrinks from its own place, and the share dips out and
+ * comes back where it sits next. A second pick before the first has landed starts from wherever the words are.
+ */
+function morphTags(el, change, calm = false) {
+  const tags = [...el.querySelectorAll('.tag')];
+  const can = !calm && tags.length && tags[0].animate && tags[0].offsetParent !== null;
+  if (!can) { tags.forEach(settle); change(tags); return; }
+  const parts = (t) => [t.firstElementChild, t.lastElementChild];             // its share, its name
+  const from = tags.map((t) => parts(t).map(pose));
+  const was = tags.map((t) => t.classList.contains('top'));
+  const ink = tags.map((t) => getComputedStyle(t.lastElementChild).color);
+  const moving = tags.map((t) => !!t._morph);
+  tags.forEach(settle);
+  tags.forEach((t) => { t.lastElementChild.style.transition = 'none'; });      // (the colour is carried below: read where it lands)
+  change(tags);
+  const to = tags.map((t) => parts(t).map(pose));
+  const inkTo = tags.map((t) => getComputedStyle(t.lastElementChild).color);
+  tags.forEach((t) => { t.lastElementChild.style.transition = ''; });
+  // A name that is getting smaller keeps the size it had until it lands.
+  const held = tags.map((t, i) => {
+    const big = from[i][1].f, small = to[i][1].f;
+    if (!(big > small * 1.08) || t.classList.contains('top')) return false;
+    t.lastElementChild.style.fontSize = `${big.toFixed(2)}px`;
+    return true;
+  });
+  const hold = tags.map((t, i) => (held[i] ? parts(t).map(pose) : to[i]));
+  const at = (X, H) => `translate3d(${(X.x - H.x).toFixed(2)}px, ${(X.y - H.y).toFixed(2)}px, 0) scale(${(X.f / H.f).toFixed(4)})`;
+  const same = (A, B) => Math.abs(A.x - B.x) < 0.5 && Math.abs(A.y - B.y) < 0.5 && Math.abs(A.f / B.f - 1) < 0.01;
+  tags.forEach((t, i) => {
+    const [pct, name] = parts(t), F = from[i], T = to[i], H = hold[i];
+    if (!held[i] && same(F[0], T[0]) && same(F[1], T[1])) return;             // it stays where it is
+    const opts = { duration: MORPH.dur, easing: MORPH.ease, fill: held[i] ? 'forwards' : 'none' };
+    const o = (P) => `${P.ox.toFixed(2)}px ${P.oy.toFixed(2)}px`;
+    // The gold is lit metal painted through the letters: it comes up through the white of a name that takes the
+    // headline, and stays under the one that gives it up until its own colour has come back over it.
+    const top = t.classList.contains('top'), gilt = was[i] && !top;
+    if (gilt) name.classList.add('gilt');
+    // (The fill follows the colour for the while: a browser animates colour, not the fill itself.)
+    const clear = (c) => c.replace(/^rgba?\(([^,]+),([^,]+),([^,)]+).*$/, 'rgba($1,$2,$3, 0)');
+    const fill = top && !was[i] ? [ink[i], clear(ink[i])] : gilt ? [clear(inkTo[i]), inkTo[i]] : null;
+    if (fill) name.style.webkitTextFillColor = 'currentcolor';
+    const anims = [name.animate([
+      { transform: at(F[1], H[1]), transformOrigin: o(H[1]), ...(fill ? { color: fill[0] } : {}) },
+      { transform: at(T[1], H[1]), transformOrigin: o(H[1]), ...(fill ? { color: fill[1] } : {}) },
+    ], opts)];
+    // The share changes sides of its name (beside it, or under it): it steps out on the way so it never crosses the
+    // letters. (Only once it has arrived: before that its opacity is the arrival's.)
+    const far = !same(F[0], T[0]), shown = moving[i] || F[0].o > 0.99;
+    const o0 = moving[i] ? Math.min(1, F[0].o) : 1;
+    anims.push(pct.animate(far && shown ? [
+      { transform: at(F[0], H[0]), transformOrigin: o(H[0]), opacity: o0 },
+      { opacity: 0, offset: 0.26 },
+      { opacity: 0, offset: 0.5 },
+      { transform: at(T[0], H[0]), transformOrigin: o(H[0]), opacity: 1 },
+    ] : [
+      { transform: at(F[0], H[0]), transformOrigin: o(H[0]) },
+      { transform: at(T[0], H[0]), transformOrigin: o(H[0]) },
+    ], opts));
+    t._morph = { anims, held: held[i] };
+    anims[0].onfinish = () => settle(t);                                       // (both end on the same frame)
+  });
+}
+
 /** The figure that sits in the middle of a dial follows its centre on screen. */
 function trackCentre(el, S, st) {
   if (!st.anchor) return;
@@ -510,6 +607,7 @@ const VIEW = {
       // In Spatial the labels stand in the set as solids (words3d.js): the page's own give way to them.   (words3d)
       const box = el.querySelector('.tags'), w = st.words3d ? st.words3d.show : 0, op = w > 0.01 ? (1 - w).toFixed(3) : '';
       if (box && box.style.opacity !== op) box.style.opacity = op;
+      el._mix = { S, st };                                    // (focus sets the new headline's size there and then)
       const off = measure(el);
       const tags = [...el.querySelectorAll('.tag')];
       const at = tags.map((t, i) => S.project(st.anchors[i][0], st.anchors[i][1], st.anchors[i][2]));
@@ -534,14 +632,23 @@ const VIEW = {
             const k = reach(label);
             label.style.marginBottom = k.under > 0 ? `${Math.ceil(k.under * (size / k.size) + size * 0.03 - size * 0.24)}px` : '';   // (less the metal's pad)
           }
-        } else if (label.style.fontSize) { label.style.fontSize = ''; label.style.marginBottom = ''; }
+        } else if (label.style.fontSize && !(t._morph && t._morph.held)) { label.style.fontSize = ''; label.style.marginBottom = ''; }   // (held: on its way down from the headline, morphTags)
+        else if (label.style.marginBottom) label.style.marginBottom = '';
       });
     },
     // Touch a run of cards: its label becomes the headline. Let go, and the one the reel is on has it again.
     focus(el, d, c, Y, ui) {
       const rest = ui.base(c);
       const k = d ? d.part : rest.part ?? c.parts.findIndex((p) => p.top);
-      el.querySelectorAll('.tag').forEach((t, i) => t.classList.toggle('top', i === k));
+      const now = el.querySelector('.tag.top');
+      if (!now || now.dataset.tag !== String(k)) {
+        morphTags(el, (tags) => {
+          tags.forEach((t, i) => t.classList.toggle('top', i === k));
+          // …set at its size at once (track would only get to it on the next frame, and the move is measured now).
+          const m = el._mix;
+          if (m && m.S.state === m.st && m.S.shotName === 'ribbon' && !m.S.pending && !m.S.spatial) VIEW.mix.track(el, m.S, m.st);
+        }, ui.calm());
+      }
       const part = c.parts[k];
       ui.say(el, { line: d ? `${part.label}: ${pct(part.share)} of spend, ${usdShort(Y.mix[k].amount)}.` : rest.line });
       // …and the vendors under it are that category's.
@@ -1266,6 +1373,8 @@ export class Story {
       beat: () => this.beatWords,
       /** Seconds from the chapter's last beat until its words have been read (READ, above). */
       dwell: () => this.dwell(this.i),
+      /** Nothing should travel: reduced motion is asked for, or the reel is being scrubbed through. */
+      calm: () => !!(this.reduced || this.seeking),
     };
   }
 
