@@ -689,7 +689,9 @@ body.spatial .ghost { display: none; }
 .party-name > *, .party-lobby > :not(.party-roster), .party-awards > :not(.party-list) { flex: none; }
 .party-h { font: 400 clamp(32px, 9.6cqw, 54px)/1.04 var(--display); letter-spacing: -.015em; animation: rise .9s var(--ease) .1s both; }
 .party .actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 22px; margin-top: 8px; }
-.party .actions .link { font-size: clamp(19px, 5.6cqw, 30px); white-space: nowrap; }
+.party .actions .link { position: relative; font-size: clamp(19px, 5.6cqw, 30px); white-space: nowrap; }
+/* A finger's room round each word (Share, Start, Join, Again, Done): half the gap to its neighbour, nothing moved. */
+.party .actions .link::before { content: ""; position: absolute; inset: -11px; }
 .party-note { min-height: 2.8em; font: 400 13px/1.45 var(--sans); color: var(--ink-2); max-width: 36ch; }
 .party-link { display: block; margin-top: 6px; font: 400 11.5px/1.4 var(--sans); color: var(--ink); word-break: break-all; -webkit-user-select: all; user-select: all; font-variant-numeric: tabular-nums; }
 

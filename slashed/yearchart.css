@@ -14,10 +14,12 @@
 .sec .yc-what::-webkit-scrollbar { display: none; }
 .sec .yc-what ~ i:empty { display: none; }
 .yc-what button {
-  flex: none; padding: 0; white-space: nowrap; font: inherit; letter-spacing: inherit; text-transform: inherit;
+  position: relative; flex: none; padding: 0; white-space: nowrap; font: inherit; letter-spacing: inherit; text-transform: inherit;
   color: var(--ink-3); transition: color .45s var(--ease);
 }
 .yc-what button.on { color: var(--ink); }
+/* A finger's room round each word: the line's own height, and half the gap to the next (nothing is moved or drawn). */
+.yc-what button::after { content: ""; position: absolute; inset: -14px -11px; }
 .yc-what .yc-slash { position: absolute; left: 0; top: 14px; font-weight: inherit; color: var(--ink); opacity: .6; pointer-events: none; transition: translate .62s var(--ease-io); }
 
 .yc { position: relative; }
@@ -45,10 +47,11 @@
    is not kept at stay dim. The year before, on the right. */
 .yc-when { position: relative; display: flex; align-items: baseline; gap: 18px; padding: 4px var(--pad) 0; }
 .yc-when button {
-  flex: none; padding: 12px 0 10px; font: 500 12px/1 var(--sans); letter-spacing: 0;
+  position: relative; flex: none; padding: 12px 0 10px; font: 500 12px/1 var(--sans); letter-spacing: 0;
   color: var(--ink-3); transition: color .45s var(--ease), opacity .45s var(--ease);
 }
 .yc-when button.on { color: var(--ink); }
+.yc-when button::after { content: ""; position: absolute; inset: -4px -9px -8px; }   /* (a finger's room, as above) */
 .yc-when button[aria-disabled="true"] { opacity: .35; }
 .yc-when .yc-vs { margin-left: auto; }
 .yc-when .yc-line { position: absolute; left: 0; bottom: 5px; width: 0; height: 1px; background: var(--ink); opacity: .7; pointer-events: none; transition: translate .62s var(--ease-io), width .62s var(--ease-io); }
