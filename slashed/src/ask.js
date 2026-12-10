@@ -29,7 +29,7 @@
 import { YEARS, getYear, account } from './data.js';
 import { chapters } from './chapters.js';
 import { booksOf } from './dive.js';
-import { esc, icon } from './util.js';
+import { esc, icon, eatClick, keyboardHeight } from './util.js';
 import { mountViz, VIEW_IDS, FIGURE_IDS } from './viz.js';
 import { posterOf, fromShow } from './sharepic.js';
 import { openShare } from './share.js';
@@ -249,7 +249,7 @@ export class Ask {
       this.input.focus({ preventScroll: true });
     });
 
-    el.querySelector('.ask-scrim').addEventListener('pointerdown', (e) => { e.preventDefault(); this.hide(); });
+    el.querySelector('.ask-scrim').addEventListener('pointerdown', (e) => { e.preventDefault(); this.hide(); eatClick(); });
     el.querySelector('.ask-x').addEventListener('click', () => this.hide());
     this.form.addEventListener('submit', (e) => { e.preventDefault(); this.send(this.input.value); });
     this.input.addEventListener('input', () => { this.sendBtn.disabled = this.busy || !this.input.value.trim(); });
@@ -280,7 +280,7 @@ export class Ask {
     const vv = window.visualViewport;
     if (vv) {
       const kb = () => {
-        const h = Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop));
+        const h = keyboardHeight();
         el.style.setProperty('--kb', `${h}px`);
         this.bodyEl.style.setProperty('--kb', `${h}px`);
         if (this.follow) this.log.scrollTop = this.log.scrollHeight;

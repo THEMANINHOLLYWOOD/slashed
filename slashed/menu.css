@@ -31,7 +31,7 @@ body.own-on .slash-menu .mn-badge, body.own-on .slash-menu .mn-box { display: no
 .slash-btn .mn-badge {
   position: absolute; top: -3px; right: -5px; min-width: 19px; height: 16px; padding: 0 5px; border-radius: 8px;
   display: grid; place-items: center; pointer-events: none;
-  font: 600 10px/1 var(--sans); letter-spacing: 0; color: #0b0c0f; background: var(--gold);
+  font: 600 11px/1 var(--sans); letter-spacing: 0; color: #0b0c0f; background: var(--gold);
   box-shadow: 0 0 0 1.5px rgba(8, 9, 12, .85), 0 0 12px rgba(var(--glow), .45);
   transition: opacity .3s var(--ease), transform .45s var(--spring); font-variant-numeric: tabular-nums;
 }
@@ -226,7 +226,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .mn-pp-d { width: 8px; height: 8px; border-radius: 50%; background: rgb(var(--c)); box-shadow: 0 0 10px rgba(var(--c), .55); }
 .mn-pp-n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 15.5px/1.2 var(--sans); color: var(--ink); transform-origin: left center; transition: color .25s, transform .55s var(--spring); }
 .mn-pp.you .mn-pp-n { color: var(--gold); }
-.mn-pp-n em { margin-left: 7px; font: 500 9.5px/1 var(--sans); font-style: normal; letter-spacing: 0; color: var(--ink-3); vertical-align: 2px; }
+.mn-pp-n em { margin-left: 7px; font: 500 11px/1 var(--sans); font-style: normal; letter-spacing: 0; color: var(--ink-3); vertical-align: 2px; }
 .mn-pp-w { max-width: 13em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12px/1.2 var(--sans); color: var(--ink-3); transition: color .25s, transform .55s var(--spring); }
 .mn-pp-b:not([disabled]) .mn-pp-w { color: var(--ink-2); }
 .mn-pp-p { font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--gold); font-variant-numeric: tabular-nums; }
@@ -244,7 +244,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .mn-go-b { position: relative; min-height: 58px; display: grid; justify-items: center; align-content: center; gap: 6px; border-radius: 14px; color: var(--ink-2); transition: color .25s, background .3s var(--ease), transform .5s var(--spring); }
 .mn-go-b svg { width: 22px; height: 22px; }
 .mn-go-b span { font: 500 11px/1 var(--sans); letter-spacing: 0; }
-.mn-go-b b { position: absolute; top: 7px; left: calc(50% + 13px); font: 500 9.5px/1 var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.mn-go-b b { position: absolute; top: 7px; left: calc(50% + 13px); font: 500 11px/1 var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .mn-go-b.on { color: var(--gold); background: rgba(242, 246, 255, .045); }
 @media (hover: hover) { .mn-go-b:hover { color: var(--gold-hi); transform: translateY(-1px); } }
 .mn-go-b:active { transform: scale(.92); transition-duration: .1s; }
@@ -427,7 +427,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
   .slash-menu.open .mn-k { animation-delay: .38s; }
   .slash-menu.open .mn-list li { animation-delay: calc(.4s + var(--i) * 26ms); }
   .slash-menu.open .mn-foot { animation-delay: .5s; }
-  @keyframes mn-rise { from { opacity: 0; transform: translate3d(0, 26px, 0); filter: blur(12px); } }
+  @keyframes mn-rise { from { opacity: 0; transform: translate3d(0, 26px, 0); } }   /* (no blur: a dozen rows blurring at once janks a phone) */
 }
 
 /* ------------------------------------------------------------- a page inside the panel (menu.js enter) */
@@ -464,7 +464,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
    underlined in light, like the ways to look). */
 .mn-pg-n { display: flex; align-items: center; gap: 10px; margin: 6px 0 0; font: 500 21px/1.2 var(--sans); letter-spacing: -.01em; color: var(--ink); }
 .mn-pg-n b { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mn-pg-n em { font: 500 9.5px/1 var(--sans); font-style: normal; color: var(--ink-3); }
+.mn-pg-n em { font: 500 11px/1 var(--sans); font-style: normal; color: var(--ink-3); }
 .mn-pg-w { margin: 6px 0 10px; font: 400 13px/1.35 var(--sans); color: var(--ink-2); }
 .mn-pg-two { display: flex; gap: 4px 22px; border-top: .5px solid var(--hair); border-bottom: .5px solid var(--hair); }
 .mn-pg-b { position: relative; min-height: 46px; font: 400 15.5px/1.2 var(--sans); color: var(--ink-3); transition: color .25s, transform .5s var(--spring); }
@@ -535,8 +535,9 @@ body.spatial .pline { display: none; }
    runs out, a line over the bar says what is next and the last of its segment drains away. */
 .pline.seg { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; cursor: pointer; }
 .pline.seg::before, .pline.seg > i { display: none; }
-/* (A finger takes hold a little above and below the 26px it is drawn in, without the box itself growing.) */
-.pline.seg::after { content: ""; position: absolute; left: -6px; right: -6px; top: -4px; bottom: -4px; }
+/* (A finger takes hold a little above and below the 26px it is drawn in, without the box itself growing: 44px in all,
+   most of it above, clear of the home indicator.) */
+.pline::after, .pline.seg::after { content: ""; position: absolute; left: 0; right: 0; top: -14px; bottom: -4px; }
 .pline.seg:focus-visible { outline: none; }
 .pl-track {
   position: absolute; left: 0; right: 0; top: 11px; height: 4px; display: flex; gap: 3px;
@@ -625,8 +626,33 @@ body.spatial .pline { display: none; }
 .sheet-backdrop.docked { position: static; inset: auto; display: block; background: none; transition: none; pointer-events: auto; }
 .sheet-backdrop.docked .sheet { width: 100%; max-height: none; overflow: visible; padding: 0 0 6px; background: none; border: 0; border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; transform: none; transition: none; }
 .sheet-backdrop.docked .sheet-head { display: none; }
-.sheet-backdrop.docked .preview { height: min(50vh, 440px); margin: 2px 0 10px; }
+.sheet-backdrop.docked .preview { height: min(50vh, 440px); height: min(50svh, 440px); margin: 2px 0 10px; }
 .sheet-backdrop.docked .sheet-actions { gap: 12px; margin-top: 12px; }
 .sheet-backdrop.docked .sheet-actions .cta { flex: 1 1 0; min-width: 0; }
-@media (max-width: 640px) { .sheet-backdrop.docked .preview { height: min(52vh, 460px); } }
+@media (max-width: 640px) { .sheet-backdrop.docked .preview { height: min(52vh, 460px); height: min(52svh, 460px); } }
+/* (The menu shut, a sheet docked in it takes no taps.) */
+.slash-menu:not(.open) .sheet-backdrop.docked { pointer-events: none; }
 .sheet-backdrop.docked .sheet-actions .cta { white-space: nowrap; padding-left: 12px; padding-right: 12px; }
+
+/* ------------------------------------------------------------- a fingertip's room (touch screens) */
+/* Every control takes at least 44pt under a finger. Where the row around it must not move, the box grows by padding
+   that a negative margin gives back, or by a clear layer round it; nothing drawn moves. */
+@media (pointer: coarse) {
+  .mn-msg-x { position: relative; }
+  .mn-msg-x::before { content: ""; position: absolute; inset: -7px; }
+  .mn-you-b { padding: 10px 0; margin: -10px 0; }
+  .mn-msg-go { padding: 16px 2px; margin: -4px 0; }
+  .mn-msg-go::after { bottom: 11px; }
+  .mn-back { height: 44px; margin: -2px 0; }
+  .mn-pg-say { min-height: 44px; margin: -2px 0; }
+  .mn-pg-send { min-height: 44px; margin: -2px -12px -2px 0; padding: 0 14px 0 2px; }
+  .mn-chip::before { content: ""; position: absolute; inset: -6px -10px; }
+  .mn-link { padding: 12px 0; margin: -6px 0; }
+  .mn-link::after { bottom: 9px; }
+  .mn-it { padding-top: 13px; padding-bottom: 13px; }
+}
+@media (pointer: coarse) and (max-width: 640px) {
+  .mn-link { margin: -4px 0; }
+  .mn-link::after { bottom: 7px; }
+  .mn-it { padding-top: 12px; padding-bottom: 12px; }
+}

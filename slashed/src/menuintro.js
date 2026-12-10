@@ -2,6 +2,8 @@
 // slash in the corner, a ghost fingertip glides over and taps it, the slash answers, and the light comes back up as
 // the reel begins. No words. Once per device; any touch ends it at once (a tap on the slash simply opens the menu).
 
+import { eatClick } from './util.js';
+
 const KEY = 'slashed.menuIntro';
 const seen = () => { try { return localStorage.getItem(KEY) === '1'; } catch { return true; } };
 const mark = () => { try { localStorage.setItem(KEY, '1'); } catch { /* private mode: it may show again */ } };
@@ -28,7 +30,7 @@ export function menuIntro(btn, done, { reduced = false } = {}) {
   const onDown = (e) => {
     const onSlash = e.target && e.target.closest && e.target.closest('.slash-btn');
     // A touch anywhere else is theirs to end it with, and only that: it is not a press on the reel as well.
-    if (!onSlash) { e.stopPropagation(); e.preventDefault(); }
+    if (!onSlash) { e.stopPropagation(); e.preventDefault(); eatClick(); }
     end(true);
   };
   const onKey = () => end(true);

@@ -35,7 +35,7 @@
 // page is the page (the `data-part` wrappers in hub.js are plain blocks). This file loads its own stylesheet, lens.css.
 
 import { YEARS, getYear, MONTHS_LONG, TYPES } from './data.js';
-import { pct, esc, icon } from './util.js';
+import { pct, esc, icon, keyboardHeight } from './util.js';
 import { contextOf, askServer } from './ask.js';
 import { answerLocal, CHAPTERS } from './asklocal.js';
 import { VIEWS, FIGURES, tidy } from './viz.js';
@@ -201,7 +201,7 @@ export class Lens {
     // On a phone the keyboard comes up over the foot of the screen: the dock rides up on it.
     const vv = window.visualViewport;
     if (vv) {
-      const kb = () => dock.style.setProperty('--kb', `${Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))}px`);
+      const kb = () => dock.style.setProperty('--kb', `${keyboardHeight()}px`);
       vv.addEventListener('resize', kb);
       vv.addEventListener('scroll', kb);
     }

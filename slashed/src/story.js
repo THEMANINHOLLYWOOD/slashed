@@ -990,11 +990,11 @@ export class Story {
     r.addEventListener('pointerdown', (e) => {
       // Beside the deep dive the stage is still there to be handled: a drag turns it and the books stay open, and it
       // is a tap that shuts them (or, on another landing of the globe, opens that one's): see pointerup.
-      if (this.diving) { if (e.isPrimary && !e.target.closest('button, a')) down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false, dive: true }; return; }
+      if (this.diving) { if (e.isPrimary && !e.target.closest('button, a')) down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, dive: true }; return; }
       if (e.target.closest('button, a')) return;
       // (One finger, or the main button: a second finger or a right click is not a hold, and its lifting may never come.)
       if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      down = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+      down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
       // Holding still pauses the year, but on the last screen there is no clock to pause: a slow press on a case
       // there is a press on the case, and nothing dims under the finger.
       if (!this.atIndex && this.free) holdTimer = setTimeout(() => { this.paused = true; r.classList.add('held'); }, 260);
@@ -1026,7 +1026,8 @@ export class Story {
       if (this.probeEl.classList.contains('on')) this.placeProbe(e.clientX, e.clientY);
       // A cursor resting on the words holds the reel for as long as it is there (tick): reading is not hurried.
       if (e.pointerType === 'mouse') { const m = this.mouse; m.on = true; m.x = e.clientX; m.y = e.clientY; this.reading = this.free && this.onWords(m.x, m.y); }
-      if (!down || down.moved) return;
+      // (Only the finger that went down: a second one is neither a drag nor a tap.)
+      if (!down || down.moved || e.pointerId !== down.id) return;
       if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) {
         // A drag is for the things on stage: keep the chapter where it is meanwhile.
         down.moved = true;
@@ -1036,7 +1037,7 @@ export class Story {
       }
     });
     r.addEventListener('pointerup', (e) => {
-      if (!down) return;
+      if (!down || e.pointerId !== down.id) return;
       const held = this.paused && !down.moved;
       const dx = e.clientX - down.x, dy = e.clientY - down.y;
       const dtm = performance.now() - down.t;
@@ -1077,7 +1078,7 @@ export class Story {
       // each beat, then the next chapter (a hold of SKIP seconds goes straight to the next chapter: above).
       if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.onward();
     });
-    r.addEventListener('pointercancel', () => { down = null; release(); });
+    r.addEventListener('pointercancel', (e) => { if (down && e.pointerId !== down.id) return; down = null; release(); });
     r.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { this.mouse.on = false; this.reading = false; } });
     // A finger held down on a phone is a hold, not a press for the page's own menu.
     r.addEventListener('contextmenu', (e) => { if (down && e.pointerType !== 'mouse') e.preventDefault(); });

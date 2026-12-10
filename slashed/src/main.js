@@ -201,6 +201,8 @@ party.cb.onStory = () => showJourney();
 // After a phone's keyboard (the party chat, Ask, a name) the page is put back where it belongs, and the canvases take
 // the size of the screen again (src/viewport.js): otherwise Safari can leave the bottom of the screen black.
 keepViewport({ onSize: () => { if (stage) stage.resize(); blade.resize(); party.fx.size(); } });
+// iOS draws a button's pressed look (:active) only where the page listens for touches: everywhere, then.
+document.addEventListener('touchstart', () => {}, { passive: true });
 
 // The one control on the reel, Story and the party: a slash in the top-right corner (src/menu.js).
 const menu = new Menu($('#app'));

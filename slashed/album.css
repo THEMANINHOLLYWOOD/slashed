@@ -15,7 +15,7 @@
 }
 .alb-tile.wide { width: 184px; aspect-ratio: 16 / 9; align-self: center; }
 .alb-tile:active { transform: scale(.97); }
-.alb-tile img, .alb-tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.alb-tile img, .alb-tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }   /* (the tile takes the tap; a long press is not the system's Save Image) */
 .alb-tile b {
   position: absolute; left: 8px; bottom: 8px; max-width: calc(100% - 16px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: 500 11px/1 var(--sans, system-ui); color: #fff; text-shadow: 0 1px 6px rgba(0, 0, 0, .6);
@@ -49,6 +49,11 @@
 .alb-x {
   position: absolute; top: calc(env(safe-area-inset-top) + 12px); right: 14px; width: 40px; height: 40px; border: 0; border-radius: 50%;
   background: rgba(255, 255, 255, .08); color: #fff; font-size: 15px; cursor: pointer; display: grid; place-items: center;
+}
+/* 44pt to a finger, each drawn as it was. */
+@media (pointer: coarse) {
+  .alb-b { position: relative; }
+  .alb-b::before, .alb-x::before { content: ""; position: absolute; inset: -2px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .alb-tile { animation: none; }

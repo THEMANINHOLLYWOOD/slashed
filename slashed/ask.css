@@ -8,8 +8,8 @@
 
 /* Phones: a sheet from the bottom, riding up on the keyboard. */
 .ask-panel {
-  position: absolute; left: 8px; right: 8px; bottom: calc(var(--kb) + var(--sab) + 8px);
-  height: min(680px, calc(100% - var(--kb) - var(--sat) - var(--sab) - 72px));   /* room for a picture and three ways on under an answer */
+  position: absolute; left: 8px; right: 8px; bottom: calc(max(var(--sab), var(--kb)) + 8px);   /* (on the keyboard the home indicator's inset is under it, not added) */
+  height: min(680px, calc(100% - max(var(--sab), var(--kb)) - var(--sat) - 72px));   /* room for a picture and three ways on under an answer */
   display: flex; flex-direction: column; border-radius: 30px; isolation: isolate; overflow: hidden;
   background: linear-gradient(180deg, rgba(242, 246, 255, .07), rgba(242, 246, 255, .015) 40%), rgba(9, 10, 13, .8);
   -webkit-backdrop-filter: blur(28px) saturate(1.5) brightness(1.05); backdrop-filter: blur(28px) saturate(1.5) brightness(1.05);
@@ -177,7 +177,7 @@
 .vz-col.on .vz-bar { background: linear-gradient(180deg, var(--gold-hi), var(--gold)); box-shadow: 0 0 16px rgba(var(--glow), .45); }
 @media (hover: hover) { .vz-col:hover .vz-bar { background: linear-gradient(180deg, var(--silver-hi), rgba(var(--sheen), .6)); } }
 .vz-ghost { position: absolute; left: 50%; width: min(100%, 34px); transform: translateX(-50%); bottom: 0; height: calc(var(--h) * 100%); border-radius: 3px 3px 0 0; box-shadow: inset 0 0 0 1px rgba(242, 246, 255, .3); pointer-events: none; }
-.vz-l { position: absolute; left: 50%; bottom: -18px; transform: translateX(-50%); font: 500 9.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); white-space: nowrap; pointer-events: none; transition: color .3s; font-variant-numeric: tabular-nums; }
+.vz-l { position: absolute; left: 50%; bottom: -18px; transform: translateX(-50%); font: 500 11px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); white-space: nowrap; pointer-events: none; transition: color .3s; font-variant-numeric: tabular-nums; }
 .vz-col.on .vz-l { color: var(--ink); }
 .vz.fresh .vz-bar { animation: vz-up .75s var(--spring) both; animation-delay: calc(var(--k) * min(26ms, calc(420ms / var(--n, 12)))); }
 @keyframes vz-up { from { transform: scaleY(0); opacity: .2; } }
@@ -254,6 +254,18 @@
 }
 @media (hover: hover) { .vz-chip:hover { color: var(--ink); background: rgba(242, 246, 255, .1); transform: translateY(-1px); } }
 .vz-chip:active { transform: scale(.93); transition-duration: .1s; }
+/* Under a finger: the close, Clear, Share and the chips under a picture take 44pt, and nothing round them moves (the
+   close's disc grows by 4px; the chips' row makes room above and below them inside its own scroll box, given back by
+   its margins, and the picture's box holds that margin in). */
+@media (pointer: coarse) {
+  .ask-x, .lg.lg-round.ask-x { width: 44px; min-width: 44px; height: 44px; margin: -2px; }
+  .ask-clear { min-height: 44px; margin-top: -2px; margin-bottom: -2px; }
+  .vz-share::before { content: ""; position: absolute; inset: -5px 0; }
+  .vz { display: flow-root; }
+  .vz-chips { margin-top: 6px; margin-bottom: -8px; padding-top: 8px; padding-bottom: 8px; }
+  .vz-chip { position: relative; }
+  .vz-chip::before { content: ""; position: absolute; inset: -8.5px 0; }
+}
 
 @media (max-height: 560px) {
   .ask-hello h2 { font-size: 24px; }

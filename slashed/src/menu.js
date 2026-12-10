@@ -47,7 +47,7 @@
 // keyboard or share sheet may come up for it. While a party is on, the slash wears a thin ring in your ink (`party`).
 // `party.wear` is what your card wears there: wearmenu.js draws that block and takes its taps (`data-k="w"`).
 
-import { esc } from './util.js';
+import { esc, eatClick } from './util.js';
 import { ic } from './icons.js';
 import { wearHtml, wearPick } from './wearmenu.js';
 import { fx } from './sound.js';
@@ -117,7 +117,13 @@ export class Menu {
     this.camera = null;
     this.camBtn = el.querySelector('.mn-cam');
     this.camBtn.addEventListener('click', () => { const C = this.camera; this.hide(); if (C) setTimeout(() => C.fn(), this.reduced ? 0 : 160); });
-    el.querySelector('.mn-scrim').addEventListener('pointerdown', (e) => { e.preventDefault(); this.hide(); });
+    el.querySelector('.mn-scrim').addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.hide();
+      // The menu goes at once, so the click that follows the finger's lifting would land on whatever was under the
+      // dim (a button on the overview, a mark on the reel): that one click is eaten.
+      eatClick();
+    });
     this.panel.addEventListener('click', (e) => {
       if (e.target.closest('[data-back]')) { this.back(); return; }
       const b = e.target.closest('[data-k]');
@@ -146,7 +152,7 @@ export class Menu {
       // The one chosen lights for a breath, then the menu leaves and it happens.
       b.classList.add('picked');
       // (One that opens a page inside the panel keeps the menu: `stay`.)
-      if (it.stay) { setTimeout(() => { b.classList.remove('picked'); fn && fn(); if (k[0] === 'm') this.refresh(); }, this.reduced ? 0 : 110); return; }
+      if (it.stay) { this.picking = true; setTimeout(() => { this.picking = false; b.classList.remove('picked'); fn && fn(); if (k[0] === 'm') this.refresh(); }, this.reduced ? 0 : 110); return; }
       if (it.sync) { this.go(fn); return; }                          // inside the tap: a share sheet
       if (k[0] === 'c') {
         // Among the chips, the one that will be lit afterwards: the one tapped, or the one a tap puts it back to.
@@ -242,11 +248,14 @@ export class Menu {
     const m = this.provider();
     if (!m) return;
     const top = this.body.scrollTop;
+    // (Drawn again, the row that had the keys' focus is a new one: the focus goes back to it, not to the page.)
+    const a = document.activeElement, fk = a && this.body.contains(a) && a.dataset ? a.dataset.k : null;
     this.model = m;
     this.el.classList.add('still');
     this.body.innerHTML = this.render(m);
     this.drawFoot(m);
     this.body.scrollTop = top;
+    if (fk) { const n = this.body.querySelector(`[data-k="${fk}"]`); if (n) n.focus({ preventScroll: true }); }
     if (top < 2) this.keep();
   }
 

@@ -1845,7 +1845,11 @@ export class Together {
       catch (err) { if (err && err.name === 'AbortError') return; }
     }
     try { await navigator.clipboard.writeText(link); this.line('Link copied. Whoever opens it joins you here.'); }
-    catch (_) { this.line(`Send this link: ${link}`); }
+    catch (_) {
+      // (No clipboard here: the phone's own box holds the link, selected, to copy by hand. A line in the feed fades and
+      // cannot be selected.)
+      try { window.prompt('Copy this link and send it:', link); } catch { this.line(`Send this link: ${link}`); }
+    }
   }
 
   // ---------------------------------------------------------------- the clock
@@ -1920,7 +1924,10 @@ function stubStop({ root, seed, players, send, end }) {
     end(score);
   };
   btn.addEventListener('click', stop);
-  const key = (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); stop(); } };
+  const key = (e) => {
+    if (e.target && e.target.closest && e.target.closest('input, textarea, [contenteditable]')) return;   // (typing in the chat is not a stop)
+    if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); stop(); }
+  };
   addEventListener('keydown', key);
   const step = (t) => {
     const dt = last < 0 ? 0 : Math.max(0, Math.min(0.1, (t - last) / 1000)); last = t;

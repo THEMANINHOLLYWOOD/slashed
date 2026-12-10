@@ -170,6 +170,47 @@ export const ease = {
 
 
 /**
+ * A finger-down that closed something (a dim behind a menu, a first-visit intro) is still followed by a click when the
+ * finger lifts, and that click lands on whatever is under it now. Call this from the finger-down to eat that one click.
+ */
+export function eatClick(ms = 450) {
+  const eat = (c) => { c.stopPropagation(); c.preventDefault(); };
+  window.addEventListener('click', eat, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener('click', eat, true), ms);
+}
+
+/**
+ * How much of the screen the phone's keyboard covers now, in CSS px: 0 unless a text field has the focus and the
+ * visible area really is short by a keyboard's worth (a pinch-zoom or Safari's own bars moving is not a keyboard).
+ */
+export function keyboardHeight() {
+  const vv = window.visualViewport, a = document.activeElement;
+  if (!vv || !a || !a.matches || !a.matches('input:not([type=button]):not([type=checkbox]):not([type=radio]), textarea, [contenteditable]')) return 0;
+  const h = Math.round(innerHeight - vv.height - vv.offsetTop);
+  return h > 60 ? h : 0;
+}
+
+/**
+ * A press on something small that floats over a scene (a name over a person): it is that thing's from the moment the
+ * finger lands (nothing underneath steers or turns), but it acts only if the same finger lifts on it without having
+ * wandered, as a button does. A drag that happens to start on it does nothing.
+ */
+export function onTap(el, fn) {
+  let d = null;
+  el.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); e.stopPropagation();
+    d = e.isPrimary ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
+  });
+  el.addEventListener('pointerup', (e) => {
+    e.stopPropagation();
+    const q = d; d = null;
+    if (q && q.id === e.pointerId && Math.hypot(e.clientX - q.x, e.clientY - q.y) < 12) fn(e);
+  });
+  el.addEventListener('pointercancel', () => { d = null; });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e); } });
+}
+
+/**
  * On an iPhone, sound made by a page is silenced by the ring switch unless the page says it is playing something
  * (as a video would). Call this as the sound starts. It does nothing where the browser has no say.
  * Not yet tried on a phone.

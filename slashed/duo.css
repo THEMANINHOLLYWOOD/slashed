@@ -18,15 +18,16 @@
 .jd-pin.me b { color: var(--ink); }
 .jd-pin span { font: 500 clamp(17px, 4.82vw, 22.5px)/1 var(--sans); letter-spacing: -.006em; color: var(--ink-2); white-space: nowrap; font-variant-numeric: lining-nums; }
 .jd-pin.lead span { color: var(--gold-hi); text-shadow: 0 0 16px rgba(var(--glow), .35); }
-.jd-x2 { font: 500 9.5px/1 var(--sans); font-style: normal; letter-spacing: 0; color: var(--gold); font-variant-numeric: tabular-nums; }
+.jd-x2 { font: 500 11px/1 var(--sans); font-style: normal; letter-spacing: 0; color: var(--gold); font-variant-numeric: tabular-nums; }
 .jd-x2:empty { display: none; }
 /* A small pane of liquid glass behind the words (the paper of the set can be bright behind a train), the same glass
    as every control (glass.css): frosted, a hairline rim of light, nothing dark round it. */
 .jd-pin::before {
   content: ""; position: absolute; left: -11px; right: -11px; top: -8px; bottom: 9px; z-index: -1; pointer-events: none;
   border-radius: 14px;
-  background: linear-gradient(180deg, rgba(242, 246, 255, .1), rgba(242, 246, 255, .02) 55%, rgba(242, 246, 255, .05)), rgba(11, 12, 14, .26);
-  -webkit-backdrop-filter: blur(12px) saturate(1.7) brightness(1.06); backdrop-filter: blur(12px) saturate(1.7) brightness(1.06);
+  /* (A solid tint, not a backdrop blur: six panes that move every frame, each blurring what is behind it, cost a
+     phone its frame rate. A little more of the dark stands in for the frost.) */
+  background: linear-gradient(180deg, rgba(242, 246, 255, .1), rgba(242, 246, 255, .02) 55%, rgba(242, 246, 255, .05)), rgba(13, 14, 17, .5);
   box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .14), 0 10px 24px -12px rgba(0, 0, 0, .55);
 }
 .jd-pin.lead::before { box-shadow: inset 0 0 0 .5px rgba(var(--glow), .45), inset 0 1px 0 rgba(255, 255, 255, .16), 0 10px 24px -12px rgba(0, 0, 0, .55); }
@@ -38,7 +39,7 @@
 /* On a phone, five more names than yours have to share 375px: a little smaller. */
 @media (max-width: 559px) {
   .jd-pin span { font-size: 16.5px; }
-  .jd-pin b { font-size: 10.5px; }
+  .jd-pin b { font-size: 11px; }
 }
 
 /* ------------------------------------------------------------------ the game, under a stop's words */
@@ -106,8 +107,8 @@
   text-shadow: 0 0 40px rgba(var(--glow), .45), 0 2px 30px rgba(0, 0, 0, .8); transition: none;
 }
 .jg-call.on { animation: jg-call 1.3s var(--ease) both; }
-.jg-call.num.on { font: 400 min(36vh, 60vw)/1 var(--display); color: var(--gold); text-shadow: none; animation: jg-num .7s var(--ease) both; }
-.jg-call.small.on { font-size: clamp(28px, 8vw, 44px); padding-bottom: 30vh; animation-duration: 1.2s; }
+.jg-call.num.on { font: 400 min(36vh, 60vw)/1 var(--display); font-size: min(36svh, 60vw); color: var(--gold); text-shadow: none; animation: jg-num .7s var(--ease) both; }
+.jg-call.small.on { font-size: clamp(28px, 8vw, 44px); padding-bottom: 30vh; padding-bottom: 30svh; animation-duration: 1.2s; }
 .jg-call.win.on, .jg-call.end.on { animation: jg-stay 3s var(--ease) both; }
 @keyframes jg-call { 0% { opacity: 0; transform: scale(1.25); filter: blur(12px); } 22% { opacity: 1; transform: none; filter: none; } 70% { opacity: 1; transform: none; filter: none; } 100% { opacity: 0; transform: translate3d(0, -14px, 0); filter: blur(6px); } }
 @keyframes jg-num { 0% { opacity: 0; transform: scale(1.5); filter: blur(14px); } 22% { opacity: .3; transform: scale(1); filter: blur(0); } 100% { opacity: 0; transform: scale(.9); } }
@@ -124,6 +125,9 @@
 .jg.done .jg-tip, .jg.done .jg-time { opacity: 0; }
 /* The verdict stands alone: the court steps back behind it rather than being written over. */
 .jg.done .jg-c { opacity: .16; filter: blur(5px); transition: opacity .7s var(--ease), filter .7s var(--ease); }
+/* On a phone the calls only scale and fade, and the court only dims: a blur over the whole screen janks. (!important
+   because a declaration in a running animation otherwise wins.) */
+@media (max-width: 640px) { .jg-call { filter: none !important; } .jg.done .jg-c { filter: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   .jd-pin, .jd-pins.on .jd-pin.up, #journey.duo .jd-play, #journey.duo .jd-play.on { filter: none; transform: none; transition-duration: .2s; transition-delay: 0s; }
@@ -208,6 +212,8 @@ html.mn-up .ct, html.mn-up .ct-tag, html.mn-up .vh, html.mn-up .ap-tag { visibil
   box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .26), inset 0 1px 0 rgba(255, 255, 255, .12);
 }
 .ct-tag:active { scale: .92; }
+/* A name is about 20px tall: under a finger it takes a 44pt band, clear, round it. */
+@media (pointer: coarse) { .ct-tag::before { content: ""; position: absolute; inset: -12px -6px; } }
 .ct-tag[style*="opacity: 0"] { pointer-events: none; }
 html.in-court #journey .jy-hint { opacity: 0 !important; pointer-events: none !important; }
 @media (min-width: 900px) { .ct-pads { right: 40px; bottom: calc(var(--sab, 0px) + 110px); } }
@@ -297,6 +303,7 @@ html.riding .ct-pads button, html.vh-picking .ct-pads button { pointer-events: n
   transition: transform .35s var(--spring), background .3s var(--ease);
 }
 .jd-dep-b[hidden] { display: none; }
+@media (pointer: coarse) { .jd-dep-b { position: relative; } .jd-dep-b::before { content: ""; position: absolute; inset: -7px -2px; } }
 .jd-dep:has(.jd-dep-b[hidden]) { padding-right: 16px; }
 @media (hover: hover) { .jd-dep-b:hover { background: rgba(242, 246, 255, .14); } }
 .jd-dep-b:active { transform: scale(.94); }

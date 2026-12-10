@@ -617,7 +617,12 @@ class Game {
     });
   }
 
-  quit() { if (this.over) return; this.tell({ k: 'bye' }); this.finish(true); }
+  quit() {
+    if (this.over) return;
+    // Closed on the result: the game was played out, so the win stands (and nobody is told it was called off).
+    if (this.phase === 'result') { this.finish(); return; }
+    this.tell({ k: 'bye' }); this.finish(true);
+  }
   abort() { if (this.over) return; this.finish(true); }
 
   /** Bits of light thrown out from x, y (screen px), from the pool. */

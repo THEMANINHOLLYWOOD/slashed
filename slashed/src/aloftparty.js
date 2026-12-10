@@ -20,6 +20,7 @@ import { clamp, lerp, damp } from './kit.js';
 import { party, INKS } from './together.js';
 import { coach } from './coach.js';
 import { ic } from './icons.js';
+import { onTap } from './util.js';
 
 const BEAT = 0.1;               // where you are, ten times a second
 const STALE = 2;                // not heard from for this long: they have gone
@@ -193,7 +194,7 @@ export class AloftParty {
     const tag = document.createElement('button');
     tag.type = 'button';
     tag.className = 'ap-tag';
-    tag.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.toThem(id); });
+    onTap(tag, () => this.toThem(id));
     document.body.appendChild(tag);
     const P = {
       id, g, tag, name: '', ink: INKS[0], u: 0, down: false, downHeard: false, safe: ENTRY, hand: false, seen: this.now(),

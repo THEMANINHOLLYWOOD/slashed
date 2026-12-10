@@ -629,8 +629,9 @@ export class TimeChart {
       const i = this.under(e.clientX);
       if (e.pointerType === 'mouse') { if (e.button === 0) this.tapped(i, false); return; }
       const T = this.touch;
+      if (!T || T.id !== e.pointerId) return;                 // (a second finger lifting is not the end of the first's)
       this.touch = null;
-      if (!T || T.scrub) return;
+      if (T.scrub) return;
       this.tapped(i, true);
     });
     B.addEventListener('pointercancel', () => { this.touch = null; });

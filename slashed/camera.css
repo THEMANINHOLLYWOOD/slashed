@@ -121,6 +121,11 @@ body.cam-on #app { pointer-events: none; }
 .camx-lens button.on { color: var(--gold); }
 .camx-lens button::before { content: ""; position: absolute; inset: -6px -8px -5px; }
 .camx-lens button[hidden] { display: none; }
+/* Under a finger, the lens's figures and the modes each take a 44pt band (the clear layer round each, nothing drawn moves). */
+@media (pointer: coarse) {
+  .camx-lens button::before { inset: -10.5px -8px -10px; }
+  .camx-modes button::before { inset: -8.5px -11px; }
+}
 
 /* A dial: a tape of fine marks that slides under a gold hairline, the value above it. */
 .camx-dial { position: relative; width: 260px; height: 40px; touch-action: none; cursor: ew-resize; }

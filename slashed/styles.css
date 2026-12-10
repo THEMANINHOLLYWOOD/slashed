@@ -45,6 +45,8 @@
   --mono: var(--sans);   /* labels were IBM Plex Mono; they are plain Inter now (everything but headlines is set in Inter) */
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+  --sal: env(safe-area-inset-left, 0px);
   --pad: 24px;
   --ease: cubic-bezier(.16, .84, .24, 1);
   /* Motion: three curves, used everywhere. `--ease` arrives and settles (long
@@ -153,7 +155,7 @@ body.spatial #grain { display: none; }
 .orb.sm { font-size: 19px; }
 .orb.gold { color: var(--silver); }   /* a glass disc is a control, and controls are silver (the class keeps its name) */
 
-@keyframes rise { from { opacity: 0; transform: translate3d(0, 22px, 0); filter: blur(10px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes rise { from { opacity: 0; transform: translate3d(0, 22px, 0); } to { opacity: 1; transform: none; } }   /* (no blur: many lines rise at once, and a blur on each janks a phone) */
 @keyframes up { from { transform: translateY(112%); } to { transform: none; } }
 @keyframes stamp { from { opacity: 0; transform: scale(1.5); filter: blur(14px); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes cell { from { opacity: 0; transform: scaleX(.2); } to { opacity: 1; transform: none; } }
@@ -171,14 +173,14 @@ body.blade #intro { cursor: none; }
 #intro.cut { cursor: grab; }
 #intro.cut:active { cursor: grabbing; }
 .slash-it {
-  position: absolute; left: 0; right: 0; bottom: calc(var(--sab) + 12.5vh); text-align: center; pointer-events: none;
+  position: absolute; left: 0; right: 0; bottom: calc(var(--sab) + 12.5vh); bottom: calc(var(--sab) + 12.5svh); text-align: center; pointer-events: none;
   font: italic 400 clamp(44px, 13vw, 84px)/1 var(--display); letter-spacing: -.02em;
   animation: rise 1.3s var(--ease) 1s both;
 }
 .slash-it span { display: inline-block; transition: opacity .45s ease, transform .6s var(--ease), filter .45s ease; }
 #intro.cut .slash-it span { opacity: 0; transform: translateY(14px); filter: blur(8px); }
 .intro-line {
-  position: absolute; left: var(--pad); right: var(--pad); bottom: calc(var(--sab) + 12.5vh); text-align: center; pointer-events: none;
+  position: absolute; left: var(--pad); right: var(--pad); bottom: calc(var(--sab) + 12.5vh); bottom: calc(var(--sab) + 12.5svh); text-align: center; pointer-events: none;
   font: 400 clamp(26px, 7.6vw, 44px)/1.1 var(--display); letter-spacing: -.012em;
   opacity: 0; transform: translateY(14px); filter: blur(8px);
   transition: opacity .9s ease, transform 1.1s var(--ease), filter .9s ease;
@@ -191,7 +193,7 @@ body.blade #intro { cursor: none; }
   font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3);
   animation: rise 1s var(--ease) 1.6s both;
 }
-body.no-3d .slash-it { bottom: 46vh; }
+body.no-3d .slash-it { bottom: 46vh; bottom: 46svh; }
 
 /* -------------------------------------------------------------------- reel */
 
@@ -499,11 +501,12 @@ body.no-3d .slash-it { bottom: 46vh; }
   background: rgba(255, 255, 255, .07); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 6px 18px rgba(0, 0, 0, .35);
   -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); transform: translate3d(6px, 0, 0) scale(.96);
 }
-.s-vendors .vhint .h-back:hover { background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 1px rgba(244, 196, 76, .55), 0 6px 18px rgba(0, 0, 0, .35); }
 .s-vendors .vhint .h-back:active { transform: scale(.96); }
 .slide.pinned.s-vendors .vhint .h-back { transform: none; }
 /* (The eyebrow keeps clear of the pill.) */
 .s-vendors.pinned .vb > .eyebrow { padding-right: 150px; overflow: hidden; text-overflow: ellipsis; }
+/* (…and of "Tap a month" before one is kept, when the reel picks a month and its long eyebrow comes up.) */
+.s-vendors:not(.pinned) .vb > .eyebrow { padding-right: 118px; overflow: hidden; text-overflow: ellipsis; }
 
 /* 08 agents — the two counts are words you can press */
 .segs { display: flex; gap: 22px; pointer-events: auto; }
@@ -551,7 +554,6 @@ body.spatial .ghost { display: none; }
   opacity: 0; filter: blur(4px); transform: translate3d(0, 5px, 0); pointer-events: none;
 }
 .h-back::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l14 0M5 12l6 6M5 12l6 -6'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l14 0M5 12l6 6M5 12l6 -6'/%3E%3C/svg%3E"); margin-right: .35em; }
-.h-back:hover { color: var(--ink); }
 .slide.pinned .h-do { opacity: 0 !important; filter: blur(4px); }
 /* The first play of a chapter is watched whole (story.js lock): its "tap one" waits until the stage answers a hand. */
 #story.locked .hint .h-do { opacity: 0 !important; filter: blur(4px); }
@@ -690,6 +692,8 @@ body.spatial .ghost { display: none; }
 /* Wrapped Party: a name, a table of players, five questions, and a row of cards that answers each in its own way. */
 
 #party { touch-action: none; -webkit-user-select: none; user-select: none; }
+/* A long press on the stage is a gesture, never the system's callout (save image, copy). */
+#story, #intro, #party, #journey { -webkit-touch-callout: none; }
 #party::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(var(--scrim), .6) 0, rgba(var(--scrim), 0) 26%, rgba(var(--scrim), 0) 60%, rgba(var(--scrim), .8) 100%);
@@ -703,10 +707,11 @@ body.spatial .ghost { display: none; }
 #party[data-phase="name"] .party-name, #party[data-phase="lobby"] .party-lobby, #party[data-phase="awards"] .party-awards { display: flex; }
 #party[data-phase="round"] .party-round { display: block; }
 #party.leaving .party [data-phase] { opacity: 0; transform: translate3d(0, 10px, 0); filter: blur(6px); }
+@media (max-width: 640px) { #party.leaving .party [data-phase] { filter: none; } }   /* (a phone only fades and sinks: a full-screen blur janks) */
 
 .party-name, .party-lobby, .party-awards { position: absolute; left: var(--pad); right: var(--pad); top: var(--top); bottom: var(--bottom); flex-direction: column; justify-content: flex-end; gap: 14px; }
 /* With a full party on a short phone the lists scroll inside the screen, never off it. */
-.party-roster, .party-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; touch-action: pan-y; }
+.party-roster, .party-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-y; }
 .party-roster::-webkit-scrollbar, .party-list::-webkit-scrollbar { display: none; }
 .party-name > *, .party-lobby > :not(.party-roster), .party-awards > :not(.party-list) { flex: none; }
 .party-h { font: 400 clamp(32px, 9.6cqw, 54px)/1.04 var(--display); letter-spacing: -.015em; animation: rise .9s var(--ease) .1s both; }
@@ -738,7 +743,7 @@ button.pr-n { color: var(--gold); cursor: pointer; }
 .bdgs { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .bdg {
   position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px 0 6px; border-radius: 6px;
-  font: 500 9.5px/1 var(--sans); letter-spacing: 0; white-space: nowrap; color: rgba(245, 239, 226, .8); text-shadow: 0 1px 0 rgba(0, 0, 0, .6);
+  font: 500 11px/1 var(--sans); letter-spacing: 0; white-space: nowrap; color: rgba(245, 239, 226, .8); text-shadow: 0 1px 0 rgba(0, 0, 0, .6);
   background: linear-gradient(140deg, #26221f 0%, #121110 56%, #1d1a18 100%);
   box-shadow: inset 0 1px 0 rgba(240, 244, 255, .14), inset 0 0 0 .5px rgba(240, 244, 255, .08), 0 5px 14px rgba(0, 0, 0, .45);
 }
@@ -774,7 +779,7 @@ button.pr-n { color: var(--gold); cursor: pointer; }
 .pl { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 6px 4px; cursor: pointer; will-change: transform; opacity: 0; transition: opacity .5s; }
 .pl.placed { opacity: 1; }
 .pl-v { font: 400 clamp(10px, min(6.2cqw, 19cqw / var(--n, 3)), 34px)/1 var(--display); letter-spacing: -.01em; color: var(--ink); min-height: 1em; white-space: nowrap; transition: color .4s, opacity .24s, filter .24s; }
-.pl-n { width: min(27cqw, 90cqw / var(--n, 3) - 10px); text-align: center; font: 500 min(10.83px, calc(98.04cqw / var(--n, 3) / 7))/1.3 var(--sans); letter-spacing: 0; color: var(--ink-2); overflow-wrap: normal; overflow: hidden; text-overflow: ellipsis; max-height: 2.6em; transition: color .3s; }   /* (breaks between words, never inside one; two lines at most) */
+.pl-n { width: min(27cqw, 90cqw / var(--n, 3) - 10px); text-align: center; font: 500 max(11px, min(10.83px, calc(98.04cqw / var(--n, 3) / 7)))/1.3 var(--sans); letter-spacing: 0; color: var(--ink-2); overflow-wrap: normal; overflow: hidden; text-overflow: ellipsis; max-height: 2.6em; transition: color .3s; }   /* (breaks between words, never inside one; two lines at most) */
 /* Your pick: the name goes gold and a point of gold sits under it. (Nothing is added to the line, so a long name does not wrap.) */
 .party-labels.two .pl-n { min-height: 2.6em; display: flex; align-items: flex-end; justify-content: center; }
 .pl.picked .pl-n { color: var(--gold); }
@@ -792,10 +797,10 @@ button.pr-n { color: var(--gold); cursor: pointer; }
 .party-list li { display: grid; grid-template-columns: 1fr; gap: 3px; padding: min(9px, 1.1vh) 0; animation: slide .7s var(--ease) both; animation-delay: calc(150ms + var(--i) * 120ms); }
 .aw-n { display: flex; align-items: center; gap: 10px; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 /* Titles shrink as the party grows, so a full table still fits a short screen. */
-.aw-t { font: 400 min(clamp(24px, 8cqw, 42px), calc((100vh - 300px) / var(--n, 3) * .42))/1 var(--display); letter-spacing: -.015em; }
+.aw-t { font: 400 min(clamp(24px, 8cqw, 42px), calc((100vh - 300px) / var(--n, 3) * .42))/1 var(--display); font-size: min(clamp(24px, 8cqw, 42px), calc((100svh - 300px) / var(--n, 3) * .42)); letter-spacing: -.015em; }
 .aw-w { font: 400 13px/1.3 var(--sans); color: var(--ink-2); }
 .party-list.dense li { padding: min(6px, .8vh) 0; }
-.party-list.dense .aw-t { font-size: min(clamp(22px, 6.4cqw, 34px), calc((100vh - 340px) / var(--n, 6) * .4)); }
+.party-list.dense .aw-t { font-size: min(clamp(22px, 6.4cqw, 34px), calc((100vh - 340px) / var(--n, 6) * .4)); font-size: min(clamp(22px, 6.4cqw, 34px), calc((100svh - 340px) / var(--n, 6) * .4)); }
 .party-list.dense .aw-w { display: none; }
 .party-list .you .aw-t { color: var(--gold); font-style: italic; }
 .party-list .you .aw-n { color: var(--gold); }
@@ -848,9 +853,18 @@ html.sideways #app, html.sideways #stage, html.sideways #sheet-root, html.sidewa
   .cta:hover, .link:hover, .orb:hover, .bare:hover, .skip:hover { opacity: .7; }
   .segs button:hover { color: var(--ink); }
   .tick:hover i { height: 26px; background: rgba(245, 239, 226, .5); }
+  .h-back:hover { color: var(--ink); }
+  .s-vendors .vhint .h-back:hover { background: rgba(255, 255, 255, .12); box-shadow: inset 0 0 0 1px rgba(244, 196, 76, .55), 0 6px 18px rgba(0, 0, 0, .35); }
+}
+/* A fingertip's room: the counts and the way back take 44pt under a finger, and nothing drawn moves. */
+@media (pointer: coarse) {
+  .segs button { padding: 15.5px 0; margin: -7.5px 0; }
+  .h-back { position: relative; }
+  .h-back::after { content: ""; position: absolute; inset: -6px -4px; }
+  .s-vendors .vhint .h-back::after { inset: -9px -4px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
 /* A row being dragged sideways with a mouse (src/dragscroll.js): the hand stays closed, and nothing is selected. */

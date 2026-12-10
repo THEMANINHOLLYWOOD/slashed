@@ -478,7 +478,7 @@ export class Duo {
    * they are out there playing, you get out and are over beside them (court.js `meet`, through `cb.meet`).
    */
   near(p) {
-    this.goTo = p && p.id ? { id: p.id, i: p.at && p.at.i >= 0 ? p.at.i | 0 : -1, t: 5 } : null;
+    this.goTo = p && p.id ? { id: p.id, i: p.at && p.at.i >= 0 ? p.at.i | 0 : -1, t: 5, mv: this.J.move } : null;
     this.toward(0);
   }
 
@@ -492,6 +492,7 @@ export class Duo {
     const G = this.goTo, J = this.J;
     if (!G) return;
     if ((G.t -= dt) <= 0) { this.goTo = null; return; }
+    if (J.move && J.move !== G.mv) { this.goTo = null; return; }   // (they set off somewhere else meanwhile: that stands)
     const r = this.byId.get(G.id);
     if (!this.on || !r) return;
     this.goTo = null;

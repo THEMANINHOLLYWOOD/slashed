@@ -33,7 +33,7 @@
 import { contextOf } from './ask.js';
 import { answerLocal } from './asklocal.js';
 import { agentsFor, addAgent, removeAgent, restoreAgent, onAgents, canAdd, MAX_UP, MAX_TOPIC, topicWords } from './agents.js';
-import { esc, icon, num, pct } from './util.js';
+import { esc, icon, num, pct, keyboardHeight } from './util.js';
 import { ic } from './icons.js';
 
 const ENDPOINT = '/api/ask';
@@ -230,7 +230,7 @@ function shield(el) {
 /** On a phone the keyboard covers the foot of the screen: the panels ride up on it. */
 const vv = window.visualViewport;
 function keyboard() {
-  const h = vv ? Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) : 0;
+  const h = keyboardHeight();
   for (const p of [chat, adder]) if (p) p.el.style.setProperty('--kb', `${h}px`);
 }
 if (vv) { vv.addEventListener('resize', keyboard); vv.addEventListener('scroll', keyboard); }

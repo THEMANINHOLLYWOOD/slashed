@@ -47,10 +47,10 @@
 .jg-rank i { font: 500 19px/1 var(--sans); font-style: normal; letter-spacing: -.006em; color: var(--ink); text-transform: none; font-variant-numeric: lining-nums tabular-nums; }
 .jg-rank li.win i { color: var(--gold-hi); }
 .jg-rank li.gone { opacity: .35; }
-.jg-rank em { grid-column: 2 / 4; margin-top: -3px; font: 500 9px/1 var(--sans); font-style: normal; letter-spacing: 0; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.jg-rank em { grid-column: 2 / 4; margin-top: -3px; font: 500 11px/1 var(--sans); font-style: normal; letter-spacing: 0; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 @keyframes jg-rank { 0% { opacity: 0; transform: translate3d(0, 8px, 0); filter: blur(6px); } 100% { opacity: 1; transform: none; filter: none; } }
 /* (the verdict sits a little higher to leave the ranking its room) */
-.jg.done .jg-call { padding-bottom: clamp(70px, 16vh, 150px); }
+.jg.done .jg-call { padding-bottom: clamp(70px, 16vh, 150px); padding-bottom: clamp(70px, 16svh, 150px); }
 
 /* Watching (arrived mid-game): nothing to throw, the court a touch quieter. */
 .jg.watch { cursor: default; }

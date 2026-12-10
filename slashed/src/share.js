@@ -558,6 +558,17 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
 
   let job = 0;
   async function draw() {
+    const mineJob = job + 1;
+    try { await drawNow(); } catch (err) {
+      // (A phone short of memory can refuse the picture: say so, rather than a spinner that never stops.)
+      if (mineJob !== job) return;
+      console.warn('[slashed] the picture could not be made:', err);
+      preview.classList.remove('busy');
+      note.textContent = 'The picture could not be made. Try again.';
+      buttons();
+    }
+  }
+  async function drawNow() {
     const mineJob = ++job;
     preview.classList.add('busy');
     preview.dataset.fmt = state.fmt;
@@ -579,8 +590,9 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
       canvas = renderPicPoster(pic, state.fmt);
     } else if (party) canvas = renderPartyPoster(party, state.fmt, { card });
     else canvas = renderPoster(facts, state.fmt, { card });
-    const blob = await toBlob(canvas);
-    if (mineJob !== job || !blob) return;
+    const blob = canvas ? await toBlob(canvas) : null;
+    if (mineJob !== job) return;
+    if (!blob) throw new Error('no picture');
     if (state.url) URL.revokeObjectURL(state.url);
     state.blob = blob;
     state.url = URL.createObjectURL(blob);
@@ -754,7 +766,11 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
       try {
         await navigator.share({ files: [m.file], title: `Wrapped ${facts.year}`, text: caption });
       } catch (err) {
-        if (err && err.name !== 'AbortError') save();
+        // (After the wait the tap is spent, and a phone would ignore a download now: on a desk it still saves.)
+        if (err && err.name !== 'AbortError') {
+          if (matchMedia('(pointer: coarse)').matches) note.textContent = 'The share sheet did not open. Tap again.';
+          else save();
+        }
       }
       return;
     }

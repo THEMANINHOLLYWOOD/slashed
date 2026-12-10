@@ -28,7 +28,7 @@
 .jy-cap > :nth-child(3) { transition-delay: .16s; }
 .jy-cap.out > * { opacity: 0; transform: translate3d(0, 10px, 0); filter: blur(7px); transition-duration: .28s; transition-delay: 0s; }
 .jy-fig {
-  font: 400 min(29cqw, calc(182cqw / var(--n, 6)), 19vh)/.92 var(--display);
+  font: 400 min(29cqw, calc(182cqw / var(--n, 6)), 19vh)/.92 var(--display); font-size: min(29cqw, calc(182cqw / var(--n, 6)), 19svh);
   letter-spacing: -.025em; white-space: nowrap; color: var(--gold); font-variant-numeric: lining-nums;
 }
 .jy-line {
@@ -56,7 +56,7 @@
 /* A page's place in its stop's book, after the kicker. */
 .jy-folio { font-style: normal; margin-left: 1.1em; opacity: .5; }
 /* What a touched thing says takes the caption's place: the same voice, a size down. */
-.jy-cap.fact .jy-fig { font-size: min(22cqw, calc(150cqw / var(--n, 6)), 15vh); }
+.jy-cap.fact .jy-fig { font-size: min(22cqw, calc(150cqw / var(--n, 6)), 15vh); font-size: min(22cqw, calc(150cqw / var(--n, 6)), 15svh); }
 
 /* What can be touched on the open page (src/rails.js says where each is on the screen): a small light on each,
    breathing one after another. They come up eased and go the same way; nothing here takes a pointer, the picture
@@ -174,6 +174,7 @@
 .jo-send svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: butt; stroke-linejoin: miter; }
 .jo-send:disabled { opacity: .22; filter: saturate(.2); transform: scale(.9); }
 .jo-send:not(:disabled):active { transform: scale(.92); }
+@media (pointer: coarse) { .jo-send { position: relative; } .jo-send::before { content: ""; position: absolute; inset: -2px; border-radius: 50%; } }
 /* The hint stands clear of it, and gives way while something is typed. */
 #journey.own .jy-hint { bottom: calc(var(--sab) + 56px + var(--own-h, 120px)); }
 #journey.owntyping .jy-hint { opacity: 0; }
@@ -243,6 +244,8 @@
 .jy-gtag-d { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--gold)); box-shadow: 0 0 8px var(--c, var(--gold)); }
 .jy-gtag::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 1px; height: 5px; background: rgba(242, 246, 255, .35); }
 #journey.looking .jy-gtag.on { opacity: .4; }
+/* 28px tall: under a finger it takes a 44pt band, clear, round it. */
+@media (pointer: coarse) { .jy-gtag::before { content: ""; position: absolute; inset: -8px -2px; } }
 
 /* The walk-through, without words: one mark at a time, each shown once. A dot that slides (the picture turns), a
    ring on the floor (a tap walks there), a ring on the next cabin (a tap hops across). */
@@ -304,6 +307,7 @@
 
 /* The surface for a stop of one's own, opened from the menu: it can be put away again. */
 .jo-close { position: absolute; right: 0; top: -36px; pointer-events: auto; padding: 8px 2px; border: 0; background: none; font: 500 13px/1 var(--sans); color: var(--gold); }
+.jo-close::before { content: ""; position: absolute; inset: -8px -10px; }   /* (a 44pt target round the word, the word where it was) */
 
 /* Wide screens: the set sits right of centre and the caption stands to its left. */
 @media (min-aspect-ratio: 9/10) {

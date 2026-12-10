@@ -46,6 +46,7 @@ import { measure } from './boxes.js';
 import { GOLD, GOLD_HI, hex } from './gold.js';
 import { canvas2d } from './kit.js';
 import { fx } from './sound.js';
+import { onTap } from './util.js';
 
 const { WALK, RUN, STRIDE, FLOOR, SIDE, FRONT } = PACE;
 const BACK = -3.25;                            // the far edge of what is walked on (a page's back row stands behind it)
@@ -450,7 +451,8 @@ export class Court {
     tag.style.setProperty('--c', inkCss(p.ink));
     tag.textContent = first(p.name);
     tag.style.opacity = '0';
-    tag.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.meet(id); });   // (a tap on a name: to them)
+    tag.setAttribute('role', 'button'); tag.tabIndex = 0;
+    onTap(tag, () => this.meet(id));                                     // (a tap on a name: to them)
     this.el.parentNode.appendChild(tag);
     A = { id, F, root, ring, tag, x: 0, z: -1.5, a: 0, tx: 0, tz: -1.5, ta: 0, v: 0, amt: 0, runK: 0, phase: 0, act: 0, seen: this.now, P: new Float32Array(NP), fresh: true, inner: st.site[i].inner, M: new Moves(), k: 0,
       i, y: FLOOR, ty: FLOOR, vy: 0, Pt: new Float32Array(NP), Pc: new Float32Array(NP), pT: -9, pk: 0, ch: null, wing: null, wingOwned: [], sway: Math.random() * 6.3, ru: -1, l: -1 };

@@ -148,6 +148,8 @@ body.aloft #story { touch-action: none; }
 }
 .ap-tag.on { opacity: 1; pointer-events: auto; }
 .ap-tag:active { scale: .92; }
+/* About 20px tall: under a finger it takes a 44pt band, clear, round it. */
+@media (pointer: coarse) { .ap-tag::before { content: ""; position: absolute; inset: -12px -6px; } }
 .ap-fire {
   position: fixed; right: 22px; bottom: calc(var(--sab, 0px) + 128px); z-index: 4; width: 62px; height: 62px; padding: 0; border: 0;
   border-radius: 50%; display: grid; place-items: center; cursor: pointer; color: var(--ink);

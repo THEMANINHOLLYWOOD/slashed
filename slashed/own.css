@@ -41,6 +41,8 @@
 .own-q { margin-top: 22px; font: 400 14px/1.4 var(--sans); color: var(--ink-2); }
 .own-seg { justify-content: flex-start; flex-wrap: wrap; column-gap: 22px; row-gap: 0; margin-top: 4px; }
 .own-seg button { font-size: 13px; padding: 10px 0; }
+/* Under a finger each word takes 44pt; a negative margin gives the growth back, so the lines stay where they were. */
+@media (pointer: coarse) { .own-seg button { padding-top: 15.5px; padding-bottom: 15.5px; margin-top: -5.5px; margin-bottom: -5.5px; } }
 .own-keep { margin-top: 18px; }
 
 .own-make { margin-top: 20px; min-height: 40px; }

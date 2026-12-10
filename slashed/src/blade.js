@@ -73,6 +73,7 @@ export class Blade {
 
     const add = (e) => {
       const p = this.p;
+      if (e.pointerType === 'touch' && p.down && p.id != null && e.pointerId !== p.id) return;   // the trail follows one finger
       p.touch = e.pointerType === 'touch';
       p.x = e.clientX; p.y = e.clientY;
       p.over = !!(e.target && e.target.closest && e.target.closest('button, a'));
@@ -84,8 +85,8 @@ export class Blade {
       if (this.pts.length > 160) this.pts.splice(0, this.pts.length - 160);
     };
     addEventListener('pointermove', (e) => { this.p.on = true; add(e); }, { passive: true });
-    addEventListener('pointerdown', (e) => { this.p.on = true; this.p.down = true; this.pts.length = 0; add(e); }, { passive: true });
-    const up = (e) => { this.p.down = false; if (e.pointerType === 'touch') this.p.on = false; };
+    addEventListener('pointerdown', (e) => { if (!e.isPrimary) return; this.p.id = e.pointerId; this.p.on = true; this.p.down = true; this.pts.length = 0; add(e); }, { passive: true });
+    const up = (e) => { if (this.p.id != null && e.pointerId !== this.p.id) return; this.p.down = false; if (e.pointerType === 'touch') this.p.on = false; };
     addEventListener('pointerup', up, { passive: true });
     addEventListener('pointercancel', up, { passive: true });
     document.documentElement.addEventListener('pointerleave', () => { this.p.on = false; }, { passive: true });

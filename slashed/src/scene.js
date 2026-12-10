@@ -467,6 +467,9 @@ export class CardScene {
     this.onMove = (e) => {
       if (!this.inputOn) return;
       const p = this.ptr;
+      // Only the finger that went down first drives the stage: a second finger would make every move jump between
+      // the two (the shelves jitter, and the pack reads it as a fast cut).
+      if (p.down && p.id != null && e.pointerId !== p.id) return;
       const [x, y] = toNdc(e);
       const now = performance.now();
       const dt = Math.max(1, now - p.t) / 1000;
@@ -486,6 +489,8 @@ export class CardScene {
     this.onDown = (e) => {
       if (!this.inputOn) return;
       const p = this.ptr;
+      if (!e.isPrimary) return;
+      p.id = e.pointerId;
       [p.x, p.y] = toNdc(e);
       p.px = e.clientX; p.py = e.clientY;
       p.down = true; p.on = true; p.vx = p.vy = 0; p.t = performance.now();
@@ -497,6 +502,7 @@ export class CardScene {
     this.onUp = (e) => {
       const p = this.ptr;
       if (!p.down) return;
+      if (p.id != null && e.pointerId !== p.id) return;
       p.down = false;
       if (e.pointerType === 'touch') p.on = false;   // a lifted finger is not hovering
       if (!this.spatial && this.shot && this.shot.up) this.shot.up(this, e);

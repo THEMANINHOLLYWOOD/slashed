@@ -784,7 +784,7 @@ export class Garage {
     if (!W) return;
     const R = this.ride;
     if (R) {
-      if (R.kind === W.what && R.phase === 'ride') { this.wish = null; return; }          // (already on it)
+      if (R.kind === W.what && (R.phase === 'ride' || R.phase === 'in')) { this.wish = null; return; }   // (already on it, or getting on)
       if (!W.off) { W.off = true; this.getOff(); }
       W.t = this.now;                                                                     // (however long it takes to come down)
       return;

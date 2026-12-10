@@ -421,18 +421,21 @@ export class Party {
     const r = this.root;
     let down = null;
     r.addEventListener('pointerdown', (e) => {
+      if (!e.isPrimary) return;                      // one finger draws the slash; a second one is not part of it
+      this.strokeId = e.pointerId;
       // While the row waits to be slashed, a stroke may start anywhere but the bar you talk from.
       if (this.canSlash() && !e.target.closest('.pt-bar, .pt-log')) { this.stroke = [{ x: e.clientX, y: e.clientY }]; return; }
       if (!e.target.closest('button, input, .pt-log')) down = { x: e.clientX, y: e.clientY, t: performance.now() };
     });
     r.addEventListener('pointermove', (e) => {
-      if (!this.stroke || !this.canSlash()) return;
+      if (!this.stroke || !this.canSlash() || e.pointerId !== this.strokeId) return;
       this.stroke.push({ x: e.clientX, y: e.clientY });
       this.tryCut();
     }, { passive: true });
     const lift = () => { if (this.stroke && this.canSlash()) this.tryCut(true); this.stroke = null; };
-    r.addEventListener('pointercancel', lift);
+    r.addEventListener('pointercancel', (e) => { if (e.pointerId === this.strokeId) { this.stroke = null; down = null; } });
     r.addEventListener('pointerup', (e) => {
+      if (e.pointerId !== this.strokeId) return;
       if (this.stroke) return lift();
       if (!down) return;
       const tap = Math.hypot(e.clientX - down.x, e.clientY - down.y) < 12 && performance.now() - down.t < 450;
@@ -522,6 +525,7 @@ export class Party {
   open(Y, { watch = null, host = null, final = false, room = null } = {}) {
     this.Y = Y;
     this.active = true;
+    this.ended = null;                    // (an old 'that party has ended' belongs to the last visit, not this one)
     this.replay = null;
     this.phase = null;
     this.clock = null;

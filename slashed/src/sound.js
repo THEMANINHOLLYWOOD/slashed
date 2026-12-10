@@ -159,6 +159,13 @@ export class Sound {
       };
       const done = () => ['pointerdown', 'pointerup', 'keydown'].forEach((n) => window.removeEventListener(n, wake, true));
       ['pointerdown', 'pointerup', 'keydown'].forEach((n) => window.addEventListener(n, wake, true));
+      // After a call, Siri or an alarm an iPhone can leave the sound stopped ('interrupted'), and only a tap may start
+      // it again: every later tap tries, at no cost while it is running.
+      const revive = () => {
+        const c = this.ctx;
+        if (this.live && this.want && c && c.state !== 'running' && !document.hidden) c.resume().catch(() => {});
+      };
+      ['pointerup', 'touchend', 'keydown'].forEach((n) => window.addEventListener(n, revive, { capture: true, passive: true }));
     }
   }
 
@@ -179,7 +186,7 @@ export class Sound {
       try { if (!this.A) this.build(); } catch (err) { console.warn('[slashed] no sound here.', err); this.want = false; return false; }
       if (this.kit && !this.fixed) this.kit.load();
       const { ctx } = this;
-      if (ctx.resume && ctx.state === 'suspended' && !this.fixed) ctx.resume().catch(() => {});
+      if (ctx.resume && ctx.state !== 'running' && ctx.state !== 'closed' && !this.fixed) ctx.resume().catch(() => {});
       clearTimeout(this.sleep);
       const t = ctx.currentTime;
       this.master.gain.cancelScheduledValues(t);

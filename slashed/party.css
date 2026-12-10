@@ -151,6 +151,7 @@
 #party.turn .pt-next { opacity: 0; }
 @media (hover: hover) { .pt-next:hover { color: var(--gold-hi); } }
 .pt-next:active { opacity: .5; }
+.pt-next::before { content: ""; position: absolute; inset: -3px 0; }   /* (44pt to a finger, nothing drawn bigger) */
 
 /* ------------------------------------------------------------------ votes, under the card each was cast for */
 .pl-votes { display: none; justify-content: center; flex-wrap: wrap; gap: 3px; min-height: 18px; max-width: min(27cqw, 90cqw / var(--n, 3) - 10px); }
@@ -185,11 +186,11 @@
 .pt-r i { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 9px/1 var(--sans); font-style: normal; letter-spacing: 0; color: var(--ink-2); text-shadow: 0 1px 8px rgba(0, 0, 0, .9); }
 .pt-call { z-index: 3; display: grid; place-items: center; opacity: 0; font: italic 400 clamp(40px, 12vw, 84px)/1 var(--display); letter-spacing: -.02em; color: var(--gold-hi); text-shadow: 0 0 40px rgba(var(--glow), .45), 0 2px 30px rgba(0, 0, 0, .8); }
 .pt-call.say.on { animation: pt-say 1.2s var(--ease) both; }
-.pt-call.cue { align-items: start; padding-top: var(--cue, 58vh); font-size: clamp(34px, 10vw, 64px); }
+.pt-call.cue { align-items: start; padding-top: var(--cue, 58vh); padding-top: var(--cue, 58svh); font-size: clamp(34px, 10vw, 64px); }
 .pt-call.cue.on { animation: pt-cue-in .6s var(--ease) both, pt-cue 1.6s var(--ease-io) .6s infinite alternate; }
 @keyframes pt-cue-in { from { opacity: 0; transform: scale(.9); filter: blur(10px); letter-spacing: .06em; } to { opacity: 1; } }
 @keyframes pt-cue { to { opacity: .55; } }
-.pt-call.num { font: 400 min(46vh, 72vw)/1 var(--display); color: var(--gold); text-shadow: none; }
+.pt-call.num { font: 400 min(46vh, 72vw)/1 var(--display); font-size: min(46svh, 72vw); color: var(--gold); text-shadow: none; }
 .pt-call.num.on { animation: pt-num .95s var(--ease) both; }
 @keyframes pt-say {
   0% { opacity: 0; transform: scale(.86); filter: blur(10px); letter-spacing: .08em; }
@@ -202,9 +203,12 @@
   18% { opacity: .22; transform: scale(1); filter: blur(0); }
   100% { opacity: 0; transform: scale(.9); }
 }
+/* On a phone the calls only scale and fade: a blur across the whole screen janks. (!important because a declaration
+   in a running animation otherwise wins.) */
+@media (max-width: 640px) { .pt-call { filter: none !important; } }
 
 /* ------------------------------------------------------------------ talk: two lines of what is being said, and the bar */
-.pt-feed { position: absolute; z-index: 2; left: var(--pad); right: 104px; bottom: calc(var(--sab) + 66px + var(--kb)); min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; pointer-events: none; transition: bottom .25s var(--ease); }
+.pt-feed { position: absolute; z-index: 2; left: var(--pad); right: 104px; bottom: calc(max(var(--sab), var(--kb)) + 66px); min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 5px; pointer-events: none; transition: bottom .25s var(--ease); }
 .pt-feed p { margin: 0; font: 400 13.5px/1.3 var(--sans); color: var(--ink); text-shadow: 0 1px 14px rgba(0, 0, 0, .9); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; animation: pt-feed-in .45s var(--ease) both, pt-feed-out .7s var(--ease) 6.2s forwards; }
 .pt-feed p:nth-last-child(n+3) { display: none; }
 .pt-feed b { margin-right: .55em; font: 500 11px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
@@ -213,7 +217,7 @@
 @keyframes pt-feed-out { to { opacity: 0; transform: translate3d(0, -6px, 0); filter: blur(4px); } }
 #party.replay .pt-feed { bottom: calc(var(--sab) + 26px); }
 
-.pt-bar { position: absolute; z-index: 3; left: 12px; right: 12px; bottom: calc(var(--sab) + 12px + var(--kb)); height: 44px; display: flex; align-items: center; gap: 6px; transition: bottom .25s var(--ease), opacity .3s var(--ease); }
+.pt-bar { position: absolute; z-index: 3; left: 12px; right: 12px; bottom: calc(max(var(--sab), var(--kb)) + 12px); height: 44px; display: flex; align-items: center; gap: 6px; transition: bottom .25s var(--ease), opacity .3s var(--ease); }
 .pt-say {
   flex: 1; min-width: 0; height: 44px; padding: 0 18px; border: 0; outline: 0; border-radius: 22px;
   background: rgba(242, 246, 255, .055); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2), inset 0 1px 0 rgba(255, 255, 255, .07);
@@ -314,13 +318,14 @@
 .party-list.scored li { grid-template-columns: 1.5em minmax(0, 1fr) auto; column-gap: 10px; align-items: center; }
 .party-list.scored .aw-r { grid-row: 1 / span 2; font: 400 clamp(20px, 6cqw, 28px)/1 var(--display); color: var(--ink-3); }
 .party-list.scored .aw-n, .party-list.scored .aw-t { grid-column: 2; }
-.party-list.scored .aw-t { font-size: min(clamp(20px, 6.2cqw, 32px), calc((100vh - 400px) / var(--n, 3) * .42)); }
+.party-list.scored .aw-t { font-size: min(clamp(20px, 6.2cqw, 32px), calc((100vh - 400px) / var(--n, 3) * .42)); font-size: min(clamp(20px, 6.2cqw, 32px), calc((100svh - 400px) / var(--n, 3) * .42)); }
 .party-list.scored .aw-p { grid-column: 3; grid-row: 1 / span 2; font: 500 clamp(14.56px, 4.37cqw, 18.72px)/1 var(--sans); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .party-list.scored .top .aw-r, .party-list.scored .top .aw-p { color: var(--gold); }
 .party-score { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 16px; }
 .pt-read { font: 500 12.5px/1 var(--sans); letter-spacing: 0; color: var(--silver); padding: 6px 0; transition: opacity .2s; }
 .pt-read[hidden] { display: none; }
 .pt-read:active { opacity: .5; }
+@media (pointer: coarse) { .pt-read { position: relative; } .pt-read::before { content: ""; position: absolute; inset: -10px -6px; } }
 
 /* ------------------------------------------------------------------ the chat, to read through */
 .pt-log {
@@ -374,6 +379,7 @@
 .pr-x svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: butt; }
 @media (hover: hover) { .pr-x:hover { color: var(--ink); transform: rotate(90deg); } }
 .pr-x:active { transform: scale(.8); transition-duration: .1s; }
+@media (pointer: coarse) { .pr-x { position: relative; } .pr-x::before { content: ""; position: absolute; inset: -9px; } }
 /* At someone else's table the row of people to ask in is the host's. */
 /* A line from nobody in particular: someone left, someone is waiting for the next game. */
 .pt-feed p.sys { color: var(--ink-2); font-style: italic; }

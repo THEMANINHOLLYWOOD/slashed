@@ -125,5 +125,13 @@
 #party .lg-pill { height: 44px; padding: 0 20px; }
 .shelf-acts .lg-pill { height: 42px; padding: 0 18px; font-size: 14px !important; }
 .shelf-acts .lg-round { width: 42px; min-width: 42px; height: 42px; }
+/* Under a finger every capsule is a full 44pt. (Both of the glass's layers, ::before and ::after, are its look, so the
+   glass itself grows; a negative margin gives the growth back, and nothing round it moves.) */
+@media (pointer: coarse) {
+  .sheet-head .lg-pill { height: 44px; margin-top: -5px; margin-bottom: -5px; }
+  .year-pill.lg { height: 44px; margin-top: -3px; margin-bottom: -3px; }
+  #intro .skip.lg { height: 44px; top: calc(var(--sat) + 9px); }
+  .jy-again.lg { height: 44px; margin-bottom: -2px; }
+}
 
 @media (prefers-reduced-motion: reduce) { .lg, .lg.lg-on { transition: none; --lg-s: 1; } .lg.lg-bar { --dk-x: 1 !important; --dk-y: 1 !important; --dk-t: 0px !important; } }

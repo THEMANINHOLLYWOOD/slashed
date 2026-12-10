@@ -324,7 +324,7 @@ export class Bar {
     this.dirty = false;
     this.side.seek(this.ti, this.tf, false, P.moved);        // exactly there, set and all
     this.held = false;
-    this.side.end(P.moved);                                  // (moved: dragged; not: a tap)
+    this.side.end(P.moved, cancelled);                       // (moved: dragged; not: a tap. cancelled: the phone took the touch)
     this.look();
   }
 
@@ -703,9 +703,11 @@ export function rideBar(J) {
     },
     idle() {},
     busy: () => false,
-    end(moved) {
+    end(moved, cancelled) {
       J.scrubbing = false;
       if (!J.n) return;
+      // The phone took the touch away (the home bar, a notification) before it was a tap: the train stays put.
+      if (cancelled && !moved) { J.goal = J.pos; return; }
       // A tap on a stop's segment: the ride there, eased out and in (a glide, not a whip across the mountain).
       if (!moved) {
         const k = clamp(this.tap, 0, J.n - 1);

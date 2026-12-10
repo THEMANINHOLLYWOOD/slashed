@@ -8,7 +8,7 @@
 /* ------------------------------------------------------------------ the dock */
 
 /* The keyboard on a phone: the dock rides up on it (lens.js sets --kb). */
-#hub .dock { padding-bottom: calc(var(--sab) + 14px + var(--kb, 0px)); }
+#hub .dock { padding-bottom: calc(max(var(--sab), var(--kb, 0px)) + 14px); }   /* (on the keyboard the home indicator's inset is under it, not added) */
 /* While asking, the page goes soft under the menu, the suggestions and the box, so nothing reads through them: a
    blur that deepens toward the foot of the screen, in six layers each blurred about twice the last and masked to its
    own band (so it never steps), over a breath of shade on an eased curve. No edge anywhere: it starts from nothing.
@@ -23,12 +23,11 @@
 .dock-veil { position: absolute; left: 0; right: 0; bottom: 0; height: calc(100% + 124px); z-index: -1; pointer-events: none; }
 .dock-veil > i { position: absolute; inset: 0; opacity: 0; transition: opacity .6s var(--ease); }
 .dock.asking .dock-veil > i { opacity: 1; }
-.dock-veil > i:nth-child(1) { -webkit-backdrop-filter: blur(1px); backdrop-filter: blur(1px); -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 20%, transparent 30%); mask-image: linear-gradient(180deg, transparent 0%, #000 10%, #000 20%, transparent 30%); }
-.dock-veil > i:nth-child(2) { -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); -webkit-mask-image: linear-gradient(180deg, transparent 10%, #000 20%, #000 30%, transparent 40%); mask-image: linear-gradient(180deg, transparent 10%, #000 20%, #000 30%, transparent 40%); }
-.dock-veil > i:nth-child(3) { -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); -webkit-mask-image: linear-gradient(180deg, transparent 20%, #000 30%, #000 40%, transparent 50%); mask-image: linear-gradient(180deg, transparent 20%, #000 30%, #000 40%, transparent 50%); }
-.dock-veil > i:nth-child(4) { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); -webkit-mask-image: linear-gradient(180deg, transparent 30%, #000 40%, #000 50%, transparent 60%); mask-image: linear-gradient(180deg, transparent 30%, #000 40%, #000 50%, transparent 60%); }
-.dock-veil > i:nth-child(5) { -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); -webkit-mask-image: linear-gradient(180deg, transparent 40%, #000 50%, #000 60%, transparent 72%); mask-image: linear-gradient(180deg, transparent 40%, #000 50%, #000 60%, transparent 72%); }
-.dock-veil > i:nth-child(6) { -webkit-backdrop-filter: blur(28px); backdrop-filter: blur(28px); -webkit-mask-image: linear-gradient(180deg, transparent 50%, #000 62%); mask-image: linear-gradient(180deg, transparent 50%, #000 62%); }
+/* (Two layers, not six: six stacked backdrop blurs cost a phone a frame each time the page moves under them. A light
+   blur rises through the middle band and a heavy one takes over at the foot; the other four stand down.) */
+.dock-veil > i:nth-child(1), .dock-veil > i:nth-child(2), .dock-veil > i:nth-child(4), .dock-veil > i:nth-child(5) { display: none; }
+.dock-veil > i:nth-child(3) { -webkit-backdrop-filter: blur(5px); backdrop-filter: blur(5px); -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 48%, transparent 64%); mask-image: linear-gradient(180deg, transparent 0%, #000 30%, #000 48%, transparent 64%); }
+.dock-veil > i:nth-child(6) { -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); -webkit-mask-image: linear-gradient(180deg, transparent 46%, #000 64%); mask-image: linear-gradient(180deg, transparent 46%, #000 64%); }
 
 /* Its words as letters: they go up and apart like breath on glass, one after another, and come back the same way. */
 .dock-text b, .dock-text span { position: relative; }
@@ -125,6 +124,11 @@
 .dock-place:active { opacity: .55 !important; transition-duration: .08s; }
 .dock-place.picked { color: var(--gold-hi); }
 .dock-place:focus-visible { outline: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 5px; }
+/* Under a finger: the capsules a full 44pt (the glass grows; the row keeps its place), the words a 44pt band. */
+@media (pointer: coarse) {
+  .dock-way.lg.lg-pill { height: 44px; margin-top: -5px; margin-bottom: -5px; }
+  .dock-place { padding-top: 12.5px; padding-bottom: 12.5px; margin-top: -3.5px; margin-bottom: -3.5px; }
+}
 
 /* ------------------------------------------------------------------ the hero, as the answer */
 
@@ -169,14 +173,14 @@
 .lz-cols { display: flex; align-items: flex-end; gap: 0; height: 168px; }
 .lz-cols button {
   flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 12px;
-  font: 500 10px/1 var(--sans); color: var(--ink-3); transition: color .4s var(--ease); font-variant-numeric: tabular-nums;
+  font: 500 11px/1 var(--sans); color: var(--ink-3); transition: color .4s var(--ease); font-variant-numeric: tabular-nums;
 }
 .lz-cols i {
-  display: block; width: min(62%, 40px); min-height: 2px; height: calc(var(--h) * (100% - 22px)); border-radius: 2px 2px 0 0;
+  display: block; width: min(62%, 40px); min-height: 2px; height: calc(var(--h) * (100% - 23px)); border-radius: 2px 2px 0 0;
   background: rgba(245, 239, 226, .12); box-shadow: inset 0 1.5px rgba(245, 239, 226, .5); transform-origin: 50% 100%;
   transition: background .4s var(--ease), box-shadow .4s var(--ease);
 }
-.lz-cols span { height: 10px; white-space: nowrap; }
+.lz-cols span { height: 11px; white-space: nowrap; }
 .lz-cols .pk, .lz-cols .lit { color: var(--ink); }
 .lz-cols .pk i { background: rgba(var(--glow), .3); box-shadow: inset 0 1.5px var(--gold); }
 .lz-cols .lit i { background: rgba(245, 239, 226, .3); box-shadow: inset 0 1.5px var(--ink); }

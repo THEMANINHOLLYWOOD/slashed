@@ -98,7 +98,7 @@ body.diving:not(.dive-docked) .slash-menu { visibility: hidden; }
 .dr-spark.live .spark i { opacity: .3; }
 .dr-spark.live .spark i.on { opacity: 1; background: linear-gradient(180deg, var(--gold-hi), rgba(var(--glow), .55)); box-shadow: 0 0 14px rgba(var(--glow), .35); }
 .spark i.on::after { opacity: 1; transform: none; }
-.spark-x { display: flex; gap: var(--gap, 2px); margin-top: 7px; font: 500 9.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); pointer-events: none; font-variant-numeric: tabular-nums; }
+.spark-x { display: flex; gap: var(--gap, 2px); margin-top: 7px; font: 500 11px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); pointer-events: none; font-variant-numeric: tabular-nums; }
 .spark-x span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; opacity: 0; transition: opacity .25s var(--ease), color .25s var(--ease); }
 .spark-x span.mj { opacity: .75; }
 .spark-x span.on { opacity: 1; color: var(--ink); }

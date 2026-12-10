@@ -11,6 +11,7 @@
 /* Leaving for Story or a chapter, the page falls away: back, out of focus, to nothing (hub.recede). */
 #hub .hub-scroll, #hub .dock { transition: opacity .6s var(--ease-io), transform .9s var(--ease-io), filter .6s var(--ease-io); transform-origin: 50% 40%; }
 #hub.leaving .hub-scroll, #hub.leaving .dock { opacity: 0; transform: scale(.955); filter: blur(7px); pointer-events: none; }
+@media (max-width: 640px) { #hub.leaving .hub-scroll, #hub.leaving .dock { filter: none; } }   /* (a phone only fades and steps back: a full-screen blur janks) */
 /* The card lifted off the page on its way into its chapter: above everything but the grain. */
 .cc-ghost { z-index: 70; pointer-events: none; will-change: transform, opacity, filter; }
 
@@ -54,7 +55,7 @@
 /* The years come down from the year and go back up to it (hub.js: toggleMenu gives it its way out). */
 .menu {
   position: absolute; right: -8px; top: 42px; z-index: 30; min-width: 130px; padding: 6px 0;
-  background: rgba(10, 9, 7, .96); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px);
+  background: rgba(10, 9, 7, .96);   /* (near opaque: a backdrop blur under it would cost a frame and show nothing) */
   animation: menu-in .5s var(--ease) backwards;
 }
 .menu[hidden] { display: none; }
@@ -325,10 +326,9 @@ body.no-3d .shelf { display: none; }
 .sheet-backdrop { position: absolute; inset: 0; pointer-events: auto; display: flex; align-items: flex-end; justify-content: center; background: rgba(0, 0, 0, 0); transition: background .3s; }
 .sheet-backdrop.on { background: rgba(0, 0, 0, .8); }
 .sheet {
-  width: min(100%, 560px); max-height: calc(100% - var(--sat) - 16px); overflow-y: auto; scrollbar-width: none;
+  width: min(100%, 560px); max-height: calc(100% - var(--sat) - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none;
   padding: 24px var(--pad) calc(var(--sab) + 24px);
-  background: rgba(8, 7, 6, .97);
-  -webkit-backdrop-filter: blur(30px); backdrop-filter: blur(30px);
+  background: rgba(8, 7, 6, .97);   /* (near opaque: no backdrop blur under it) */
   transform: translateY(104%); transition: transform .42s var(--ease);
 }
 .sheet::-webkit-scrollbar { display: none; }
@@ -336,7 +336,7 @@ body.no-3d .shelf { display: none; }
 .sheet-head { display: flex; align-items: baseline; justify-content: space-between; }
 .sheet-head h3 { font: 400 32px/1 var(--display); letter-spacing: -.015em; }
 .sheet-head .link { padding: 12px 0 12px 16px; }
-.preview { position: relative; display: flex; align-items: center; justify-content: center; height: min(52vh, 480px); margin: 18px 0 14px; }
+.preview { position: relative; display: flex; align-items: center; justify-content: center; height: min(52vh, 480px); height: min(52svh, 480px); margin: 18px 0 14px; }
 .preview img { display: block; min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; transition: opacity .25s; }
 .preview.busy img { opacity: .3; }
 /* The loop plays in a canvas of its own, in the image's place. */
@@ -361,12 +361,18 @@ body.no-3d .shelf { display: none; }
 .sheet-social { display: flex; justify-content: center; gap: 10px; margin-top: 4px; }
 .sheet-social .link { min-height: 44px; padding: 0 10px; }
 .sheet-note a { color: var(--silver); text-decoration: underline; text-underline-offset: 3px; }
+/* Under a finger: Done, the sound switch and the years in the menu take 44pt; nothing drawn moves (the menu's rows grow). */
+@media (pointer: coarse) {
+  .sheet-head .link { padding-top: 16px; padding-bottom: 16px; margin-top: -4px; margin-bottom: -4px; }
+  .preview .sound { top: 4px; padding: 16px 14px; }
+  .menu button { padding-top: 15px; padding-bottom: 15px; }
+}
 .sheet-note { min-height: 16px; margin-top: 12px; text-align: center; font: 400 12.5px/1.3 var(--sans); color: var(--ink-2); }
 
 /* ------------------------------------------------------------- adaptations */
 
 @media (max-height: 700px) {
-  .preview { height: min(46vh, 400px); }
+  .preview { height: min(46vh, 400px); height: min(46svh, 400px); }
   .sec { margin-top: 54px; }
 }
 @media (min-width: 700px) {

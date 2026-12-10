@@ -728,6 +728,7 @@ const months = {
     st.x = new Float32Array(12); st.y = new Float32Array(12);
     st.L.cells.forEach((c, m) => { st.x[m] = c.x; st.y[m] = c.y; });
     st.z = new Float32Array(12); st.v = new Float32Array(12);   // toward the lens, and how fast
+    st.ln = new Float32Array(12);                                // a depth of its own while it glides to a new cell
     st.k = new Float32Array(12).fill(1);                         // how big
     st.rx = new Float32Array(12); st.ry = new Float32Array(12);  // leaning, toward the hand
     st.g = new Float32Array(12);                                 // how lit, before the passing light
@@ -791,7 +792,12 @@ const months = {
       // At rest a card breathes: a slow drift up and down and a little turn, each to its own time.
       const idle = e * (S.reduced ? 0 : 1);
       const y = lerp(c.y - 1.4, st.y[m], e) + 0.028 * Math.sin(el * 1.1 + m * 0.9) * idle;
-      const z = (1 - e) * -11 + st.z[m] + push;
+      // Gliding to a new cell after the wall changed shape, each card keeps a depth of its own (one step per month,
+      // only while it is on its way), so cards crossing each other's paths pass in front and behind, never through.
+      const away = Math.min(1, Math.hypot(c.x - st.x[m], c.y - st.y[m]) / (L.PX * 0.5));
+      st.ln[m] += ((m - 5.5) * 0.12 * away - st.ln[m]) * damp(10, dt);
+      const lane = st.ln[m];
+      const z = (1 - e) * -11 + st.z[m] + push + lane;
       eu.set(TILT + st.rx[m] + (1 - e) * 0.7, st.ry[m] + (1 - e) * TAU + (f < 1 ? f * TAU : 0) + 0.035 * Math.sin(el * 0.6 + m * 1.7) * idle, 0, 'YXZ');
       qa.setFromEuler(eu);
       const s = st.k[m] * lerp(0.6, 1, e) * (a > 0.001 ? 1 : 0);

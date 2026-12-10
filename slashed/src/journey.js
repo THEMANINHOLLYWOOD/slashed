@@ -1482,10 +1482,10 @@ export class Journey {
     if (back && this.active && this.stage) this.stage.go('rails', { stops: this.line, at: this.pos, page: this.pg, type: this.type });
   }
 
+  /** What the menu's Explore row depends on, as a word (main.js draws an open menu again when it changes). */
+  waysKey() { return `${+this.active}${+this.out}${+!!this.drive}${+this.gond}${+!!this.move}${+this.done}${this.cap.stop === this.at ? 1 : 0}${+this.canGondola()}`; }
   /** What the slash in the corner offers on the ride (menu.js): getting out and back in, every stop, the other ways
    *  through the year, out. It is the ride's only control: nothing else stands on the screen. */
-  /** What the menu's Explore row depends on, as a word (main.js draws an open menu again when it changes). */
-  waysKey() { return `${+this.out}${+!!this.drive}${+this.gond}${+!!this.move}${+this.done}${this.cap.stop === this.at ? 1 : 0}${+this.canGondola()}`; }
   menuModel() {
     const cb = this.cb, piece = cb.onShare ? this.shareOf() : null;
     const canOut = !this.out && this.active && !this.move && !this.done && this.cap.stop === this.at;
