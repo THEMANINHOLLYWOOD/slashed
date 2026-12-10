@@ -58,12 +58,18 @@ up (or why it failed). This repository is public: never commit a key.
   hand over in turn (see **One chapter gives way to the next**, below). Keys: → ↓ D S
   or space on, ← ↑ A W back, a number goes straight to that chapter (type two
   digits quickly for 10 and up), Esc leaves. A quick flick down also leaves.
-- **One control.** The reel, Story and the party show the year and one glass
-  disc at the top right with a silver slash in it (`src/menu.js`, `menu.css`).
-  Tap it and it opens into a small panel: share, your stats, ask about your
-  year, every chapter (or stop) to go straight to, the other ways through the
-  year and the way out. Along the bottom a thin glass rail with a silver fill
-  shows how far through you are; a tap on it goes to that part of the year.
+- **One control.** Every screen, the overview too, has one glass disc at the
+  top right with a silver slash in it (`src/menu.js`, `menu.css`). Tap it and
+  it opens into a small panel: share, your stats, ask about your year, every
+  chapter (or stop) to go straight to. Every panel ends the same way: one row
+  of the five places, Overview · Reel · Story · Spatial · Party, with the one
+  you are in lit (`placed()` and `goPlace()` in `main.js`), and under it the
+  way out of where you are (Leave Spatial, Leave the party). That row is the
+  one way to each place. Ask opens as a page of the same panel: the rows fade
+  out, Ask takes their place, and Back (or Esc) brings them back (`enter()`
+  and `back()` in `menu.js`). Along the bottom a thin glass rail with a silver
+  fill shows how far through you are; a tap on it goes to that part of the
+  year.
 - **Angle.** On the reel the panel keeps one quiet line for the lens,
   "Angle · Default +". Pressed, it opens in place into the angles as plain
   words: Default (the reel as it was cut), Orbit, Overhead, Low, Macro, Tilt,
@@ -386,6 +392,14 @@ Slash runs a room server of its own (`LIB` and the `Peer` options in
   take one away (the ✕ by "Bot"). The moment a real person sits down, the bots
   get up. Someone who opens the link mid-game waits and sits down for the next
   one.
+- **A bot in a party follows you.** "Add a bot" in the menu (in the Party
+  section, or under "On Slashed now", which starts a party for it) brings one
+  in where you are. It goes where you go, and is announced like a person.
+  Tap its row for its page: Follow me or Stay here, send it to a place, have
+  it take everyone to a place (it proposes the trip as a person would), have
+  it say a line or react, or send it away. Anyone in the party can direct it;
+  the host's page carries it out (`botDo()` and `botPage()` in
+  `together.js`).
 - **Leaving.** Both sides send a heartbeat every two seconds; a line silent for
   twelve is taken as gone, and a page that is closed says goodbye first. Mid-game
   a seat that empties stays empty until the game ends. A guest whose line drops
@@ -397,20 +411,18 @@ Slash runs a room server of its own (`LIB` and the `Peer` options in
   (`slashed.room`), so a link sent yesterday finds the same host when they are
   back.
 
-**Who else is on Slash is made up too.** The lobby's "On Slash now" row and
-the invites that reach you elsewhere on the site come from `src/crowd.js`:
-stand-in businesses with finance names, invented on this device. Nothing is
-sent anywhere and nobody real is behind them; the lobby says "Stand-in" beside
-each one at the table. An invite never pops up over the year: the slash in
-the corner wears a small silver +1 (the count), and it is answered inside the
-slash menu, where it heads the panel under your name: who, "wants you in a
-party", Join, and a ✕ to put it away (`src/nudge.js` keeps them, `inbox` in
-`src/menu.js` shows them). The newest four are kept, one per person; an invite
-nobody answers is let go after ten minutes. In a party the +1 waits and comes
-back when you leave. The overview and the opening have no slash, so there an
-invite waits until you are in the reel, Story or the ride. Remove the one
-`import` of `nudge.js` in `main.js` and it is gone. A real room replaces
-`crowd.js`.
+**Who else is on Slashed is real.** The menu's "On Slashed now" lists everyone
+who has the site open, with the place they are in, and two words beside each:
+Join (you go into their party; if they have none, their page opens one) and
+Bring (your party opens and their page joins it). Neither asks the other
+person first: it is there so that a party of real people is one tap away while
+parties are being tested. The party table's lobby shows the same people in a
+row. It is one PeerJS room that every page joins (`src/presence.js`; no server
+of Slash's own), and a page gives its name and the place it is in, nothing
+else. It is off while someone's own data is on screen. Delete the
+`new Presence(...)` statement in `main.js` and it is gone. Nobody is made up
+any more: the stand-ins that used to invite you are deleted, and `crowd.js`
+only lends the bots their names and lines.
 
 **Games are kept.** A finished game is saved on the device (`slashed.parties`,
 the newest twelve): who played, their figures, what you picked each round. The
@@ -537,17 +549,17 @@ number keys and the list in the menu go straight to a stop.
 set: the nearest thing that glints (within about a thumb and a half) answers
 and shows its fact, or, with nothing near, what can be touched is marked and
 the train waits. It never sends the train on, so reaching for something cannot
-skip a stop. The page is turned by the **page tab**: a cardboard tab standing
-in from the right edge with a hole punched through it for a thumb (`.jy-flip`,
-`flip()` in `journey.js`). Its corner lifts every few seconds so it reads as
-something that turns; a press turns one page (and only one), and after a
+skip a stop. The page is turned by the **page tab**: a tall capsule of the
+menu's glass by the right edge, with a gold arrow over the word Flip and the
+page count (`.jy-flip`, `flip()` in `journey.js`). Its arrow leans on every
+few seconds so it reads as something that turns; a press turns one page (and only one), and after a
 stop's last page it says "Next stop" and goes on. A flick up or down still
 turns pages too. With a mouse, the right and left of the picture still turn
 the page as before.
 
 **The foot of a stop** (`foot()` in `journey.js`, `.jy-bar` in
-`journey.css`). Aboard at a stop there is one die-cut cardboard button, Get
-out. Out of the train there are two: the page's **activity** and **Get back
+`journey.css`). The buttons are the same liquid glass as the menu, with the
+activity's words in gold. Aboard at a stop there is one, Get out. Out of the train there are two: the page's **activity** and **Get back
 on** (back aboard and the ride carries on by itself; driving is in the menu,
 Drive the train). Nothing else stands at the foot: making a stop of your own
 is in the menu (Make your own stop), and its surface opens at the foot with a
@@ -1047,72 +1059,71 @@ the page has been touched, so it wakes on the first press, lift of a finger or
 key, which is usually the stroke that cuts the pack. M mutes it and brings it
 back; the choice is kept in `localStorage` (`slashed.sound`).
 
-**The music is played live**, by the loop's instruments: a low D that never
-stops and one slow chord over it, which changes with the chapter. A chapter
-that opens on a line of its own gets a question first (a chord with no third)
-and its answer when the figure arrives. Two piano notes when the name comes
-up, a piano note when a figure stops changing, and the type is the one chapter
-in D major, with the third arriving on the piano.
+**One palette, in D**, and every sound in it is cut from a recording of a real
+thing. Nothing is generated from a prompt.
 
-**Everything else is a sound made to order**: 27 short recordings, each
-generated by ElevenLabs from a one-line brief and shipped as a file
-(`assets/sfx/<id>.mp3`, under a megabyte in all).
+| Material | What was recorded | Where it is heard |
+| --- | --- | --- |
+| Felt | an upright piano played as quietly as it goes; a soft beater on a bass drum, a muted frame drum | the piano's notes, `hit`, `reveal` |
+| Wood | one small woodblock, a marimba, a slit drum | `tick`, `tock`, `count`, `tap`, `close`; `wrong`; the rails |
+| Metal | a vibraphone, struck with soft mallets and bowed; one glockenspiel note | the chimes (`named`, `invite`, `right`, `win`), `ping`; the pad, `rise`; the blade's glint |
+| Air | shaped noise; a real playing card; a real page | `whoosh`, `blade`, `open`, `wind`; `riffle`; `page` |
+
+The notes are only D and A, so any cue sits over any chord. The recordings are
+all CC0: 25 from the Versilian Community Sample Library and 2 from Freesound.
+`slashed/assets/sfx/SOURCES.md` lists each file with what it was cut from, its
+address and its author.
+
+**The music** is a low D that never stops and one slow chord over it, held on
+bowed vibraphone bars, which changes with the chapter. A chapter that opens on
+a line of its own gets a question first (a chord with no third) and its answer
+when the figure arrives. The piano plays one note as a chapter arrives and one
+when a number lands; the type is the one chapter in D major, with the third
+arriving on the piano. All of it is four piano notes and two held bars
+(`assets/music/`), played faster or slower for the other notes. The share
+loop's score plays on the same files.
 
 | Where | Sounds |
 | --- | --- |
-| The opening | `tick` and `tock` while the pack waits, `blade`, `tear` and `hit` on the cut, `named` when the card turns |
-| The reel | `whoosh` between chapters, `count` for each step a number climbs (played higher as it goes), `land`, `riffle` (cards issued), `ping` (the globe), `rise` then `reveal` and `bloom` together (the type), `coins` (the finale) |
-| The controls | `tap` on any button, `open` and `close` for the menu, `invite` when someone asks you into a party |
-| The party | `round`, `right`, `wrong`, `win` |
-| Story | `whistle` as the train leaves, `brake` at each stop, `train` (a loop) while it rolls |
+| The opening | `tick` and `tock` while the pack waits, `blade` and `hit` on the cut, `named` when the card turns |
+| The reel | `whoosh` between chapters, `count` for each step a number climbs (played higher as it goes), `riffle` (cards issued), `ping` (the globe), `rise` then `reveal` (the type) |
+| The controls | `tap` on any button, `open` and `close` for the menu, `invite` when someone joins you or brings you into a party |
+| The party | `right`, `wrong`, `win` |
+| Story | `train` (a loop) while it rolls, `page` when a page goes over |
 | The room | `wind` (a loop) under everything except the overview |
 
-`src/sfx.js` loads them after first paint, trims the silence in front of each,
-brings the pitched ones (chimes, the ping, the whistle) to the nearest D or A
-so they sit in the music's key, and closes the two loops on themselves. Any
-sound that is missing, or has not arrived yet, falls back to the synthesiser
-voice it replaced, so the app is never silent for want of a file.
-`/?sfx=0` plays the synthesiser only, to hear one against the other.
+Seven sounds of the set before are gone, each for a reason written under `cut`
+in `assets/sfx/index.json`: `tear`, `land`, `coins`, `bloom`, `round`,
+`whistle` and `brake`. A chapter says itself with its chord and one piano
+note.
 
-**Hearing them.** `/dev/sounds.html` lists every sound with its brief, its
-waveform, its length and its key, and plays each one the way the app does.
+`src/sfx.js` fetches and decodes the files before anyone has touched the page.
+They arrive finished (in key, starting on their attack, all at one loudness),
+so it only steps over any silence a decoder leaves in front, closes the loops
+on themselves, and plays the piano's other notes from the nearest of its four.
+The short wooden ones are `.wav` (an exact attack, and smaller than AAC at
+that length); the rest are `.m4a`. The whole set is about 570 kB. With no
+files (`/?sfx=0`, or none could be fetched) the synthesiser in `score.js`
+plays the visit instead. `/?mute=1` is a visit with no sound at all, for a
+browser driven by a script.
 
-**Making them.** The briefs are one list, `SOUNDS` in `slashed/api/sfx.py`,
-each one word for word what made the shipped file. The same brief never gives
-the same sound twice, and some takes are plainly wrong (near silence, nothing
-above 150 Hz, three clicks where one was asked for), so a sound is chosen from
-several takes by measurement:
+**Hearing them.** `/dev/sounds.html` plays every sound the way the app does,
+old against new. The set before this one (ElevenLabs text-to-sound) is kept in
+`assets/sfx/old/` for that page only.
+
+**Making them.**
 
 ```bash
-python3 tools/sfx_lab.py take hit 3     # three new takes of one sound, and a table of what each is
-python3 tools/sfx_lab.py pick hit t2    # that take becomes assets/sfx/hit.mp3
-python3 tools/sfx.py --local            # or: make whatever is missing, one take each
+python3 tools/sfx.py fetch          # download the recordings (CC0, about 60 MB, into exports/sfx-src/, not committed)
+python3 tools/sfx.py build          # make every sound, write index.json and SOURCES.md, print the measurements
+python3 tools/sfx.py build tap hit  # only these
+python3 tools/sfx_lab.py measure    # size, length, peak, loudness, top and bottom of every file
+python3 tools/sfx_lab.py loops      # whether each loop comes round without a click
 ```
 
-Both read `ELEVENLABS_API_KEY` from the environment or `.env.local` (never
-committed; no page ever sees it). Every take made so far is in
-`exports/sfx-lab/` with what it cost. `GET /api/sfx?id=…` is the same maker as
-a server function, for rendering through the deployed site instead; it needs
-the key in the project's environment and the token in `.sfx-token`.
-
-What the 151 takes behind these 27 taught, which is also written above the
-list in `api/sfx.py`:
-
-- Use the newer model (`eleven_text_to_sound_v3`). It never clipped, where the
-  older one printed several takes at full scale, and it closes a loop on
-  request. The older one is withdrawn on March 1, 2027.
-- One short line: the thing, its material, how near it is. Long briefs came
-  back muddier.
-- Never say what to leave out. "No music" and "nothing else" did nothing or
-  drew the thing in.
-- Name the register: "bright", "high and light", "a sharp crack on the attack".
-  Left alone, a hit or a whoosh comes back entirely below 150 Hz, which a phone
-  does not play.
-- A real object beats an adjective: "a fingernail tapping a drinking glass"
-  made the counting tick that "tiny crisp metallic tick" could not.
-- One sound per brief. Asked for a boom and a chime together it gives one or
-  the other, so the reveal is two files played at once.
-- Take several of anything half a second long: a few come back as silence.
+No dependencies: Python's standard library and macOS's `afconvert`. Every
+one-shot is brought to one loudness (its loudest 50 ms, A-weighted), so the
+levels in `sound.js` are plain gains.
 
 The overview is silent (nothing is playing there). The share sheet quiets it
 while open, since the loop has a score of its own: opening the Loop tab starts
@@ -1121,13 +1132,12 @@ back. Someone who has asked their device for less motion gets the first frame
 and a Play control instead. Everything stops when the tab is hidden.
 
 Levels are set by measurement: `dev/sound-check.js` plays a scripted visit
-through an offline context and reports each part, with the synthesiser
-(`check()`) or with the made sounds (`check({ made: true })`): bed about
-−28 dB RMS, the cut peaking near −6, the type near −10, the clock and the
-counting ticks a few decibels over the bed's top end. It can also hand back
-that visit as a WAV. **Nobody has listened to any of it yet**: the takes were
-chosen and levelled by numbers, which say nothing clips, nothing is silent and
-every sound has energy a phone can play, not that it sounds good.
+through an offline context and reports each part, the set before against this
+one. The new mix was matched to the old above 150 Hz (what a phone plays), with
+peaks a few decibels lower. **Nobody has listened to any of it yet**: every
+choice was made from measurements, which say nothing clips, nothing is silent,
+the loops close and every sound has energy a phone can play, not that it
+sounds good.
 
 The views do not know about sound. They report what happens (`onChapter`,
 `onStep`, `onLand` on the reel; `onStop` on Story; `onRound` and `onVerdict` on
@@ -1139,12 +1149,12 @@ Party) and `main.js` passes it on.
 serve.py            local server (no caching); also answers /api/ask and /api/sfx with the functions in slashed/api/
 tools/
   bake_card.py      Blender script: bakes the card asset into texture maps
-  sfx.py            renders the sounds that are missing into slashed/assets/sfx/
-  sfx_lab.py        several takes of a sound, measured; picks one
+  sfx.py            makes every sound from the recordings it downloads (fetch, build, list)
+  sfx_lab.py        the tools it is made with, and the measurements (measure, loops)
 slashed/
   index.html
   api/ask.py        the chat's server side (a Vercel Python function; serve.py runs it locally)
-  api/sfx.py        the sounds' briefs, and the function that makes one from its brief
+  api/sfx.py        text-to-sound through the deployed site (nothing shipped uses it now)
   vercel.json       gives that function a minute to answer
   requirements.txt  what that function needs (the anthropic SDK)
   styles.css        tokens, the pack screen, the reel, the chapter cards
@@ -1159,7 +1169,8 @@ slashed/
   c/<chapter>/      where a shared chapter lands (same)
   journey.css       Story: the caption, the progress slashes, the way out
   assets/card/      baked card maps: color.png, normal.png, orm.png
-  assets/sfx/       the made-to-order sounds, and index.json saying which are there
+  assets/sfx/       the sounds, index.json saying which are there, SOURCES.md saying what each was cut from; old/ is the set before
+  assets/music/     the notes the music is played on: four of a piano, two bowed bars
   assets/og.jpg     the picture a pasted link shows
   assets/og-*.jpg   the same for a party invite, each type and each chapter; og-*.mp4 are their films
   assets/icon.svg   the tab icon (apple-touch-icon.png is the same, for home screens)
@@ -1169,7 +1180,7 @@ slashed/
   dev/share-check.js  every chapter's share picture side by side, and frames of its loop
   dev/score-check.js  measure the loop's score
   dev/sound-check.js  measure the app's own sound
-  dev/sounds.html   every made sound, to play and to read
+  dev/sounds.html   every sound, to play old against new and to read
   dev/reel-step.js  step the reel by hand and measure one chapter giving way to the next
   dev/ride-step.js  step Story by hand, go to any moment of any stop, and measure what is under its words
   dev/hub-step.js   hold the overview's clock and put a month opening in place at any moment
@@ -1182,8 +1193,9 @@ slashed/
     story.js        the reel: layouts, gestures, the index
     party.js        Slashed Party: names, emblems, rounds, awards, invite links, saved games
     partyfx.js      the party's air: votes, reactions, the host's words, confetti
-    crowd.js        who else is on Slash (stand-ins, made up on this device)
-    nudge.js        invites and messages, kept for the slash menu's +1 and inbox
+    crowd.js        the names and lines the bots go by
+    presence.js     who else is on Slashed now: everyone with the site open, to join or bring
+    dragscroll.js   rows that slide sideways drag with a mouse
     mint.js         strikes any words into the card's metal (overview cards, share pictures)
     marks.js        one pictogram per type and per chapter: cut into the cards, set beside names in the party
     scene.js        the stage: light, haze, floor, cards, camera, cuts, input
@@ -1215,8 +1227,8 @@ slashed/
     hubring.js      the overview's stage: the wreath in the hero and the two shelves, one live canvas moved between them
     score.js        the loop's score, and the instruments the app's sound plays
     film.js         the loop as an MP4, encoded in the browser
-    sound.js        the app's own sound: the music, and when each made sound plays
-    sfx.js          loads the made sounds, trims and tunes them, plays them
+    sound.js        the app's own sound: the music, and when each sound plays
+    sfx.js          loads the sound files and plays them
     spatial.js      360° sky + floating captions for spatial mode
     fly.js          the Fly button in Spatial, and handing the stage to the plane and back
     flight.js       flying in Spatial: the plane, the slash rings and their silver fire, the cards to shoot down

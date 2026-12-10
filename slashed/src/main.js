@@ -300,13 +300,13 @@ story.cb.onSpace = journey.cb.onSpace = party.cb.onSpace = () => enterSpace();  
 
 // There is no sound switch on screen. M mutes it and brings it back.
 window.addEventListener('keydown', (e) => {
-  if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.target.closest('input, textarea, [contenteditable]')) sfx.toggle();
+  if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey && !(e.target.closest && e.target.closest('input, textarea, [contenteditable]'))) sfx.toggle();
 });
 
-// The controls have sounds of their own once they have been made (api/sfx.py; silent until then). They are heard
-// from here so that no view has to know: any button answers a press (the slash in the corner has the menu's own
-// swish instead), an invite arriving is heard as its +1 lands on the slash (menu.css, `mn-new`), and the party's final gets
-// its flourish as the screen turns to it.
+// The controls have sounds of their own (src/sfx.js plays them; tools/sfx.py makes them). They are heard from here
+// so that no view has to know: any button answers a press (the slash in the corner has the menu's own breath
+// instead), being joined or brought into a party is the two notes of an invitation (presence, below), and the
+// party's final gets its flourish as the screen turns to it.
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('button, [role="button"]');
   if (b && !b.closest('.slash-btn')) sfx.ui('tap');
@@ -834,8 +834,8 @@ party.together(together);
 // statement, its import, the `let presence` at the head of this file and the line in ownMode.
 presence = new Presence({
   me: () => ({ name: myName(), at: placeNow(), room: together.on && together.s ? together.s.name : '', n: together.on && together.s ? together.s.people.length : 0 }),
-  bring: (o) => together.brought({ ...o, w: o.w === 'hub' ? '' : o.w }),
-  open: (o) => together.hostFor(o),
+  bring: (o) => { sfx.ui('invite'); together.brought({ ...o, w: o.w === 'hub' ? '' : o.w }); },
+  open: (o) => { sfx.ui('invite'); together.hostFor(o); },
 }, myId());
 together.presence = presence;
 presence.on(() => { if (menu.open) menu.refresh(); party.peopleChanged(); });
