@@ -546,9 +546,21 @@ function startReel(opts = {}) {
   try { inParty = !!together.on; } catch { /* (before the party is set up) */ }
   if (!opts.at && !inParty && !state.spatial) {
     story.waiting = true;
-    const shown = menuIntro(() => document.querySelector('#app > .slash-menu.on .slash-btn'), () => { story.waiting = false; }, { reduced });
-    if (!shown) story.waiting = false;
+    const look = () => {
+      if (state.view !== 'story') { story.waiting = false; return; }
+      const shown = menuIntro(() => document.querySelector('#app > .slash-menu.on .slash-btn'), () => { story.waiting = false; }, { reduced });
+      if (!shown) story.waiting = false;
+    };
+    // A link straight to the reel opens it under the loader: the look waits until the page is up, or nobody sees it.
+    if (booting) lifted().then(look); else look();
   }
+}
+
+/** Once the loader has lifted off the page (its own half-minute fallback included). */
+function lifted() {
+  return new Promise((ok) => {
+    const t = setInterval(() => { if (!document.body.classList.contains('loading')) { clearInterval(t); ok(); } }, 100);
+  });
 }
 
 // Party and Story are the demo's: shared with other people (and Story's own stops drafted by the model on the
@@ -913,6 +925,8 @@ function xrFrame(time) {
 // ---- intro: the pack
 $('#intro-name').textContent = account.first;
 setYear(state.year);
+// The opening is on screen before any view is asked for (`show`), so its slash is put in the corner here.
+if (state.view === 'intro') { document.body.dataset.view = 'intro'; menu.use(MENUS.intro); }
 {
   // The slash itself is read by the stage (it watches the pointer). Here we
   // only tell a tap from a stroke, and keep the keyboard working.

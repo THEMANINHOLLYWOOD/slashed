@@ -121,7 +121,7 @@
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) { .hub-actions { gap: 14px; align-items: center; } }
 /* Four on one row on a phone (they wrap to two only under about 350px wide). */
 .s-index .actions .lg-pill { height: 44px; padding: 0 clamp(13px, 4cqw, 22px); }
-.skip.lg { height: 38px; padding: 0 18px; top: calc(var(--sat) + 12px); left: 14px; }
+#intro .skip.lg { height: 38px; padding: 0 18px; top: calc(var(--sat) + 12px); left: 14px; }
 #party .lg-pill { height: 44px; padding: 0 20px; }
 .shelf-acts .lg-pill { height: 42px; padding: 0 18px; font-size: 14px !important; }
 .shelf-acts .lg-round { width: 42px; min-width: 42px; height: 42px; }

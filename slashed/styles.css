@@ -173,7 +173,7 @@ body.blade #intro { cursor: none; }
 .intro-line em { color: var(--gold); }
 #intro.named .intro-line { opacity: 1; transform: none; filter: none; }
 #intro.cut .skip { opacity: 0; pointer-events: none; transition: opacity .4s; }
-.skip {
+#intro .skip {
   position: absolute; left: 12px; top: calc(var(--sat) + 10px); height: 44px; padding: 0 12px; cursor: pointer;
   font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3);
   animation: rise 1s var(--ease) 1.6s both;
@@ -862,20 +862,20 @@ html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-s
 
 /* Hold to skip (story.js bind): a small ring just over the finger fills while it is held, and the reel moves on when
    it is full. A plain tap shows its words alone for a moment. */
-.skip { position: absolute; left: 0; top: 0; z-index: 7; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity .25s var(--ease); }
-.skip svg { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; transform: rotate(-90deg); overflow: visible; }
-.skip circle { fill: none; stroke-width: 2.2; }
-.skip .sk-bg { stroke: rgba(255, 255, 255, .16); }
-.skip .sk-fg { stroke: var(--gold-hi); stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 5px rgba(255, 196, 96, .5)); }
-.skip span { position: absolute; left: 0; top: 24px; transform: translateX(-50%); white-space: nowrap; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); text-shadow: 0 0 10px rgba(0, 0, 0, 1), 0 0 20px rgba(0, 0, 0, .9); }
-.skip.on { opacity: 1; }
-.skip.on .sk-fg { animation: sk-fill 1.65s cubic-bezier(.45, 0, .55, 1) forwards; }
-.skip.go { opacity: 0; transition: opacity .5s var(--ease) .1s; }
-.skip.go .sk-fg { stroke-dashoffset: 0; }
-.skip.go svg { animation: sk-done .5s cubic-bezier(.16, .84, .24, 1) forwards; }
-.skip.tell { opacity: 1; }
-.skip.tell svg { opacity: 0; }
-.skip.tell span { top: -6px; }
+#story .skip { position: absolute; left: 0; top: 0; z-index: 7; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity .25s var(--ease); }
+#story .skip svg { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; transform: rotate(-90deg); overflow: visible; }
+#story .skip circle { fill: none; stroke-width: 2.2; }
+#story .skip .sk-bg { stroke: rgba(255, 255, 255, .16); }
+#story .skip .sk-fg { stroke: var(--gold-hi); stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 5px rgba(255, 196, 96, .5)); }
+#story .skip span { position: absolute; left: 0; top: 24px; transform: translateX(-50%); white-space: nowrap; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); text-shadow: 0 0 10px rgba(0, 0, 0, 1), 0 0 20px rgba(0, 0, 0, .9); }
+#story .skip.on { opacity: 1; }
+#story .skip.on .sk-fg { animation: sk-fill 1.65s cubic-bezier(.45, 0, .55, 1) forwards; }
+#story .skip.go { opacity: 0; transition: opacity .5s var(--ease) .1s; }
+#story .skip.go .sk-fg { stroke-dashoffset: 0; }
+#story .skip.go svg { animation: sk-done .5s cubic-bezier(.16, .84, .24, 1) forwards; }
+#story .skip.tell { opacity: 1; }
+#story .skip.tell svg { opacity: 0; }
+#story .skip.tell span { top: -6px; }
 @keyframes sk-fill { to { stroke-dashoffset: 0; } }
 @keyframes sk-done { to { transform: rotate(-90deg) scale(1.35); opacity: 0; } }
 #story.at-index .skip, body.spatial #story .skip { display: none; }
