@@ -44,6 +44,7 @@ import { crowd, persona, line } from './crowd.js';
 import { Fx } from './partyfx.js';
 import { TYPE_MARK, markSvg } from './marks.js';
 import { Room, roomLink } from './room.js';
+import { ic } from './icons.js';
 
 // `move` is how the cards answer on stage (shot `podium` in shots.js).
 // `tease` is the host's aside under the question.
@@ -1107,7 +1108,7 @@ export class Party {
     this.el.roster.innerHTML = this.players.map((p, i) => `
       <li class="${p.id === fresh ? 'new' : ''}" style="--i:${p.id === fresh ? 0 : i};${this.inkCss(i)}">
         ${p.you ? `<button class="pr-n" data-act="rename" aria-label="${esc(p.name)}. Change your name">${esc(p.name)}</button>` : `<b class="pr-n">${esc(p.name)}</b>`}
-        <span class="pr-r">${p.you ? 'You' : p.bot ? `Bot<button class="pr-x" data-act="unbot" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>` : p.gone ? 'Left' : 'Live'}</span>
+        <span class="pr-r">${p.you ? 'You' : p.bot ? `Bot<button class="pr-x" data-act="unbot" data-id="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">${ic('x', { w: 'regular' })}</button>` : p.gone ? 'Left' : 'Live'}</span>
         ${badges(p, dense)}
       </li>`).join('');
     this.peopleFor = null;

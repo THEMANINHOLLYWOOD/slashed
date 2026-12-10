@@ -34,6 +34,7 @@ import { mountViz, VIEW_IDS, FIGURE_IDS } from './viz.js';
 import { posterOf, fromShow } from './sharepic.js';
 import { openShare } from './share.js';
 import { answerLocal, CHAPTERS, ANGLES } from './asklocal.js';
+import { ic } from './icons.js';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -67,7 +68,7 @@ function recall(year) {
   return ok && m.length % 2 === 0 ? m : [];
 }
 
-const up = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.5V5"/><path d="M6.5 10.5L12 5l5.5 5.5"/></svg>';
+const up = ic('arrow-up', { w: 'regular' });
 
 // ------------------------------------------------------------------ the year, as text
 

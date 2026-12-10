@@ -40,6 +40,7 @@
 // keyboard or share sheet may come up for it. While a party is on, the slash wears a thin ring in your ink (`party`).
 
 import { esc } from './util.js';
+import { ic } from './icons.js';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -64,7 +65,7 @@ export class Menu {
       </button>
       <nav class="mn" aria-label="Menu"><div class="mn-you" hidden></div><div class="mn-box" hidden></div><div class="mn-in"></div><div class="mn-foot"></div>
         <section class="mn-sub" hidden>
-          <header class="mn-sub-h"><button class="mn-back" type="button" data-back aria-label="Back to the menu"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M7.6 2 3.6 6l4 4"/></svg><span>Back</span></button><p class="eyebrow mn-sub-k"></p><span class="mn-sub-t"></span></header>
+          <header class="mn-sub-h"><button class="mn-back" type="button" data-back aria-label="Back to the menu">${ic('caret-left', { w: 'regular' })}<span>Back</span></button><p class="eyebrow mn-sub-k"></p><span class="mn-sub-t"></span></header>
           <div class="mn-sub-b"></div>
         </section></nav>`;
     el.style.display = 'none';
@@ -377,7 +378,7 @@ export class Menu {
       <div class="mn-msg${was && !was.has(x.id) ? ' fresh' : ''}" style="--i:${i}">
         <p class="mn-msg-t"><b>${esc(x.name)}</b> <span>${esc(x.text)}</span></p>
         ${x.act ? `<button class="mn-msg-go" data-b="go" data-id="${x.id}">${esc(x.act)}</button>` : ''}
-        <button class="mn-msg-x" data-b="x" data-id="${x.id}" aria-label="Put away"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+        <button class="mn-msg-x" data-b="x" data-id="${x.id}" aria-label="Put away">${ic('x', { w: 'regular' })}</button>
       </div>`).join('') : '';
   }
 
@@ -462,7 +463,7 @@ export class Menu {
     const cur = C ? C.items.find((c) => c.on) : null;
     const chips = C && C.items.length ? `
       <div class="mn-chipset${C.open ? ' open' : ''}">
-        <button class="mn-view" data-k="t0" aria-expanded="${C.open ? 'true' : 'false'}"><span class="eyebrow">${esc(C.kicker)}</span><span class="mn-view-v">${esc(cur ? cur.label : '')}</span><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.5v9M1.5 6h9"/></svg></button>
+        <button class="mn-view" data-k="t0" aria-expanded="${C.open ? 'true' : 'false'}"><span class="eyebrow">${esc(C.kicker)}</span><span class="mn-view-v">${esc(cur ? cur.label : '')}</span>${ic('caret-down', { w: 'regular' })}</button>
         <div class="mn-chips"><div class="mn-chips-in">${C.items.map((c, i) => `${c.sep ? '<span class="mn-sep" aria-hidden="true">/</span>' : ''}<button class="mn-chip${c.on ? ' on' : ''}${c.sep ? ' far' : ''}" data-k="c${i}" style="--i:${i}"${c.on ? ' aria-pressed="true"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>
       </div>` : '';
     return `${m.party ? this.drawParty(m.party) : ''}${acts ? `<div class="mn-acts">${acts}</div>` : ''}${chips}${m.people ? this.drawPeople(m.people) : ''}${list}`;
@@ -488,7 +489,7 @@ export class Menu {
       <li class="mn-pp${p.you ? ' you' : ''}" style="--c:${p.ink};--i:${i}">
         <button class="mn-pp-b" data-k="q${i}"${p.fn || p.open ? '' : ' disabled'} aria-label="${esc(p.name)}, ${esc(p.where)}${p.open ? '. Tell it what to do' : p.fn ? '. Go to them' : ''}">
           <i class="mn-pp-d" aria-hidden="true"></i><span class="mn-pp-n">${esc(p.name)}${p.bot ? '<em>bot</em>' : ''}</span><span class="mn-pp-w">${esc(p.where)}</span>${p.pts ? `<b class="mn-pp-p">${esc(p.pts)}</b>` : ''}
-        </button>${p.x ? `<button class="mn-pp-x" data-k="x${i}" aria-label="${p.bot ? `Send ${esc(p.name)} away` : `Take ${esc(p.name)} out of the party`}"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>` : ''}
+        </button>${p.x ? `<button class="mn-pp-x" data-k="x${i}" aria-label="${p.bot ? `Send ${esc(p.name)} away` : `Take ${esc(p.name)} out of the party`}">${ic('x', { w: 'regular' })}</button>` : ''}
       </li>`).join('');
     const G = P.go;
     const go = G ? `<p class="mn-pty-k">${esc(G.kicker)}</p><div class="mn-go">${G.items.map((g, i) => `

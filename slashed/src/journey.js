@@ -23,6 +23,7 @@ import { usd, usdCompact, usdShort, num, pct, hourShort, esc, digitize, ease } f
 import { loadOwn, saveOwn, rideFor, suggest, draft, draftOf, newUid, MAX_OWN, WORDS } from './ownstops.js';
 import { SKYLINE, skyRun, GAP } from './skyline.js';   // in from the sky: where the train is at each moment of it (the stage reads the same)
 import { rideBar } from './scrub.js';   // the line along the bottom as a timeline to drag the train along: remove this line and the `rideBar` one below for the plain line
+import { ic } from './icons.js';
 
 const DWELL = 8.6;            // seconds a stop holds before the train moves on: its words, then the lens goes in and its act plays out
 const HOLD = 4;               // …and how long it goes on waiting after a hand has been on the picture
@@ -473,9 +474,9 @@ export class Journey {
         <p class="jy-hint" aria-hidden="true">${HINT}</p>
         <button class="link quiet jy-again" data-act="again">Ride again</button>
         <div class="jy-bar" role="group" aria-label="At this stop">
-          <button class="jy-b jy-b-out" data-act="out" tabindex="-1"><i class="jy-ico jy-ico-walk" aria-hidden="true"></i><span>Get out</span></button>
-          <button class="jy-b jy-b-play" data-act="play" tabindex="-1"><i class="jy-ico jy-ico-play" aria-hidden="true"></i><span class="jy-b-v">Go to the activity</span></button>
-          <button class="jy-b jy-b-in" data-act="in" tabindex="-1"><i class="jy-ico jy-ico-train" aria-hidden="true"></i><span>Get back on</span></button>
+          <button class="jy-b jy-b-out" data-act="out" tabindex="-1">${ic('person-simple-walk', { cls: 'jy-ico' })}<span>Get out</span></button>
+          <button class="jy-b jy-b-play" data-act="play" tabindex="-1">${ic('play', { w: 'fill', cls: 'jy-ico' })}<span class="jy-b-v">Go to the activity</span></button>
+          <button class="jy-b jy-b-in" data-act="in" tabindex="-1">${ic('train-simple', { cls: 'jy-ico' })}<span>Get back on</span></button>
         </div>
         <button class="jy-flip" data-act="flip" tabindex="-1" aria-label="Turn the page"><span class="jy-flip-hole" aria-hidden="true"></span><span class="jy-flip-w">Flip</span><span class="jy-flip-n"></span></button>
         <div class="jy-own" role="group" aria-label="A stop of your own">
@@ -483,7 +484,7 @@ export class Journey {
           <div class="jo-body" aria-live="polite"></div>
           <form class="jo-form lg" autocomplete="off">
             <input class="jo-in" name="q" type="text" maxlength="${WORDS}" enterkeyhint="go" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Add a stop of your own">
-            <button class="jo-send" type="submit" aria-label="Find it" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.5V5"/><path d="M6.5 10.5L12 5l5.5 5.5"/></svg></button>
+            <button class="jo-send" type="submit" aria-label="Find it" disabled>${ic('arrow-up', { w: 'regular' })}</button>
           </form>
         </div>
       </div>`;

@@ -57,17 +57,17 @@ import { spoof, myName } from './party.js';
 import { TYPES } from './data.js';
 import { esc, num } from './util.js';
 import { Fx } from './partyfx.js';
+import { ic } from './icons.js';
 
 export const PREFIX = 'slashed-party-';
 const OLD = { ride: { prefix: 'slashed-ride-', keep: 'slashed.ride' }, sky: { prefix: 'slashed-sky-', keep: 'slashed.sky' } };
 export const OLD_PREFIX = { ride: OLD.ride.prefix, sky: OLD.sky.prefix };
 export const WORLDS = ['table', 'ride', 'sky', 'reel'];
-const G = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 export const WORLD = {
-  table: { label: 'Party', to: 'the party table', at: 'At the party table', is: 'is at the party table too', glyph: G('<rect x="3" y="7.5" width="5.2" height="9" rx="1.1"/><rect x="9.4" y="5.5" width="5.2" height="11" rx="1.1"/><rect x="15.8" y="7.5" width="5.2" height="9" rx="1.1"/><path d="M3 19.5h18"/>') },
-  ride: { label: 'Story', to: 'Story', at: 'In Story', is: 'is in Story too', glyph: G('<path d="M8.6 3.5 5 20.5M15.4 3.5 19 20.5M6.4 14h11.2M7.4 9.2h9.2M8.2 5.6h7.6"/>') },
-  sky: { label: 'Spatial', to: 'Spatial', at: 'In Spatial', is: 'is in Spatial too', glyph: G('<path d="M3 13.2 21 6l-5.4 13.4-3.4-4.6L3 13.2Z" stroke-linejoin="round"/><path d="m12.2 14.8 3.2-5.4"/>') },
-  reel: { label: 'Reel', to: 'the reel', at: 'Watching the reel', is: 'is watching the reel too', glyph: G('<rect x="3.5" y="5.5" width="17" height="13" rx="2.6"/><path d="M10.4 9.4v5.2l4.4-2.6z"/>') },
+  table: { label: 'Party', to: 'the party table', at: 'At the party table', is: 'is at the party table too', glyph: ic('users-three') },
+  ride: { label: 'Story', to: 'Story', at: 'In Story', is: 'is in Story too', glyph: ic('train-simple') },
+  sky: { label: 'Spatial', to: 'Spatial', at: 'In Spatial', is: 'is in Spatial too', glyph: ic('airplane-tilt') },
+  reel: { label: 'Reel', to: 'the reel', at: 'Watching the reel', is: 'is watching the reel too', glyph: ic('film-strip') },
 };
 // The inks people wear in a party: their name in the chat, their mark in the menu, their coach, their plane's trail.
 export const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96], [90, 214, 236], [236, 226, 92], [255, 150, 170], [150, 236, 110]];
@@ -207,7 +207,7 @@ export class Together {
       <form class="tg-bar" autocomplete="off" novalidate hidden>
         <span class="tg-emos">${EMOS.map((e) => `<button type="button" class="tg-emo" data-e="${e}" aria-label="React ${e}">${e}</button>`).join('')}</span>
         <input class="tg-say" type="text" maxlength="${SAY_MAX}" placeholder="Say something" aria-label="Say something to the party" enterkeyhint="send" autocapitalize="sentences" autocorrect="on">
-        <button type="button" class="tg-x" aria-label="Close"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg></button>
+        <button type="button" class="tg-x" aria-label="Close">${ic('x', { w: 'regular' })}</button>
       </form>`;
     document.body.appendChild(L);
     const fx = document.createElement('div');

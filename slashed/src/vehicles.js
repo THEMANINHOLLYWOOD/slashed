@@ -29,6 +29,7 @@ import { HY, HZ, LEAN, ROLL, TWIST, HIP, SPREAD, KNEE, SW, OUT, ELB, WIND, NP } 
 import { RAILKIT, PAPER as C, paperTex } from './rails.js';
 import { paperKit, plane as buildPlane } from './plane.js';
 import { INKS } from './together.js';
+import { ic } from './icons.js';
 
 const { FLOOR, SIDE, FRONT } = PACE;
 const TAU = Math.PI * 2;
@@ -645,14 +646,9 @@ function emitFrom(Pf, m, k, X, x, y, z, a, v, burn, Q) {
 
 // ---------------------------------------------------------------- the garage: the tray, your ride, everyone else's
 
-const ICON = {
-  balloon: '<path d="M12 2.5c-3.9 0-6.5 2.9-6.5 6.4 0 3.1 2.4 5.7 4.3 7.3h4.4c1.9-1.6 4.3-4.2 4.3-7.3 0-3.5-2.6-6.4-6.5-6.4Z"/><path d="M9.8 16.2 10.4 19M14.2 16.2 13.6 19M12 2.5c-1.7 2-2.4 4.2-2.4 6.4s.7 4.8 2.4 7.3M12 2.5c1.7 2 2.4 4.2 2.4 6.4s-.7 4.8-2.4 7.3"/><rect x="9.8" y="19" width="4.4" height="2.6" rx=".5"/>',
-  plane: '<path d="M3 12h14.5l3.5 0M7 12l-2.5-3.6M7 12l-2.5 3.6M14 6.5v11M11 6.5h6M11 17.5h6M20.5 10v4"/>',
-  buggy: '<path d="M3.5 14.5h17v-2l-3-1-2.5-3.5h-6L7 11.5l-3.5 1Z"/><circle cx="7.5" cy="16.5" r="2.3"/><circle cx="16.5" cy="16.5" r="2.3"/><path d="M9 8V5.5h5.5V8"/>',
-  scooter: '<circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="18" r="2.2"/><path d="M6 18h9l2.6-11M15.5 5.5h4.5"/>',
-  skate: '<path d="M2.5 12.5c1 1.4 2 2 3.5 2h12c1.5 0 2.5-.6 3.5-2"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/>',
-};
-const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+// Their icons (Phosphor's light weight, src/icons.js).
+const ICON = { balloon: 'hot-air-balloon', plane: 'airplane-tilt', buggy: 'jeep', scooter: 'scooter', skate: 'skateboard' };
+const svg = (k) => ic(ICON[k]);
 
 export class Garage {
   /** `J`: the Journey. `cb`: { stage(), together, sfx }. */

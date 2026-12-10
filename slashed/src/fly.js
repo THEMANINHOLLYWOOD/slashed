@@ -4,6 +4,7 @@
 //
 // Removable with flight.js and flight.css: the lines marked "flight" in main.js and story.js are all that call it.
 
+import { ic } from './icons.js';
 const sheet = document.createElement('link');
 sheet.rel = 'stylesheet';
 sheet.href = new URL('../flight.css', import.meta.url).href;
@@ -30,7 +31,7 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
   btn.type = 'button';
   btn.className = 'fly-go lg';
   btn.setAttribute('aria-label', 'Fly the plane');
-  btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13.2 21 6l-5.4 13.4-3.4-4.6L3 13.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m12.2 14.8 3.2-5.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Fly</span>';
+  btn.innerHTML = ic('airplane-tilt');
   document.body.appendChild(btn);
   btn.addEventListener('pointerdown', (e) => e.stopPropagation());     // a press on it is not a tap on the stage
   btn.addEventListener('click', (e) => { e.stopPropagation(); enter(); });
@@ -40,7 +41,7 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
   plane.type = 'button';
   plane.className = 'aloft-go lg';
   plane.setAttribute('aria-label', 'Fly over the reel');
-  plane.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13.2 21 6l-5.4 13.4-3.4-4.6L3 13.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m12.2 14.8 3.2-5.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  plane.innerHTML = ic('airplane-tilt');
   document.body.appendChild(plane);
   plane.addEventListener('pointerdown', (e) => e.stopPropagation());
   plane.addEventListener('click', (e) => { e.stopPropagation(); if (go && go.space) go.space(); });

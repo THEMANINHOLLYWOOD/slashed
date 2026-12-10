@@ -45,6 +45,7 @@
 //
 // The old two-rider call (duo.js: me, them, mine, theirs, end(yours, theirs, off)) still works, through `duo`.
 
+import { ic } from './icons.js';
 const G = { hoops: 16, dunk: 18, plane: 20, count: 22 };          // seconds, at most
 const SDT = { hoops: 5, dunk: 5, plane: 7.5, count: 5 };         // a go in sudden death, at most
 const SD_MAX = 3;
@@ -238,7 +239,7 @@ class Game {
       <p class="jg-call" aria-live="polite"></p>
       <ol class="jg-rank" aria-live="polite"></ol>
       <p class="jg-tip"></p>
-      <button class="jg-x lg lg-round" type="button" aria-label="Leave the game"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`;
+      <button class="jg-x lg lg-round" type="button" aria-label="Leave the game">${ic('x', { w: 'regular' })}</button>`;
     this.root.appendChild(el);
     const q = (x) => el.querySelector(x);
     this.$ = { c: q('canvas'), time: q('.jg-time b'), call: q('.jg-call'), tip: q('.jg-tip'), hud: q('.jg-hud'), rank: q('.jg-rank') };

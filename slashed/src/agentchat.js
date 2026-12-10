@@ -34,6 +34,7 @@ import { contextOf } from './ask.js';
 import { answerLocal } from './asklocal.js';
 import { agentsFor, addAgent, removeAgent, restoreAgent, onAgents, canAdd, MAX_UP, MAX_TOPIC, topicWords } from './agents.js';
 import { esc, icon, num, pct } from './util.js';
+import { ic } from './icons.js';
 
 const ENDPOINT = '/api/ask';
 const FRAME = '\u001e';                  // what the server puts round a note that is not words
@@ -54,8 +55,8 @@ const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fine = () => matchMedia('(pointer: fine)').matches;
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const one = (s, n) => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-const send = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.5V5"/><path d="M6.5 10.5L12 5l5.5 5.5"/></svg>';
-const plus = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const send = ic('arrow-up', { w: 'regular' });
+const plus = ic('plus', { w: 'regular' });
 
 // ---------------------------------------------------------------- kept conversations
 

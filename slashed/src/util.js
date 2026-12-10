@@ -1,5 +1,6 @@
 // Small shared helpers: formatting, easing, fonts, icons.
 
+import { ic } from './icons.js';
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
 
@@ -92,9 +93,6 @@ export const ease = {
   inOutCubic: (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2),
 };
 
-const svg = (body, extra = '') =>
-  `<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true" ${extra}>${body}</svg>`;
-const stroke = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 
 /**
  * On an iPhone, sound made by a page is silenced by the ring switch unless the page says it is playing something
@@ -106,14 +104,15 @@ export function asPlayback() {
 }
 
 export const icon = {
-  play: svg('<path d="M7 4.6v14.8a1 1 0 0 0 1.52.86l12.2-7.4a1 1 0 0 0 0-1.72L8.52 3.74A1 1 0 0 0 7 4.6z"/>', 'fill="currentColor"'),
-  share: svg('<path d="M12 15.5V3.5"/><path d="M8 7.2l4-4 4 4"/><path d="M8.5 10.5H7a2 2 0 0 0-2 2V19a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6.5a2 2 0 0 0-2-2h-1.5"/>', stroke),
-  back: svg('<path d="M15 4.5L7.5 12l7.5 7.5"/>', stroke),
-  right: svg('<path d="M9 4.5l7.5 7.5L9 19.5"/>', stroke),
-  down: svg('<path d="M5 9l7 7 7-7"/>', stroke),
-  close: svg('<path d="M6 6l12 12M18 6L6 18"/>', stroke),
-  save: svg('<path d="M12 4v11"/><path d="M7.5 11l4.5 4.5 4.5-4.5"/><path d="M5 20h14"/>', stroke),
-  space: svg('<path d="M3 10.6C3 8.6 4.6 7 6.6 7h10.8c2 0 3.6 1.6 3.6 3.6v2.8c0 2-1.6 3.6-3.6 3.6h-1.9c-.9 0-1.7-.4-2.2-1.2l-.5-.7a1 1 0 0 0-1.6 0l-.5.7c-.5.8-1.3 1.2-2.2 1.2H6.6C4.6 17 3 15.4 3 13.4z"/>', stroke),
-  arrow: svg('<path d="M5 12h14"/><path d="M13 6l6 6-6 6"/>', stroke),
-  replay: svg('<path d="M4 12a8 8 0 1 0 2.6-5.9"/><path d="M4 4.5V9h4.5"/>', stroke),
+  // Phosphor Icons (src/icons.js): light weight, play filled.
+  play: ic('play', { w: 'fill' }),
+  share: ic('export'),
+  back: ic('caret-left'),
+  right: ic('caret-right'),
+  down: ic('caret-down'),
+  close: ic('x'),
+  save: ic('download-simple'),
+  space: ic('virtual-reality'),
+  arrow: ic('arrow-right'),
+  replay: ic('arrow-counter-clockwise'),
 };

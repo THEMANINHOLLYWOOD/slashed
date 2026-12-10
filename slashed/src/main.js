@@ -34,6 +34,7 @@ import { keepViewport } from './viewport.js';
 // Liquid glass on the controls. Delete this one line to go back to plain type (see glass.css).
 import './glass.js';
 import './dragscroll.js';                         // rows that slide sideways drag with a mouse too
+import { ic } from './icons.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -218,7 +219,7 @@ const MENUS = {
 // worlds are these same places (together.js WORLD), and in a party the row takes everyone ("Go together": each place
 // says how many of the party are there, and anyone can stay).
 const PLACES = [
-  { id: 'hub', label: 'Overview', glyph: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.6" height="6.6" rx="1.6"/><rect x="13.4" y="4" width="6.6" height="6.6" rx="1.6"/><rect x="4" y="13.4" width="6.6" height="6.6" rx="1.6"/><rect x="13.4" y="13.4" width="6.6" height="6.6" rx="1.6"/></svg>' },
+  { id: 'hub', label: 'Overview', glyph: ic('squares-four') },
   ...['reel', 'ride', 'sky', 'table'].map((w) => ({ id: w, w, label: WORLD[w].label, glyph: WORLD[w].glyph })),
 ];
 /** The place on screen: 'hub' | 'reel' | 'ride' | 'sky' | 'table' ('' on the opening). */
