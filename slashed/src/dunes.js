@@ -196,6 +196,22 @@ export class Dunes {
     }));
     if (!gl) { this.dead = true; canvas.classList.add('no-gl'); return; }
 
+    // A phone can take the GPU back (the tab put away, memory short) and later hand it back blank. Without this the
+    // dunes would stay black behind everything from then on; with it they are drawn again the moment it returns.
+    canvas.addEventListener('webglcontextlost', (e) => { if (this.dead) return; e.preventDefault(); this.lost = true; });
+    canvas.addEventListener('webglcontextrestored', () => { if (this.dead) return; this.lost = false; if (this.build()) this.resize(); });
+    if (!this.build()) return;
+
+    if (this.o.auto && 'ResizeObserver' in window) {
+      this.ro = new ResizeObserver(() => this.resize());
+      this.ro.observe(canvas);
+    }
+    if (this.o.auto) this.resize();
+  }
+
+  /** The shader and the one triangle, on the context as it is now (again after the GPU hands it back). */
+  build() {
+    const gl = this.gl;
     const sh = (type, src) => {
       const s = gl.createShader(type);
       gl.shaderSource(s, src); gl.compileShader(s);
@@ -221,20 +237,15 @@ export class Dunes {
       }
     } catch (err) {
       console.warn('[slashed] dune shader unavailable:', err);
-      this.dead = true; canvas.classList.add('no-gl');
-      return;
+      this.dead = true; this.c.classList.add('no-gl');
+      return false;
     }
-
-    if (this.o.auto && 'ResizeObserver' in window) {
-      this.ro = new ResizeObserver(() => this.resize());
-      this.ro.observe(canvas);
-    }
-    if (this.o.auto) this.resize();
+    return true;
   }
 
   /** Size the drawing buffer. With no args, fits the element (capped at maxPx). */
   resize(w, h) {
-    if (this.dead) return;
+    if (this.dead || this.lost) return;
     if (!w || !h) {
       const cw = this.c.clientWidth, ch = this.c.clientHeight;
       if (!cw || !ch) return;
@@ -280,7 +291,7 @@ export class Dunes {
   }
 
   render(t, dt = 0.016) {
-    if (this.dead) return;
+    if (this.dead || this.lost) return;
     const k = 1 - Math.exp(-dt * 1.6);
     const c = this.cur, g = this.tgt;
     for (const key of KEYS) c[key] += (g[key] - c[key]) * k;
@@ -310,10 +321,11 @@ export class Dunes {
 
   destroy() {
     this.ro && this.ro.disconnect();
-    if (!this.dead) {
+    const was = this.dead;
+    this.dead = true;                // first, so the loss below is not taken for the GPU's
+    if (!was) {
       const ext = this.gl.getExtension('WEBGL_lose_context');
       ext && ext.loseContext();
     }
-    this.dead = true;
   }
 }
