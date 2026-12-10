@@ -29,7 +29,7 @@
 //   paint-<id>-n.png, stick-<id>-n.png    The same picture's relief as a tangent-space normal map (green up; flat is
 //                     128, 128, 255): the paint's thickness, a drip's roundness, a sticker's raised cut edge.
 //
-// On the face (card units from its centre, +x right, +y up): the Slash wordmark is at (-0.55, 0.36), the chip at
+// On the face (card units from its centre, +x right, +y up): the card's own mark is at (-0.55, 0.36), the chip at
 // (-0.48, 0.06), VISA at about (0.55, -0.33). Paint may cross them; a sticker keeps to the upper right, clear of all three.
 
 export const WEAR_V = 1;                 // bump when a file in assets/wear/ changes, so nobody keeps yesterday's
@@ -55,7 +55,7 @@ export const WEAR = {
   paint: [
     { id: 'tag', label: 'Tag' },
     { id: 'drip', label: 'Drips' },
-    { id: 'slash', label: 'Slash' },
+    { id: 'slash', label: 'Streak' },
     { id: 'king', label: 'King' },
     { id: 'burst', label: 'Burst' },
   ],

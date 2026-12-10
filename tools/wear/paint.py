@@ -481,7 +481,7 @@ def d_drip(rng):
 
 
 def d_slash(rng):
-    """Slash's own mark: one fat diagonal, lower left to upper right, haloed, spattered, a white streak inside."""
+    """The site's own mark: one fat diagonal, lower left to upper right, haloed, spattered, a white streak inside."""
     ink = Coat(rng, cap=32.0, edge=3.0, grain=1.2, ragged=1.3, fringe=0.6, speck=0.8, fall=2.4, halo=2.4, mist=0.46, dust=0.22, film=1.25)
     a, b = np.array([420.0, 516.0]), np.array([742.0, 94.0])
     ink.line(curve([a, a * 0.5 + b * 0.5 + (-6, -4), b]), flow=1.08, head=0.34, foot=0.26, wobble=1.6, waver=0.03)

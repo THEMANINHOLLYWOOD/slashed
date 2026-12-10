@@ -1,4 +1,4 @@
-// Slashed Party — what a card wears, on the stage.
+// Wrapped Party — what a card wears, on the stage.
 //
 // The podium shot (shots.js) stands the players' cards in a row. This puts each player's look on their card: a hat on
 // its top edge, paint across its face, a sticker (the list, a choice and the files' formats: wearlist.js), and it makes

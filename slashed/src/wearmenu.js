@@ -1,4 +1,4 @@
-// Slashed — "Your card", in the menu's Party section: choosing what your card wears at the party table.
+// Wrapped — "Your card", in the menu's Party section: choosing what your card wears at the party table.
 //
 // One quiet block under "Your slash": three small glass tiles in a row, Hat, Paint and Sticker, each showing what is
 // on now. A tap on a tile opens one strip under the row with that slot's choices (None first, the one in use ringed);
