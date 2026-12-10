@@ -1,4 +1,4 @@
-"""Bake the Slash card Blender asset into web-ready texture maps.
+"""Bake the card Blender asset into web-ready texture maps.
 
     /Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec \
         "<path>/card_asset_v10_maps_d_packed.blend" --python tools/bake_card.py -- slashed/assets/card

@@ -1,4 +1,4 @@
-// Slashed — water, for the flight: silver rivers down the valleys, each from a waterfall off the mountains round the
+// Wrapped — water, for the flight: silver rivers down the valleys, each from a waterfall off the mountains round the
 // edge of the map, into a still tarn on a valley floor.
 //
 //   const map = waterMap(base)        the courses, laid once from the map's own ground (`base(x, z)`, flight.js):

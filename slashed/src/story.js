@@ -36,8 +36,8 @@ function reach(el, text = el.textContent) {
 }
 
 // How long the setup sentence holds the screen before a chapter's figure arrives.
-// (Short: it is one sentence, and the picture is already moving under it.)
-const LEAD = 1.6;
+// (One sentence, with the picture already moving under it, but left long enough to be read: at least HOLD once in.)
+const LEAD = 2.2;
 // One chapter gives way to the next in three moves, each begun before the last has ended. The words on screen let
 // go a piece at a time, top to bottom (OUT each, STEP apart, on the travelling curve: gentle at both ends). The
 // picture follows them down into the dark. And the next chapter's first words wait HAND, until the old ones have
@@ -60,11 +60,12 @@ const GAP = 0.9, AFTER = 0.35, TAIL = 2.2;
 // beat; a beat turns its words over (LAND) and stays BEAT_READ plus WORD for each word it changed (the eye is
 // already there); and the chapter's last words stay READ plus WORD for every word on screen, never less than DWELL.
 // The words are counted, not guessed: see reads. Motion is not slowed by any of it, only the holds between.
-// Pace (Dec 10): the reel never sits still for long. No hold between two things happening is more than about a second
-// (MAX_HOLD, MAX_READ), and a hold always has something moving round the screen (styles.css .fx). Anyone who wants
-// longer holds the reel: a finger down, a cursor on the words, or a hand on the stage stops the clock.
-const READ = 0.75, WORD = 0.04, DWELL = 1.7, BEAT_READ = 0.45, LAND = 0.35, RISE = 0.7;
-const MAX_READ = 1.0, MAX_HOLD = 1.0;
+// Pace (Dec 10, later): every set of words stays at least HOLD seconds once it is in, so it can be read and taken in
+// (more for more words, up to MAX_READ / MAX_HOLD), and a hold always has something moving round the screen
+// (styles.css .fx). Anyone who wants it faster taps (onward): the next thing comes at once, nothing skipped.
+const HOLD = 2.0;
+const READ = HOLD, WORD = 0.04, DWELL = 2.2, BEAT_READ = HOLD, LAND = 0.35, RISE = 0.7;
+const MAX_READ = 3.0, MAX_HOLD = 3.0;
 // The words come in quicker than they were first set (every --d in this file is scaled by PACE: styles.css --pace).
 const PACE = 0.45;
 // A chapter answers a hand this soon after its words start in, the first time it plays (it used to wait for its
@@ -81,6 +82,8 @@ const ONE = [['.line', 13], ['.note', 10.5], ['.hint .h-do', 10.5], ['.yr', 10.5
 const ONE_SEL = ONE.map((o) => o[0]).join(', ');
 /** How long `n` words that have just landed are left to be read, and the least the last words of a chapter are. */
 const readFor = (n) => Math.min(MAX_READ, READ + WORD * n);
+/** A beat's words, once turned over: at least HOLD, a little more for more of them. */
+const beatRead = (n) => Math.min(MAX_HOLD, BEAT_READ + WORD * n);
 const dwellFor = (n) => Math.max(DWELL, readFor(n));
 /** The words a reader counts in a line of text (a figure is one; a dot or a dash is none). */
 const wordsOf = (s) => String(s ?? '').replace(/<[^>]*>/g, ' ').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
@@ -266,7 +269,7 @@ const figure = (c, attrs = 'data-fit') =>
   `<div class="fitbox r" style="--d:300"><span class="mega" ${c.value != null ? 'data-count' : ''} ${attrs} data-final="${esc(c.big)}">${c.value != null ? esc(c.fmt(0)) : esc(c.big)}</span></div>`;
 
 // When the sealed pouch first changes what is in it, and how often after that (FIRST and STEP in sealed.js).
-const SEALED = { first: 3.0, step: 2.2 };
+const SEALED = { first: 3.0, step: 2.9 };
 
 /** What came back, a part at a time, then the whole of it. The words leave a little after the last. */
 function returnedBeats(c, Y) {
@@ -303,7 +306,7 @@ const twinOpen = (c) => wordsOf(c.kicker).length + 1 + wordsOf(c.line).length + 
 function twinAt(c, i) {
   if (i === 0) return Math.round(1500 * PACE);
   let t = (c.chip ? 2.1 : 1.5) * PACE + RISE + readFor(twinOpen(c) + twinWords(c.facts[0]));
-  for (let k = 1; k < i; k++) t += LAND + BEAT_READ + WORD * twinWords(c.facts[k]);
+  for (let k = 1; k < i; k++) t += LAND + beatRead(twinWords(c.facts[k]));
   return Math.round(t * 1000);
 }
 const twinEnd = (c) => { const n = c.facts.length - 1; return twinAt(c, n) / 1000 + LAND + dwellFor(twinOpen(c) + twinWords(c.facts[n])); };
@@ -423,7 +426,7 @@ const VIEW = {
         const below = Y.cardsM.slice(0, m).reduce((a, v) => a + v, 0);
         out.push({ kicker: 'Busiest month', count: { to: Y.cardsM[m], fmt: num }, line: `New cards in ${MONTHS_LONG[m]} alone.`, cue: (below + Y.cardsM[m] / 2) / Y.cards });
       }
-      if (Y.cards > 1) out.push({ kicker: 'First card', big: Y.firstCardMonth, line: Y.since ? `On Slash since ${Y.since}.` : 'Where the stack began.', cue: 0 });
+      if (Y.cards > 1) out.push({ kicker: 'First card', big: Y.firstCardMonth, line: Y.since ? `Here since ${Y.since}.` : 'Where the stack began.', cue: 0 });
       out.push(yearBeat(c));
       return out;
     },
@@ -637,7 +640,7 @@ const VIEW = {
       ui.say(el, {
         kicker: kind === 1 ? 'API calls' : kind === 2 ? 'MCP calls' : c.kicker,
         count: { to: kind === 1 ? Y.agents.api : kind === 2 ? Y.agents.mcp : Y.agents.total, fmt: num },
-        line: kind === 1 ? 'Straight to the API. No dashboard involved.' : kind === 2 ? 'Through MCP. An agent asked; Slash answered.' : c.line,
+        line: kind === 1 ? 'Straight to the API. No dashboard involved.' : kind === 2 ? 'Through MCP. An agent asked; the API answered.' : c.line,
       });
     },
   },
@@ -891,8 +894,9 @@ export class Story {
       // there is a press on the case, and nothing dims under the finger.
       if (!this.atIndex && this.free) holdTimer = setTimeout(() => { this.paused = true; r.classList.add('held'); }, 260);
       // Held long enough, it skips on. (Not on the last screen, not in Spatial, not on the last chapter's way out, and
-      // not with a hand on something on stage: that is a press on the thing.)
-      if (!this.atIndex && !this.frozen && this.i < this.list.length && !document.body.classList.contains('spatial')) {
+      // not with a hand on something on stage: that is a press on the thing. Not with a mouse either: on a desk the
+      // right side, a click or the keys move it on, and no ring or words come up under the cursor.)
+      if (e.pointerType !== 'mouse' && !this.atIndex && !this.frozen && this.i < this.list.length && !document.body.classList.contains('spatial')) {
         const d = down, x = e.clientX, y = e.clientY;
         ringTimer = setTimeout(() => {
           if (down !== d || d.moved || this.handOn) return;
@@ -941,7 +945,8 @@ export class Story {
         return;
       }
       if (held || dtm > (this.atIndex ? 900 : 420)) return;
-      if (!this.free) { if (!this.atIndex && e.clientX >= r.clientWidth * 0.28 && !document.body.classList.contains('spatial')) tell(e.clientX, e.clientY); return; }   // the chapter is still playing through: it has the stage
+      // The chapter is still playing through (it has the stage): a tap brings on the next thing in it, all of it.
+      if (!this.free) { if (!this.atIndex && e.clientX >= r.clientWidth * 0.28 && !document.body.classList.contains('spatial')) this.onward(); return; }
       if (performance.now() - (this.openedAt || 0) < 1200) return;   // the second click of a double click on a case: the chapter it opened stays
       // Something on stage took it. If what it did was open a chapter (a case on the last screen), that chapter starts
       // on its own clock: the hand was on the case, not on it.
@@ -952,9 +957,9 @@ export class Story {
       if (document.body.classList.contains('spatial')) { this.touched(1.6); return; }
       // On the last screen a tap beside the cases turns the arc one case that way (it goes round, so for ever).
       if (this.atIndex) { const x = e.clientX / r.clientWidth; if (x < 0.28) this.turnCases(-1); else if (x > 0.72) this.turnCases(1); return; }
-      // A tap on the left goes back. Anywhere else a tap does not move the reel on (a hold does: above): the words
-      // are given their time.
-      if (e.clientX < r.clientWidth * 0.28) this.prev(); else tell(e.clientX, e.clientY);
+      // A tap on the left goes back. Anywhere else it brings on the next thing: the rest of the words coming in, then
+      // each beat, then the next chapter (a hold of SKIP seconds goes straight to the next chapter: above).
+      if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.onward();
     });
     r.addEventListener('pointercancel', () => { down = null; release(); });
     r.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { this.mouse.on = false; this.reading = false; } });
@@ -1318,7 +1323,7 @@ export class Story {
   /** From one beat of chapter `i` to its next: the words turn over (LAND), then are read. */
   step(i, k) {
     const v = VIEW[this.list[i].id];
-    return Math.max(v.gap || GAP, Math.min(MAX_HOLD, LAND + BEAT_READ + WORD * (this.reads(i).beats[k] || 0)));
+    return Math.max(v.gap || GAP, LAND + beatRead(this.reads(i).beats[k] || 0));
   }
 
   /** From the last beat of chapter `i` until its last words have been read. */
@@ -1693,7 +1698,7 @@ export class Story {
       `<article class="slide s-${c.id}${c.setup ? ' has-setup' : ''}" data-i="${i}" aria-hidden="true">${setup(c)}${VIEW[c.id].html(c, Y)}</article>`).join('') + `
       <article class="slide s-index" aria-hidden="true">
         <div class="idx">
-          <p class="eyebrow">${Y.own ? `Your data · ${Y.year}` : `Slashed ${Y.year}`}</p>
+          <p class="eyebrow">${Y.own ? `Your data · ${Y.year}` : `Wrapped ${Y.year}`}</p>
           ${chapterCards(this.list)}
           <div class="pick">
             <p class="eyebrow pk-k"></p>
@@ -1860,7 +1865,7 @@ export class Story {
         ...(cb.onAsk ? [{ label: 'Ask about your year', stay: true, fn: () => cb.onAsk() }] : []),
       ],
       list: {
-        kicker: `Slashed ${Y.year}`,
+        kicker: `Wrapped ${Y.year}`,
         items: [
           ...this.list.map((x, i) => ({ n: String(i + 1).padStart(2, '0'), label: x.kicker, value: x.big, on: i === this.i, fn: () => this.go(i) })),
           { n: '·', label: 'Every chapter', on: this.atIndex, fn: () => this.go(this.list.length) },
@@ -2123,6 +2128,46 @@ export class Story {
   next() {
     if (this.i >= this.list.length) return;
     this.go(this.i + 1);
+  }
+
+  /**
+   * A tap: the next thing, and nothing missed on the way. Words still coming in (the setup sentence, then the
+   * chapter's own words and figure) are brought in whole at once; with everything in, the next beat comes now; with
+   * no beat left, the next chapter. As fast as the taps come, every line is still shown.
+   */
+  onward() {
+    if (!this.active || this.atIndex || this.frozen || this.i >= this.list.length || !this.chapter) return;
+    this.hold = 0; this.touch = 0; this.paused = false; this.reading = false;
+    this.root.classList.remove('touching', 'held');
+    const len = this.length(), t = this.elapsed, M = [];
+    if (this.lead > 0) M.push(this.lead - 0.45);                                   // the setup sentence, read
+    let all = this.lead + this.landGuess(this.i) + 0.05;                            // the chapter's own words, in
+    if (!this.beats && this.durOverride) all = Math.max(all, this.durOverride - DWELL);   // (a letter written out whole)
+    M.push(all);
+    const at = M.find((m) => m > t + 0.08 && m < len - 0.2);
+    const counting = this.tweens.some((w) => !w.done);
+    if (at != null && this.jumpTo) { this.jumpTo(at); this.kick(); return; }
+    if (counting && this.jumpTo && this.beatK < 0 && this.beatNext === Infinity) {
+      // The figure is still running up to its number: on to where it lands, in short steps so that its first beat,
+      // set going as it lands, is not passed over.
+      for (let k = 0, T = t; k < 24 && T < len - 0.2 && this.beatK < 0 && this.beatNext === Infinity && this.tweens.some((w) => !w.done); k++) {
+        T = Math.min(len - 0.2, T + 0.25);
+        this.jumpTo(T);
+      }
+      return;
+    }
+    if (this.beats && this.beatK < this.beats.length - 1) {
+      if (this.beatK < 0 && this.beatNext === Infinity) this.armBeats();
+      if (this.beatNext !== Infinity) {
+        const early = Math.max(0, this.beatNext - this.elapsed);
+        if (this.durOverride) this.durOverride -= early;                            // (the rest of the plan comes that much sooner)
+        this.handOn = false;
+        this.playBeat();
+        this.lock(false);
+        return;
+      }
+    }
+    this.next();
   }
 
   prev() {

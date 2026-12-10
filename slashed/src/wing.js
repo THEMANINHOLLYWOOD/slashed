@@ -1,4 +1,4 @@
-// Slashed — the paraglider's wing, folded from paper.
+// Wrapped — the paraglider's wing, folded from paper.
 //
 // One wing for both places it flies: out of the plane in Spatial (flight.js: the jump, the fall, and the wing opening
 // over the pilot) and down onto the train in Story (walker.js: the glide in and the swing through the cab's doorway).
@@ -8,6 +8,7 @@
 // its creases are drawn with, and draws its lines each frame from where the harness and the hands are (`wingLines`).
 
 import * as THREE from 'three';
+import { GOLD } from './gold.js';
 
 // An arch of `n` cells, each from rib to rib of an aerofoil 0.3 long, round an arc of radius `R` and `A` either way
 // of the top (so its lines are all as long, down to a harness at the arc's middle); it hangs `SK` over the feet of
@@ -15,7 +16,7 @@ import * as THREE from 'three';
 export const WING = { R: 0.75, A: 0.72, n: 14, SK: 0.93 };
 // Its two sheets: the paper world's own white (rails.js PAPER.cream), and gold. (The page's gold, written out: the
 // paper palette's `gold` is a silver now.)
-export const WING_SHEETS = ['#e4e7ee', '#E2AD55'];
+export const WING_SHEETS = ['#e4e7ee', GOLD];
 // The aerofoil, from its nose over the top to its tail and back under, in the wing's terms (forward, up).
 const FOIL = [[0.12, 0], [0.104, 0.021], [0.058, 0.039], [-0.012, 0.046], [-0.092, 0.035], [-0.18, 0.004], [-0.092, -0.004], [0, -0.009], [0.078, -0.011]];
 

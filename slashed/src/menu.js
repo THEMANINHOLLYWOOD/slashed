@@ -1,4 +1,4 @@
-// Slashed — the one control: a slash in the top-right corner.
+// Wrapped — the one control: a slash in the top-right corner.
 //
 // Everything that used to sit in the corners (Share, the way out, the deep dive's pill) lives behind it, so the
 // screen shows the year and nothing else. Tap it and it opens into a small glass panel: what can be done here
@@ -29,7 +29,7 @@
 //
 // Where you can go is the same row in every menu, at its foot (`places` in the model: Overview, Reel, Story, Spatial,
 // Party; the one you are in is lit, and in a party each says how many are there), and under it the ways out of
-// whatever you are in (`exits`: Leave Spatial, Leave the party). Who else is on Slash now is a section of its own
+// whatever you are in (`exits`: Leave Spatial, Leave the party). Who else is here now is a section of its own
 // (`people`: a name, where they are, and Join / Bring).
 //
 // In a party (together.js) every world's menu begins with the party: `party` in the model,
@@ -38,9 +38,11 @@
 // who is here (each in their ink, with where they are; a tap goes to them, ✕ sends a bot away), the worlds to go to
 // together, and a row of small words (Say something, Invite, …). A `sync` one acts inside the tap itself, so a phone's
 // keyboard or share sheet may come up for it. While a party is on, the slash wears a thin ring in your ink (`party`).
+// `party.wear` is what your card wears there: wearmenu.js draws that block and takes its taps (`data-k="w"`).
 
 import { esc } from './util.js';
 import { ic } from './icons.js';
+import { wearHtml, wearPick } from './wearmenu.js';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -112,7 +114,7 @@ export class Menu {
       const b = e.target.closest('[data-k]');
       if (!b || !this.model || this.picking || this.pane) return;
       const k = b.dataset.k, i = Number(k.slice(1)), m = this.model;
-      if ('qgbxi'.includes(k[0])) return this.partyPick(b, k[0], i);
+      if ('qgbxiw'.includes(k[0])) return this.partyPick(b, k[0], i);
       if (k[0] === 'o' || k[0] === 'n') return this.peoplePick(b, k);
       // The ways to look are one quiet line until it is asked for: then the choices unfold in place, and the menu stays.
       if (k[0] === 't') {
@@ -135,7 +137,7 @@ export class Menu {
         lit.setAttribute('aria-pressed', 'true');
       }
       this.picking = true;
-      setTimeout(() => { this.picking = false; this.hide(); fn && fn(); }, this.reduced ? 0 : 130);
+      setTimeout(() => { this.picking = false; this.go(fn); }, this.reduced ? 0 : 130);
     });
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // iOS shows :active only where something listens for touches.
@@ -158,10 +160,22 @@ export class Menu {
     }, true);
   }
 
+  /**
+   * A row's act: it happens, and the menu leaves, unless what it opened is a page of the menu itself (a sheet docked in
+   * the panel, dock.js): then the menu stays and the rows fade into that page, with nothing closing and reopening.
+   */
+  go(fn) {
+    const was = this.pane;
+    if (fn) fn();
+    if (this.open && this.pane && this.pane !== was) return;
+    this.hide();
+  }
+
   /** A pick in the Party section. A bot sent away leaves the menu open (the section is drawn again); the rest act as any row. */
   partyPick(b, kind, i) {
     const P = this.model && this.model.party;
     if (!P) return;
+    if (kind === 'w') return wearPick(b, P.wear);                     // (what your card wears: in place, wearmenu.js)
     const it = kind === 'q' ? P.people[i] : kind === 'x' ? P.people[i] : kind === 'g' ? P.go.items[i] : kind === 'i' ? P.inks && P.inks.items[i] : P.acts[i];
     if (!it) return;
     if (kind === 'i') { it.fn(); setTimeout(() => this.refresh(), 60); return; }     // (your slash's colour: in place)
@@ -172,13 +186,13 @@ export class Menu {
     if (it.stay) { fn(); setTimeout(() => this.refresh(), 60); return; }      // (acts in place: Add a bot)
     if (kind === 'x') { b.closest('.mn-pp').classList.add('gone'); fn(); setTimeout(() => this.refresh(), 360); return; }
     b.classList.add('picked');
-    if (it.sync) { this.hide(); fn(); return; }                       // inside the tap: a keyboard, a share sheet
+    if (it.sync) { this.go(fn); return; }                             // inside the tap: a keyboard, a share sheet
     this.picking = true;
-    setTimeout(() => { this.picking = false; this.hide(); fn(); }, this.reduced ? 0 : 130);
+    setTimeout(() => { this.picking = false; this.go(fn); }, this.reduced ? 0 : 130);
   }
 
   /**
-   * Something the menu shows has changed while it is open (the party, who is on Slash): it is drawn again in place,
+   * Something the menu shows has changed while it is open (the party, who is here): it is drawn again in place,
    * without its entrance, and stays where it was scrolled to. A page open inside it hears of it instead (`refresh`).
    */
   refresh() {
@@ -196,7 +210,7 @@ export class Menu {
     if (top < 2) this.keep();
   }
 
-  /** A pick among the people on Slash now: `o<i>_<j>` one of a person's acts, `n0` the line under them (Add a bot). */
+  /** A pick among the people here now: `o<i>_<j>` one of a person's acts, `n0` the line under them (Add a bot). */
   peoplePick(b, k) {
     const P = this.model && this.model.people;
     if (!P) return;
@@ -206,7 +220,7 @@ export class Menu {
     b.classList.add('picked');
     if (it.stay) { setTimeout(() => { it.fn(); this.refresh(); }, this.reduced ? 0 : 110); return; }
     this.picking = true;
-    setTimeout(() => { this.picking = false; this.hide(); it.fn(); }, this.reduced ? 0 : 130);
+    setTimeout(() => { this.picking = false; this.go(it.fn); }, this.reduced ? 0 : 130);
   }
 
   // ---------------------------------------------------------------- a page inside the panel
@@ -255,6 +269,45 @@ export class Menu {
     }
     this.body.scrollTop = 0;
     return true;
+  }
+
+  /**
+   * A sheet (share, your own data) inside the panel, as a page: `{ root, leave() }`. The sheet draws into `root`;
+   * `leave()` (its Done) brings the menu's rows back, and `onBack` tells the sheet when the menu leaves it first.
+   */
+  dock({ kicker = '', label = '', wide = true, onBack = null } = {}) {
+    const el = document.createElement('div');
+    el.className = 'mn-pg mn-dock';
+    const pane = { el, kicker, label, wide, onLeave: () => { if (onBack) onBack(); } };
+    if (!this.enter(pane)) return null;
+    // The sheet is drawn after the panel has sized itself to the empty page, and it changes as it goes (a step, a
+    // note): on a wide screen the panel follows it, gliding to each new height.
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => { if (this.pane !== pane) { ro.disconnect(); return; } this.fit(); });
+      ro.observe(el);
+    }
+    return {
+      root: el,
+      leave: (hide = false) => {
+        if (this.pane !== pane) return;
+        pane.onLeave = null;
+        if (hide) this.hide(); else this.back();
+      },
+    };
+  }
+
+  /** The panel glides to the height the open page needs now (a wide screen; on a phone the menu is the screen). */
+  fit() {
+    const pane = this.pane, S = this.subEl, P = this.panel;
+    if (!pane || !this.open || pane.fill || innerWidth <= 640) return;
+    const B = S.querySelector('.mn-sub-b'), cs = getComputedStyle(B), was = P.style.height;
+    P.style.height = '9999px';
+    const most = P.offsetHeight;                          // (the panel's own max-height has the last word)
+    const need = Math.min(most, S.querySelector('.mn-sub-h').offsetHeight + pane.el.offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 2);
+    P.style.height = was;
+    if (Math.abs(parseFloat(was) - need) < 2) return;
+    void P.offsetHeight;
+    P.style.height = `${need}px`;
   }
 
   /** Back from a page inside the panel: it leaves, and the menu's own rows come back as they are now. */
@@ -476,7 +529,7 @@ export class Menu {
     return `${m.party ? this.drawParty(m.party) : ''}${acts ? `<div class="mn-acts">${acts}</div>` : ''}${chips}${m.people ? this.drawPeople(m.people) : ''}${list}`;
   }
 
-  /** Who else is on Slash now: a name and where they are, and what can be done about each (Join, Bring). */
+  /** Who else is here now: a name and where they are, and what can be done about each (Join, Bring). */
   drawPeople(P) {
     const rows = (P.items || []).map((p, i) => `
       <li class="mn-pp" style="--c:${p.ink || '242,246,255'};--i:${i}">
@@ -503,10 +556,10 @@ export class Menu {
       <button class="mn-go-b${g.on ? ' on' : ''}" data-k="g${i}" aria-label="${esc(G.kicker)}: ${esc(g.label)}${g.n ? `, ${g.n} there` : ''}"${g.on ? ' aria-current="true"' : ''}>${g.glyph}<span>${esc(g.label)}</span>${g.n ? `<b>${g.n}</b>` : ''}</button>`).join('')}</div>` : '';
     const acts = (P.acts || []).map((a, i) => `<button class="mn-pty-a" data-k="b${i}">${esc(a.label)}</button>`).join('');
     const I = P.inks;
-    const inks = I ? `<p class="mn-pty-k">${esc(I.kicker)}</p><div class="mn-inks">${I.items.map((c, i) => `<button class="mn-ink${c.on ? ' on' : ''}" data-k="i${i}" style="--c:${c.ink}" aria-label="Slash colour ${i + 1}"${c.on ? ' aria-pressed="true"' : ''}><i></i></button>`).join('')}</div>` : '';
+    const inks = I ? `<p class="mn-pty-k">${esc(I.kicker)}</p><div class="mn-inks">${I.items.map((c, i) => `<button class="mn-ink${c.on ? ' on' : ''}" data-k="i${i}" style="--c:${c.ink}" aria-label="Colour ${i + 1}"${c.on ? ' aria-pressed="true"' : ''}><i></i></button>`).join('')}</div>` : '';
     return `<section class="mn-pty${still ? ' still' : ''}" aria-label="Party">
       <p class="eyebrow mn-pty-h"><span>${esc(P.kicker)}</span>${P.note ? `<span class="mn-pty-note">${esc(P.note)}</span>` : ''}</p>
-      <ol class="mn-ppl">${ppl}</ol>${go}${inks}
+      <ol class="mn-ppl">${ppl}</ol>${go}${inks}${wearHtml(P.wear)}
       ${acts ? `<div class="mn-pty-acts">${acts}</div>` : ''}
     </section>`;
   }

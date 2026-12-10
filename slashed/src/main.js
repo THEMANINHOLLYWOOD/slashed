@@ -1,4 +1,4 @@
-// Slashed — app shell. Three views share one screen:
+// Wrapped — app shell. Three views share one screen:
 //   intro  → a sealed pack: slash it open
 //   story  → the reel (3D stage + chapters), ending on an index of them
 //   hub    → the overview, with years and months
@@ -18,14 +18,15 @@ import { Journey, rideOf } from './journey.js';
 // One party across every world (together.js): who is here and where, the one chat, going places together, the tour.
 // Story ridden together (duo.js, duorail.js, duo.css) and the sky party (skyparty.js) are fetched only when a party
 // goes there.
-import { Together, PREFIX, OLD_PREFIX, WORLDS, WORLD, myId } from './together.js';
+import { Together, PREFIX, OLD_PREFIX, WORLDS, WORLD, myId, inkCss } from './together.js';
 import { Presence } from './presence.js';
 import { Crew } from './crew.js';
 import { Cursors } from './cursors.js';
 import { openShare, shareLink } from './share.js';
-import { fontsReady, setMoney, esc } from './util.js';
+import { fontsReady, fontsIn, setMoney, esc } from './util.js';
 import { Sound } from './sound.js';
 import { Menu } from './menu.js';
+import { setDock } from './dock.js';
 import { Ask } from './ask.js';
 // Flight: the plane in the flat Spatial preview (fly.js, flight.js, flight.css). Remove the lines marked "flight".
 import { wireFlight } from './fly.js';
@@ -54,11 +55,11 @@ const state = {
 // (they can go back to the demo and keep it to hand). Nothing of it is ever sent anywhere: while it is on screen Ask,
 // Party and Story are not offered, since each of those would carry it off this device (ownMode below).
 const O = { S: null, Y: null, showing: false, sign: '$', mod: null };
-let presence = null;                               // who else is on Slashed now (presence.js), made further down
+let presence = null;                               // who else is on Wrapped now (presence.js), made further down
 const ownMod = () => O.mod || (O.mod = import('./own.js').catch((err) => { O.mod = null; throw err; }));
 /** The year on screen: theirs while it is showing, the demo's otherwise. */
 const cur = () => (O.showing && O.Y ? O.Y : getYear(state.year));
-// A link from the Slashed MCP server (mcp/slashed_mcp.py): `#src=http://127.0.0.1:PORT/TOKEN` (a summary handed over
+// A link from the Wrapped MCP server (mcp/slashed_mcp.py): `#src=http://127.0.0.1:PORT/TOKEN` (a summary handed over
 // once from this machine) or `#mine=…` (the summary in the link itself). Taken out of the address before anything
 // else runs, so it is not left in the bar to be copied on or shared; it is read once the page is up (the foot of this file).
 const handoff = (() => {
@@ -202,6 +203,7 @@ keepViewport({ onSize: () => { if (stage) stage.resize(); blade.resize(); party.
 
 // The one control on the reel, Story and the party: a slash in the top-right corner (src/menu.js).
 const menu = new Menu($('#app'));
+setDock((o) => menu.dock(o));                    // sheets open inside the menu's panel, as its pages
 // Each world's menu begins with the party (together.js), while one is on. While the plane is up the menu is the
 // flight's own (flight.menuModel(), once the flight has one) with the party at its head.
 // Riding at a stop lives in the menu too (vehicles.js), under "Back on the train".
@@ -223,7 +225,7 @@ const MENUS = {
 // worlds are these same places (together.js WORLD), and in a party the row takes everyone ("Go together": each place
 // says how many of the party are there, and anyone can stay).
 const PLACES = [
-  { id: 'hub', label: 'Overview', glyph: ic('squares-four') },
+  { id: 'hub', label: 'Overview', glyph: ic('home') },
   ...['reel', 'ride', 'sky', 'table'].map((w) => ({ id: w, w, label: WORLD[w].label, glyph: WORLD[w].glyph })),
 ];
 /** The place on screen: 'hub' | 'reel' | 'ride' | 'sky' | 'table' ('' on the opening). */
@@ -294,19 +296,31 @@ menu.camera = {
   ok: () => !!stage && ['story', 'journey', 'party'].includes(state.view) && !state.spatial && !xr.session && !(flight && (flight.on || (flight.aloft && flight.aloft.on))),
   fn: () => import('./camera.js').then(({ CamMode }) => {
     if (!stage) return;
-    if (!cam) cam = new CamMode({ stage, dunes, year: state.year, site: () => shareLink(), hold: (on) => { const m = MENUS[state.view] ? MENUS[state.view]() : null; if (m && m.pause) m.pause(on); } });
+    if (!cam) {
+      cam = new CamMode({
+        stage, dunes, year: state.year, site: () => shareLink(), hold: (on) => { const m = MENUS[state.view] ? MENUS[state.view]() : null; if (m && m.pause) m.pause(on); },
+        // Each photo or loop goes into the album on the overview, and to everyone in the party (src/album.js).
+        onShot: (shot) => import('./album.js').then(({ album }) => album.keep(shot, together.on ? together : null)).catch((err) => console.warn('[slashed] the album could not keep that:', err)),
+      });
+    }
     cam.year = state.year;
     cam.open();
   }).catch((err) => console.warn('[slashed] the camera could not open:', err)),
 };
 // The name you go by heads the menu everywhere, and can be changed there.
 menu.you = { get: myName, set: (v) => { setMyName(v); party.renamed(); together.renamed(); if (duo) duo.renamed(); }, max: NAME_MAX };
-// While the menu has the screen the picture steps back a little (on a phone, where the menu is the whole screen),
-// or aside (where it is a panel on the right), and comes back as it closes.
+// A control pressed with a finger or the cursor does not keep a focus ring afterwards (the keys that move the reel on
+// would light it up as if it had been reached by Tab): only keyboard focus shows.
+document.addEventListener('click', (e) => {
+  if (!e.detail) return;                                              // (Enter or Space on it: keyboard focus stays)
+  const b = e.target.closest && e.target.closest('.tick, .slash-btn, .mn-cam');
+  if (b) b.blur();
+}, true);
+// The menu lies over the screen and nothing under it moves: the picture stays exactly where it was, open or shut.
 menu.onToggle = (open) => {
   sfx.ui(open ? 'open' : 'close');
   // In a party, the first time the menu opens: a name glows (a tap takes you to them); out of one, the first person
-  // on Slashed now glows (a tap brings them in). Once each, never said.
+  // on Wrapped now glows (a tap brings them in). Once each, never said.
   if (open) requestAnimationFrame(() => requestAnimationFrame(() => {
     const m = document.querySelector('#app > .slash-menu');
     if (!m) return;
@@ -317,10 +331,6 @@ menu.onToggle = (open) => {
       : [['.mn-pp-a', 'menu-bring']];
     for (const [sel, key] of steps) { const el = m.querySelector(sel); if (el && coach(el, key)) break; }
   }));
-  if (!stage || state.spatial || document.querySelector('.dive.on')) return;
-  if (!open) stage.room();
-  else if (innerWidth <= 640) stage.room(0, 0, 0.88);
-  else stage.room(-Math.min(150, innerWidth * 0.1), 0, 0.94);
 };
 
 // Ask about your year (src/ask.js): a question about the year on screen, answered from it. The view waits underneath.
@@ -334,7 +344,7 @@ const ASK_ACTS = {
   spatial: () => enterSpace(),
   overview: () => showHub(),
   angle: (name) => stage && stage.setAngle(name),
-  // The people on Slashed now (presence.js), to name, to bring into a party, and to say something to in one.
+  // The people hereed now (presence.js), to name, to bring into a party, and to say something to in one.
   people: () => (presence ? presence.people : []),
   bring: (id) => together.bringPerson(id),
   say: (id, text) => { if (!together.on || !together.person(id)) return false; together.say(text); return true; },
@@ -394,6 +404,8 @@ const hub = new Hub($('#hub'), {
   onOwn: (id) => ownAct(id),
   // The page has drawn its hero (again): the wreath stands in it while the overview is what is showing.
   ring: (el) => { if (hubRing && state.view === 'hub') hubRing.show(el); },
+  // The album: every photo and loop made with the camera, and in a party everyone's (src/album.js).
+  shots: (el) => { if (el) import('./album.js').then(({ album }) => album.mount(el, { inkCss })).catch((err) => console.warn('[slashed] no album:', err)); },
 });
 // The overview's own ask (src/lens.js): the dock's name opens it, and the page reshapes round each answer. A quiz or a
 // line to someone goes to the Ask panel, which has the means for those. Removable: this line, its import and
@@ -403,9 +415,9 @@ const lensAsk = hub.cb.onAsk;                      // (the dock's ask: off while
 
 // ---- someone's own data
 //
-// Brought with "Use your own data" (the reel's slash menu, the overview's year menu), from a link the Slashed MCP
+// Brought with "Use your own data" (the reel's slash menu, the overview's year menu), from a link the Wrapped MCP
 // server made (#src=… once, from this machine; #mine=… carries it in the link), or kept on this device because they
-// asked. Each becomes a Slashed summary (own.js), and the summary becomes the year the reel plays.
+// asked. Each becomes a Wrapped summary (own.js), and the summary becomes the year the reel plays.
 
 /** Their year on screen (`on`), or the demo's with theirs still to hand. */
 function ownMode(on) {
@@ -426,7 +438,7 @@ function ownMode(on) {
     if (together.on) together.leave(true);
   }
   together.off = own;                              // no Party row in any menu, and no room opens or is joined
-  if (presence) presence.hide(own);                // …and this page is not among the people on Slashed now
+  if (presence) presence.hide(own);                // …and this page is not among the people hereed now
   introLine();
 }
 
@@ -474,7 +486,6 @@ let ownSheet = null;
 function openOwn(note = '') {
   if (ownSheet) return;
   ownSheet = import('./ownsheet.js').then(({ openOwnSheet }) => {
-    menu.hide && menu.hide();
     let keepOn = false;
     try { keepOn = !!localStorage.getItem('slashed.own.v1'); } catch (_) { /* storage is off */ }
     openOwnSheet({
@@ -487,9 +498,9 @@ function openOwn(note = '') {
 /** The rows the reel's slash menu adds for it: bring a file, or (with one brought) back to the demo, or forget it. */
 function withOwn(m) {
   const rows = !O.Y
-    ? [{ label: 'Use your own data', hint: 'Upload a CSV', fn: () => openOwn() }]
+    ? [{ label: 'Use your own data', hint: 'Upload a CSV', stay: true, fn: () => openOwn() }]
     : O.showing
-      ? [{ label: 'Back to the demo', fn: () => { leaveOwn(); startReel(); } }, { label: 'Forget my data', hint: 'Gone from this device', fn: () => forgetOwn() }, { label: 'Use another file', fn: () => openOwn() }]
+      ? [{ label: 'Back to the demo', fn: () => { leaveOwn(); startReel(); } }, { label: 'Forget my data', hint: 'Gone from this device', fn: () => forgetOwn() }, { label: 'Use another file', stay: true, fn: () => openOwn() }]
       : [{ label: 'Your data', hint: `${O.Y.year}, on this device`, fn: () => { ownMode(true); startReel(); } }, { label: 'Forget my data', hint: 'Gone from this device', fn: () => forgetOwn() }];
   return { ...m, actions: [...(m.actions || []), ...rows] };
 }
@@ -516,6 +527,13 @@ function setYear(y) {
 }
 
 function show(view) {
+  // Spatial is a mode of its own, over the reel: anywhere else (the party's table above all) the plane is gone at
+  // once and the lens is the place's own again, so nothing there follows the plane and every tap lands.
+  if (view !== 'story' && flight && flight.aloft && (flight.aloft.on || flight.aloft.attached)) {
+    flight.aloft.drop();
+    state.spatial = false;
+    document.body.classList.remove('aloft');
+  }
   // Out of the overview the stage goes back where it lives (it stood in the hero, hubring.js), and starts from black.
   if (hubRing && view !== 'hub') hubRing.hide();
   if (stage && state.view === 'hub' && view !== 'hub') stage.dark();
@@ -555,9 +573,21 @@ function startReel(opts = {}) {
   try { inParty = !!together.on; } catch { /* (before the party is set up) */ }
   if (!opts.at && !inParty && !state.spatial) {
     story.waiting = true;
-    const shown = menuIntro(() => document.querySelector('#app > .slash-menu.on .slash-btn'), () => { story.waiting = false; }, { reduced });
-    if (!shown) story.waiting = false;
+    const look = () => {
+      if (state.view !== 'story') { story.waiting = false; return; }
+      const shown = menuIntro(() => document.querySelector('#app > .slash-menu.on .slash-btn'), () => { story.waiting = false; }, { reduced });
+      if (!shown) story.waiting = false;
+    };
+    // A link straight to the reel opens it under the loader: the look waits until the page is up, or nobody sees it.
+    if (booting) lifted().then(look); else look();
   }
+}
+
+/** Once the loader has lifted off the page (its own half-minute fallback included). */
+function lifted() {
+  return new Promise((ok) => {
+    const t = setInterval(() => { if (!document.body.classList.contains('loading')) { clearInterval(t); ok(); } }, 100);
+  });
 }
 
 // Party and Story are the demo's: shared with other people (and Story's own stops drafted by the model on the
@@ -882,6 +912,8 @@ const together = new Together({
   flight: () => flight, stage: () => stage,
   // The leader's controls (together.js): everyone watching the reel into Spatial over it, or out of it, in place.
   spatial: (on) => { if (on) { if (!state.spatial) enterSpace(); } else if (state.spatial) leaveSpace(); },
+  // Into a party (started or joined): out of Spatial, the lens home and the plane flying off. Flying is chosen again.
+  began: () => { if (state.spatial && !xr.session) leaveSpace(); },
   spatialOn: () => !!state.spatial,
   // A world's party code, fetched when a party is in it.
   need: (w) => {
@@ -895,11 +927,13 @@ const together = new Together({
   },
 });
 party.together(together);
+// Photos and loops from the others in the party arrive in pieces on the reel's channel, into the album (src/album.js).
+together.listen('reel', (m, from) => { if (m && m.t === 'sh') import('./album.js').then(({ album }) => album.heard(m, from, together)).catch(() => {}); });
 // The party's own page (groups, friends, invite, leave, who you see) and everyone's pointer on shared screens.
 new Crew(together, menu);
 new Cursors(together);
 
-// Who else has Slashed open right now (presence.js): they are listed in every slash menu, each with Join (go into
+// Who else has Wrapped open right now (presence.js): they are listed in every slash menu, each with Join (go into
 // their party) and Bring (their page comes into yours). For trying parties out: it asks nobody first. Removable: this
 // statement, its import, the `let presence` at the head of this file and the line in ownMode.
 presence = new Presence({
@@ -922,6 +956,8 @@ function xrFrame(time) {
 // ---- intro: the pack
 $('#intro-name').textContent = account.first;
 setYear(state.year);
+// The opening is on screen before any view is asked for (`show`), so its slash is put in the corner here.
+if (state.view === 'intro') { document.body.dataset.view = 'intro'; menu.use(MENUS.intro); }
 {
   // The slash itself is read by the stage (it watches the pointer). Here we
   // only tell a tap from a stroke, and keep the keyboard working.
@@ -961,6 +997,10 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     let got = 0;
     S.maps.forEach((m) => m.then(() => loader.to(0.24 + 0.2 * (++got / S.maps.length))));
     await Promise.race([Promise.all(S.maps), wait(20000)]);
+    // Every label of the visit is printed in the pass below, the pack's title first. On a connection slow enough that
+    // the fonts outlasted `fontsReady`, they get a few seconds more behind the loader before anything is printed in
+    // the system's serif instead. (With the fonts in, as on nearly every visit, this waits for nothing.)
+    await Promise.race([fontsIn(), wait(4000)]);
     const Y = getYear(state.year);
     await S.warm([
       ['pack', { year: state.year }],
@@ -1018,7 +1058,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     hub.ring = hubRing;                               // the overview's shelves are turned and opened through it
     if (state.view === 'hub') hubRing.show($('#hub .ring-art'));
     if (state.view === 'intro') { stage.go('pack', { year: cur().year }); blade.arm(true); }
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, get duo() { return duo; }, together, travel, flight, menu, frame, pacer, dunes, blade, state, xr, share, sfx, year: () => cur(), own: { O, useOwn, leaveOwn, forgetOwn, openOwn, mod: ownMod } };
+    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, get duo() { return duo; }, get court() { return court; }, get garage() { return garage; }, together, travel, flight, menu, frame, pacer, dunes, blade, state, xr, share, sfx, year: () => cur(), own: { O, useOwn, leaveOwn, forgetOwn, openOwn, mod: ownMod } };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {

@@ -9,6 +9,9 @@
 // It is one 2D canvas over the page, drawn only while there is something to
 // draw. Everything is in CSS pixels.
 
+import { GLOW, GLOW_HI } from './gold.js';
+const DEEP = '232, 168, 40';   // the gold's shade, as light
+
 const LIFE = 190;                         // how long a piece of the ribbon lasts, ms
 const REST = -1.08;                       // the mark's lean when it is still: a forward slash
 
@@ -177,8 +180,8 @@ export class Blade {
       this.ribbon(pts, half, 0.42, `rgba(${t.core}, ${(0.96 * k).toFixed(3)})`);
       return;
     }
-    this.ribbon(pts, half, 2.3, `rgba(226, 173, 85, ${(0.18 * k).toFixed(3)})`, 16, `rgba(214, 156, 64, ${(0.85 * k).toFixed(3)})`);
-    this.ribbon(pts, half, 1, `rgba(240, 200, 132, ${(0.84 * k).toFixed(3)})`, 5, `rgba(226, 173, 85, ${(0.72 * k).toFixed(3)})`);
+    this.ribbon(pts, half, 2.3, `rgba(${GLOW}, ${(0.18 * k).toFixed(3)})`, 16, `rgba(${DEEP}, ${(0.85 * k).toFixed(3)})`);
+    this.ribbon(pts, half, 1, `rgba(${GLOW_HI}, ${(0.84 * k).toFixed(3)})`, 5, `rgba(${GLOW}, ${(0.72 * k).toFixed(3)})`);
     this.ribbon(pts, half, 0.42, `rgba(255, 246, 226, ${(0.96 * k).toFixed(3)})`);
   }
 
@@ -281,8 +284,8 @@ export class Blade {
         const k = (1 - smooth(H + 60, END, ms)) * F.k;
         // A breath of light off the blade over the whole frame, gone in a few frames.
         const wash = 0.06 * F.k * (1 - clamp(ms / 130));
-        const t = tone(F.ink), air = t ? t.halo : '214, 156, 64';
-        if (wash > 0.002) { g.shadowBlur = 0; g.fillStyle = `rgba(${t ? t.core : '243, 210, 154'}, ${wash.toFixed(3)})`; g.fillRect(0, 0, this.w, this.h); }
+        const t = tone(F.ink), air = t ? t.halo : DEEP;
+        if (wash > 0.002) { g.shadowBlur = 0; g.fillStyle = `rgba(${t ? t.core : GLOW_HI}, ${wash.toFixed(3)})`; g.fillRect(0, 0, this.w, this.h); }
         this.ribbon(fp, fw, 7, `rgba(${air}, ${(0.07 * k).toFixed(3)})`, 30, `rgba(${air}, ${(0.7 * k).toFixed(3)})`);
         this.light(fp, fw, k, F.ink);
       }

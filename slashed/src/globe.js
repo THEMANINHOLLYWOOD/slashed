@@ -11,6 +11,8 @@
 import * as THREE from 'three';
 import { TAU, AX, AY, lerp, clamp, smooth, damp, ease, span, dotTexture, glowMat, LIGHT_ONLY } from './kit.js';
 import { num } from './util.js';
+import * as G from './gold.js';
+const { GOLD_LIGHT, hex } = G;
 
 const R = 2.05;
 const C = [0, 1.1, 0];
@@ -118,8 +120,8 @@ function clearArcs(K) {
 const dotGeo = new THREE.SphereGeometry(1, 16, 12);
 const ringGeo = new THREE.RingGeometry(0.78, 1, 48);
 const ZUP = new THREE.Vector3(0, 0, 1);
-const GOLD = new THREE.Color().setRGB(1, 0.42, 0.07);            // the furthest route is the gold one; the rest are silver
-const FAR = 0xd07a1c;
+const GOLD = new THREE.Color().setRGB(...GOLD_LIGHT);            // the furthest route is the gold one; the rest are silver
+const FAR = hex(G.GOLD);
 const CREAM = new THREE.Color(0xb4bfd3);
 const BEADS = 8;                                                  // the most payments in flight on one route at once
 
@@ -245,7 +247,9 @@ export const globe = {
     if (!S.ptr.down) { st.yawV *= Math.exp(-2.2 * dt); st.pitchV *= Math.exp(-2.2 * dt); st.yaw += st.yawV * dt; st.pitch += st.pitchV * dt; }
     st.pitch = clamp(st.pitch, -1.1, 1.1);
     qa.setFromAxisAngle(AX, lat * 0.85 + st.pitch);
-    qb.setFromAxisAngle(AY, -lon + st.yaw + (el > 6.8 && !named ? Math.min(el - 6.8, 40) * 0.02 : 0));
+    // (The slow turn it takes once nothing is named fades in and out, so naming a place, or no longer, never jumps it.)
+    st.drift = lerp(st.drift == null ? (named ? 0 : 1) : st.drift, named ? 0 : 1, damp(1.2, dt));
+    qb.setFromAxisAngle(AY, -lon + st.yaw + (el > 6.8 ? Math.min(el - 6.8, 40) * 0.02 * st.drift : 0));
     K.spin.quaternion.copy(qa).multiply(qb);
     K.spin.updateWorldMatrix(true, false);
 

@@ -1,4 +1,4 @@
-/* Slashed — Ask about your year (src/ask.js). The same glass as the slash menu, words only, one gold accent. */
+/* Wrapped — Ask about your year (src/ask.js). The same glass as the slash menu, words only, one gold accent. */
 
 .ask { position: fixed; inset: 0; z-index: 45; pointer-events: none; --kb: 0px; }
 
@@ -142,7 +142,7 @@
 }
 .ask-way:active, .ask-path:active { transform: scale(.975); transition-duration: .1s; }
 
-/* What was done, or said back by someone on Slash. */
+/* What was done, or said back by someone here. */
 .ask-did { margin: 10px 0 0; padding-left: 12px; border-left: 1px solid rgba(var(--sheen), .5); font: 400 13.5px/1.45 var(--sans); color: var(--ink-3); animation: ask-in .5s var(--ease) both; overflow-wrap: anywhere; }
 .ask-did.sent { color: var(--ink-2); }
 .ask-did.said { color: var(--ink); border-left-color: var(--gold-hi); }

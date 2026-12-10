@@ -1,4 +1,4 @@
-// Slashed — the visitor: a paper figure on the Story's ride (rails.js).
+// Wrapped — the visitor: a paper figure on the Story's ride (rails.js).
 //
 // It drives the train. Out at a stop (Get out, journey.js) it climbs down from the cab by the doorway at its back,
 // and the set is its own to walk about: it walks where it is sent and runs when that is far, hops anything low in
@@ -41,6 +41,17 @@ const SNUG = 0.047;
 // of either while it walks, for each of the cast (measured off the figures themselves: tools walk-measure.mjs).
 const HEADROOM = { plain: [0.40, 0.225], globetrotter: [0.367, 0.231], admachine: [0.355, 0.225], saas: [0.343, 0.303], nightshift: [0.403, 0.228], rocket: [0.388, 0.22], operator: [0.357, 0.228] };
 const HOP = 0.15;                            // lower than this it hops over
+// Off the page (terrain.js, `st.ground`): the whole mountain is its to run about. A ledge it walks into it goes up in
+// one leap if it is no taller than LEAP_MAX (it springs as high as the ledge needs and a little over, and comes down on
+// top); an edge it walks off it drops from. A step of up to STEP_UP it just steps up.
+const LEAP_MAX = 3.2, STEP_UP = 0.075, PUSH = 0.1;
+// A big drop opens the wing as a parachute: falling this fast with this much still under it. It comes down at
+// CHUTE.sink (faster from high up, so a long way down takes seconds, not minutes), drifts on ahead at CHUTE.glide
+// (steered like walking), flares near the ground and lands soft; the wing falls ahead of it and folds away.
+const CHUTE = { open: 0.75, fall: 1.2, sink: [0.42, 2.4], high: [1.5, 12], glide: 0.18, steer: 0.62, take: 0.42, fold: 1.1 };
+// A hard landing (no wing): over this fast down it lands deep and comes up slower; running, it rolls out of it.
+const HARD = [2.0, 3.4], TUMBLE = { v: 0.3, dur: 0.56, c: 0.11 };
+const PAGE_X = 3.3, PAGE_Z = -0.72;           // the page's own sheet (rails.js): its half-width, and its front edge just behind the line
 const COL = 0.01;                            // a standing card is seen as columns this wide (`profile`)
 // In the engine's own terms (it is drawn 1.05 ahead of the train's middle, rails.js buildTrain): where the driver
 // stands, at the outer window and high enough that its head fills it; where it crosses the cab's sides, by the doorway
@@ -82,6 +93,7 @@ const WING = { ...WING_SHAPE, swing: [6.4, 0.3], roof: 0.668, cab: [-0.59, -0.07
 const mixP = (P, Q, w) => { if (w <= 0) return; if (w >= 1) { P.set(Q); return; } for (let k = 0; k < NP; k++) P[k] += (Q[k] - P[k]) * w; };
 
 const V1 = new THREE.Vector3(), V2 = new THREE.Vector3(), PJ = { x: 0, y: 0 }, PJ2 = { x: 0, y: 0 };
+const WP = [0, 0];
 const GA = new THREE.Vector3(), GB = new THREE.Vector3(), M1 = new THREE.Matrix4(), M2 = new THREE.Matrix4(), B1 = new THREE.Box3();
 const RC = new THREE.Raycaster();
 const QI = new THREE.Quaternion(), M2Q = new THREE.Quaternion(), VC = new THREE.Vector3();
@@ -299,8 +311,11 @@ class Walker {
     this.bumped = new Set();
     this.ghosts = new Set();
     this.ride = null;          // what it is riding, if anything (vehicles.js)
+    this.pushT = 0; this.pushH = 0; this.leap = null; this.carBox = null; this.LND = { floor: 0, wall: false, high: 0, ceil: Infinity };
     this.C = C; this.sky = null; this.wing = null; this.hangT = this.hangK = 0; this.roofY = 0.508; this.aboard = false;
     this.tilt = new THREE.Quaternion();     // how far it hangs off upright, under its wing (`glide`)
+    this.chute = null; this.roll = null; this.landHard = 0;   // a parachute on a big drop, a roll out of a hard landing
+    this.home = -1; this.homeT = 0;          // the stop it got out at (it may roam onto another's page: `rehome`)
     this.fitCab(C);
     this.fitMark(C);
     this.fitWing();
@@ -313,6 +328,14 @@ class Walker {
    * while it is in the air under its wing: the train rolls in under that.
    */
   get afoot() { return this.mode === 'out' || this.mode === 'script'; }
+  /** Out and off its stop's page: up the mountain, along the line, on the train (rails.js follows it differently). */
+  get roam() {
+    if (this.mode !== 'out' || this.i < 0) return false;
+    const z0 = this.grid ? this.grid.z0 : -3.5;
+    return Math.abs(this.x) > SIDE + 0.15 || this.z < z0 - 0.15 || this.z > FRONT + 0.12 || Math.abs((this.floor ?? FLOOR) - FLOOR) > 0.12;
+  }
+  /** Going somewhere, or in the air: not standing idle (journey.js brings an idle visitor back aboard). */
+  get busy() { return this.mode === 'out' && (!!this.path || this.air || this.crouch > 0 || this.v > 0.1 || !!this.act); }
 
   // ------------------------------------------------------------------ the cab
 
@@ -398,7 +421,10 @@ class Walker {
     this.sky = null; this.hangT = this.hangK = 0; this.snug = false; this.snugK = 0;
     this.tilt.identity(); this.sliding = false; this.slideK = 0; this.slideT = 0; this.upT = 1; this.aboard = false;
     // (A wing it has let go of is the engine's by now, and finishes folding itself away: `settle`.)
+    if (this.chute) this.chuteAway();
     if (this.wing) this.wing.g.visible = false;
+    this.roll = null; this.landHard = 0; this.home = -1;
+    if (this.st) this.st.roamAt = -1;
     this.unbump();
   }
   /** Onto stop i's page (its group is in the stop's own terms, `x` along the line from the stop's middle). */
@@ -449,6 +475,132 @@ class Walker {
     return y;
   }
 
+  // ------------------------------------------------------------------ the mountain (terrain.js)
+
+  /** (x, z) of stop i's terms, in the world's. */
+  toWorld(x, z, o = this.st.site[this.i]) {
+    const c = Math.cos(o.psi), s = Math.sin(o.psi);
+    WP[0] = o.x + x * c + z * s; WP[1] = o.z - x * s + z * c;
+    return WP;
+  }
+  /**
+   * Roamed onto another stop's page (down the line's deck, or down the mountain): from here it is that stop's, in its
+   * terms, so its cards are solid round it and answer when touched, its game is laid out, and its cards stand up for
+   * it (rails.js reads `st.roamAt`). Where it stands, which way it faces and where the lens is looking from are kept
+   * exactly: only the terms change. Back on its own page, it is its own stop's again.
+   */
+  rehome() {
+    const st = this.st;
+    if (this.mode !== 'out' || this.i < 0 || !st.ground || this.air || this.ride || this.act || this.boarding || this.crouch > 0) return;
+    const W = this.toWorld(this.x, this.z), wx = W[0], wz = W[1], oi = st.site[this.i], wy = oi.y + this.y;
+    let to = -1, best = Infinity;
+    for (let j = 0; j < st.site.length; j++) {
+      const o = st.site[j];
+      if (!o) continue;
+      const dx = wx - o.x, dz = wz - o.z, c = Math.cos(o.psi), s = Math.sin(o.psi);
+      const x = dx * c - dz * s, z = dx * s + dz * c, y = wy - o.y;
+      // (On its page: inside the sheet, at the page's height. Its own stop's page wins when it is on two.)
+      if (Math.abs(x) > SIDE + 0.05 || z > FRONT + 0.05 || z < -3.2 || Math.abs(y - FLOOR) > 0.1) continue;
+      const d = j === this.i ? -1 : dx * dx + dz * dz;
+      if (d < best) { best = d; to = j; }
+    }
+    if (to < 0 || to === this.i) { st.roamAt = this.home >= 0 && this.i !== this.home ? this.i : -1; return; }
+    const oj = st.site[to], c = Math.cos(oj.psi), s = Math.sin(oj.psi);
+    const local = (x, z) => { const P = this.toWorld(x, z, oi), dx = P[0] - oj.x, dz = P[1] - oj.z; return [dx * c - dz * s, dx * s + dz * c]; };
+    const dy = oi.y - oj.y, dpsi = oi.psi - oj.psi, cd = Math.cos(dpsi), sd = Math.sin(dpsi);
+    if (this.path) for (const w of this.path) { const L = local(w.x, w.z); w.x = L[0]; w.z = L[1]; }
+    if (st.walk) { const L = local(st.walk.x, st.walk.z); st.walk.x = L[0]; st.walk.z = L[1]; }
+    if (st.walkTo) { const L = local(st.walkTo.x, st.walkTo.z); st.walkTo.x = L[0]; st.walkTo.z = L[1]; }
+    const L = local(this.x, this.z);
+    this.x = L[0]; this.z = L[1]; this.y += dy; this.floor += dy;
+    const vx = this.vx, vz = this.vz; this.vx = vx * cd + vz * sd; this.vz = -vx * sd + vz * cd;
+    this.yaw = wrap(this.yaw + dpsi);
+    if (this.cam) { if (this.cam.rth != null) this.cam.rth += oi.deg - oj.deg; if (this.cam.ry != null) this.cam.ry += dy; }
+    this.mark.m.visible = false;
+    this.unbump();
+    this.standOn(to);
+    st.roamAt = this.home >= 0 && to !== this.home ? to : -1;
+  }
+  /** The train's three cars as boxes in this stop's terms (each car's own outline, where it stands now). */
+  trainBoxes() {
+    const cars = this.st.cars, o = this.st.site[this.i];
+    if (!cars || !o) return null;
+    if (!this.carBox) {
+      // Each car's outline in its own terms, measured once (the figure is not in the cab while it is out).
+      this.carBox = cars.map((car) => {
+        const b = new THREE.Box3();
+        car.updateMatrixWorld(true);
+        M1.copy(car.matrixWorld).invert();
+        car.traverse((m) => {
+          if (!m.isMesh || !m.geometry || m === this.fig.root || !m.visible) return;
+          let p = m.parent;
+          while (p && p !== car) { if (p === this.fig.root) return; p = p.parent; }
+          if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+          b.union(B1.copy(m.geometry.boundingBox).applyMatrix4(M2.multiplyMatrices(M1, m.matrixWorld)));
+        });
+        return b;
+      });
+      this.boxes = cars.map(() => ({ x0: 0, x1: 0, y0: 0, y1: 0, z0: 0, z1: 0 }));
+    }
+    const c = Math.cos(o.psi), s = Math.sin(o.psi);
+    cars.forEach((car, k) => {
+      const b = this.carBox[k], q = this.boxes[k], dx = car.position.x - o.x, dz = car.position.z - o.z;
+      const lx = dx * c - dz * s, lz = dx * s + dz * c, ly = car.position.y - o.y;
+      q.x0 = lx + b.min.x; q.x1 = lx + b.max.x; q.y0 = ly + b.min.y; q.y1 = ly + b.max.y; q.z0 = lz + b.min.z; q.z1 = lz + b.max.z;
+    });
+    return this.boxes;
+  }
+  /**
+   * What feet at height y find at (x, z), in the stop's terms: the floor they can stand on, and whether something
+   * is in the way (a stack's side, the deck's, the train's) and how high its top is. On the page this is the page
+   * (and whatever lies flat on it); off it, the mountain (terrain.js); and the train standing at the stop.
+   */
+  land(x, z, y) {
+    const R = this.LND, T = this.st.ground, o = this.st.site[this.i], tall = this.room[0];
+    R.floor = FLOOR; R.wall = false; R.high = 0; R.ceil = Infinity;
+    if (!T || !o) { R.floor = this.ground(x, z); return R; }
+    const W = this.toWorld(x, z), P = T.probe(W[0], W[1], y + o.y, tall);
+    R.floor = P.floor - o.y; R.wall = P.wall; R.high = P.high - o.y; R.ceil = P.ceil - o.y;
+    // The page's own sheet (and what lies flat on it) over the cards it is laid on.
+    // (rails.js lays it from PAGE_Z, just behind the line, back as far as its spine needs.)
+    const sp = this.K.spines ? this.K.spines[this.i] ?? -4.5 : -4.5, back = PAGE_Z - Math.max(7.8, 2 * (PAGE_Z - sp) + 0.15);
+    if (Math.abs(x) <= PAGE_X && z >= back && z <= PAGE_Z && R.floor < FLOOR + 0.03) R.floor = Math.max(R.floor, Math.abs(x) <= SIDE ? this.ground(x, z) : FLOOR);
+    const B = this.trainBoxes();
+    if (B) for (const b of B) {
+      if (x < b.x0 - 0.01 || x > b.x1 + 0.01 || z < b.z0 - 0.01 || z > b.z1 + 0.01) continue;
+      if (b.y1 <= y + STEP_UP) R.floor = Math.max(R.floor, b.y1);
+      else if (b.y0 < y + tall) { R.wall = true; R.high = Math.max(R.high, b.y1); }
+    }
+    return R;
+  }
+  /** Whether something stands in its way at (x, z) for feet at y: a card (the page's plan), or the mountain's ground. */
+  solid(x, z, y = this.y) { return this.shut(x, z) || (!!this.st.ground && this.land(x, z, y).wall); }
+  /** The highest thing a ray (in the stop's terms, from p along d) meets first: the mountain, the line, the train. */
+  sight(p, d, far = 90) {
+    if (!this.st.ground) return Infinity;
+    // (The ground's own heights, the page's sheet and the train's roofs; the sheets laid flat on the page are too thin
+    // to matter to where a tap lands, and sounding them takes a ray each.)
+    const T = this.st.ground, o = this.st.site[this.i], B = this.trainBoxes();
+    const tops = (x, z) => {
+      const W = this.toWorld(x, z);
+      let h = T.top(W[0], W[1]) - o.y;
+      if (Math.abs(x) <= PAGE_X && z <= PAGE_Z && z > -9) h = Math.max(h, FLOOR);
+      if (B) for (const b of B) if (x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1) h = Math.max(h, b.y1);
+      return h;
+    };
+    let s0 = 0, s = 0.05;
+    while (s < far) {
+      const x = p[0] + d[0] * s, y = p[1] + d[1] * s, z = p[2] + d[2] * s;
+      if (y <= tops(x, z)) {
+        let a = s0, b = s;
+        for (let k = 0; k < 8; k++) { const m = (a + b) / 2; if (p[1] + d[1] * m <= tops(p[0] + d[0] * m, p[2] + d[2] * m)) b = m; else a = m; }
+        return b;
+      }
+      s0 = s; s += 0.03 + s * 0.012;
+    }
+    return Infinity;
+  }
+
   /**
    * Out of the cab, back to its doorway and down onto the ground beside the line, and a few steps into the set.
    * (Through the doorway side-on: there is room for it that way and not for its shoulders, so it turns to the page
@@ -459,6 +611,7 @@ class Walker {
     const tx = this.st.x - i * this.GAP, dx = tx + ENGINE + DOOR_X + 0.008;
     this.x = tx + ENGINE + CAB.x; this.y = CAB.y; this.z = CAB.z; this.yaw = 0;
     this.standOn(i);
+    this.home = i;
     this.mode = 'script';
     this.script = [
       { face: Math.PI, dur: 0.3 },
@@ -486,7 +639,11 @@ class Walker {
         { fn: () => this.seat() },
       ];
     };
-    this.goTo(dx, DOOR_Z, hurry || Math.hypot(dx - this.x, DOOR_Z - this.z) > 1.1, up);
+    // Off roaming the mountain, far from the train or up or down a ledge from it: it is put back in the cab at once
+    // (the lens comes back to the train with it). Near, it runs back to the doorway (straight there if off the page).
+    const far = Math.hypot(dx - this.x, DOOR_Z - this.z);
+    if (this.st.ground && (far > 6 || Math.abs(this.y - FLOOR) > 0.3 || this.air)) { this.boarding = false; this.seat(); return; }
+    this.goTo(dx, DOOR_Z, hurry || far > 1.1, up, this.roam);
   }
 
   // ------------------------------------------------------------------ from the sky
@@ -510,11 +667,7 @@ class Walker {
     // Its two sheets are the flight's (wing.js): the paper world's own card, coloured to each. (Made with the figure
     // and kept folded away on it: it is in the world when the world is made ready, scene.js `warm`, so opening it
     // costs nothing.)
-    const K = this.K, base = new THREE.Color(this.C.cream);
-    const sheet = (hex) => { const m = K.paper('cream').clone(), c = new THREE.Color(hex); m.side = THREE.DoubleSide; m.color.setRGB(c.r / base.r, c.g / base.g, c.b / base.b); return m; };
-    const a = sheet(WING_SHEETS[0]), b = sheet(WING_SHEETS[1]);
-    K.owned.push(a, b);
-    this.wing = buildWing({ a, b, crease: this.fig.crease, line: 0xaab2c0, owned: K.owned });
+    this.wing = wingFor(this.K, this.C, this.fig, this.K.owned);
     this.wing.low = null; this.wing.loose = null;
     this.fig.root.add(this.wing.g);
   }
@@ -686,6 +839,47 @@ class Walker {
     c.lines.visible = c.lines.material.opacity > 0.01;
     if (t >= 1.95) this.wingAway();
   }
+  /**
+   * The parachute: the same wing it flies in on, opened over it on a big drop. It comes out of a bundle on its back,
+   * up and open over it as the lines come tight, and it hangs under it as it does from the wing coming in, hands up
+   * on the brakes. Near the ground it flares (`flare`) and lands soft; the wing is let go of and falls on ahead,
+   * emptying, and folds away into nothing where it lies.
+   */
+  chuteOpen() {
+    const c = this.wing;
+    if (!c) return;
+    this.wingAway();
+    this.chute = { t: 0, k: 0, flare: 0, down: false, f: 0, sway: Math.random() * TAU };
+    c.g.visible = true;
+    this.leap = null;
+  }
+  chuteDown() {
+    const C = this.chute, c = this.wing, r = this.fig.root;
+    C.down = true; C.f = 0;
+    // (Let go of where it is: it stays where it falls, in the page's terms, as the figure runs on out of the landing.)
+    if (r.parent) {
+      r.position.set(this.X + this.x, this.y, this.z);
+      r.updateMatrixWorld(true);
+      r.parent.updateMatrixWorld(true);
+      r.parent.attach(c.w);
+      C.p0 = c.w.position.clone(); C.q0 = c.w.quaternion.clone(); C.s0 = c.w.scale.clone();
+      C.fwd = new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    }
+  }
+  chuteAway() { this.chute = null; this.wingAway(); }
+  chutePose(dt, t) {
+    const C = this.chute, c = this.wing, w = c.w, F = this.fig;
+    if (!C.down) { chuteOpenPose(c, C.k, C.flare, C.sway, F, t); return; }
+    // Let go of: on ahead and down, tipping over onto its nose as it empties, flatter, then folded up to nothing.
+    const f = C.f, on = ease.out(smooth(0, 0.7, f)), dn = ease.inOut(smooth(0, 0.75, f)), gone = 1 - ease.in(smooth(0.6, 1, f));
+    w.position.copy(C.p0).addScaledVector(C.fwd, 0.42 * on);
+    w.position.y = lerp(C.p0.y, this.y + 0.02, dn);
+    QI.setFromAxisAngle(V1.set(-C.fwd.z, 0, C.fwd.x).normalize(), -1.15 * dn);
+    w.quaternion.copy(QI).multiply(C.q0);
+    w.scale.set(Math.max(1e-4, C.s0.x * lerp(1, 0.7, f) * gone), Math.max(1e-4, C.s0.y * lerp(1, 0.12, smooth(0, 0.6, f)) * gone), Math.max(1e-4, C.s0.z * lerp(1, 0.5, smooth(0.3, 1, f)) * gone));
+    c.lines.material.opacity = 0.85 * (1 - smooth(0, 0.2, f)); c.lines.visible = c.lines.material.opacity > 0.01;
+    void dt;
+  }
   /** The wing put back, out of sight, for next time. */
   wingAway() {
     const c = this.wing;
@@ -760,7 +954,7 @@ class Walker {
   cell(x, z) {
     const g = this.grid;
     if (!g) return 0;
-    if (z > FRONT || z < g.z0 || Math.abs(x) > SIDE) return 3;
+    if (z > FRONT || z < g.z0 || Math.abs(x) > SIDE) return this.st.ground ? 0 : 3;   // (the mountain's own ground answers there: `land`)
     let c = 0;
     for (const r of g.rects) {
       if (r.kind === 4 || x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
@@ -879,8 +1073,10 @@ class Walker {
     const x = fx * keys.y - fz * keys.x, z = fz * keys.y + fx * keys.x, m = Math.hypot(x, z) || 1;
     return { x: x / m, z: z / m, run: !!keys.run };
   }
-  goTo(x, z, run, then = null) {
-    this.path = this.route(x, z) || [{ x, z }];
+  goTo(x, z, run, then = null, straight = false) {
+    // (Off the page there is no plan of it to route through: straight there, up and down what is in the way.)
+    this.path = (!straight && this.route(x, z)) || [{ x, z }];
+    this.stuckT = 0;
     this.pace = (run ? RUN : WALK) * this.style.pace;
     this.then = then;
   }
@@ -893,8 +1089,30 @@ class Walker {
   // ------------------------------------------------------------------ what it does
 
   jump(boost = 1) {
-    if (this.mode !== 'out' || this.air || this.crouch > 0 || this.duckK > 0.3) return;   // (not under something: its head would go into it)
+    if (this.mode !== 'out' || this.air || this.crouch > 0 || this.duckK > 0.3 || this.roll) return;   // (not under something: its head would go into it)
     this.crouch = 0.075; this.boost = boost * ((this.cast && this.cast.jump) || 1);
+    // A ledge just in front of it (a stack, the deck, the train's roof): the jump is sized to go up onto it.
+    const top = this.ledge();
+    if (top != null) {
+      this.boost = Math.max(this.boost, Math.sqrt(2 * G * (top - this.y + 0.16)) / LEAP);
+      this.crouch = 0.075 + 0.05 * clamp((top - this.y) / LEAP_MAX);     // (a deeper crouch for a bigger spring)
+      this.leap = { top, v: Math.max(this.v, 0.5) };
+    } else this.leap = null;
+  }
+  /** The top of a ledge in front of it it can leap onto (no taller than LEAP_MAX over its feet), or null. */
+  ledge() {
+    if (!this.st.ground || this.i < 0) return null;
+    const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+    for (let d = 0.06; d <= 0.62; d += 0.04) {
+      const L = this.land(this.x + fx * d, this.z + fz * d, this.y);
+      if (!L.wall) continue;
+      const top = L.high;                                   // (`land` answers in one object: keep it before asking again)
+      if (top - this.y <= STEP_UP || top - this.y > LEAP_MAX) return null;
+      // (Room on top for it to stand: no slab just over it.)
+      const R = this.land(this.x + fx * (d + 0.12), this.z + fz * (d + 0.12), top);
+      return R.wall && R.high > top + STEP_UP ? null : top;
+    }
+    return null;
   }
   /**
    * Go up to something that can be touched and have a go at it; the card answers when it is hit (`fire`). What it
@@ -942,6 +1160,17 @@ class Walker {
     A.c.t = 0;
     if ((A.c.burst || (A.play && !(A.combo && A.combo.length))) && !this.K.reduced) A.B.burst = { at: A.c.at, t: 0 };
     this.st.hits = (this.st.hits || 0) + 1;
+    this.fired = { i: this.i, key: A.c.key, pg: A.c.pg, n: (this.fired ? this.fired.n : 0) + 1 };   // (court.js tells the others)
+  }
+  /** A card of stop i touched by someone else (court.js): it answers here as it did for them, if its page is open. */
+  fireAt(i, key, pg) {
+    const B = this.st.books && this.st.books[i];
+    if (!B || B.page !== pg) return false;
+    const c = this.K.touches.find((q) => q.si === i && q.pg === pg && q.key === key);
+    if (!c) return false;
+    c.t = 0;
+    if (c.burst && !this.K.reduced) B.burst = { at: c.at, t: 0 };
+    return true;
   }
   /** Cards it brushes past give a little on their hinges. */
   bump(dt) {
@@ -953,6 +1182,31 @@ class Walker {
       if (this.x < q.fp.x0 - X - 0.02 || this.x > q.fp.x1 - X + 0.02 || Math.abs(this.z - (q.z + 0.03)) > RAD + 0.05) continue;
       const k = 0.03 + 0.05 * clamp(this.v / RUN);
       if ((q.bump || 0) < k) { q.bump = k; this.bumped.add(q); }
+    }
+  }
+  /** Someone else (court.js: a figure from the party) brushing past the cards of stop i: they give as for its own. */
+  brushAt(i, x, z, v) {
+    const B = this.st.books[i], X = i * this.GAP;
+    if (!B || v < 0.05) return;
+    for (const q of this.K.pops) {
+      if (!this.standing(q, i, B)) continue;
+      if (x < q.fp.x0 - X - 0.02 || x > q.fp.x1 - X + 0.02 || Math.abs(z - (q.z + 0.03)) > RAD + 0.05) continue;
+      const k = 0.03 + 0.05 * clamp(v / RUN);
+      if ((q.bump || 0) < k) { q.bump = k; this.bumped.add(q); }
+    }
+  }
+  /** A landing shakes the cards standing near where it comes down: the harder and the nearer, the more. */
+  thud(s) { if (this.i >= 0) this.thudAt(this.i, this.x, this.z, s); }
+  thudAt(i, x, z, s) {
+    const B = this.st.books[i];
+    if (!B || s < 0.3) return;
+    const X = i * this.GAP, k = clamp(0.025 + s * 0.035, 0, 0.17);
+    for (const q of this.K.pops) {
+      if (!this.standing(q, i, B)) continue;
+      const d = Math.hypot(clamp(x, q.fp.x0 - X, q.fp.x1 - X) - x, q.z + 0.03 - z);
+      if (d > 0.5) continue;
+      const kk = k * (1 - d / 0.5);
+      if ((q.bump || 0) < kk) { q.bump = kk; this.bumped.add(q); }
     }
   }
   unbump() { for (const q of this.bumped) q.bump = 0; this.bumped.clear(); }
@@ -1016,19 +1270,26 @@ class Walker {
       if (hx < q.fp.x0 - X || hx > q.fp.x1 - X || hy < 0 || hy > q.fp.h) continue;
       best = s; to = { x: hx, z: q.z + 0.15 };
     }
-    const sg = d[1] < -1e-4 ? (FLOOR - p[1]) / d[1] : Infinity;
+    // Where the tap meets the ground: the page; or, with the whole mountain to roam (terrain.js), whatever it meets
+    // first, the page, a stack, the line's deck or the train's roof, and there it goes (up and down as it must).
+    const free = !!st.ground;
+    const sg = free ? this.sight(p, d) : d[1] < -1e-4 ? (FLOOR - p[1]) / d[1] : Infinity;
     if (sg < best && sg < 1e4) to = { x: p[0] + d[0] * sg, z: p[2] + d[2] * sg };
     if (!to) return;
-    to.x = clamp(to.x, -SIDE + 0.05, SIDE - 0.05);
-    to.z = clamp(to.z, (this.grid ? this.grid.z0 : -3.5) + 0.05, FRONT - 0.02);
+    const onPage = (x, z) => Math.abs(x) <= SIDE && z <= FRONT && z >= (this.grid ? this.grid.z0 : -3.5);
+    if (!free || (onPage(to.x, to.z) && !this.roam)) {
+      to.x = clamp(to.x, -SIDE + 0.05, SIDE - 0.05);
+      to.z = clamp(to.z, (this.grid ? this.grid.z0 : -3.5) + 0.05, FRONT - 0.02);
+    }
     if (this.ride) { if (this.ride.tap) this.ride.tap(this, to); return; }                   // vehicles.js: steer there
     const now = performance.now(), twice = this.lastTap && now - this.lastTap.t < 380 && Math.hypot(this.lastTap.x - tp.x, this.lastTap.y - tp.y) < 48;
     this.lastTap = { t: now, x: tp.x, y: tp.y };
     this.cancel();
-    this.goTo(to.x, to.z, twice || Math.hypot(to.x - this.x, to.z - this.z) > 1.0);
-    const m = this.mark;
+    const far = Math.hypot(to.x - this.x, to.z - this.z);
+    this.goTo(to.x, to.z, twice || far > 1.0, null, free && (this.roam || !onPage(to.x, to.z)));
+    const m = this.mark, L = this.land(to.x, to.z, 1e4);
     m.t = 0; m.m.visible = true;
-    m.m.position.set(X + to.x, this.ground(to.x, to.z) + 0.002, to.z);
+    m.m.position.set(X + to.x, L.floor + 0.002, to.z);
   }
 
   // ------------------------------------------------------------------ each frame
@@ -1047,9 +1308,9 @@ class Walker {
       else if (dt > 0) this.skyStep(st, dt);
     } else if (this.mode === 'cab') {
       if (st.out && st.zone >= 0 && still && dt > 0) this.alight(st.zone);
-    } else if (!still || (st.zone >= 0 && st.zone !== this.i) || st.key == null || !String(st.key).startsWith('stop')) {
+    } else if (!still || (st.zone >= 0 && st.zone !== (this.home >= 0 ? this.home : this.i)) || st.key == null || !String(st.key).startsWith('stop')) {
       this.seat();                                      // the train is going (or the shot has gone): aboard at once
-    } else if (!st.out && this.mode === 'out' && !this.boarding) this.board(st.to != null && st.to !== this.i);
+    } else if (!st.out && this.mode === 'out' && !this.boarding) this.board(st.to != null && st.to !== (this.home >= 0 ? this.home : this.i));
     else if (st.out && this.boarding && this.mode === 'out') this.cancel(true);
     // (The frame it lets go of its wing it has already moved, flying.)
     if (this.mode !== 'cab' && this.mode !== 'sky' && !flying && dt > 0) {
@@ -1169,7 +1430,7 @@ class Walker {
     if (dir) {
       const e = wrap(Math.atan2(-dir.z, dir.x) - this.yaw);
       this.turnE = e;
-      this.yaw += e * damp(this.air ? 4 : 13, dt);
+      this.yaw += e * damp(this.chute && !this.chute.down ? 2.2 : this.air ? 4 : 13, dt);
       want *= 0.2 + 0.8 * Math.max(0, Math.cos(e));
     }
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
@@ -1181,28 +1442,70 @@ class Walker {
     this.duckK += (this.duckW - this.duckK) * damp(this.duckW > this.duckK ? 10 : 5, dt);
     if (this.duckK > 0.05) want = Math.min(want, lerp(want, WALK * 1.15, smooth(0.05, 0.6, this.duckK)));
     this.v += (want - this.v) * damp(this.air ? 0.8 : want > this.v ? 7 : 11, dt);
+    // (On its way up onto a ledge it keeps going over it: `jump`.)
+    if (this.air && this.leap) this.v = Math.max(this.v, this.leap.v);
+    // (Under the chute it drifts on ahead, steered; rolling out of a landing, it keeps going.)
+    const C = this.chute;
+    if (C && !C.down) this.v = lerp(this.v, Math.max(want * CHUTE.steer, CHUTE.glide), damp(1.6, dt));
+    if (this.roll) this.v = Math.max(this.v, lerp(0.75, 0.35, this.roll.t / TUMBLE.dur));
     let nx = this.x + fx * this.v * dt, nz = this.z + fz * this.v * dt;
-    // Into a card, it slides along it; out of bounds it stops. (If it is already in one, it may walk out.)
-    if (this.shut(nx, nz) && !this.shut(this.x, this.z)) {
-      if (!this.shut(nx, this.z)) nz = this.z;
-      else if (!this.shut(this.x, nz)) nx = this.x;
-      else { nx = this.x; nz = this.z; this.v *= 0.5; }
+    // Into a card, or the side of a stack, the deck or the train, it slides along it; out of bounds it stops. (If it
+    // is already in one, it may walk out.)
+    let stopped = false;
+    if (this.solid(nx, nz) && !this.solid(this.x, this.z)) {
+      if (!this.solid(nx, this.z)) nz = this.z;
+      else if (!this.solid(this.x, nz)) nx = this.x;
+      else { nx = this.x; nz = this.z; if (!this.air) this.v *= 0.5; }
+      stopped = true;
     }
+    // Pressing on into a ledge: up it goes, in one leap, if it can be (`ledge`). Nothing to press: it just does.
+    // (Sent somewhere it can't get to, up a face too tall, it gives up after a moment rather than walk on the spot.)
+    if (stopped && !this.air && this.crouch <= 0 && want > 0.1 && this.st.ground) {
+      if ((this.pushT += dt) > PUSH && this.ledge() != null) { this.pushT = 0; this.jump(); }
+      if (this.path && (this.stuckT = (this.stuckT || 0) + dt) > 1.2) { this.path = null; this.then = null; this.stuckT = 0; }
+    } else { this.pushT = 0; if (!stopped) this.stuckT = 0; }
     // Something low just ahead: over it.
     const ahead = 0.07 + this.v * 0.13;
     if (!this.air && this.crouch <= 0 && this.duckK < 0.05 && this.v > 0.15 && this.cell(this.x + fx * ahead, this.z + fz * ahead) === 1) this.jump(0.85);
     this.vx = (nx - this.x) / dt; this.vz = (nz - this.z) / dt;
     this.x = nx; this.z = nz;
 
-    // Up and down (on whatever lies under it: the page, or a sheet laid on it).
-    const fl = (this.floor = this.ground(this.x, this.z));
+    // Up and down (on whatever lies under it: the page, or a sheet laid on it; off the page, the mountain's own
+    // ground, the line's deck or the train's roof). Off an edge, it drops.
+    const LD = this.land(this.x, this.z, this.y), fl = (this.floor = LD.floor), th = this.room[0];
     if (this.crouch > 0) { this.crouch -= dt; if (this.crouch <= 0) { this.crouch = 0; this.vy = LEAP * this.boost; this.air = true; } }
     if (this.air) {
-      this.vy -= G * dt;
+      // A big drop: the chute opens (`CHUTE`), and from then on it sinks at the chute's pace, flaring to the ground.
+      const h = this.y - fl;
+      if ((!this.chute || this.chute.down) && !this.ride && this.vy < -CHUTE.fall && h > CHUTE.open && this.wing) this.chuteOpen();
+      const C = this.chute;
+      if (C && !C.down) {
+        C.t += dt;
+        C.k = Math.min(1, C.t / CHUTE.take);
+        const sink = lerp(CHUTE.sink[0], CHUTE.sink[1], smooth(CHUTE.high[0], CHUTE.high[1], h)) * lerp(1, 0.55, smooth(0.45, 0.08, h));
+        C.flare = smooth(0.5, 0.1, h);
+        this.vy -= G * dt * (1 - C.k);
+        this.vy += (-sink - this.vy) * damp(6, dt) * ease.out(C.k);
+      } else this.vy -= G * dt;
       this.y += this.vy * dt;
-      if (this.y <= fl) { this.landK = clamp(-this.vy / LEAP, 0.4, 1); this.y = fl; this.air = false; this.vy = 0; this.landT = 0; }
-    } else this.y = fl;
+      if (this.y + th > LD.ceil && this.vy > 0) { this.vy = 0; this.y = Math.max(fl, LD.ceil - th); }    // (its head under the deck)
+      if (this.y <= fl) {
+        const s = -Math.min(0, this.vy);
+        this.landed = { v: s, t: 0 };      // (marbles.js: a landing knocks what lies about)
+        this.lands = (this.lands || 0) + 1;   // (court.js: the others see it land, and what it shakes)
+        this.thud(s);
+        this.landHard = C && !C.down ? 0 : clamp((s - HARD[0]) / (HARD[1] - HARD[0]));
+        this.landK = C && !C.down ? 0.32 : clamp(s / LEAP, 0.4, 1);
+        if (C && !C.down) this.chuteDown();
+        else if (this.landHard > 0.25 && this.v > TUMBLE.v && !this.path) this.roll = { t: 0, dur: TUMBLE.dur };
+        this.y = fl; this.air = false; this.vy = 0; this.landT = 0; this.leap = null;
+      }
+    } else if (fl < this.y - STEP_UP) { this.air = true; this.vy = 0; this.leap = null; }
+    else this.y += (fl - this.y) * (Math.abs(fl - this.y) < 0.002 ? 1 : damp(30, dt));
     this.landT += dt;
+    if (this.roll && (this.roll.t += dt) >= this.roll.dur) this.roll = null;
+    if (this.chute && this.chute.down && (this.chute.f += dt / CHUTE.fold) >= 1) this.chuteAway();
+    if ((this.homeT += dt) > 0.2) { this.homeT = 0; this.rehome(); }
     if (this.gaze && (this.gaze.t -= dt) <= 0) this.gaze = null;
     if (this.watch && (this.watch.t += dt) > 2.6) this.watch = null;
     // How it is moving, for the pose: the change in its speed and its heading.
@@ -1408,11 +1711,12 @@ class Walker {
     // hand up on each brake, looking down ahead at where it is going. In the flare both brakes come down to its hips
     // and its legs come down under it, to land on. It lets go as it lands.
     // (Over half a second each way, eased at both ends: the arms leave the brakes at rest.)
-    this.hangT = clamp((this.hangT || 0) + (this.mode === 'sky' ? dt : -dt) / 0.5);
+    const hung = this.mode === 'sky' || (this.mode === 'out' && this.chute && !this.chute.down);
+    this.hangT = clamp((this.hangT || 0) + (hung ? dt : -dt) / (this.mode === 'sky' ? 0.5 : 0.34));
     this.hangK = this.hangT * this.hangT * this.hangT * (this.hangT * (this.hangT * 6 - 15) + 10);
     if (this.hangK > 0.002) {
       rest(Q, t);
-      const fl = this.sky ? ease.inOut(this.sky.fl) : 1, sw = Math.sin(t * 1.25) * (1 - fl);
+      const fl = this.mode === 'sky' && this.sky ? ease.inOut(this.sky.fl) : this.chute ? ease.inOut(this.chute.flare) : 1, sw = Math.sin(t * 1.25) * (1 - fl);
       // (Raised out through the side, not up past the face, so pulling down they come to its sides the same way.)
       Q[OUT] = lerp(-2.05, -0.42, fl); Q[OUT + 1] = -Q[OUT]; Q[SW] = Q[SW + 1] = lerp(0.3, 0.22, fl); Q[ELB] = Q[ELB + 1] = lerp(0.75, 0.4, fl);
       Q[HIP] = lerp(1.32, 0.5, fl) + 0.06 * sw; Q[HIP + 1] = lerp(1.26, 0.38, fl) - 0.06 * sw;
@@ -1435,12 +1739,26 @@ class Walker {
       mixP(P, Q, this.slideK);
     }
     // Crouched: before a jump, and as it lands (as deep as it came down hard).
-    const crouch = Math.max(this.crouch > 0 ? 1 : 0, (1 - ease.out(clamp(this.landT / 0.24))) * this.landK);
+    const crouch = Math.max(this.crouch > 0 ? 1 : 0, (1 - ease.out(clamp(this.landT / (0.24 + 0.34 * this.landHard)))) * this.landK);
     this.ck = (this.ck || 0) + (crouch - (this.ck || 0)) * damp(this.crouch > 0 ? 40 : 30, dt);
     if (this.ck > 0.002) {
       const c = this.ck;
       P[HIP] += 0.55 * c; P[HIP + 1] += 0.55 * c; P[KNEE] += 1.05 * c; P[KNEE + 1] += 1.05 * c;
       P[LEAN] -= 0.3 * c; P[SW] -= 0.55 * c; P[SW + 1] -= 0.55 * c; P[SQ] *= 1 - 0.08 * c; P[HZ] += 0.25 * c;
+      // (Down hard: deeper, its arms out wide to take it and one hand reaching for the ground.)
+      const hd = this.landHard * c;
+      if (hd > 0.002) {
+        P[HIP] += 0.35 * hd; P[HIP + 1] += 0.2 * hd; P[KNEE] += 0.5 * hd; P[KNEE + 1] += 0.35 * hd; P[LEAN] -= 0.25 * hd;
+        P[OUT] -= 0.7 * hd; P[OUT + 1] += 0.35 * hd; P[SW + 1] += 1.4 * hd; P[ELB + 1] = lerp(P[ELB + 1], 0.1, hd); P[HZ] -= 0.15 * hd;
+      }
+    }
+    // Rolling out of a hard landing: tucked tight, chin down, arms round its knees, and open again as it comes up.
+    if (this.roll) {
+      const u = this.roll.t / this.roll.dur, k = smooth(0, 0.15, u) * (1 - smooth(0.78, 1, u));
+      rest(Q, t);
+      Q[HIP] = Q[HIP + 1] = 1.75; Q[KNEE] = Q[KNEE + 1] = 2.15; Q[SW] = Q[SW + 1] = 1.2; Q[ELB] = Q[ELB + 1] = 1.3;
+      Q[OUT] = -0.2; Q[OUT + 1] = 0.2; Q[LEAN] = -0.55; Q[HZ] = -0.45; Q[HY] = 0; Q[SQ] = 0.94; Q[WIND] = 0.6;
+      mixP(P, Q, k);
     }
     // Under something low (`duck`, in move): knees bent and the back rounded over, the head tucked, walking on in
     // that crouch for as long as it is under, and up again as it comes out.
@@ -1512,7 +1830,9 @@ class Walker {
     this.fig.root.position.set(this.X + this.x, this.y, this.z);
     if (this.mode !== 'sky' && !this.sliding && !this.ride) this.tilt.slerp(QID, damp(9 * smooth(0, 0.3, this.upT), dt));
     this.fig.root.quaternion.copy(this.tilt).multiply(QY.setFromAxisAngle(UP, this.yaw));
+    if (this.roll) tumble(this.fig.root, this.roll.t / this.roll.dur);
     if (this.mode === 'sky' && this.wing) this.wingPose(t);
+    else if (this.chute && this.wing) this.chutePose(dt, t);
     if (this.cast) this.cast.tick(this.gear, this, P, dt, t);
   }
   /**
@@ -1927,3 +2247,49 @@ export function strideOf(P, t, amt, runK, phase, act = 0) {
 }
 /** Its two paces and the stride each covers, the page's face, and the set's walls (court.js). */
 export const PACE = { WALK, RUN, STRIDE, FLOOR, SIDE, FRONT };
+
+/** The wing (wing.js) in the paper world's two sheets, for a figure: this one's own, or one of the party's (court.js). */
+export function wingFor(K, C, fig, owned) {
+  let sh = K.wingSheets;
+  if (!sh) {
+    const base = new THREE.Color(C.cream);
+    const sheet = (hex) => { const m = K.paper('cream').clone(), c = new THREE.Color(hex); m.side = THREE.DoubleSide; m.color.setRGB(c.r / base.r, c.g / base.g, c.b / base.b); return m; };
+    sh = K.wingSheets = [sheet(WING_SHEETS[0]), sheet(WING_SHEETS[1])];
+    K.owned.push(sh[0], sh[1]);
+  }
+  return buildWing({ a: sh[0], b: sh[1], crease: fig.crease, line: 0xaab2c0, owned });
+}
+/**
+ * The wing open over a figure as a parachute, `k` of the way out of its bundle (its span first, then its height
+ * filling), swaying a little and its nose up as it flares (`flare`); its lines to the harness and the brakes to the
+ * hands, wherever they are. (The figure `F` posed this frame.)
+ */
+export function chuteOpenPose(c, k, flare, sway, F, t) {
+  const w = c.w, sp = ease.out(smooth(0, 0.8, k)), fill = 1 - Math.pow(1 - smooth(0.25, 1, k), 3), sw = Math.sin(t * 1.3 + sway) * k;
+  if (w.parent !== c.g) c.g.add(w);
+  w.position.set(lerp(-0.06, 0, sp), lerp(0.22, WING.SK, ease.out(k)), 0);
+  w.rotation.set(0.07 * sw, 0, lerp(0.5, -0.06 - 0.16 * flare, sp));
+  w.scale.set(lerp(0.4, 1, fill), Math.max(1e-3, lerp(0.15, 1, fill) * (1 + 0.012 * Math.sin(t * 2.3))), Math.max(1e-3, lerp(0.06, 1, sp)));
+  w.updateMatrix();
+  F.root.updateMatrixWorld(true);
+  M1.copy(F.root.matrixWorld).invert();
+  for (let j = 0; j < 2; j++) HAND[j].setFromMatrixPosition(F.arms[j].hand.matrixWorld).applyMatrix4(M1);
+  wingLines(c, -0.012, F.body.position.y + 0.104, WING.riser, HAND);
+  c.lines.material.opacity = 0.85 * smooth(0, 0.3, k); c.lines.visible = true;
+  c.g.visible = true;
+}
+/** The wing let go of, folding where the figure is (`f` 0 … 1): on ahead and down onto its nose, flatter, gone. */
+export function chuteFoldPose(c, f) {
+  const w = c.w, on = ease.out(smooth(0, 0.7, f)), dn = ease.inOut(smooth(0, 0.75, f)), gone = 1 - ease.in(smooth(0.6, 1, f));
+  w.position.set(0.42 * on, lerp(WING.SK, 0.02, dn), 0);
+  w.rotation.set(0, 0, -1.15 * dn);
+  w.scale.set(Math.max(1e-4, lerp(1, 0.7, f) * gone), Math.max(1e-4, lerp(1, 0.12, smooth(0, 0.6, f)) * gone), Math.max(1e-4, lerp(1, 0.5, smooth(0.3, 1, f)) * gone));
+  c.lines.material.opacity = 0.85 * (1 - smooth(0, 0.2, f)); c.lines.visible = c.lines.material.opacity > 0.01;
+  c.g.visible = f < 1;
+}
+/** Rolling out of a hard landing, `u` of the way: over forward once, about its middle (`TUMBLE.c` up), not its feet. */
+export function tumble(r, u) {
+  r.quaternion.multiply(QI.setFromAxisAngle(V1.set(0, 0, 1), -TAU * ease.inOut(clamp(u))));
+  V1.set(0, TUMBLE.c, 0).applyQuaternion(r.quaternion);
+  r.position.x -= V1.x; r.position.y += TUMBLE.c - V1.y; r.position.z -= V1.z;
+}

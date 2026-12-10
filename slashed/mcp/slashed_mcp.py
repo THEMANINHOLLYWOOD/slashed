@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Slashed MCP server: your own transactions, on your own machine, for an agent to work with.
+"""Wrapped MCP server: your own transactions, on your own machine, for an agent to work with.
 
 An MCP server over stdio (JSON-RPC 2.0, protocol 2025-06-18), Python 3 standard library only. It reads a CSV (or an
-.xlsx, or a Slashed summary) of payments that you name, with the same rules the Slashed site uses in the browser
-(src/own.js, assets/own-rules.json), lets an agent look at it and tidy it, and turns it into a "Slashed summary v1"
+.xlsx, or a Wrapped summary) of payments that you name, with the same rules the Wrapped site uses in the browser
+(src/own.js, assets/own-rules.json), lets an agent look at it and tidy it, and turns it into a "Wrapped summary v1"
 (docs/own-data.md) that the site plays as a reel.
 
 Security model, in short (docs/own-data.md has it in full):
@@ -14,7 +14,7 @@ Security model, in short (docs/own-data.md has it in full):
     folder.
   - What it reads lives in this process's memory and nowhere else, until `forget` or the process ends.
   - save_summary writes the summary to a path you name, readable by you alone (0600).
-  - open_reel serves the summary once, to the Slashed site in your browser: from 127.0.0.1 only, on a random port,
+  - open_reel serves the summary once, to the Wrapped site in your browser: from 127.0.0.1 only, on a random port,
     under a random 128-bit token, for one request, for 60 seconds, to the site's own origins only.
   - reel_link puts the summary in the link itself. Anyone with that link can open it: it is for you, not to share.
 
@@ -777,7 +777,7 @@ class Session:
                 try:
                     S = json.loads(text)
                 except ValueError:
-                    raise Refused('That file is not a table of payments or a Slashed summary.')
+                    raise Refused('That file is not a table of payments or a Wrapped summary.')
                 check_summary(S)
                 self.kind, self.summary_in = 'summary', S
                 self.year = int(S['year'])
@@ -978,9 +978,9 @@ def iso_of_doy(year, i):
 
 def check_summary(S):
     if not isinstance(S, dict) or S.get('format') != FORMAT:
-        raise Refused('That file is not a Slashed summary.')
+        raise Refused('That file is not a Wrapped summary.')
     if S.get('version') != SUMMARY_VERSION:
-        raise Refused('That summary is from another version of Slashed.')
+        raise Refused('That summary is from another version of Wrapped.')
     y = S.get('year')
     if not isinstance(y, int) or not 1990 <= y <= 2100:
         raise Refused('That summary does not say which year it is.')
@@ -1027,7 +1027,7 @@ def makes(S):
         can.append('Cashback' if S.get('cashback') else 'Interest')
     else:
         drop.append({'chapter': 'Cashback', 'why': 'none in the file'})
-    drop.append({'chapter': 'Agents, Time on Slash, rank and twin', 'why': 'only Slash has those'})
+    drop.append({'chapter': 'Agents, Time signed in, rank and twin', 'why': 'only the app has those'})
     return {'can_make': can, 'drops_out': drop}
 
 
@@ -1052,7 +1052,7 @@ def origin_ok(origin):
 
 
 class Handoff:
-    """One summary, served once, to the Slashed site in this machine's browser: 127.0.0.1, a random port, a random
+    """One summary, served once, to the Wrapped site in this machine's browser: 127.0.0.1, a random port, a random
     128-bit token, one GET, 60 seconds, the site's own origins only (with Chrome's Private Network Access preflight)."""
 
     def __init__(self, S, ttl=60):
@@ -1412,9 +1412,9 @@ SITE_ARG = {'type': 'string', 'description': f'Where the reel opens. Defaults to
 CAT_ENUM = {'type': 'string', 'enum': CATS}
 TOOLS = [
     {'name': 'load_transactions', 'title': 'Load transactions',
-     'description': 'Read a CSV, TSV or .xlsx of payments (any bank or card export), or a Slashed summary (.json), from a path on this machine. '
+     'description': 'Read a CSV, TSV or .xlsx of payments (any bank or card export), or a Wrapped summary (.json), from a path on this machine. '
                     'The delimiter, header row, dates (ISO, US m/d/y, d/m/y), amounts (symbols, commas, parentheses, minus signs, CR/DR) '
-                    'and debit/credit columns are worked out the same way the Slashed site does it. Transfers and card payments are left '
+                    'and debit/credit columns are worked out the same way the Wrapped site does it. Transfers and card payments are left '
                     'out. Returns what was read and how each column was mapped. The file stays on this machine; this replaces anything loaded before.',
      'inputSchema': {'type': 'object', 'properties': {
          'path': {'type': 'string', 'description': 'Absolute path to the file.'},
@@ -1464,20 +1464,20 @@ TOOLS = [
          'reset': {'type': 'boolean'},
      }, 'additionalProperties': False},
      'annotations': {'readOnlyHint': False, 'destructiveHint': False, 'openWorldHint': False}},
-    {'name': 'summary', 'title': 'Slashed summary',
-     'description': 'The Slashed summary v1 (docs/own-data.md) for one year: daily totals, merchants with category and months, countries, '
+    {'name': 'summary', 'title': 'Wrapped summary',
+     'description': 'The Wrapped summary v1 (docs/own-data.md) for one year: daily totals, merchants with category and months, countries, '
                     'hours, cards, cashback. The small aggregate the reel needs, and nothing more. Returned here only.',
      'inputSchema': {'type': 'object', 'properties': {'year': YEAR}, 'additionalProperties': False},
      'annotations': {'readOnlyHint': True, 'openWorldHint': False}},
     {'name': 'save_summary', 'title': 'Save summary',
-     'description': 'Write the Slashed summary to a path you name, readable by you alone (0600). Open it on the site with "Use your own data": '
+     'description': 'Write the Wrapped summary to a path you name, readable by you alone (0600). Open it on the site with "Use your own data": '
                     'it is read in the browser and sent nowhere. The private way to get your reel.',
      'inputSchema': {'type': 'object', 'properties': {'path': {'type': 'string', 'description': 'Absolute path for the .json file.'}, 'year': YEAR},
                      'required': ['path'], 'additionalProperties': False},
      'annotations': {'readOnlyHint': False, 'destructiveHint': True, 'idempotentHint': True, 'openWorldHint': False}},
     {'name': 'open_reel', 'title': 'Open the reel',
      'description': 'A one-time link that opens the reel in a browser on this machine. The summary is served once from 127.0.0.1 (random port, '
-                    'random 128-bit token, 60 seconds, the Slashed site only) and the page drops the link from the address bar. Nothing goes to '
+                    'random 128-bit token, 60 seconds, the Wrapped site only) and the page drops the link from the address bar. Nothing goes to '
                     'any server. If the browser refuses (Safari can), use save_summary.',
      'inputSchema': {'type': 'object', 'properties': {'year': YEAR, 'site': SITE_ARG}, 'additionalProperties': False},
      'annotations': {'readOnlyHint': True, 'openWorldHint': False}},
@@ -1495,7 +1495,7 @@ CALLS = {'load_transactions': t_load, 'describe': t_describe, 'set_mapping': t_s
          'summary': t_summary, 'save_summary': t_save_summary, 'open_reel': t_open_reel, 'reel_link': t_reel_link, 'forget': t_forget}
 
 INSTRUCTIONS = (
-    'Slashed turns a year of payments into a Spotify-Wrapped-style reel. Load a CSV with load_transactions, check the mapping '
+    'Wrapped turns a year of payments into a Spotify-Wrapped-style reel. Load a CSV with load_transactions, check the mapping '
     'with describe (fix it with set_mapping), tidy merchants with edit, look around with query, then open_reel (one-time, local) '
     'or save_summary (a file to open on the site). Everything stays on this machine; there are no network calls. reel_link '
     'puts the data in the link itself: only use it if the user asks, and tell them not to share it.')
@@ -1521,7 +1521,7 @@ def handle(msg):
         return
     if method == 'initialize':
         return reply(id_, {'protocolVersion': PROTOCOL, 'capabilities': {'tools': {'listChanged': False}},
-                           'serverInfo': {'name': 'slashed', 'title': 'Slashed', 'version': VERSION}, 'instructions': INSTRUCTIONS})
+                           'serverInfo': {'name': 'slashed', 'title': 'Wrapped', 'version': VERSION}, 'instructions': INSTRUCTIONS})
     if method == 'ping':
         return reply(id_, {})
     if method == 'tools/list':

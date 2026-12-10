@@ -1,4 +1,4 @@
-// Slashed Party — what a live show lays over the table: bright slashes in the air when an answer lands, the
+// Wrapped Party — what a live show lays over the table: bright slashes in the air when an answer lands, the
 // reactions people send drifting up the side, a vote flying from a player to the card they picked, and the few
 // words the host says. All of it is light over the stage; nothing here knows the rules of the game (party.js).
 

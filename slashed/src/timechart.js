@@ -1,4 +1,4 @@
-// Slashed — the year's chart: one figure along the year, in bars, at any timescale.
+// Wrapped — the year's chart: one figure along the year, in bars, at any timescale.
 //
 // The overview's chart (yearchart.js) follows a figure by the day (365 bars), the week (52), the month or the quarter,
 // with the year before as a line over it, and the page's ask borrows it for its answers. It is drawn here, on a

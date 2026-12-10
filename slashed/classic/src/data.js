@@ -1,6 +1,6 @@
-// Demo data for Slashed.
+// Demo data for Wrapped.
 //
-// The shape follows the "Data to pull" list in the Slash Rewind spec: one
+// The shape follows the "Data to pull" list in the data spec: one
 // closed calendar year per business. Everything is generated from a seed so the
 // numbers are stable between reloads and add up (days → months → year,
 // merchants → spend). A value that does not exist is `null`, and the slide (or

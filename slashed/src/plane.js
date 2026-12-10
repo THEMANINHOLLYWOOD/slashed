@@ -1,4 +1,4 @@
-// Slashed — the biplane: cut from the train's own stock (charcoal and white card, silver foil, a crease along every
+// Wrapped — the biplane: cut from the train's own stock (charcoal and white card, silver foil, a crease along every
 // fold), with the year's figure in its open cockpit. Made here for both skies: the flight over the reel in Spatial
 // (aloft.js) and the mountain flight that Travel to Story jumps from (flight.js).
 

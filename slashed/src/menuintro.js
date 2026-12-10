@@ -1,4 +1,4 @@
-// Slashed — the first time the reel opens on this device, before it starts: the room dims to a soft spotlight on the
+// Wrapped — the first time the reel opens on this device, before it starts: the room dims to a soft spotlight on the
 // slash in the corner, a ghost fingertip glides over and taps it, the slash answers, and the light comes back up as
 // the reel begins. No words. Once per device; any touch ends it at once (a tap on the slash simply opens the menu).
 

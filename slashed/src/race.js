@@ -1,4 +1,4 @@
-// Slashed — the ring race in the sky: everyone in the sky against each other (a party's tour leg, or a game anyone in
+// Wrapped — the ring race in the sky: everyone in the sky against each other (a party's tour leg, or a game anyone in
 // the sky starts: together.js), or against bots on your own (?view=space&race=1).
 //
 // Eight rings stand through the open air in a line round the map, laid out from the game's seed so that every device

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The bench the sounds of Slashed are made on: read a recording, shape it, measure it, write it.
+"""The bench the sounds of Wrapped are made on: read a recording, shape it, measure it, write it.
 
     python3 tools/sfx_lab.py measure              # a table of every file the app ships (assets/sfx, assets/music)
     python3 tools/sfx_lab.py measure a.wav b.m4a  # the same table for any files

@@ -1,4 +1,4 @@
-// Slashed — marks: one small pictogram for each type and each chapter.
+// Wrapped — marks: one small pictogram for each type and each chapter.
 //
 // They are what makes one card not the next: the mint cuts a card's mark into its metal where a bank card
 // carries its contactless waves (mint.js, `spec.mark`), the party sets a player's type mark on a plate beside

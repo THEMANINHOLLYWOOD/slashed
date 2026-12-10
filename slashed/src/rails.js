@@ -1,4 +1,4 @@
-// Slashed — the paper line. One shot, `rails`: a pop-up book laid out along a
+// Wrapped — the paper line. One shot, `rails`: a pop-up book laid out along a
 // single track that climbs a mountain made of the cardholder's own cards, with
 // a paper train that carries the viewer through their year.
 //
@@ -84,7 +84,10 @@ import { spreads } from './spreads.js';
 import { makeWalker } from './walker.js';
 import { flats, trimTrain } from './railfuse.js';
 import { SKYLINE, skyRun } from './skyline.js';
+import { terrain } from './terrain.js';  // the whole mountain as ground, to roam and roll on (walker.js, marbles.js)
+import { marbles } from './marbles.js';  // steel balls loose about the set that feet and wheels knock about
 import { gondola } from './gondola.js';   // the ropeway over the mountain: remove this line and the `ropeway` lines below
+import { GOLD } from './gold.js';
 
 const GAP = 26;                 // track between two stops
 const LEVEL = 4.1;              // half of a stop's level: straight track, on a terrace of its own
@@ -319,7 +322,7 @@ const punch = (shape, holes) => { shape.holes.push(...holes); return shape; };
 function makeKit(reduced) {
   const root = new THREE.Group();
   const mats = new Map();
-  const std = (o) => new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.3, ...o });
+  const std = (o) => fogged(new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, envMapIntensity: 0.3, ...o }));   // (everything in this world stands in its fog: `fogged`)
   const edge = std({ color: C.bone });            // the white core every cut shows
   // (The same core for what is drawn as instances, the wheels and the loose paper: a material that plain meshes and
   // instanced ones share has its program worked out again each time the renderer goes from one kind to the other.)
@@ -669,7 +672,7 @@ function depart(K, X, s) {
   K.put(b, K.card(rect(0.07, 0.56, 1.08), 'coal'));
   K.put(b, K.sign(2.7, 0.58, 'cream', (g, W, H, px) => {
     g.strokeStyle = C.gold; g.lineWidth = px * 0.02; g.strokeRect(px * 0.05, px * 0.05, W - px * 0.1, H - px * 0.1);
-    g.fillStyle = C.coal; write(g, s.sign || 'Slash', W / 2, H * 0.43, W * 0.86, px * 0.28, 400, FONT.display);
+    g.fillStyle = C.coal; write(g, s.sign || 'Wrapped', W / 2, H * 0.43, W * 0.86, px * 0.28, 400, FONT.display);
     g.fillStyle = C.rust; write(g, (s.sub || '').toUpperCase(), W / 2, H * 0.8, W * 0.86, px * 0.092, 600, FONT.mono);
   }), 0, 0.5, 1);
   // The act: the hall's windows come on one at a time down its length, then the starting signal drops.
@@ -1596,6 +1599,7 @@ function mountain(K, S, path, sites) {
   face.envMapIntensity = METAL;
   face.onBeforeCompile = S.cardMats[0].onBeforeCompile;          // (a clone is not given these: the printing stays silver)
   face.customProgramCacheKey = S.cardMats[0].customProgramCacheKey;
+  fogged(face); fogged(edge);                                     // the foot of the mountain is lost in the fog on the ground
   // Drawn in a few pieces, each a sector of the mountain (and its core), so that a lens or the key light's shadow
   // that takes in only part of it draws only that part.
   const SECT = 6, CORE = 12, of = (k) => (Math.hypot(list[k * 3], list[k * 3 + 1]) < CORE ? SECT : Math.floor(((Math.atan2(list[k * 3 + 1], list[k * 3]) + Math.PI) / TAU) * SECT) % SECT);
@@ -1671,6 +1675,59 @@ function stackGeo(SEG = 3) {
   geo.addGroup(0, lid, 0);
   geo.addGroup(lid, I.length - lid, 1);
   return geo;
+}
+
+// ---------------------------------------------------------------- the fog on the ground
+
+/**
+ * The mountain stands in a sea of fog, the way a summit stands out of cloud: from any distance the ground is not
+ * seen at all, only a cold, even fog that the slope comes up out of, so there is nowhere the cards are seen to stop.
+ * It is not drawn: no sheets, no particles, nothing laid over the picture. Each thing in this world tints itself
+ * towards the fog by how low it lies (a few lines at the end of its own shader), and the ground under it all is at
+ * the bottom of it, so it is that tint and nothing else.
+ *   • `uFloorLie`: how high the fog reaches up the slope, the share of that under which nothing shows through, and
+ *     the depth of air it is seen through (none of it within the first distance of the lens, all of it from the
+ *     second): a stop's own shot, and a visitor on foot, see their surroundings as they are and the fog beyond.
+ *   • The last stop stands on the ground itself, so over its terrace the fog lies no deeper than the page
+ *     (`uFloorBay`, `uFloorBox`: the terrace's place and heading, and its middle and half-size in its own terms):
+ *     from far off its set stands clear, on a floor of fog.
+ * The uniforms are shared by every material, so the ride sets them once (`rails.setup`, `rails.update`).
+ */
+const FLOOR = {
+  uFloorTint: { value: new THREE.Color(0.075, 0.085, 0.11) },
+  uFloorLie: { value: new THREE.Vector4(DROP - 0.05, 0.45, 16, 64) },   // (it stops just under the terrace of the last stop but one)
+  uFloorBay: { value: new THREE.Vector4(0, 0, 1, 0) },
+  uFloorBox: { value: new THREE.Vector4(0, 0, 0, 0) },
+};
+const FLOOR_VERT = `#include <project_vertex>
+  {
+    vec4 floorW = vec4(transformed, 1.0);
+    #ifdef USE_INSTANCING
+      floorW = instanceMatrix * floorW;
+    #endif
+    vFloorW = (modelMatrix * floorW).xyz;
+  }`;
+const FLOOR_FRAG = `{
+    vec2 fq = vFloorW.xz - uFloorBay.xy;
+    fq = vec2(fq.x * uFloorBay.z - fq.y * uFloorBay.w, fq.x * uFloorBay.w + fq.y * uFloorBay.z) - uFloorBox.xy;
+    float fTop = max(uFloorLie.x * smoothstep(0.3, 3.3, length(max(abs(fq) - uFloorBox.zw, 0.0))), 0.004);
+    float fAir = smoothstep(uFloorLie.z, uFloorLie.w, distance(cameraPosition, vFloorW));
+    gl_FragColor.rgb = mix(gl_FragColor.rgb, uFloorTint, fAir * (1.0 - smoothstep(fTop * uFloorLie.y, fTop, vFloorW.y)));
+  }
+  #include <fog_fragment>`;
+/** Stand a material in the fog on the ground. (Whatever the material already does to its shader is kept.) */
+function fogged(m) {
+  const own = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = function (sh, renderer) {
+    own.call(this, sh, renderer);
+    Object.assign(sh.uniforms, FLOOR);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vFloorW;').replace('#include <project_vertex>', FLOOR_VERT);
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uFloorTint; uniform vec4 uFloorLie, uFloorBay, uFloorBox; varying vec3 vFloorW;')
+      .replace('#include <fog_fragment>', FLOOR_FRAG);
+  };
+  m.customProgramCacheKey = () => key + '|floor-1';
+  return m;
 }
 
 // ---------------------------------------------------------------- the air
@@ -1817,7 +1874,7 @@ function air(K, S, path, sites, hill) {
   lg.setAttribute('aS', new THREE.Float32BufferAttribute(ls, 1));
   const lm = new THREE.ShaderMaterial({
     vertexShader: LAMP_VERT, fragmentShader: LAMP_FRAG, transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY,
-    uniforms: { uAt: { value: 0 }, uTime: { value: 0 }, uPx: { value: 800 }, uSize: { value: 0.2 }, uMin: { value: 3 }, uNear: { value: 26 }, uFar: { value: 70 }, uPower: { value: 2.4 }, uColor: { value: new THREE.Color(1, 0.5, 0.12) } },   // gold lamps
+    uniforms: { uAt: { value: 0 }, uTime: { value: 0 }, uPx: { value: 800 }, uSize: { value: 0.2 }, uMin: { value: 3 }, uNear: { value: 26 }, uFar: { value: 70 }, uPower: { value: 2.4 }, uColor: { value: new THREE.Color(1, 0.56, 0.12) } },   // gold lamps
   });
   const lamps = new THREE.Points(lg, lm);
   lamps.frustumCulled = false; lamps.renderOrder = 3;
@@ -1931,7 +1988,9 @@ function land(K, path, sites) {
   fg.fillStyle = fade; fg.fillRect(0, 0, 256, 256);
   const ft = new THREE.CanvasTexture(fc);
   K.owned.push(ft);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2 * G, 2 * G), K.std({ map: gt, alphaMap: ft, transparent: true }));
+  // (It keeps out of the depth: where it has given out, its square's far edge was still in the depth the lens reads
+  // its focus from, and drew a straight line across the fog. It lies under everything, so nothing needs its depth.)
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(2 * G, 2 * G), K.std({ map: gt, alphaMap: ft, transparent: true, depthWrite: false }));
   ground.rotation.x = -HALF;
   ground.receiveShadow = true;
   ground.renderOrder = -1;
@@ -2018,7 +2077,7 @@ function land(K, path, sites) {
 
 const SKY_LAY = 0.4, SKY_FOLD = 0.46;      // (s) a sleeper turning down into place, and one folding away
 const SKY_FRONT = 1.62, SKY_REAR = -1.72;  // the train's two ends, from its middle
-const GLINT = '#E2AD55';                   // the page's gold (the wing's second sheet is the same: wing.js)
+const GLINT = GOLD;                   // the page's gold (the wing's second sheet is the same: wing.js)
 const M4 = new THREE.Matrix4(), M4Q = new THREE.Quaternion(), M4R = new THREE.Quaternion(), M4P = new THREE.Vector3(), M4S = new THREE.Vector3();
 const AXZ = new THREE.Vector3(0, 0, 1), M40 = new THREE.Matrix4().makeScale(0, 0, 0);
 
@@ -2685,7 +2744,56 @@ function follow(S, st, i, tall) {
   f.aim = rel(o, w.x, F.y, w.z);
   f.aim2 = rel(o, w.x, F.y + 0.38, w.z);
   f.light = lamp3(o, clamp(w.x, -LEVEL, LEVEL));
-  return f;
+  // Off the page, out on the mountain (walker.js `roam`): the lens goes over to following it from behind, eased.
+  const rk = (cam.roam = (cam.roam || 0) + ((F.roam && st.ground ? 1 : 0) - (cam.roam || 0)) * (dt > 0 ? damp(F.roam ? 1.4 : 2.2, dt) : 1));
+  if (rk < 0.002) { cam.rth = th; return f; }
+  const r = roamFrame(st, i, tall, th);
+  return rk > 0.998 ? r : blend(f, r, ease.inOut(rk));
+}
+/**
+ * Following the visitor about the mountain, off its stop's page: from behind it and a little above, turning round
+ * after it as it goes (and not while it stands), up over anything (a stack, the line's deck) that would come between
+ * them, and in closer where even that will not do. The lamp goes with it.
+ */
+function roamFrame(st, i, tall, th0) {
+  const o = st.site[i], F = st.fig, w = st.walk, cam = F.cam, dt = st.dt || 0, T = st.ground;
+  if (cam.rth == null) cam.rth = th0;
+  if (cam.ry == null) cam.ry = F.y;
+  // (Behind its heading, as it moves: the shorter way round from where the lens is.)
+  if (F.v > 0.15 || F.air) {
+    const want = Math.atan2(-Math.cos(F.yaw), Math.sin(F.yaw)) * DEG;
+    let e = want - cam.rth; e -= 360 * Math.round(e / 360);
+    cam.rth += e * (dt > 0 ? damp(F.air ? 0.6 : 1.3, dt) : 1);
+  }
+  cam.ry += (F.y - cam.ry) * (dt > 0 ? damp(F.air ? 3 : 6, dt) : 1);
+  const th = cam.rth, fy = cam.ry + 0.26, P = rel(o, w.x, fy, w.z);
+  // Up until nothing stands between it and the lens; closer in if that is not enough.
+  const sees = (D, e) => {
+    const c = Math.cos(e / DEG), dx = Math.sin(th / DEG) * c, dz = Math.cos(th / DEG) * c, dy = Math.sin(e / DEG);
+    for (let s = 0.25; s <= D + 0.3; s += 0.15) {
+      const q = rel(o, w.x + dx * s, fy + dy * s, w.z + dz * s);
+      if (T.top(q[0], q[2]) > q[1] - 0.12) return false;
+    }
+    return true;
+  };
+  let D = tall ? 2.7 : 2.3, E = 20;
+  while (E < 66 && !sees(D, E)) E += 4;
+  while (D > 0.9 && !sees(D, E)) D -= 0.2;
+  const k = dt > 0 ? damp(2.4, dt) : 1;
+  if (cam.rel == null) { cam.rel = E; cam.rD = D; }
+  cam.rel += (E - cam.rel) * (E > cam.rel ? damp(5, dt || 1) : k); cam.rD += (D - cam.rD) * (D < cam.rD ? damp(6, dt || 1) : k);
+  // (Never into the ground itself, eased or not: straight up over it.)
+  const low = (Dd, e) => {
+    const c = Math.cos(e / DEG), q = rel(o, w.x + Math.sin(th / DEG) * c * Dd, fy + Math.sin(e / DEG) * Dd, w.z + Math.cos(th / DEG) * c * Dd);
+    return T.top(q[0], q[2]) > q[1] - 0.2;
+  };
+  for (let n = 0; n < 30 && cam.rel < 80 && (low(cam.rD * 0.5, cam.rel) || low(cam.rD, cam.rel) || low(cam.rD * 1.25, cam.rel)); n++) cam.rel += 2;      // (the frame can be drawn closer in than asked, to fit the words)
+  const fov = tall ? 54 : 46;
+  return {
+    box: [0.01, 2 * cam.rD * Math.tan((fov * Math.PI) / 360)], shift: [0, tall ? -0.12 : -0.08],
+    at: P, az: o.deg + th, el: cam.rel, focus: 0, fov, tilt: 0.6, band: 0.1, stop: i,
+    aim: rel(o, w.x, F.y, w.z), aim2: rel(o, w.x, F.y + 0.38, w.z), light: lampAt(P),
+  };
 }
 // In from the sky (journey.js `from: 'sky'`): the figure flies down under a paper wing onto the train, which is out on
 // a track it lays itself in the air (walker.js `fromSky`, `skyTrack`), and the train brings it round and down onto
@@ -2961,7 +3069,7 @@ function direct(S, st, dt) {
     }
     if (st.in > 0) {
       let c = close(S, st, near, tall);
-      if (st.foot > 0 && st.walk) c = blend(c, st.fig ? follow(S, st, near, tall) : foot(S, st, near, tall), ease.inOut(st.foot));
+      if (st.foot > 0 && st.walk) c = blend(c, st.fig ? follow(S, st, st.fig.mode === 'out' && st.fig.i >= 0 ? st.fig.i : near, tall) : foot(S, st, near, tall), ease.inOut(st.foot));
       f = blend(f, c, ease.inOut(st.in));
     }
   }
@@ -3014,6 +3122,8 @@ const LOOKS = ['fog', 'range', 'near', 'tilt', 'tiltY', 'tiltBand', 'env'];
 // travelling shot gives only a little, because its lens stands low among the cards. Whatever the hand asks, the
 // lens stays as far above the cards as the shot itself stands (0.6 at most is asked): see `clear` in `update`.
 const NOLOOK = { az: 0, el: [0, 0], zoom: [0, 0] };
+// Inside the gondola the hand turns your head, as far round as it likes (gondola.js takes it from there).
+const FPLOOK = { az: 1e4, el: [-1e4, 1e4], zoom: [-0.6, 0.4] };
 const AROUND = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]];
 
 // The world made ahead by the loader, until Story first opens (`rails.setup`): { key, st }.
@@ -3024,6 +3134,7 @@ function dropKit(S, st) {
   // (Materials are dropped, not disposed, so that their programs are still there the next time: kit.js `disposeTree`.)
   if (st.extras) { for (const e of st.extras) if (e.drop) e.drop(); st.extras = null; st.front = 0; st.footPad = 0; }
   if (st.flats) st.flats.wake();
+  if (st.marbles) { st.marbles.dispose(); st.marbles = null; }
   if (st.hill) { for (const m of st.hill.meshes) { K.root.remove(m); m.dispose(); } st.hill.mesh.geometry.dispose(); st.hill.ghost.dispose(); }
   S.world.remove(K.root);
   disposeTree(K.root, true);
@@ -3109,6 +3220,7 @@ export const rails = {
     st.wheelSet = trimTrain(st, K);
     st.hill = mountain(K, S, path, st.site);
     st.piers = piers(K, path, st.n, st.hill);
+    st.ground = terrain(st, RAILKIT);
     st.air = air(K, S, path, st.site, st.hill);
     // The gondola's ropeway, folded away until it is asked for (gondola.js). (Never at the cost of the ride.)
     try { st.ropeway = typeof gondola === 'function' ? gondola(K, st, path, rel) : null; } catch (e) { st.ropeway = null; console.warn('gondola', e); }
@@ -3130,6 +3242,7 @@ export const rails = {
     // …who is a paper figure (walker.js): it drives the train, and gets out and walks about. What the Journey asks of
     // it: the keys held, a jump, the thing nearest it, back aboard (from a tap on the train), and Drive.
     st.fig = makeWalker(K, st, C, GAP, p.type);
+    st.marbles = marbles(K, st);              // steel balls lying about, for its feet and the train to knock about
     return this.ready(S, p, st);
   },
 
@@ -3175,6 +3288,8 @@ export const rails = {
     // (A card that waits for its stop's act starts down: the act has yet to play.)
     settle(st, K);
     S.floorAt(null);
+    // The fog on the ground lies no deeper than the page over the last stop's terrace, which is on the ground (`FLOOR`).
+    { const o = st.site[st.n - 1]; FLOOR.uFloorBay.value.set(o.x, o.z, Math.cos(o.psi), Math.sin(o.psi)); FLOOR.uFloorBox.value.set(-0.8, -3.7, 6.2, 5.6); }
     // The wide shot stands far back: the key light's shadow has to reach across the whole mountain.
     S.key.shadow.camera.far = 320;
     S.key.shadow.camera.updateProjectionMatrix();
@@ -3262,7 +3377,8 @@ export const rails = {
     const k = dt > 0 ? damp(14, dt) : 1;
     for (const q of K.pops) {
       const B = q.pg < 0 ? null : st.books[q.si];
-      const up = standing(q, x) && (!B || (B.page === q.pg && !B.turn)) && (q.after == null || K.reduced || A[q.si] >= q.after);
+      // (Up where the train is; and at a stop the visitor has walked to on their own, for them: walker.js `rehome`.)
+      const up = (standing(q, x) || (q.stop != null && (q.si === st.roamAt || (st.roamOthers && st.roamOthers.has(q.si))))) && (!B || (B.page === q.pg && !B.turn)) && (q.after == null || K.reduced || A[q.si] >= q.after);
       q.r = up ? Math.min(1, q.r + dt / UP) : Math.max(0, q.r - dt / DOWN);
       q.o += (openAt(q.r, K.reduced) - q.o) * k;
       const breathe = K.reduced ? 0 : Math.sin(t * 0.8 + q.ph) * 0.011 * clamp(q.o);
@@ -3367,7 +3483,8 @@ export const rails = {
     }
     st.dt = dt;
     if (st.fig) st.fig.update(S, st, dt, t);
-    if (st.ropeway) { st.ropeway.want(!!st.gondola && !st.share, st.pos); st.ropeway.update(S, st, dt); }
+    if (st.marbles) st.marbles.update(S, st, dt);
+    if (st.ropeway) { st.ropeway.want(!!st.gondola && !st.share, st.pos, !!st.share); st.ropeway.update(S, st, dt); }
     let f = direct(S, st, dt);
     const frame = (g) => {
       const z = TAN30 / Math.tan((g.fov * Math.PI) / 360);
@@ -3379,6 +3496,7 @@ export const rails = {
     // Looking round: how far this shot lets the lens be turned, and where the hand has it now.
     const gz = st.gaze, lk = st.look, live = !!(lk && lk.live);
     const lim = (st.lookMax = st.arrive != null ? NOLOOK
+      : f.fp ? FPLOOK
       : f.wide > 0.5 ? { az: 70, el: [Math.max(-8, Math.min(0, 4 - f.el)), 26], zoom: [-0.5, 0.12] }
       : f.stop != null ? (st.in > 0.5 && st.foot > 0.5 ? { az: 112, el: [Math.min(0, 2 - f.el), Math.max(0, 62 - f.el)], zoom: [-0.8, 0.4] }
         : st.in > 0.5 ? { az: 84, el: [Math.min(0, 3 - f.el), Math.max(0, 60 - f.el)], zoom: [-0.95, 0.3] } : { az: 58, el: [Math.min(0, 9 - f.el), Math.max(0, 62 - f.el)], zoom: [-0.6, 0.18] })
@@ -3389,9 +3507,10 @@ export const rails = {
       gz.az += (clamp(lk ? lk.az : 0, -lim.az, lim.az) - gz.az) * k;
       gz.el += (clamp(lk ? lk.el : 0, lim.el[0], lim.el[1]) - gz.el) * k;
       gz.zoom += (clamp(lk ? lk.zoom : 0, lim.zoom[0], lim.zoom[1]) - gz.zoom) * k;
+      if (f.fp) gz.az = gz.el = gz.zoom = 0;                            // (inside the gondola the head turns, not the lens)
     }
-    const turned = () => Math.abs(gz.az) + Math.abs(gz.el) + Math.abs(gz.zoom) * 40 > 0.02;
-    const gazed = (h) => { if (!turned()) return h; const z = Math.exp(gz.zoom); return { ...h, az: h.az + gz.az, el: h.el + gz.el, box: [h.box[0] * z, h.box[1] * z] }; };
+    const turned = () => !f.fp && Math.abs(gz.az) + Math.abs(gz.el) + Math.abs(gz.zoom) * 40 > 0.02;
+    const gazed = (h) => { if (h.fp || !turned()) return h; const z = Math.exp(gz.zoom); return { ...h, az: h.az + gz.az, el: h.el + gz.el, box: [h.box[0] * z, h.box[1] * z] }; };
     // How far the lens stands above the cards under and beside it.
     const clear = () => { const c = S.camPos; let top = 0; for (const [dx, dz] of AROUND) top = Math.max(top, st.hill.topAt(c.x + dx, c.z + dz)); return c.y - top; };
     // …and how far it stands from this stop's paper as it stands, and from the train (close in, a hand can bring
@@ -3517,6 +3636,8 @@ export const rails = {
   },
   /** Debug: the close shots, to be tuned by hand while looking at them. */
   close: CLOSE,
+  /** Debug: the fog on the ground, the same. */
+  floor: FLOOR,
   /** Debug: each stop's book (its open page, the turn in progress, its leaves). */
   books(S) { return S.state.books; },
   /** Debug: every way two pieces could meet, paper or metal (empty when the set is clean). */

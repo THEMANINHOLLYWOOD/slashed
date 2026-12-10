@@ -1,4 +1,4 @@
-// Slashed — fire, for the flight: one pool of light for every spark, flame, ember, splash and puff in the air, drawn in
+// Wrapped — fire, for the flight: one pool of light for every spark, flame, ember, splash and puff in the air, drawn in
 // one go, plus the rings of light that race out from anything sudden and the scorch a shot leaves on the ground.
 //
 // The way it is drawn comes from Icarus (the same author's game, MIT licence; the technique and code only, none of

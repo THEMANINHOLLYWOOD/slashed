@@ -1,4 +1,4 @@
-// Slashed — "Use your own data": the sheet where someone brings their own year.
+// Wrapped — "Use your own data": the sheet where someone brings their own year.
 //
 // Two steps in one sheet, the share sheet's (share.js): pick a file (or drop one on the sheet, or try the sample),
 // then see what was read and set it right. Which column is the date, the amount, the merchant; which way round its
@@ -17,6 +17,7 @@ import {
 import { chapters } from './chapters.js';
 import { MONTHS } from './data.js';
 import { esc, num } from './util.js';
+import { dock } from './dock.js';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -37,9 +38,9 @@ const MORE = [['debit', 'Money out'], ['credit', 'Money in'], ['mcc', 'MCC'], ['
 const WHY = {
   'save-as-csv': 'That kind of file can’t be read here. Save it as CSV and try again.',
   'not-xlsx': 'That spreadsheet couldn’t be opened. Save it as CSV and try again.',
-  'not-json': 'That file isn’t a table of payments or a Slashed summary.',
-  'not-summary': 'That file isn’t a table of payments or a Slashed summary.',
-  'summary-version': 'That summary is from a newer Slashed. Make it again with this one.',
+  'not-json': 'That file isn’t a table of payments or a Wrapped summary.',
+  'not-summary': 'That file isn’t a table of payments or a Wrapped summary.',
+  'summary-version': 'That summary is from a newer Wrapped. Make it again with this one.',
   'summary-year': 'That summary doesn’t say which year it is.',
   'summary-daily': 'That summary is missing its days.',
   'summary-empty': 'Nothing was spent in that summary.',
@@ -53,7 +54,7 @@ const range = (S) => {
 };
 const list = (a) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 
-export function openOwnSheet({ onMake, keepOn = false, note = '', root = document.getElementById('sheet-root') }) {
+export function openOwnSheet({ onMake, keepOn = false, note = '', root = null }) {
   const st = {
     step: 'pick', busy: false, file: null, table: null, map: null, order: 'mdy', ambiguous: false, sign: 'auto',
     read: null, years: [], year: null, name: '', first: '', summary: null, from: null, keep: !!keepOn, made: null,
@@ -70,6 +71,13 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
       <input class="own-file" type="file" accept="${ACCEPT}" hidden>
     </div>`;
   wrap.style.visibility = 'hidden';
+  // In the slash menu's panel, as one of its pages (the menu's Back is its Close); without a menu, over the screen.
+  let D = null;
+  if (!root) {
+    D = dock({ kicker: 'Your own data', label: 'Use your own data', onBack: () => close() });
+    root = D ? D.root : document.getElementById('sheet-root');
+  }
+  if (D) wrap.classList.add('docked');
   root.appendChild(wrap);
   const body = wrap.querySelector('.own-body');
   const input = wrap.querySelector('.own-file');
@@ -80,13 +88,13 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
 
   function pickHtml(err = '') {
     return `
-      <p class="own-lede">Bring a CSV of payments from your bank or card, or a Slashed summary, and play your year as a reel.</p>
+      <p class="own-lede">Bring a CSV of payments from your bank or card, or a Wrapped summary, and play your year as a reel.</p>
       <p class="own-drop">It is read here, in this browser. Nothing in it is sent anywhere.</p>
       <div class="sheet-actions">
         <button class="cta gold" data-act="pick"><span>Pick a file</span></button>
         <button class="cta" data-act="sample"><span>Try the sample</span></button>
       </div>
-      <p class="sheet-note${err ? ' own-err' : ''}">${err ? esc(err) : 'CSV, Excel (.xlsx) or a Slashed summary (.json). Or drop it here.'}</p>`;
+      <p class="sheet-note${err ? ' own-err' : ''}">${err ? esc(err) : 'CSV, Excel (.xlsx) or a Wrapped summary (.json). Or drop it here.'}</p>`;
   }
 
   function opts(sel) {
@@ -134,7 +142,7 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
     const S = st.summary;
     return `
       <p class="own-lede">${esc(st.file)}</p>
-      <p class="own-drop">A Slashed summary of ${esc(range(S))}${S.payments ? `, ${num(S.payments)} payments` : ''}.</p>
+      <p class="own-drop">A Wrapped summary of ${esc(range(S))}${S.payments ? `, ${num(S.payments)} payments` : ''}.</p>
       ${restHtml()}`;
   }
 
@@ -253,7 +261,7 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
   // ---------------------------------------------------------------- hands
 
   wrap.addEventListener('click', (e) => {
-    if (e.target === wrap) return close();
+    if (e.target === wrap && !D) return close();
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const a = b.dataset.act;
@@ -268,7 +276,7 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
       clearTimeout(typing); rebuild();            // a name typed a moment ago is in it
       if (!st.made) return;
       const S = st.made.S;
-      close();
+      close(true);                                // (the menu goes with it: the reel plays the file)
       onMake(S, { keep: st.keep });
     } else if (b.dataset.order) {
       st.order = b.dataset.order; reread(); segOn(b); redrawMakes();
@@ -318,14 +326,15 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
     if (f) take(f, f.name);
   });
 
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const onKey = (e) => { if (e.key === 'Escape' && !D) close(); };   // (docked, the menu's own Escape is its Back)
   window.addEventListener('keydown', onKey);
 
   let closed = false;
-  function close() {
+  function close(hide = false) {
     if (closed) return;
     closed = true;
     window.removeEventListener('keydown', onKey);
+    if (D) D.leave(hide);
     wrap.classList.remove('on');
     // What was read goes with the sheet: nothing of the file is kept but the summary handed on.
     st.table = st.read = st.summary = null;

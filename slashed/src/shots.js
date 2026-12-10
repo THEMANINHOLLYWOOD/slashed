@@ -22,6 +22,8 @@ import { wear, unwear } from './monthwear.js';   // each month's card in its own
 import { marks, showMarks } from './calmarks.js';   // the months beside the charts along the year: remove this line and the lines marked "calmarks"
 import { mixWords, dropWords } from './words3d.js';   // the labels as solids in Spatial: remove this line and the lines marked "words3d"
 import { agentFrame, agentOff } from './agent3d.js';   // the agents chapter's figure in Spatial: remove this line and the lines marked "agent3d"
+import { GOLD, GOLD_LIGHT, hex } from './gold.js';
+import { wearSetup, wearOff, wearFrom, wearSeat, wearDress, wearFrame, wearHead } from './wear.js';   // what a party's cards wear, and how a newcomer arrives: the lines marked "wear"
 
 const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
@@ -48,7 +50,7 @@ function bars(S) {
   mesh.frustumCulled = false;
   mesh.castShadow = true; mesh.receiveShadow = true;
   for (let i = 0; i < 400; i++) mesh.setColorAt(i, ca.setRGB(1, 1, 1));
-  const lit = new THREE.Mesh(box, glowMat(0xe2ad55, 3.2));    // the one bar that matters, in gold
+  const lit = new THREE.Mesh(box, glowMat(hex(GOLD), 3.2));    // the one bar that matters, in gold
   lit.visible = false;
   S.world.add(mesh, lit);
   S.bars = { mesh, lit, p: new THREE.Vector3(), s: new THREE.Vector3(), q: new THREE.Quaternion() };
@@ -66,7 +68,7 @@ function setBar(B, i, x, y, z, w, h, d, q = null, glow = 0) {
   B.mesh.setMatrixAt(i, ma);
   // A bar a little lit stays silver (a breath cool); the one that matters, lit high, is gold.
   const g = 1 + glow * 5, k = clamp((glow - 0.45) / 0.4), c = Math.min(1, glow) * (1 - k);
-  B.mesh.setColorAt(i, ca.setRGB(g * (1 - 0.18 * c), g * (1 - 0.09 * c - 0.42 * k), g * (1 - 0.78 * k)));
+  B.mesh.setColorAt(i, ca.setRGB(g * (1 - 0.18 * c), g * (1 - 0.09 * c - 0.34 * k), g * (1 - 0.84 * k)));
 }
 
 // ---------------------------------------------------------------- a steady hand
@@ -376,7 +378,7 @@ const calendar = {
         B.lit.visible = rise > 0.02;
         B.lit.position.set(st.x[i], 0, st.z[i]);
         B.lit.scale.set(CAL.w * 1.04, h * 1.001, CAL.d * 1.04);
-        B.lit.material.color.setRGB(1, 0.4, 0.085).multiplyScalar((0.3 + 1.5 * rise) * 0.62);   // gold, kept under white
+        B.lit.material.color.setRGB(...GOLD_LIGHT).multiplyScalar((0.3 + 1.5 * rise) * 0.62);   // gold, kept under white
       }
     }
     B.mesh.instanceMatrix.needsUpdate = true;
@@ -1036,12 +1038,15 @@ const LOW = 0.12;                                                   // …and in
  * along the top); `room.rise` is how high the tallest card will climb above the line (0…1, as in `show`), so a
  * ranked row is measured to its highest card. Leaves in `st.band` where the row then is on screen, its top and
  * bottom in CSS pixels, so the list can stop under it.
+ * A row that wears hats is taller by its tallest hat (wear): that is part of its head, and where the hats would
+ * otherwise stand in the bar the row comes down by as much, as far as the round's own height.
  */
 function parkFor(S) {
   const st = S.state, r = st.room, H = S.h_ || 1, s = st.s, w = st.n * st.pitch;
   // Pixels to a unit of the set, where the lens starts its move (closest: the cards are largest) and where it ends.
   const near = H / Math.max(7.2, (w + 0.5) / S.aspect), far = H / Math.max(7.8, (w + 0.9) / S.aspect);
-  const head = 0.55 + 0.5 * s + 0.12 + (r ? (r.rise || 0) * 1.6 : 0), foot = 0.55 - 0.5 * s - 0.03;
+  const hat = wearHead(S) * s;                                      // wear
+  const head = 0.55 + 0.5 * s + 0.12 + hat + (r ? (r.rise || 0) * 1.6 : 0), foot = 0.55 - 0.5 * s - 0.03;
   // The lens aims at height 1.5, so a point at height y is (1.5 − y) units under the middle of the frame, and the
   // frame is slid up by LOW + up half-frames. Each edge is taken at whichever end of the move puts it furthest out.
   const headAt = (1.5 - head) * (head > 1.5 ? near : far), footAt = (1.5 - foot) * near;
@@ -1050,6 +1055,7 @@ function parkFor(S) {
     const need = (H / 2 + footAt - r.above) / (H / 2) - LOW;        // the feet on the list's first line
     const most = (H / 2 + headAt - (r.top || 0)) / (H / 2) - LOW;   // the head on the bar
     up = clamp(need, PARK, Math.max(PARK, most));
+    if (hat > 0) up = Math.min(up, Math.max(0, most));             // wear
   }
   const mid = H / 2 - (LOW + up) * (H / 2);
   st.band = { top: mid + headAt, bottom: mid + footAt };
@@ -1064,6 +1070,7 @@ const podium = {
     st.s = n > 4 ? 0.72 : n > 3 ? 0.86 : 1;
     st.pitch = 1.8 * st.s;
     st.room = p.room || null;
+    wearSetup(S, st, p.seats);                                      // wear (before the row is parked: its hats are part of its head)
     st.pFrom = st.pTo = st.pv = p.parked ? parkFor(S) : 0; st.pT = -9;   // parked: the row stands higher, with a list under it
     st.h = new Float32Array(n); st.to = new Float32Array(n);
     st.m = new Float32Array(n);                                     // how far into the round's own move each card is
@@ -1081,7 +1088,7 @@ const podium = {
     S.shoot({ at: [0, 1.5, 0], az: 9, el: 2, box: [w + 0.5, 7.2], shift: [0, LOW + st.pv] }, { at: [0, 1.5, 0], az: -5, el: 3, box: [w + 0.9, 7.8], shift: [0, LOW + st.pv] }, 8, ease.out);
     skySetup(S, st);                                                // partysky
   },
-  exit(S) { skyOff(S); },                                           // partysky
+  exit(S) { skyOff(S); wearOff(S); },                               // partysky, wear
   /**
    * Stand the row higher in the frame (a list goes under it), or bring it back down for a round. `room` says
    * where that list begins, so the row can clear it (see parkFor); left out, the last one said still holds.
@@ -1096,32 +1103,54 @@ const podium = {
   /**
    * Someone came or went while the row stands (the lobby): the row changes in place instead of being set up again.
    * The cards already there slide to their new places; a newcomer's card drops in from above, spinning, and lands
-   * with a bounce and a flash, the way a player drops into a lobby.
+   * with a bounce and a flash, the way a player drops into a lobby. `seats` (wear): who is in the new row, left to
+   * right; with them the cards that stay keep their players, so when someone in the middle leaves it is their card
+   * that goes and the ones beyond it that close up. Without them the row changes at its end, as it always did.
    */
-  seat(S, count) {
+  seat(S, count, seats) {
     const st = S.state, was = st.n, n = clamp(count || 1, 1, 6);
-    if (n === was || !st.h) return false;
-    const pitch0 = st.pitch, xs = Array.from({ length: was }, (_, i) => (i - (was - 1) / 2) * pitch0);
-    const grow = (a, fill = 0) => { const b = new Float32Array(n).fill(fill); b.set(a.subarray(0, Math.min(was, n))); return b; };
+    if (!st.h) return false;
+    if (n === was) { if (seats) this.dress(S, seats); return false; }   // (the same number of cards: at most their looks have changed)
+    // Where each card stands now (part-way, if the row was still closing up from the last change).
+    const pitch0 = st.pitch, k0 = st.slide ? ease.inOut(span(S.el, st.slide.t, 0.9)) : 1;
+    const xs = Array.from({ length: was }, (_, i) => { const x = (i - (was - 1) / 2) * pitch0; return st.slide ? lerp(st.slide.from[i], x, k0) : x; });
+    const ph = Array.from({ length: was }, (_, i) => (st.slide ? lerp(st.slide.ph[i], i, k0) : i));
+    const from = wearFrom(S, seats, was, n);                        // wear: the place each card of the new row had (-1: a newcomer)
+    const carry = (a, fill = 0) => { const b = new a.constructor(n).fill(fill); for (let i = 0; i < n; i++) if (from[i] >= 0) b[i] = a[from[i]]; return b; };
     S.use(n * (1 + PILE) + FAN);
     st.n = n;
     st.s = n > 4 ? 0.72 : n > 3 ? 0.86 : 1;
     st.pitch = 1.8 * st.s;
-    for (const k of ['h', 'to', 'm', 'hop', 'hopV', 'fwd', 'fwdV', 'flash']) st[k] = grow(st[k]);
-    st.knockT = grow(st.knockT, -9); st.knockD = grow(st.knockD, 1);
-    st.under = Array.from({ length: n }, (_, i) => st.under[i] || [0, 0, 0]);
-    const came = new Float32Array(n).fill(-99), land = new Uint8Array(n);
-    for (let i = was; i < n; i++) { came[i] = S.el + (i - was) * 0.22; land[i] = 0; }
-    for (let i = 0; i < Math.min(was, n); i++) { came[i] = st.came ? st.came[i] : -99; land[i] = 1; }
+    for (const k of ['h', 'to', 'm', 'hop', 'hopV', 'fwd', 'fwdV', 'flash']) st[k] = carry(st[k]);
+    st.knockT = carry(st.knockT, -9); st.knockD = carry(st.knockD, 1);
+    st.under = Array.from({ length: n }, (_, i) => (from[i] >= 0 && st.under[from[i]]) || [0, 0, 0]);
+    const came = new Float32Array(n).fill(-99), land = new Uint8Array(n).fill(1);
+    for (let i = 0, late = 0; i < n; i++) {
+      if (from[i] < 0) { came[i] = S.el + late++ * 0.22; land[i] = 0; }
+      else if (st.came) { came[i] = st.came[from[i]]; land[i] = st.land[from[i]]; }   // (one still on its way down lands as it would have)
+    }
     st.came = came; st.land = land;
-    st.slide = { t: S.el, from: Array.from({ length: n }, (_, i) => (i < was ? xs[i] : (i - (n - 1) / 2) * st.pitch)) };
-    if (st.win >= n) st.win = -1;
-    if (st.pick >= n) st.pick = -1;
-    if (st.sky) { const g = (a, f) => { const b = new Float32Array(n).fill(f); b.set(a.subarray(0, Math.min(was, n))); return b; }; st.sky.prev = g(st.sky.prev, -9); st.sky.hc = g(st.sky.hc, 0); st.sky.fan0 = n * 11; }
+    // `from`: where each card slides from; `ph`: the place its sway was keeping time with, so that does not jump either.
+    st.slide = { t: S.el, from: Array.from({ length: n }, (_, i) => (from[i] >= 0 ? xs[from[i]] : (i - (n - 1) / 2) * st.pitch)), ph: Array.from({ length: n }, (_, i) => (from[i] >= 0 ? ph[from[i]] : i)) };
+    st.win = st.win >= 0 ? from.indexOf(st.win) : -1;
+    st.pick = st.pick >= 0 ? from.indexOf(st.pick) : -1;
+    if (st.sky) { st.sky.prev = carry(st.sky.prev, -9); st.sky.hc = carry(st.sky.hc, 0); st.sky.fan0 = n * 11; }
+    wearSeat(S, st, seats, from);                                   // wear: looks go with their cards; a newcomer gets an arrival
     // The lens opens out (or closes in) to keep the whole row in the picture.
     const c = S.cam;
     if (c) { const now = S.framing(c.dur > 0 ? c.t / c.dur : 1), w = n * st.pitch; S.shoot(now, { at: [0, 1.5, 0], az: now.az, el: now.el, box: [w + 0.9, 7.8], shift: [0, LOW + st.pv] }, 1.6, ease.inOut); }
     return true;
+  },
+  /**
+   * Someone changed their look or their ink while the row stands, or the same players are back in line (wear): the
+   * cards stay as they are and what they wear changes on them. A hat on or off changes how tall the row is, so a
+   * parked row is stood clear of the bar again.
+   */
+  dress(S, seats) {
+    const st = S.state;
+    if (!st.h) return;
+    wearDress(S, st, seats);
+    if (st.pTo > 1e-4) this.park(S, true);
   },
   /** Player `i` has locked in: their card gives a jump (straight up and down in its own column, like every move here). */
   lock(S, i) {
@@ -1216,10 +1245,10 @@ const podium = {
       st.m[i] += ((on ? 1 : 0) - st.m[i]) * damp(on ? 2.3 : 4.2, dt);
       stackLift(S, st, i, dt, el);                                  // partysky: minted, the card rides up as its cards come in
       const e = ease.inOut(clamp(st.m[i]));
-      let x = (i - (n - 1) / 2) * st.pitch;
-      if (st.slide) x = lerp(st.slide.from[i], x, ease.inOut(span(el, st.slide.t, 0.9)));
+      let x = (i - (n - 1) / 2) * st.pitch, ph = i;
+      if (st.slide) { const k = ease.inOut(span(el, st.slide.t, 0.9)); x = lerp(st.slide.from[i], x, k); ph = lerp(st.slide.ph[i], i, k); }
       const lift = st.h[i] * 1.6;
-      let yaw = Math.sin(t * 0.5 + i * 2.1) * 0.22 + (i === st.win ? Math.sin(t * 2) * 0.08 : 0);
+      let yaw = Math.sin(t * 0.5 + ph * 2.1) * 0.22 + (i === st.win ? Math.sin(t * 2) * 0.08 : 0);
       if (drop > 0) yaw += (drop / 5.5) * TAU * 1.5;
       // On edge: a quick shiver about its own axis (a few hundredths of a turn, well inside the column).
       yaw += Math.sin(t * 27 + i * 1.9) * 0.035 * st.tense;
@@ -1242,7 +1271,12 @@ const podium = {
       if (st.mode === 'glide') { tip = lerp(-0.06, -1.05, e); yaw = yaw * (1 - 0.75 * e) + Math.sin(Math.PI * e) * SWING; bank = Math.sin(t * 0.8 + i * 1.7) * 0.1 * e; }
       else if (st.mode === 'wind') yaw += e * TAU * (1 + Math.round(st.to[i] * 2));
       else if (st.mode === 'flip') yaw += e * Math.PI;
-      const y = 0.55 + lift + (1 - a) * 6 + drop + Math.sin(t * 0.9 + i * 1.3) * 0.03 + (i === hot ? 0.07 : 0) + st.hop[i];
+      // Head over heels, forward: a whole turn for each card, more for the bigger figures, ending as it began.
+      else if (st.mode === 'tumble') tip += e * TAU * (1 + Math.round(st.to[i] * 2));
+      // Bounding up: the card hops on its way, the bigger figures more times, and lands still.
+      let bob = 0;
+      if (st.mode === 'hop' && e > 0 && e < 1) bob = Math.abs(Math.sin(e * Math.PI * (2 + Math.round(st.to[i] * 3)))) * 0.38 * (1 - e);
+      const y = 0.55 + lift + bob + (1 - a) * 6 + drop + Math.sin(t * 0.9 + ph * 1.3) * 0.03 + (i === hot ? 0.07 : 0) + st.hop[i];
       qa.setFromAxisAngle(AY, yaw);
       qa.multiply(qb.setFromAxisAngle(AX, tip));
       if (bank) qa.multiply(qb.setFromAxisAngle(AZ, bank));
@@ -1264,6 +1298,7 @@ const podium = {
       st.under[i][2] = 0;
     }
     skyFrame(S, st, dt, el);                                        // partysky
+    wearFrame(S, st, dt, el);                                       // wear
   },
   tap(S) {
     const st = S.state;

@@ -1,5 +1,5 @@
-// The year, as something to post: the Slash card in its wreath of the year's cards (wreath.js, drawn by the live
-// 3D stage, borrowed while the share sheet is open), the type over silver dunes, and "Slashed" signed above it.
+// The year, as something to post: the card in its wreath of the year's cards (wreath.js, drawn by the live
+// 3D stage, borrowed while the share sheet is open), the type over silver dunes, and "Wrapped" signed above it.
 //
 // One class draws all of it, so the picture and the video are the same thing:
 //   · `still(fmt)`  the picture, Story 1080×1920 or Square 1080×1080: the first frame of the round
@@ -22,6 +22,7 @@ import { WREATH } from './wreath.js';
 import { OUT, OPEN } from './finale.js';
 const REACHES = 2 * (OUT + OPEN);                   // fully open
 import { wordmark, typeBlock, footer, font, SERIF } from './share.js';
+import { GLOW_HI } from './gold.js';
 
 const SLASH = 60 * Math.PI / 180;
 const STEP = 1 / 30;
@@ -129,7 +130,7 @@ export class RingLoop {
     hg.scale(s, s);
     hg.textAlign = 'left'; hg.textBaseline = 'top';
     font(hg, 400, name.size, SERIF, 'italic');
-    hg.fillStyle = '#f8e6c4';                                    // pale gold, over the gold name
+    hg.fillStyle = '#fff3cc';                                    // pale gold, over the gold name
     name.lines.forEach((l, i) => hg.fillText(l, pad, pad + i * name.lh));
     this.sheen = layer(hi.width, hi.height);
 
@@ -285,9 +286,9 @@ export class RingLoop {
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
     const stroke = (w, col) => { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
-    stroke(110, `rgba(214,156,64,${0.045 * a})`);                 // gold, as the blade's own cut is
+    stroke(110, `rgba(232,168,40,${0.045 * a})`);                 // gold, as the blade's own cut is
     stroke(34, `rgba(226,173,85,${0.11 * a})`);
-    stroke(8, `rgba(243,210,154,${0.42 * a})`);
+    stroke(8, `rgba(${GLOW_HI},${0.42 * a})`);
     stroke(2.4, `rgba(255,246,226,${0.95 * a})`);
     g.restore();
   }

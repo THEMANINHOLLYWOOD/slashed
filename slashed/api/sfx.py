@@ -1,4 +1,4 @@
-"""Slashed — the sounds, made to order.
+"""Wrapped — the sounds, made to order.
 
     GET /api/sfx            → JSON: every sound this can make, with its brief
     GET /api/sfx?id=blade   → audio/mpeg: that sound, made now by ElevenLabs from its brief below
@@ -94,7 +94,7 @@ SOUNDS = {
              "text": "A soft airy swish rising in pitch, a sheet of frosted glass sliding open, short and smooth"},
     "close": {"seconds": 0.6, "influence": 0.35, "for": "The menu closes",
               "text": "A soft airy swish falling in pitch, a sheet of frosted glass sliding shut, short and smooth"},
-    "invite": {"seconds": 1.0, "influence": 0.6, "for": "Someone on Slash asks you into a party",
+    "invite": {"seconds": 1.0, "influence": 0.6, "for": "Someone asks you into a party",
                "text": "A gentle notification chime, two soft bright glass taps close together, friendly"},
 
     # The party.

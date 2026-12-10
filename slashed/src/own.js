@@ -1,15 +1,15 @@
-// Slashed — your own data.
+// Wrapped — your own data.
 //
 // Anyone with a card or bank export can play the reel with their own year. The file is read here, in this browser,
 // and nothing in it is ever sent anywhere: no request, no beacon, nothing to Ask or a party (main.js switches those
 // off while it is open). It goes one way, in three steps:
 //
-//   a file (CSV, a Slashed summary, or an .xlsx)  →  rows of transactions  →  a Slashed summary v1  →  a year (Y)
+//   a file (CSV, a Wrapped summary, or an .xlsx)  →  rows of transactions  →  a Wrapped summary v1  →  a year (Y)
 //
 // The summary is the small aggregate the reel needs (docs/own-data.md); the MCP server (mcp/slashed_mcp.py) makes
 // the same summary on a machine, so an agent can work on the data and hand the result to this page. The year has the
-// shape data.js builds for the demo, with `own: true`, and `null` wherever only Slash could know (rank, the twin,
-// time on Slash, agents): those chapters drop out (chapters.js).
+// shape data.js builds for the demo, with `own: true`, and `null` wherever only the platform could know (rank, the twin,
+// time signed in, agents): those chapters drop out (chapters.js).
 //
 // Kept in memory only, unless someone asks for "Keep on this device" (then the summary, never the rows, goes to
 // localStorage until "Forget my data").
@@ -20,7 +20,7 @@
 //   guessMap(table)                    → { date, time, amount, debit, credit, desc, category, mcc, country, card, type, currency } (column index or -1)
 //   scanDates(table, col)              → { order, ambiguous, years }
 //   readRows(table, map, opts)         → { tx, inflow, skipped, bad, currency, spendSign }
-//   summarize(read, opts)              → a Slashed summary v1
+//   summarize(read, opts)              → a Wrapped summary v1
 //   yearOf(summary)                    → Y
 //   whatItMakes(Y)                     → { can: [names], drop: [{ name, why }] }
 //   keep / kept / forget               → the summary on this device (localStorage), only when asked
@@ -590,7 +590,7 @@ function catOfTx(t, vendor) {
 }
 
 /**
- * The Slashed summary v1 for one calendar year of a read file. `opts`: { year, name, first, home, currency, edits }.
+ * The Wrapped summary v1 for one calendar year of a read file. `opts`: { year, name, first, home, currency, edits }.
  * `edits` (the MCP's, or none): { rename: { from: to }, exclude: [names], category: { name: cat } }, by merchant name.
  */
 export function summarize(read, { year, name = '', first = '', home = null, currency = null, edits = null } = {}) {
@@ -710,7 +710,7 @@ export function checkSummary(S) {
 const label = (y, doy) => { const t = new Date(y, 0, 1 + doy); return `${MONTHS_LONG[t.getMonth()]} ${t.getDate()}`; };
 const shortDay = (s) => { const p = parseDate(s); return p && !p.bad ? `${MONTHS[p.m - 1]} ${p.d}` : null; };
 
-/** The year the reel plays, out of a summary: the shape data.js builds, `own: true`, null where only Slash knows. */
+/** The year the reel plays, out of a summary: the shape data.js builds, `own: true`, null where only the platform knows. */
 export function yearOf(S0) {
   const S = checkSummary(S0), Rl = rules();
   const year = Math.round(Number(S.year)), days = daysIn(year, 1) === 29 ? 366 : 365;
@@ -913,7 +913,7 @@ export function whatItMakes(Y, list) {
   if (!ids.has('map')) drop.push({ name: 'Countries', why: Y.hq ? 'payments in fewer than three other countries' : 'no country column' });
   if (!ids.has('returned')) drop.push({ name: 'Cashback', why: 'none in the file' });
   if (!ids.has('standing')) drop.push({ name: 'Your type', why: 'nothing in the file leans one way' });
-  drop.push({ name: 'Agents, Time on Slash, your rank and your twin', why: 'only Slash has those' });
+  drop.push({ name: 'Agents, Time signed in, your rank and your twin', why: 'only the app has those' });
   return { can, drop };
 }
 

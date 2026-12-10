@@ -1,4 +1,4 @@
-// Slashed — Ask about your year.
+// Wrapped — Ask about your year.
 //
 // "Ask about your year" in the slash menu (menu.js) opens a small glass panel: a question in, and the answer
 // written in as it comes. It knows only what the page knows: the year on screen, written out as plain text (every
@@ -10,7 +10,7 @@
 // changes it in place. Under every answer are three ways on (further into it, somewhere else in the year, something
 // to play or do), so the whole conversation can be had without typing: tap, look, tap. "Quiz me" hides the figures
 // until one is picked. And it can do things, not only say them: open a chapter, start a party, Story or Spatial,
-// change the camera, send a line to someone on Slash.
+// change the camera, send a line to someone here.
 //
 // Where there is no model to reach (no key set, offline, a local preview) the same questions are answered on the
 // device from the year itself (asklocal.js), pictures, ways on and all. With the model, what it wants drawn or done
@@ -82,7 +82,7 @@ export function contextOf(Y) {
   const L = [];
   const hq = Y.hq || account.hq;
   L.push(`Business: ${plain(account.business)}, ${plain(Y.vertical || account.vertical)}${hq ? `, headquartered in ${plain(hq.city)}, ${plain(hq.country)}` : ''}.`);
-  L.push(`Year: ${Y.year}.${Y.since ? ` On Slash since ${Y.since}.` : ''}`);
+  L.push(`Year: ${Y.year}.${Y.since ? ` Here since ${Y.since}.` : ''}`);
   for (const c of chapters(Y)) {
     if (c.id === 'thanks') continue;
     L.push('', `## ${plain(c.kicker)}: ${plain(c.big)}${c.unit ? ` ${c.unit}` : ''}`, plain(c.line));
@@ -124,7 +124,7 @@ function starters() {
 }
 
 /** What is kept as the answer when something was done and nothing said. */
-const ACTED = { online: 'Here is who is on Slashed right now.', message: 'Said.', invite: 'Bringing them into a party.' };
+const ACTED = { online: 'Here is who is hereed right now.', message: 'Said.', invite: 'Bringing them into a party.' };
 
 /** What a note from the server may ask for, checked before anything is drawn or done with it. */
 function vet(f) {
@@ -369,7 +369,7 @@ export class Ask {
     this.log.innerHTML = `
       <div class="ask-hello">
         <h2>What do you want to know about <em>${this.Y.year}</em>?</h2>
-        <p>Ask, or just tap. Every answer comes from your year on Slash.</p>
+        <p>Ask, or just tap. Every answer comes from your year in review.</p>
         <div class="ask-ways">${ways(this.Y).map((w, i) => `<button type="button" class="ask-way" style="--i:${i}" data-q="${esc(w.ask)}"><small>${esc(w.kind)}</small><span>${esc(w.label)}</span></button>`).join('')}</div>
         <ul class="ask-sugs">${starters(this.Y).map((q, i) => `<li style="--i:${i + 3}"><button type="button" data-q="${esc(q)}">${esc(q)}</button></li>`).join('')}</ul>
       </div>`;
@@ -398,7 +398,7 @@ export class Ask {
   /**
    * A small Share at the end of a picture's name line, where the picture may go out (sharepic.js decides: never
    * merchant names or wire amounts): it opens the share sheet with the picture as a graphic in the manner of
-   * Slash's one-pagers. In a quiz it waits until the guess is in.
+   * The brand's one-pagers. In a quiz it waits until the guess is in.
    */
   shareable(el, show) {
     const Y = this.Y, P = posterOf(Y, fromShow(Y, show));
@@ -454,19 +454,19 @@ export class Ask {
     else if ((d === 'party' || d === 'story' || d === 'share' || d === 'spatial' || d === 'overview') && A[d]) leave(() => A[d]());
     else if (d === 'angle' && A.angle) A.angle(act.angle);
     else if (d === 'online' || d === 'message' || d === 'invite') {
-      // The people are the ones on Slashed now (presence.js, through main.js): nobody is made up, nobody answers by
+      // The people are the ones on Wrapped now (presence.js, through main.js): nobody is made up, nobody answers by
       // script. Someone is brought into a party; words reach them there.
       const list = A.people ? A.people() : [];
       const back = { kind: 'Back', label: 'Back to my year', ask: ways(this.Y)[0].ask };
       const start = { kind: 'Go', label: 'Start a party', ask: 'Start a party' };
       if (d === 'online') {
-        this.did(turn, list.length ? `On Slashed now: ${list.slice(0, 5).map((p) => p.name).join(', ')}.` : 'Nobody else is on Slashed right now.');
+        this.did(turn, list.length ? `On Wrapped now: ${list.slice(0, 5).map((p) => p.name).join(', ')}.` : 'Nobody else is on Wrapped right now.');
         this.repath(turn, list.length ? [{ kind: 'Play', label: `Bring ${list[0].name} into a party`, ask: `Invite ${list[0].name}` }, start, back] : [start, back]);
         return;
       }
       const want = String(act.to || '').trim().toLowerCase();
       const p = list.find((x) => String(x.name).toLowerCase() === want) || list.find((x) => want && String(x.name).toLowerCase().startsWith(want));
-      if (!p) { this.did(turn, `“${act.to}” is not on Slashed right now. Ask who’s on.`); return; }
+      if (!p) { this.did(turn, `“${act.to}” is not on Wrapped right now. Ask who’s on.`); return; }
       if (d === 'message') {
         const said = !!(A.say && A.say(p.id, act.text));
         this.did(turn, said ? `Said in the party: “${act.text}”` : `Words reach people in a party. Bring ${p.name} in, then say it there.`, said ? 'sent' : '');

@@ -1,6 +1,6 @@
-// Slashed — the finale: what came back.
+// Wrapped — the finale: what came back.
 //
-// The last chapter of the reel, and the one the whole year has been walking toward. The Slash card turns out of
+// The last chapter of the reel, and the one the whole year has been walking toward. The card turns out of
 // the dark; a wreath of the year's cards closes round it from the top, both ways at once, while coins come home
 // to it and the figure counts; the two ends of the wreath meet under the card on the very frame the count lands,
 // and a ring of light goes out from it; every beat after that runs round the wreath like a hand along a harp;
@@ -61,7 +61,7 @@ export function kit(S) {
   }), COINS.lanes * COINS.per);
   coins.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   coins.frustumCulled = false;
-  coins.castShadow = true;
+  // (No shadow: a coin flying in front of the card would print a dark spot on it, which reads as dirt, not as a coin.)
   // Light only adds (LIGHT_ONLY): how bright each of these is, is its colour, so black is "off". The glow is a
   // soft disc painted white-to-black, not white-to-clear, for the same reason.
   const light = (extra) => new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true, ...LIGHT_ONLY, ...extra });
@@ -188,7 +188,7 @@ export const finale = {
       q2.setFromAxisAngle(AZ, a);
       q3.setFromAxisAngle(AX, -side * (Math.PI / 2 - Math.min(TWIST_MAX, twist)));   // mirrored, like a laurel: every face turns up to the light
       S.put(i, Math.cos(a) * r, HERO_Y + Math.sin(a) * r, 0, q2.multiply(q3), BS * born);
-      S.G[i] = lerp(S.G[i], 0.08 + lit * 1.3 + (1 - born) * 0.8, damp(10, dt));
+      S.G[i] = lerp(S.G[i], 0.08 + lit * 1.3 + (1 - born) * 0.22, damp(10, dt));   // (a blade being born only warms: more burns it white)
     }
 
     // ---- the coins: down the lens's axis in four turning lanes, absorbed in the light in front of the card.
@@ -238,7 +238,7 @@ export const finale = {
       const R = IN * 0.7 + reach * ease.outQuint(x);
       m.scale.set(R, R, 1);
       const v = Math.pow(1 - x, 2.4) * 0.62 * (edge === Infinity ? 1 : 1 - smooth(edge - 0.6, edge - 0.05, R));
-      m.material.color.setRGB(v, v * 0.78, v * 0.44);              // gold: the one light here that is not the card's own
+      m.material.color.setRGB(v, v * 0.8, v * 0.32);              // gold: the one light here that is not the card's own
     };
     ringAt(K.ring, 0, 5.0, 1.5);
     ringAt(K.ring2, 0.18, 3.3, 1.3);

@@ -1,4 +1,4 @@
-// Slashed — the slash-rift: the way into somebody else's sky, in a party in the air (skyparty.js).
+// Wrapped — the slash-rift: the way into somebody else's sky, in a party in the air (skyparty.js).
 //
 // In the air, a rift: the slash torn open in the sky, a tall opening leaning as the slash leans, its two long edges
 // bright in the colour of whoever's sky it leads to and silver-white light pouring through between them. It opens

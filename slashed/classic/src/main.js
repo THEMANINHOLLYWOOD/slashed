@@ -1,4 +1,4 @@
-// Slashed — app shell. Three views share one screen:
+// Wrapped — app shell. Three views share one screen:
 //   intro  → a sealed pack: slash it open
 //   story  → the reel (3D stage + chapters), ending on an index of them
 //   hub    → the overview, with years and months

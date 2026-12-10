@@ -74,12 +74,12 @@ function drawPack(g, bump, year) {
   g.textAlign = 'center'; g.textBaseline = 'alphabetic';
   g.fillStyle = '#e9b64c';
   g.font = `400 132px ${FONT.display}`;
-  g.fillText('Slashed', half / 2, H * 0.47);
+  g.fillText('Wrapped', half / 2, H * 0.47);
   g.font = `italic 400 62px ${FONT.display}`;
   g.fillText(String(year), half / 2, H * 0.47 + 78);
   g.font = `500 15px ${FONT.mono}`;
   g.fillStyle = 'rgba(233,182,76,.6)';
-  const label = 'YOUR YEAR ON SLASH';
+  const label = 'YOUR YEAR IN REVIEW';
   let x = half / 2 - (g.measureText(label).width + (label.length - 1) * 4) / 2;
   g.textAlign = 'left';
   for (const ch of label) { g.fillText(ch, x, H * 0.84); x += g.measureText(ch).width + 4; }
@@ -95,7 +95,7 @@ function drawPack(g, bump, year) {
   g.textAlign = 'center';
   g.font = `500 14px ${FONT.mono}`;
   g.fillStyle = 'rgba(233,182,76,.42)';
-  g.fillText('SLASH.COM', half + half / 2, H * 0.86);
+  g.fillText('', half + half / 2, H * 0.86);
   g.restore();
 
   // relief: fine ribs across the sealed ends, a faint grain everywhere else

@@ -1,7 +1,7 @@
 // The 3D stage.
 //
 // Think of it as a small film set in a dark room: one hard light from above
-// with haze in it, a floor that only exists where the light lands, and Slash's
+// with haze in it, a floor that only exists where the light lands, and the brand's
 // real card as the only shiny thing. Each chapter of the rewind is a "shot" —
 // its own arrangement, lens and camera move (see shots.js). Shots never morph
 // into each other; the stage cuts through black, like film.

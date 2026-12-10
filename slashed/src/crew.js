@@ -1,6 +1,6 @@
-// Slashed — the party, in one place (together.js). (Its small pill, how many are here with Invite and Leave, is kept
+// Wrapped — the party, in one place (together.js). (Its small pill, how many are here with Invite and Leave, is kept
 // hidden: all of that is in the slash menu.) The Party page in the slash menu (menu.js `enter`): who is here and where, the groups the party
-// has split into (start one, join one, go back), friends (ask, say yes; who of them is on Slashed now, with Join and
+// has split into (start one, join one, go back), friends (ask, say yes; who of them is on Wrapped now, with Join and
 // Bring), who you see (everyone, your group, your friends, no one) and what every party you were in did.
 //
 // Nothing here talks to the network itself: it asks the party (together.js) and draws what the party says.
@@ -119,10 +119,10 @@ export class Crew {
       return `<li style="--c:${inkCss(p.ink)};--i:${i}"><button type="button" class="cr-row"${go ? ` data-a="to" data-id="${esc(p.id)}"` : ' disabled'}><i class="mn-pp-d"></i><span class="cr-who"><b>${esc(you ? 'You' : p.name)}</b><small>${esc(where + at)}${p.bot ? ' · bot' : ''}</small></span></button>${f}</li>`;
     };
     const ppl = S.people.slice().sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.n - b.n));
-    // Everyone else on Slashed now: a tap brings them in, no question asked of them.
+    // Everyone else on Wrapped now: a tap brings them in, no question asked of them; Join goes to them instead.
     const P = T.presence, inParty = new Set(S.people.map((p) => p.id));
     const out = (P ? P.people : []).filter((p) => !inParty.has(p.id)).slice(0, 12);
-    const live = out.map((p, i) => `<li style="--c:${inkCss(p.ink)};--i:${ppl.length + i}"><button type="button" class="cr-row" data-a="bring" data-id="${esc(p.id)}" aria-label="Bring ${esc(p.name)} in"><i class="mn-pp-d live"></i><span class="cr-who"><b>${esc(p.name)}</b><small>On Slashed now</small></span><span class="cr-in">Bring in</span></button></li>`).join('');
+    const live = out.map((p, i) => `<li style="--c:${inkCss(p.ink)};--i:${ppl.length + i}"><button type="button" class="cr-row" data-a="bring" data-id="${esc(p.id)}" aria-label="Bring ${esc(p.name)} in"><i class="mn-pp-d live"></i><span class="cr-who"><b>${esc(p.name)}</b><small>On Wrapped now</small></span><span class="cr-in">Bring in</span></button><button type="button" class="cr-q" data-a="pjoin" data-id="${esc(p.id)}" aria-label="Join ${esc(p.name)}’s party">Join</button></li>`).join('');
     // Groups only once there is more than one; then each is a quiet line you can join.
     const groups = T.groups().filter((G) => G.people.length && G.g);
     const gs = groups.map((G) => `<button type="button" class="cr-line${G.g === myG ? ' on' : ''}" data-a="${G.g === myG ? 'ungroup' : 'join'}" data-g="${esc(G.g)}"><span>${esc(T.groupName(G.g))} · ${G.people.length}</span><em>${G.g === myG ? 'Leave' : 'Join'}</em></button>`).join('');
@@ -132,10 +132,12 @@ export class Crew {
       return `<details class="cr-h"><summary><b>${r.name === S.name ? 'This party' : esc(ago(r.to))}</b><small>${esc(r.people.slice(0, 5).join(', '))}${r.people.length > 5 ? ` +${r.people.length - 5}` : ''}</small></summary><ul>${lines}</ul></details>`;
     }).join('');
     el.innerHTML = `
-      <button type="button" class="cr-share" data-a="invite"><span>Share</span><small>${S.people.length} here</small></button>
+      <div class="cr-top"><p class="cr-count"><b>${S.people.length}</b> here</p><button type="button" class="cr-inv" data-a="invite">Invite</button></div>
       <ul class="cr-list">${ppl.map(row).join('')}</ul>
-      ${live ? `<p class="mn-pty-k">On Slashed now</p><ul class="cr-list">${live}</ul>` : ''}
+      ${live ? `<p class="mn-pty-k cr-k">On Wrapped now</p><ul class="cr-list">${live}</ul>` : ''}
       <div class="cr-quiet">
+        ${T.roomFor() ? '<button type="button" class="cr-line" data-a="bot"><span>Add a bot</span></button>' : ''}
+        ${T.everyone().map((x, i) => `<button type="button" class="cr-line" data-a="all" data-i="${i}"><span>${esc(x.label)}</span></button>`).join('')}
         <button type="button" class="cr-line" data-a="see"><span>Who you see</span><em>${esc(seeNow)}</em></button>
         ${gs}
         <button type="button" class="cr-line" data-a="newgroup"><span>${myG ? 'Start another group' : 'Start a group'}</span></button>
@@ -151,6 +153,8 @@ export class Crew {
     if (a === 'invite') return T.invite();
     if (a === 'leave') { if (b.classList.contains('sure')) { T.leave(); this.draw(); return; } b.classList.add('sure'); b.firstElementChild.textContent = 'Tap again to leave'; return; }
     if (a === 'start') { T.start(); this.draw(); return; }
+    if (a === 'bot') { T.addBot(); this.draw(); return; }
+    if (a === 'all') { const x = T.everyone()[Number(b.dataset.i)]; if (x) { this.M.hide(); x.fn(); } return; }
     if (a === 'newgroup') { T.regroup('make'); return; }
     if (a === 'join') { T.regroup(b.dataset.g ? 'join' : 'leave', b.dataset.g || ''); return; }
     if (a === 'ungroup') { T.regroup('leave'); return; }

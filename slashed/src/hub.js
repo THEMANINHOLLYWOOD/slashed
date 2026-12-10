@@ -2,7 +2,7 @@
 // row of months, a way back into the Highlight Reel, the chapters, the year
 // month by month, and the six business types.
 //
-// The chapters, the parties played and the types are shelves: each a Slash card
+// The chapters, the parties played and the types are shelves: each a card
 // sealed in a clear case, on an arc, the reel's last screen in a box on the page
 // (cases.js, set in the page by hubring.js), with the words for the case in the
 // middle under it. Without a 3D stage they are the flat cards and the list they were.
@@ -152,14 +152,14 @@ export function typePiece(Y, id) {
   const own = id === Y.type, T = TYPES[id], score = Math.round(((Y.scores && Y.scores[id]) || 0) * 100);
   const standing = own ? chapters(Y).find((c) => c.id === 'standing') : null;
   return {
-    id, kicker: own ? 'My Slashed type' : `Slashed type · ${TYPE_TAG[id]}`, big: T.name, unit: null,
+    id, kicker: own ? 'My Wrapped type' : `Wrapped type · ${TYPE_TAG[id]}`, big: T.name, unit: null,
     line: typeLine(Y, id), count: null,
     chip: own ? (standing && (standing.rank ? standing.rank.text : standing.chip)) || null : `${score}% of the bar`,
     shot: ['type', { type: id, holo: typeCard(Y, id) }],
     // The card stands taller than a chapter's subject: its picture gets a box that keeps all of it above the words.
     frames: { story: { pic: { x: 0, y: 20, w: 1080, h: 1100 } }, square: { pic: { x: -10, y: -40, w: 1100, h: 760 } } },
     what: `Share ${T.name}`,
-    caption: own ? `My ${Y.year} on Slash: ${T.name}. #Slashed${Y.year}` : `${T.name}: my ${Y.year} on Slash scored ${score}% of its bar. #Slashed${Y.year}`,
+    caption: own ? `My ${Y.year}, wrapped: ${T.name}. #Wrapped${Y.year}` : `${T.name}: my ${Y.year} scored ${score}% of its bar. #Wrapped${Y.year}`,
   };
 }
 
@@ -205,7 +205,7 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
           <div class="hero-copy">
             <div class="ring-art" data-p style="--i:0" aria-hidden="true"></div>
             <span class="hero-k" data-p style="--i:1">${Y.own ? 'Highlight Reel · Your data' : 'Highlight Reel'}</span>
-            <h2 data-p style="--i:2">Your ${Y.year}, <b>Slashed.</b></h2>
+            <h2 data-p style="--i:2">Your ${Y.year}, <b>Wrapped.</b></h2>
             <span class="hero-play" data-p style="--i:3">${icon.play}<span>Play</span></span>
           </div>
         </div>
@@ -217,6 +217,7 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
     ${shelfHtml('chapters', 'Chapters', shelves.chapters)}
     <div class="hub-cards flat-3d">${chapterCards(list, { holder: Y.own ? Y.holder : account.owner, year: Y.year })}</div>
     </div>
+    <div class="part alb" data-part="shots" data-shots hidden></div>
     ${parties.length ? `<div class="part" data-part="parties">
     ${sec('Parties', String(parties.length))}
     ${shelves.parties ? shelfHtml('parties', 'Parties played', shelves.parties) : ''}
@@ -251,7 +252,7 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
       <button class="cta gold" data-act="share" data-rv><span>Share your type</span></button>
       <button class="cta" data-act="space" data-rv style="--i:1" title="${esc(space.sub)}"><span>${esc(space.title)}</span></button>` : `
       <button class="cta" data-act="story" data-rv><span>Story</span></button>
-      <button class="cta gold" data-act="party" data-rv style="--i:1"><span>Play Slashed Party</span></button>
+      <button class="cta gold" data-act="party" data-rv style="--i:1"><span>Play Wrapped Party</span></button>
       <button class="cta" data-act="share" data-rv style="--i:2"><span>Share your type</span></button>
       <button class="cta" data-act="space" data-rv style="--i:3" title="${esc(space.sub)}"><span>${esc(space.title)}</span></button>`}
     </div>
@@ -310,7 +311,7 @@ export class Hub {
             <button class="orb gold" data-act="share" aria-label="Share your type">${icon.share}</button>
           </header>
           <div class="hub-title">
-            <h1>Slashed</h1>
+            <h1>Wrapped</h1>
             <div class="year-wrap">
               <button class="year-pill" data-act="year-menu" aria-haspopup="listbox" aria-expanded="false"><span></span>${icon.down}</button>
               <div class="menu" role="listbox" hidden></div>
@@ -1049,8 +1050,8 @@ export class Hub {
       ...(Y.own ? [] : YEARS.map((y) => ({ y, on: y === Y.year }))),
       ...mine,
     ].map((o, i) => o.y != null
-      ? `<button role="option" data-act="year-set" data-y="${o.y}" style="--i:${i}" aria-selected="${o.on}">${o.y}${o.on ? '<i>✓</i>' : ''}</button>`
-      : `<button role="option" data-act="own" data-id="${esc(o.id)}" class="own-opt${o.sep ? ' sep' : ''}" style="--i:${i}" aria-selected="${!!o.on}">${esc(o.label)}${o.on ? '<i>✓</i>' : ''}</button>`).join('');
+      ? `<button role="option" data-act="year-set" data-y="${o.y}" style="--i:${i}" aria-selected="${o.on}">${o.y}${o.on ? `<i>${icon.check}</i>` : ''}</button>`
+      : `<button role="option" data-act="own" data-id="${esc(o.id)}" class="own-opt${o.sep ? ' sep' : ''}" style="--i:${i}" aria-selected="${!!o.on}">${esc(o.label)}${o.on ? `<i>${icon.check}</i>` : ''}</button>`).join('');
 
     this.body.classList.toggle('still', still);
     this.body.classList.toggle('fresh', !still);
@@ -1066,6 +1067,8 @@ export class Hub {
     }
     // The wreath (hubring.js) stands in the hero's head: tell whoever holds the stage where that is now.
     if (this.cb.ring) this.cb.ring(this.body.querySelector('.ring-art'));
+    // The photos and loops made with the camera, and in a party everyone's (album.js, through main.js).
+    if (this.cb.shots) this.cb.shots(this.body.querySelector('[data-shots]'));
     for (const H of Object.values(this.homes)) {
       const m = H.month;
       H.el = this.body.querySelector(`[data-home="${H.key}"]`);

@@ -377,7 +377,7 @@ def main():
     bpy.context.scene.render.fps = FPS
     baked = {name: bake(name, M) for name, M in MOVES.items()}
     with open(dst, 'w') as f:
-        f.write('// Slashed — the ball moves, keyframed in Blender (tools/moves.py) and sampled at %d a second. Made, not written:\n' % FPS)
+        f.write('// Wrapped — the ball moves, keyframed in Blender (tools/moves.py) and sampled at %d a second. Made, not written:\n' % FPS)
         f.write('// run `python tools/moves.py slashed/src/moves-data.js` to make it again. moves.js plays them.\n')
         f.write('export const FPS = %d;\nexport const MOVES = %s;\n' % (FPS, json.dumps(baked, separators=(',', ':'))))
     print('wrote', dst, os.path.getsize(dst), 'bytes,', ', '.join(f'{k} {v["len"]}s' for k, v in baked.items()))

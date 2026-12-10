@@ -1,4 +1,4 @@
-/* Slashed — a dark room, one light, and Slash's own type.
+/* Wrapped — a dark room, one light, and the brand's own type.
 
    Rules of the house:
    · The type is the graphic. A display serif for anything meant to be read as
@@ -18,7 +18,7 @@
   --gold: #f0bf52;
   --gold-hi: #ffe2a0;
   --hair: rgba(245, 239, 226, .12);
-  /* Ivy Presto is Slash's headline face (licensed); Instrument Serif stands in. */
+  /* Ivy Presto is the brand's headline face (licensed); Instrument Serif stands in. */
   --display: "ivypresto-display", "IvyPresto Display", "Ivy Presto Display", "Instrument Serif", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;

@@ -1,4 +1,4 @@
-// Slashed — flying, in Spatial.
+// Wrapped — flying, in Spatial.
 //
 // From the flat Spatial preview the visitor can take the plane: the paper figure who drives the train in Story
 // (walker.js, dressed as the year's type), in the open cockpit of a biplane cut from the train's own stock: charcoal

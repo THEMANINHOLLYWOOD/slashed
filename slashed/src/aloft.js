@@ -1,4 +1,4 @@
-// Slashed — Spatial on a flat screen: a flight over the reel.
+// Wrapped — Spatial on a flat screen: a flight over the reel.
 //
 // The reel plays on as it is: its words, its sets, its clock, every chapter. The paper biplane from Story's world
 // (plane.js, with the year's figure in the seat) flies a loop round each chapter's set, and the lens rides with it.
@@ -17,12 +17,13 @@
 // Removable: delete this file and the lines marked "aloft" in fly.js, main.js, scene.js, story.js and flight.css.
 
 import * as THREE from 'three';
-import { TAU, clamp, lerp, damp, smooth } from './kit.js';
+import { TAU, clamp, lerp, damp, smooth, rnd, dotTexture, LIGHT_ONLY } from './kit.js';
 import { PAPER as C } from './rails.js';
 import { figure, posed } from './walker.js';
 import { LEAN, SQ, HY, HZ, HIP, KNEE, ANK, SW, OUT, ELB, WIND, NP } from './cast.js';
 import { paperKit, plane, bakePlane } from './plane.js';
 import { AloftParty } from './aloftparty.js';   // aloft party
+import { GOLD, hex } from './gold.js';
 
 const PS = 0.42;                 // the plane, against the mountain flight's: a span of 0.71 (a card is 1.59 across)
 const CLEAR = 1.05;              // how far outside the set the loop runs
@@ -33,7 +34,17 @@ const ENTER = 1.6, LEAVE = 1.3, BLEND = 1.8;      // the lens out of the reel, b
 const VIEWS = ['auto', 'chase', 'cockpit', 'wing', 'reel', 'orbit'];
 const NAMES = { auto: 'Auto', chase: 'Chase', cockpit: 'Cockpit', wing: 'Wing', reel: 'Reel', orbit: '360', wide: 'Wide', thru: 'Through' };
 const PASS_EVERY = 13, PASS_FIRST = 5.5;           // the autopilot's fly-through: after this long round the loop (the first sooner)
-const BORE = { r: 0.9, push: 1.15 };               // the cards part this far round the way the plane (and the lens behind it) go
+// The cards' way of letting the plane through: a whirl of them round a clear eye (see `part`). `r`: the eye's radius
+// (the plane's span is 0.71) on a pass and in a hand; `spin`: how fast the wall turns, radians a second; `tail`: how
+// far behind the plane the eye stays open (the lens rides in it on a pass).
+const WHIRL = { r: 0.95, rFree: 0.8, spin: 2.2, spinFree: 1.1, tail: 3.8, tailFree: 1.3, open: 7.5, close: 2.4 };
+const TRAIL_STEP = 0.12, TRAIL_N = 52, WAY_MAX = 72, VK = 18;  // the marks the plane leaves behind it; the most points in the eye's way
+const GOLDEN = 2.39996323;
+// Over the globe (chapter of the places paid): the plane shrinks to the world's scale and flies the routes the card's
+// lines draw, home and from place to place, the globe turning to each. `scale`: its size against its own; `alt`: how
+// far over the line it rides; `most`: places on one tour; `wait`: seconds round the globe before it goes down to it.
+const TOUR = { scale: 0.15, alt: 0.035, most: 4, wait: 3.5, again: 22 };
+const GR = 2.05;                 // (the globe's radius, globe.js R)
 // The lens's own cut: each chapter opens wide, to see the set grow; then round the plane, and back to the reel's frame.
 const AUTO = ['wide', 'chase', 'wing', 'reel', 'chase', 'cockpit'];
 const RINGS = 6, RING_R = 0.62;
@@ -44,6 +55,36 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const smoother = (x) => { x = clamp(x); return x * x * x * (x * (x * 6 - 15) + 10); };
 const pose = () => ({ pos: new THREE.Vector3(), look: new THREE.Vector3(), fov: 30, roll: 0, band: 1 });
 const copyPose = (o, a) => { o.pos.copy(a.pos); o.look.copy(a.look); o.fov = a.fov; o.roll = a.roll; o.band = a.band; return o; };
+
+// The ray of sun down the eye of the whirl: light seen through haze, brightest where the eye looks through the most
+// of it, rising toward the sun's end, with slow streaks turning in it.
+const RAY_VERT = /* glsl */ `
+varying vec3 vN;
+varying vec3 vV;
+varying vec2 vUv;
+void main(){
+  vUv = uv;
+  vec4 mv = modelViewMatrix * vec4(position, 1.);
+  vN = normalize(normalMatrix * normal);
+  vV = normalize(-mv.xyz);
+  gl_Position = projectionMatrix * mv;
+}`;
+const RAY_FRAG = /* glsl */ `
+precision highp float;
+varying vec3 vN;
+varying vec3 vV;
+varying vec2 vUv;
+uniform vec3 uColor;
+uniform float uPower;
+uniform float uTime;
+void main(){
+  float thick = pow(abs(dot(normalize(vN), normalize(vV))), 2.2);
+  float y = vUv.y;                                       // 0 where it comes in, 1 at the sun
+  float along = smoothstep(0., .22, y) * (.3 + .7 * y) * smoothstep(1., .9, y);
+  float a = vUv.x * 6.2831853;
+  float streak = .7 + .3 * sin(a * 3. + uTime * .8 - y * 5.) * sin(a * 7. - uTime * .55 + y * 2.);
+  gl_FragColor = vec4(max(uColor * thick * along * streak * uPower, 0.), 0.);
+}`;
 
 /**
  * Between two places for the lens, round the set rather than through it: the way from one to the other is turned
@@ -56,7 +97,11 @@ function arc(a, b, s, m, out) {
   const ra = Math.max(1e-3, Math.hypot(ax, ay, az)), rb = Math.max(1e-3, Math.hypot(bx, by, bz));
   const ha = Math.atan2(ax, az), hb = Math.atan2(bx, bz);
   const ea = Math.asin(clamp(ay / ra, -1, 1)), eb = Math.asin(clamp(by / rb, -1, 1));
-  const h = ha + wrap(hb - ha) * s, e = lerp(ea, eb, s), r = Math.exp(lerp(Math.log(ra), Math.log(rb), s));
+  // (Half a turn apart, either way round is as short: it keeps to the way it took, never flips across mid-glide.)
+  let dh = wrap(hb - ha);
+  if (Math.abs(dh) > 2.6 && out._dh && Math.sign(dh) !== out._dh) dh -= TAU * Math.sign(dh);
+  out._dh = Math.sign(dh) || 1;
+  const h = ha + dh * s, e = lerp(ea, eb, s), r = Math.exp(lerp(Math.log(ra), Math.log(rb), s));
   out.pos.set(m.x + Math.sin(h) * Math.cos(e) * r, m.y + Math.sin(e) * r, m.z + Math.cos(h) * Math.cos(e) * r);
   out.look.lerpVectors(a.look, b.look, s);
   out.fov = lerp(a.fov, b.fov, s); out.roll = lerp(a.roll, b.roll, s); out.band = lerp(a.band, b.band, s);
@@ -71,8 +116,10 @@ function curve(pts, step = 0.06, pre = null) {
   const ghost = (a, b) => new V().subVectors(a, b).add(a);
   const tj = (a, b, t) => t + Math.max(1e-4, Math.sqrt(a.distanceTo(b)));
   const q1 = new V(), q2 = new V(), q3 = new V(), r1 = new V(), r2 = new V(), o = new V();
+  const I = [];
   for (let i = 0; i < n - 1; i++) {
     const p1 = pts[i], p2 = pts[i + 1];
+    I.push(P.length);
     const p0 = i > 0 ? pts[i - 1] : pre || ghost(p1, p2), p3 = i + 2 < n ? pts[i + 2] : ghost(p2, p1);
     const t0 = 0, t1 = tj(p0, p1, t0), t2 = tj(p1, p2, t1), t3 = tj(p2, p3, t2);
     const m = Math.max(2, Math.ceil(p1.distanceTo(p2) / step));
@@ -87,10 +134,12 @@ function curve(pts, step = 0.06, pre = null) {
       P.push(o.clone());
     }
   }
+  I.push(P.length);
   P.push(pts[n - 1].clone());
   const L = new Float32Array(P.length);
   for (let i = 1; i < P.length; i++) L[i] = L[i - 1] + P[i].distanceTo(P[i - 1]);
-  return { P, L, len: L[P.length - 1] };
+  // (`at`: how far along the line each of the points it was drawn through is.)
+  return { P, L, len: L[P.length - 1], at: I.map((j) => L[j]) };
 }
 function along(Cv, s, out) {
   const { P, L } = Cv, n = P.length;
@@ -101,7 +150,8 @@ function along(Cv, s, out) {
   while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m] <= s) lo = m; else hi = m; }
   return out.lerpVectors(P[lo], P[hi], (s - L[lo]) / ((L[hi] - L[lo]) || 1));
 }
-const w1 = new THREE.Vector3(), w2 = new THREE.Vector3(), w3 = new THREE.Vector3(), qs = new THREE.Quaternion();
+const w1 = new THREE.Vector3(), w2 = new THREE.Vector3(), w3 = new THREE.Vector3(), qs = new THREE.Quaternion(), mB = new THREE.Matrix4();
+const w4 = new THREE.Vector3(), E = new THREE.Euler();   // (the globe tour)
 
 export class Aloft {
   /**
@@ -126,8 +176,14 @@ export class Aloft {
     this.F = { p: new THREE.Vector3(), fw: new THREE.Vector3(), psi: 0, th: 0, ph: 0, phV: 0, speed: 2, sx: 0, sy: 0, ax: 0, ay: 0, auto: 1, idle: 99, t: 0 };
     this.ringsOn = false; this.lit = 0; this.litT = 0;
     this.A = { mode: 'loop', t: 0, next: PASS_FIRST, C: null, s: 0, v: 0, ch: -1, roll: 0 };   // the autopilot's own flying: round the loop, or a pass through
-    this.bore = { a: new THREE.Vector3(), b: new THREE.Vector3(), t: new THREE.Vector3(0, 1, 0), amt: 0 };
-    this.bk = null; this.bd = null; this.boreShot = null; this.eOpen = 0; this.eClose = 0; this.parting = false;
+    // The eye of the whirl: the way it follows (X: points, D and Ln: each stretch's heading and length), how open it is.
+    this.bore = {
+      amt: 0, R: WHIRL.rFree, spin: WHIRL.spinFree, lead: 1.4, tail: WHIRL.tailFree, sun: 0, dt: 0, time: 0, eA: 0, eW: 0,
+      X: new Float32Array(WAY_MAX * 3), D: new Float32Array(WAY_MAX * 3), Ln: new Float32Array(WAY_MAX), n: 0,
+      cx: 0, cy: 0, cz: 0, cr2: 0, sight: false, sa: new THREE.Vector3(), sd: new THREE.Vector3(), sl: 0,
+    };
+    this.vk = null; this.boreShot = null; this.parting = false; this.trail = [];
+    this.upV = new THREE.Vector3(0, 1, 0); this.roomE = null; this.flE = -Infinity;
     this.pops = []; this.handV = false; this.cardy = false; this.sroll = 0;
     this.tipsT = -1; this.tipsDone = [false, false, false]; this.tipsXY = null;
     this.tagT = 0; this.tagText = '';
@@ -151,7 +207,7 @@ export class Aloft {
     const geo = new THREE.TorusGeometry(1, 0.045, 8, 56);
     K.rings = [];
     for (let i = 0; i < RINGS; i++) {
-      const m = new THREE.MeshStandardMaterial({ color: 0xd3d8e0, metalness: 0.9, roughness: 0.28, emissive: 0xe2ad55, emissiveIntensity: 0 });
+      const m = new THREE.MeshStandardMaterial({ color: 0xd3d8e0, metalness: 0.9, roughness: 0.28, emissive: hex(GOLD), emissiveIntensity: 0 });
       const mesh = new THREE.Mesh(geo, m);
       mesh.scale.set(RING_R * 0.78, RING_R, RING_R);
       mesh.visible = false;
@@ -160,6 +216,21 @@ export class Aloft {
     }
     K.root.traverse((o) => { if (o.isMesh) o.castShadow = true; });
     for (const R of K.rings) R.mesh.castShadow = false;
+    // The ray of sun down the eye of the whirl, and the sun it comes from (off until a pass).
+    const cyl = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true);
+    cyl.translate(0, 0.5, 0);                                         // its foot at the origin, the sun's end up
+    const ray = new THREE.Mesh(cyl, new THREE.ShaderMaterial({
+      vertexShader: RAY_VERT, fragmentShader: RAY_FRAG,
+      uniforms: { uColor: { value: new THREE.Color(1, 0.8, 0.5) }, uPower: { value: 0 }, uTime: { value: 0 } },
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, fog: false, ...LIGHT_ONLY,
+    }));
+    ray.frustumCulled = false; ray.renderOrder = 5; ray.visible = false;
+    const dot = dotTexture(128);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xffffff, transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY }));
+    const core = new THREE.Sprite(new THREE.SpriteMaterial({ map: dot, color: 0xffffff, transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY }));
+    glow.renderOrder = core.renderOrder = 6; glow.visible = core.visible = false;
+    K.root.add(ray, glow, core);
+    K.sun = { ray, glow, core };
   }
 
   /** The pilot: whoever the year says the business is, the same figure as in Story; only their top half shows. */
@@ -232,7 +303,7 @@ export class Aloft {
     this.autoCh = this.story.i; this.blendK = 1;
     for (const R of this.K.rings) { R.lit = false; R.glow = 0; R.side = 0; }
     this.lit = 0;
-    const A = this.A; A.mode = 'loop'; A.t = 0; A.next = PASS_FIRST; A.C = null; this.handV = false;
+    const A = this.A; A.mode = 'loop'; A.t = 0; A.next = PASS_FIRST; A.C = null; this.handV = false; this.trail.length = 0; this.outA = null;
     if (!this.party) this.party = new AloftParty(this);   // aloft party
     this.party.enter();
     this.tipsT = -1; this.tipsDone = [false, false, false]; this.tipsXY = null; this.demoX = 0;
@@ -274,7 +345,8 @@ export class Aloft {
     this.tag.classList.remove('on');
     this.stick.classList.remove('on');
     this.tips.classList.remove('on'); this.lock.classList.remove('on');
-    this.clearPops(); this.parting = false; this.A.mode = 'loop'; this.A.C = null;
+    this.clearPops(); this.parting = false; this.A.mode = 'loop'; this.A.C = null; this.trail.length = 0; S.camUp = null;
+    this.bore.amt = 0; this.bore.sun = 0; this.vk = null; this.flE = -Infinity; this.roomE = null;
     this.demoX = 0; this.tipsT = -1;
     if (this.party) this.party.hide();   // aloft party
   }
@@ -286,7 +358,7 @@ export class Aloft {
     dt = Math.min(dt, 1 / 24);
     this.dt = dt;
     // (A frame lent to a film, the share sheet's: the reel's own lens, as it was cut.)
-    if (S.lent) { if (S.camera.fov !== this.fov0) { S.camera.fov = this.fov0; S.camera.updateProjectionMatrix(); } return; }
+    if (S.lent) { this.bore.dt = 0; S.camUp = null; if (S.camera.fov !== this.fov0) { S.camera.fov = this.fov0; S.camera.updateProjectionMatrix(); } return; }
     const R = this.R;
     R.pos.copy(S.camPos); R.look.copy(S.camLook); R.fov = this.fov0; R.roll = S.camRoll || 0; R.band = 0;
 
@@ -321,6 +393,20 @@ export class Aloft {
     const pv = this.pPrev || (this.pPrev = this.F.p.clone()), vel = this.vel || (this.vel = new THREE.Vector3());
     vel.subVectors(this.F.p, pv).divideScalar(Math.max(dt, 1e-3)); pv.copy(this.F.p);
     this.place(dt);
+    // (Where it has been, a mark every little way: the eye of the whirl stays open along it, and the lens rides in it.)
+    const tr = this.trail, last = tr[tr.length - 1];
+    if (!last || last.distanceToSquared(this.F.p) > TRAIL_STEP * TRAIL_STEP) {
+      const m = tr.length >= TRAIL_N ? tr.shift() : new THREE.Vector3();
+      tr.push(m.copy(this.F.p));
+    }
+    // (Which side of the set the plane is on, eased: over the middle of it, the views that ride out at its side swing
+    // round, never jump across.)
+    const sa = Math.atan2(this.F.p.x - L.c.x, this.F.p.z - L.c.z), near = Math.hypot(this.F.p.x - L.c.x, this.F.p.z - L.c.z);
+    if (this.outA == null) this.outA = sa;
+    else this.outA = wrap(this.outA + wrap(sa - this.outA) * damp(lerp(0.6, 3, smooth(0.3, 1.5, near)), dt));
+    // (The floor the lens keeps over: eased to where the set's floor is, so a new set never lifts the lens with a jolt.)
+    if (Number.isFinite(this.floorY)) this.flE = Number.isFinite(this.flE) ? lerp(this.flE, this.floorY, damp(2.2, dt)) : Math.min(this.floorY, this.V.pos.y - 0.3);
+    else if (Number.isFinite(this.flE)) { this.flE -= dt * 3; if (this.flE < -40) this.flE = -Infinity; }
     if (this.ringsOn || this.K.rings[0].mesh.visible) this.ringStep(dt);
     if (this.party && this.live) this.party.step(S, dt);   // aloft party
 
@@ -345,7 +431,37 @@ export class Aloft {
       arc(this.from, this.P, smoother(this.blendK), mid, this.V);
     } else copyPose(this.V, this.P);
     const o = arc(R, this.V, k, mid, this.out);
+    this.tourLens(S, dt, o, k);
     S.camPos.copy(o.pos); S.camLook.copy(o.look); S.camRoll = o.roll;
+    // (Looking straight up or down a stack, which way is up for the picture is carried on from the frame before, so the
+    // picture never spins round as the lens passes the upright.)
+    const dir = v1.subVectors(o.look, o.pos), dl = dir.length();
+    if (dl > 1e-5 && this.w > 0) {
+      dir.divideScalar(dl);
+      const h = smooth(0.7, 0.97, Math.abs(dir.y)), up = this.upV;
+      up.addScaledVector(dir, -up.dot(dir));
+      if (up.lengthSq() < 1e-6) up.copy(UP).addScaledVector(dir, -dir.y);
+      up.normalize();
+      v2.copy(UP).addScaledVector(dir, -dir.y);
+      if (v2.lengthSq() < 1e-6) v2.copy(up); else v2.normalize();
+      // (The picture turns back upright at a steady, eased pace, never all at once: up the shaft slowly, freely
+      // once the look leans off it, and the last of the way blended out as it leaves the upright.)
+      v3.crossVectors(up, v2);
+      let ang = Math.atan2(v3.dot(dir), up.dot(v2));
+      if (Math.abs(ang) > 2.8 && this.upW && Math.sign(ang) !== Math.sign(this.upW)) ang -= TAU * Math.sign(ang);
+      // (…on its own clock: a look that swings off the upright fast still turns the picture upright at an even pace.)
+      this.upH = h >= (this.upH || 0) ? h : Math.max(h, (this.upH || 0) - dt * 2.2);
+      const lim = lerp(14, 2.6, this.upH);
+      this.upW = lerp(this.upW || 0, clamp(ang * 5, -lim, lim), damp(8, dt));
+      let st = this.upW * dt;
+      if (st * ang <= 0) st = 0; else if (Math.abs(st) > Math.abs(ang)) st = ang;
+      up.applyAxisAngle(dir, st); ang -= st;
+      const hE = this.upH, upO = this.upO || (this.upO = new THREE.Vector3());
+      upO.copy(up).applyAxisAngle(dir, ang * (1 - smooth(0, 1, hE)));
+      if (hE <= 1e-3) { up.copy(v2); this.upW = 0; }
+      S.camUp = hE > 1e-3 ? upO : null;
+    } else { S.camUp = null; this.upW = 0; this.upH = 0; }
+    this.tourUp(S);
     S.push *= 1 - k;
     const d = o.pos.distanceTo(o.look);
     S.camDist = lerp(S.camDist, d, k);
@@ -386,10 +502,7 @@ export class Aloft {
       lo = Math.min(lo, P.y - 0.6 * s); hi = Math.max(hi, P.y + 0.6 * s);
     }
     // …and whatever else solid the shot stands in it (a globe, a tower, the hero): not its glows, haloes and light.
-    // (`partBox`, not `part`: that name is the method further down that parts the cards, so this line was handed the
-    // method for a box and threw on every shot with something solid in it, four times a second, each one a frame
-    // that drew nothing.)
-    const B = this.box.makeEmpty(), part = this.partBox || (this.partBox = new THREE.Box3());
+    const B = this.box.makeEmpty(), part = this.partBox || (this.partBox = new THREE.Box3());   // (not `this.part`: that is the method the cards part by)
     const solid = (o) => {
       if (!o.visible || o.userData.backdrop) return;
       if (o.isMesh && o.geometry) {
@@ -449,6 +562,7 @@ export class Aloft {
     // (The stick is gentle near its middle and full at its edge, and eased: the plane answers a finger, never twitches.)
     const cx = Math.sign(ix) * Math.pow(Math.abs(ix), 1.5), cy = Math.sign(iy) * Math.pow(Math.abs(iy), 1.5);
     F.sx = lerp(F.sx, lead ? cx : 0, damp(5, dt)); F.sy = lerp(F.sy, lead ? cy : 0, damp(5, dt));
+    if (this.tourStep(S, dt, lead, off)) return;
     if (this.passStep(S, dt, lead, off)) return;
     let tx = F.sx, ty = F.sy;
 
@@ -470,18 +584,20 @@ export class Aloft {
     // ---- in a hand: never far from the set, never into it, never into the floor or out of the sky
     const hd = Math.hypot(F.p.x - L.c.x, F.p.z - L.c.z);
     if (!off) {
-      const bound = 2.6 * rr;
+      // (Out past the set there is only the dark: a hand is turned back while the set still fills the picture.)
+      const bound = 1.7 * rr;
       if (hd > bound) {
         const back = Math.atan2(F.p.x - L.c.x, F.p.z - L.c.z);   // (facing the middle: fw = -(out))
-        tx = lerp(tx, clamp(-wrap(back - F.psi) * 1.4, -1, 1), smooth(bound, bound * 1.25, hd));
+        tx = lerp(tx, clamp(-wrap(back - F.psi) * 1.8, -1, 1), smooth(bound, bound * 1.3, hd));
       }
       const inR = L.r + 0.3, top = L.yhi + 0.35;
       if (!this.cardy && hd < inR + 0.9 && F.p.y < top) ty = Math.max(ty, smooth(inR + 0.9, inR, hd) * 0.95);
       const ce = L.yhi + 3.5;
       if (F.p.y > ce - 1) ty = Math.min(ty, -smooth(ce - 1, ce, F.p.y) * 0.95);
     }
-    const fl = Math.max(this.floorY, L.ylo - 0.8) + 0.3;
-    if (F.p.y < fl + 0.6) ty = Math.max(ty, smooth(fl + 0.6, fl, F.p.y) * 0.95);
+    // (Never under the set's ground: where the reel has no floor, the foot of the set is the ground.)
+    const fl = Math.max(this.floorY, L.ylo - 0.35) + 0.3;
+    if (F.p.y < fl + 0.8) ty = Math.max(ty, smooth(fl + 0.8, fl, F.p.y));
     // ---- and round any card in its way, hand or no hand: a set's cards can reach out past the loop (the Volume
     // streams fall across the back of it). It looks a second and a bit ahead, and turns or climbs off the nearest.
     if (!off && !this.cardy) {
@@ -542,6 +658,11 @@ export class Aloft {
       }
     }
     F.p.y = Math.max(F.p.y, fl);
+    // (…and however a hand holds it, never out past where the set is still in the picture.)
+    if (!off) {
+      const far = 2.3 * rr, hx = F.p.x - L.c.x, hz = F.p.z - L.c.z, h3 = Math.hypot(hx, hz);
+      if (h3 > far) { const k = 1 - (1 - far / h3) * damp(3, dt); F.p.x = L.c.x + hx * k; F.p.z = L.c.z + hz * k; }
+    }
   }
 
   /** The plane and its pilot where the flight has them. */
@@ -550,7 +671,8 @@ export class Aloft {
     PL.g.position.copy(F.p);
     // (Out of Spatial it is small and on its way, so it never takes the reel's eye: a third its size by the time the
     // lens is the reel's own again.)
-    PL.g.scale.setScalar(PS * (this.live ? 1 : 0.32 + 0.68 * smoother(this.w)));
+    PL.g.scale.setScalar(PS * (this.live ? 1 : 0.32 + 0.68 * smoother(this.w)) * (this.party ? this.party.big : 1)   // (aloft party: the one plane, bigger)
+      * lerp(1, TOUR.scale, smoother(this.tourK || 0)));                    // (over the globe: the world's scale)
     PL.g.rotation.set(F.th, F.psi, F.ph, 'YXZ');
     PL.g.updateMatrixWorld(true);
     PL.prop.rotation.z += dt * (38 + F.speed * 6);
@@ -617,6 +739,203 @@ export class Aloft {
    * onto the loop the way it goes round), and flown exactly; a hand takes it back at any moment.
    * Returns true while it is flying a pass (the plane is placed: nothing else moves it this frame).
    */
+  // ---------------------------------------------------------------- over the globe: the tour of the places
+
+  /** The globe on stage now (globe.js), with its routes drawn: its kit, or null. */
+  globeOn(S) {
+    const K = S.globeKit, st = S.state;
+    return K && K.rig.visible && st && st.K === K && st.hqDir && K.list.length ? K : null;
+  }
+
+  /** Where leg `g` is at `t` (0…1), in the globe's own frame (it turns under the lens). */
+  tourAt(g, t, out) {
+    const a = g.a, b = g.b, ang = g.ang;
+    if (ang < 1e-5) out.copy(a);
+    else { const sn = Math.sin(ang); out.copy(a).multiplyScalar(Math.sin((1 - t) * ang) / sn).addScaledVector(b, Math.sin(t * ang) / sn); }
+    return out.normalize().multiplyScalar(lerp(g.ra, g.rb, t) + GR * g.lift * Math.sin(Math.PI * t));
+  }
+
+  tourStep(S, dt, hand, off) {
+    const F = this.F, K = this.globeOn(S), T = this.tour;
+    this.tourK = clamp((this.tourK || 0) + (T && T.on ? dt / 1.6 : -dt / 1.4));
+    if (!T || !T.on) {
+      const ch = this.story.i;
+      if (this.tourCh !== ch) { this.tourCh = ch; this.tourWait = TOUR.wait; }
+      if (!K || off || !this.live || hand || this.tipsT >= 0 || F.auto < 0.97 || this.w < 0.95 || this.story.diving || S.sprout || (this.party && this.party.ride)) return false;
+      if ((this.tourWait -= dt) > 0) return false;
+      this.tourBegin(S, K);
+      if (!this.tour || !this.tour.on) return false;
+    }
+    const U = this.tour;
+    if (!K || hand || off || !this.live || this.story.i !== U.ch || this.story.diving || S.sprout) { this.tourEnd(S, K); return false; }
+    // Along the leg it is on, slower over each place (to see it) and quicker between.
+    const g = U.legs[U.i];
+    U.t += dt / g.dur;
+    if (U.t >= 1) {
+      this.tourArrive(S, K, g);
+      U.i++; U.t -= 1;
+      if (U.i >= U.legs.length) { this.tourEnd(S, K); return false; }
+      this.tourLeave(S, K, U.legs[U.i]);
+    }
+    const leg = U.legs[U.i], e = leg.slow ? U.t - (0.55 / TAU) * Math.sin(TAU * U.t) : U.t;
+    const M = K.spin.matrixWorld;
+    const p0 = this.tourAt(leg, clamp(e), w1).applyMatrix4(M);
+    const p1 = this.tourAt(leg, clamp(e + 0.01), w2).applyMatrix4(M);
+    const cw = K.spin.getWorldPosition(w3);
+    const fw = p1.sub(p0);
+    if (fw.lengthSq() < 1e-12) fw.copy(F.fw); else fw.normalize();
+    // (Where one route meets the next it turns, never snaps round: its nose eases onto the new way.)
+    const sf = U.fw || (U.fw = fw.clone());
+    sf.lerp(fw, damp(3.2, dt)).normalize();
+    fw.copy(sf);
+    F.p.copy(p0);
+    F.psi = Math.atan2(-fw.x, -fw.z); F.th = Math.asin(clamp(fw.y, -1, 1));
+    // (Belly to the globe: rolled so its up is the way out from the middle of the world.)
+    const r = w4.subVectors(p0, cw).normalize();
+    const u0 = v1.set(0, 1, 0).applyEuler(E.set(F.th, F.psi, 0, 'YXZ'));
+    const ph = Math.atan2(v2.crossVectors(u0, fw).dot(r), u0.dot(r));
+    F.ph = U.phOk ? U.ph + wrap(ph - U.ph) : ph; U.ph = F.ph; U.phOk = true; F.phV = 0;
+    F.fw.copy(fw);
+    F.speed = leg.len / leg.dur;
+    F.idle = 99; F.auto = 1; F.sx = F.sy = 0; this.stX = this.stY = 0;
+    U.r = U.r || new THREE.Vector3(); U.r.copy(r); U.c = U.c || new THREE.Vector3(); U.c.copy(cw);
+    this.tourTrail(K, p0);
+    return true;
+  }
+
+  /** Down to the globe: home first, then the places by the way round from it, back home, and up off it. */
+  tourBegin(S, K) {
+    const st = S.state, F = this.F, hq = st.hqDir.clone().normalize();
+    // The farthest place, and the rest spread round home: at most a few, in order of their bearing from it.
+    const ref = new THREE.Vector3(0, 1, 0).addScaledVector(hq, -hq.y);
+    if (ref.lengthSq() < 1e-6) ref.set(1, 0, 0);
+    ref.normalize();
+    const side = new THREE.Vector3().crossVectors(hq, ref);
+    const bearing = (d) => Math.atan2(d.dot(side), d.dot(ref));
+    const all = K.list.filter((x) => x.ang > 0.05);
+    if (!all.length) { this.tourWait = TOUR.again; return; }
+    const pick = [all[0]];
+    const rest = all.slice(1).sort((a, b) => bearing(a.to) - bearing(b.to));
+    const want = Math.min(TOUR.most - 1, rest.length);
+    for (let k = 0; k < want; k++) pick.push(rest[Math.floor(((k + 0.5) * rest.length) / want)]);
+    pick.sort((a, b) => wrap(bearing(a.to) - bearing(pick[0].to) + 0.01) - wrap(bearing(b.to) - bearing(pick[0].to) + 0.01));
+    const inv = new THREE.Matrix4().copy(K.spin.matrixWorld).invert();
+    const q0 = F.p.clone().applyMatrix4(inv);
+    const top = GR * 1.006 + TOUR.alt;
+    const leg = (a, ra, b, rb, lift, name, arc, slow = true) => {
+      const ang = a.angleTo(b), g = { a: a.clone().normalize(), b: b.clone().normalize(), ang, ra, rb, lift, name, arc, slow };
+      g.len = Math.max(0.3, ang * (ra + rb) * 0.5 + Math.abs(rb - ra) + GR * lift * 1.4);
+      g.dur = clamp(1.4 + g.len / 0.75, 2.4, 7.5);
+      return g;
+    };
+    const lift = (a, b) => 0.1 + 0.42 * (a.angleTo(b) / Math.PI);
+    const legs = [leg(q0, q0.length(), hq, top, 0, 'Home', null, false)];
+    let from = hq;
+    for (const x of pick) { legs.push(leg(from, top, x.to, top, lift(from, x.to), x.c.short || x.c.name, x)); from = x.to; }
+    legs.push(leg(from, top, hq, top, lift(from, hq), 'Home', null));
+    const out = new THREE.Vector3().copy(hq).addScaledVector(ref, 0.9).normalize();
+    legs.push(leg(hq, top, out, GR * 1.9, 0.05, '', null, false));
+    legs[0].dur = Math.max(legs[0].dur, 3.2); legs[legs.length - 1].dur = 3.4;
+    this.tour = { on: true, ch: this.story.i, legs, i: 0, t: 0, ph: 0, phOk: false, k: 0, fw: this.F.fw.clone().normalize() };
+    if (this.A) { this.A.mode = 'loop'; this.A.C = null; }
+    this.letGo();
+    this.tourLeave(S, K, legs[0]);
+  }
+
+  tourLeave(S, K, g) {
+    // (The globe turns to where it is going: globe.js eases round to a place it is told the name of.)
+    S.state.cue = g.arc ? g.arc.c.id : null;
+  }
+
+  tourArrive(S, K, g) {
+    if (g.arc) {
+      g.arc.rip = 0;
+      const c = g.arc.c, n = Math.round(c.payments || 0);
+      this.say(n > 0 ? `${g.name} · ${n.toLocaleString()} payments` : g.name, 2.4);
+    } else if (g.name === 'Home') { S.state.hqRip = 0; this.say('Home', 1.6); }
+  }
+
+  tourEnd(S, K) {
+    const U = this.tour;
+    if (!U || !U.on) return;
+    U.on = false;
+    if (S.state && K) S.state.cue = null;
+    this.tourWait = TOUR.again;
+    this.tourCh = this.story.i;
+    if (this.A) { this.A.t = 0; this.A.next = Math.max(this.A.next, 4); }
+    // (On its way again from where the tour leaves it, as fast as it was going.)
+    if (this.F.speed < 1.5) this.F.speed = 1.5;
+  }
+
+  /** The gold line of where it has been, on the globe itself (so it turns with it), fading after the tour. */
+  tourTrail(K, p) {
+    let L = this.tourLine;
+    if (!L || L.parent !== K.spin) {
+      if (L && L.parent) L.parent.remove(L);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(900 * 3), 3));
+      g.setDrawRange(0, 0);
+      L = this.tourLine = new THREE.Line(g, new THREE.LineBasicMaterial({ color: new THREE.Color(hex(GOLD)).multiplyScalar(2.2), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false }));
+      L.frustumCulled = false; L.renderOrder = 4; L.userData.n = 0;
+      K.spin.add(L);
+    }
+    if (this.tour && this.tour.i === 0 && this.tour.t < 0.02 && L.userData.n && L.userData.fresh !== this.tour) { L.userData.n = 0; }
+    L.userData.fresh = this.tour;
+    const inv = this.tourInv || (this.tourInv = new THREE.Matrix4());
+    inv.copy(K.spin.matrixWorld).invert();
+    const q = v3.copy(p).applyMatrix4(inv), A = L.geometry.attributes.position, n = L.userData.n;
+    if (this.tour && this.tour.i === 0) return;   // (from home on: the way down to it is not a route)
+    if (n > 0 && Math.hypot(A.array[n * 3 - 3] - q.x, A.array[n * 3 - 2] - q.y, A.array[n * 3 - 1] - q.z) < 0.02) return;
+    const m = n >= 900 ? 899 : n;
+    if (n >= 900) A.array.copyWithin(0, 3);
+    A.array[m * 3] = q.x; A.array[m * 3 + 1] = q.y; A.array[m * 3 + 2] = q.z;
+    L.userData.n = Math.min(900, n + 1);
+    L.geometry.setDrawRange(0, L.userData.n);
+    A.needsUpdate = true;
+    L.material.opacity = 0.9;
+  }
+
+  /** The lens over the globe: close behind the little plane at each place, high over the world between them. */
+  tourLens(S, dt, o, k) {
+    const on = this.tour && this.tour.on, U = this.tour;
+    this.tourW = clamp((this.tourW || 0) + (on ? dt / 1.5 : -dt / 1.3));
+    // (The gold line fades once the tour is over, and goes with the globe.)
+    const L = this.tourLine;
+    if (L && !on) { L.material.opacity = Math.max(0, L.material.opacity - dt / 3); if (L.material.opacity <= 0 && L.parent) { L.parent.remove(L); L.userData.n = 0; L.geometry.setDrawRange(0, 0); } }
+    const e = smoother(this.tourW) * k;
+    this.tourE = e;
+    if (e <= 0 || !U || !U.r) return;
+    const F = this.F, r = U.r, fw = F.fw, cw = U.c;
+    const g = U.legs[Math.min(U.i, U.legs.length - 1)];
+    // high between places on a long way, close as it comes to one
+    const t = U.t, far = g.slow && g.ang > 0.55 ? smooth(0.12, 0.35, t) * (1 - smooth(0.62, 0.86, t)) : 0;
+    const m = this.tourM = lerp(this.tourM || 0, far, damp(3, dt));
+    // (Close in it sits well back and above, so the plane stays small and the curve of the world shows ahead of it.)
+    const cp = v1.copy(F.p).addScaledVector(fw, -1.05).addScaledVector(r, 0.5);
+    const cl = v2.copy(F.p).addScaledVector(fw, 0.85).addScaledVector(r, 0.06);
+    const hp = v3.copy(r).addScaledVector(fw, -0.42).normalize().multiplyScalar(GR * 2.5).add(cw);
+    const hl = v4.copy(cw).lerp(F.p, 0.62);
+    cp.lerp(hp, m); cl.lerp(hl, m);
+    // (never inside the world)
+    const d = cp.distanceTo(cw);
+    if (d < GR * 1.04) cp.sub(cw).multiplyScalar((GR * 1.04) / Math.max(d, 1e-3)).add(cw);
+    o.pos.lerp(cp, e); o.look.lerp(cl, e);
+    o.fov = lerp(o.fov, lerp(52, 40, m), e); o.roll *= 1 - e; o.band = lerp(o.band, 1, e);
+    const up = this.tourUpV || (this.tourUpV = new THREE.Vector3());
+    up.copy(r).lerp(fw, m).normalize();
+  }
+
+  /** …and which way is up for the picture over it: out from the world close in, the way it is going from high. */
+  tourUp(S) {
+    const e = this.tourE || 0;
+    if (e <= 0 || !this.tourUpV) return;
+    const base = S.camUp ? w1.copy(S.camUp) : w1.set(0, 1, 0);
+    const up = this.tourUpO || (this.tourUpO = new THREE.Vector3());
+    up.copy(base).lerp(this.tourUpV, e);
+    if (up.lengthSq() < 1e-6) up.copy(this.tourUpV);
+    S.camUp = up.normalize();
+  }
+
   passStep(S, dt, hand, off) {
     const F = this.F, A = this.A;
     A.t += dt;
@@ -648,7 +967,8 @@ export class Aloft {
     if (w1.lengthSq() < 1e-8) w1.copy(F.fw);
     w1.normalize();
     const e = damp(8, dt), hz = Math.hypot(w1.x, w1.z);
-    const dpsi = hz > 0.06 ? wrap(Math.atan2(-w1.x, -w1.z) - F.psi) * e : 0;
+    // (Straight up the shaft the heading means little: it follows only as the way leans, so the climb never spins.)
+    const dpsi = hz > 0.02 ? wrap(Math.atan2(-w1.x, -w1.z) - F.psi) * e * smooth(0.06, 0.4, hz) : 0;
     F.psi = wrap(F.psi + dpsi);
     F.th = lerp(F.th, Math.asin(clamp(w1.y, -1, 1)), e);
     const rate = dpsi / Math.max(dt, 1e-3);
@@ -674,19 +994,26 @@ export class Aloft {
     const go = this.vel && this.vel.lengthSq() > 1e-4 ? w3.copy(this.vel).normalize() : w3.copy(F.fw);
     const pts = [];
     const pre = F.p.clone().addScaledVector(go, -1.2), go0 = go.clone();
-    let v;
+    let v, endK = 0;
+    const sa = new V(), sb = new V();
     if (ext.y > Math.max(ext.x, ext.z) * 1.3 && ext.y > 1.5) {
       // A stack: round and down to its foot, in under it, and up through the middle of it to the top, turning.
       const h = Math.atan2(F.p.x - c.x, F.p.z - c.z), y0 = Math.max(mn.y + 0.1, fl), y1 = mx.y;
       pts.push(new V(c.x + Math.sin(h + 0.5) * 2.6, Math.max(fl + 0.4, y0 + 0.9), c.z + Math.cos(h + 0.5) * 2.6));
       pts.push(new V(c.x + Math.sin(h + 1) * 1.2, y0 + 0.25, c.z + Math.cos(h + 1) * 1.2));
-      const turns = clamp(0.9 + ext.y / 9, 1, 2.6), m = Math.ceil(turns * 8);
+      // (A slow, wide-open corkscrew round the middle: the eye it leaves is near enough a straight shaft to see up.)
+      const turns = clamp(0.5 + ext.y / 14, 0.6, 1.2), m = Math.ceil(turns * 10);
       for (let k = 0; k <= m; k++) {
-        const u = k / m, a = h + 1.4 + u * turns * TAU, r = lerp(0.55, 0.2, smooth(0, 0.12, u));
+        const u = k / m, a = h + 1.4 + u * turns * TAU, r = lerp(0.4, 0.12, smooth(0, 0.2, u));
         pts.push(new V(c.x + Math.sin(a) * r, lerp(y0 + 0.4, y1 + 0.35, u), c.z + Math.cos(a) * r));
       }
-      const ae = h + 1.4 + turns * TAU + 0.7;
-      pts.push(new V(c.x + Math.sin(ae) * 1.5, y1 + 1.2, c.z + Math.cos(ae) * 1.5));
+      endK = pts.length - 1;
+      sa.set(c.x, y0 + 0.2, c.z); sb.set(c.x, y1 + 2.2, c.z);
+      // (Out of the top as a plane pulls out of a climb: on up a little, then a wide, easy bend over, never a hook.)
+      const ae = h + 1.4 + turns * TAU + 0.5;
+      pts.push(new V(c.x + Math.sin(ae) * 0.35, y1 + 1.3, c.z + Math.cos(ae) * 0.35));
+      pts.push(new V(c.x + Math.sin(ae + 0.25) * 1.5, y1 + 2.3, c.z + Math.cos(ae + 0.25) * 1.5));
+      pts.push(new V(c.x + Math.sin(ae + 0.45) * 3.3, y1 + 2.8, c.z + Math.cos(ae + 0.45) * 3.3));
       v = 3.1;
     } else {
       // A row (or a spread): along its length through the middle of it, weaving a little, from the end nearer.
@@ -697,8 +1024,10 @@ export class Aloft {
       const m = Math.max(3, Math.ceil((half * 2) / 0.9));
       for (let k = 0; k <= m; k++) {
         const u = k / m;
-        pts.push(c.clone().addScaledVector(ax, sgn * lerp(half, -half, u)).addScaledVector(side, 0.16 * Math.sin(u * TAU + 0.6)).setY(y + 0.09 * Math.sin(u * TAU * 1.5)));
+        pts.push(c.clone().addScaledVector(ax, sgn * lerp(half, -half, u)).addScaledVector(side, 0.06 * Math.sin(u * TAU + 0.6)).setY(y + 0.04 * Math.sin(u * TAU * 1.5)));
       }
+      endK = pts.length - 1;
+      sa.copy(c).addScaledVector(ax, sgn * half).setY(y); sb.copy(c).addScaledVector(ax, -sgn * (half + 2.4)).setY(y + 0.35);
       pts.push(c.clone().addScaledVector(ax, -sgn * (half + 1.4)).addScaledVector(side, -0.4).setY(y + 0.7));
       v = 2.3;
     }
@@ -719,66 +1048,233 @@ export class Aloft {
       lead.push(at.clone());
     }
     pts.unshift(...lead);
+    endK += lead.length;
     // …and out onto the loop again, the way it goes round.
     const last = pts[pts.length - 1], a0 = wrap(Math.atan2(last.x - L.c.x, last.z - L.c.z) - L.az);
     for (const p of pts) if (p.y < fl) p.y = fl;
     pts.push(this.loopAt(a0 + 0.4, new V()), this.loopAt(a0 + 0.8, new V()));
     const Cv = curve(pts, 0.06, pre);
     Cv.v = v;
+    Cv.s1 = Cv.at[Math.min(endK, Cv.at.length - 1)];   // (where the last of the cards is behind it)
+    Cv.sa = sa; Cv.sb = sb;                             // (the line the ray of sun comes down)
     return Cv;
   }
 
   // ---------------------------------------------------------------- the cards part round the plane (scene.js flush)
 
+  /**
+   * The eye of the whirl, each frame: the way it follows (where the plane has been, the plane, where it goes next), how
+   * open it is, and the ray of sun down it on a pass. On a pass the eye opens well ahead of the plane (so the lens sees
+   * up it to the sun) and stays open a long way behind (the lens rides in it); flown by hand it is smaller and
+   * shorter, and runs from the lens to the plane when the lens is close behind.
+   */
   boreStep(S, dt, o) {
-    const B = this.bore, F = this.F;
-    if (S.shot !== this.boreShot || !this.bk || this.bk.length < S.N) { this.bk = new Float32Array(S.N); this.bd = new Float32Array(S.N * 3); this.boreShot = S.shot; }
+    const B = this.bore, F = this.F, A = this.A;
+    if (S.shot !== this.boreShot || !this.vk || this.vk.length < S.N * VK) { this.vk = new Float32Array(S.N * VK); this.boreShot = S.shot; this.trail.length = 0; }
+    B.dt = dt; B.time += dt;
+    const pass = A.mode === 'pass' && !!A.C;
     const on = this.cardy && this.w > 0.05 && !S.sprout && !S.lent;
     B.amt = lerp(B.amt, on ? smoother(this.w) : 0, damp(3, dt));
+    const e = damp(1.4, dt);
+    B.R = lerp(B.R, pass ? WHIRL.r : WHIRL.rFree, e);
+    B.spin = lerp(B.spin, pass ? WHIRL.spin : WHIRL.spinFree, e);
+    B.tail = lerp(B.tail, pass || this.cur === 'thru' ? WHIRL.tail : WHIRL.tailFree, e);
     this.parting = true;
-    B.b.copy(F.p).addScaledVector(F.fw, 0.45);
-    // From the lens, when it is close behind (so nothing stands between it and the plane), else from just behind it.
-    if (o.pos.distanceTo(F.p) < 3.2) B.a.copy(o.pos); else B.a.copy(F.p).addScaledVector(F.fw, -0.5);
-    B.t.subVectors(B.b, B.a);
-    B.len = B.t.length();
-    if (B.len > 1e-4) B.t.divideScalar(B.len); else B.t.set(0, 1, 0);
-    this.eOpen = damp(9, dt); this.eClose = damp(2, dt);
+    // ---- the way: behind, the plane, ahead
+    const X = B.X;
+    let n = 0;
+    const put = (x, y, z) => { if (n < WAY_MAX) { X[n * 3] = x; X[n * 3 + 1] = y; X[n * 3 + 2] = z; n++; } };
+    const close = !pass && this.cur !== 'thru' && o.pos.distanceTo(F.p) < 3.2;
+    if (close) put(o.pos.x, o.pos.y, o.pos.z);
+    else {
+      // (Its marks, from as far back as the eye stays open, a mark every 0.24 or so.)
+      const T = this.trail;
+      let i = T.length - 1, got = 0, x = F.p;
+      const keep = this.keepI || (this.keepI = []);
+      keep.length = 0;
+      for (; i >= 0 && got < B.tail; i--) { const d = x.distanceTo(T[i]); if (d < 0.22 && i > 0) continue; got += d; x = T[i]; keep.push(i); }
+      for (let j = keep.length - 1; j >= 0 && n < WAY_MAX - 16; j--) { const q = T[keep[j]]; put(q.x, q.y, q.z); }
+    }
+    put(F.p.x, F.p.y, F.p.z);
+    if (pass) {
+      const Cv = A.C, ahead = Math.min(3.2, Math.max(0, Cv.len - A.s));
+      for (let s = 0.3; s <= ahead + 1e-3 && n < WAY_MAX; s += 0.3) { along(Cv, A.s + s, w1).add(A.d); put(w1.x, w1.y, w1.z); }
+    } else {
+      for (const s of [0.7, 1.4]) put(F.p.x + F.fw.x * s, F.p.y + F.fw.y * s, F.p.z + F.fw.z * s);
+    }
+    B.n = n;
+    const D = B.D, Ln = B.Ln;
+    let cx = 0, cy = 0, cz = 0;
+    for (let j = 0; j < n; j++) { cx += X[j * 3]; cy += X[j * 3 + 1]; cz += X[j * 3 + 2]; }
+    cx /= n; cy /= n; cz /= n;
+    let r2 = 0;
+    for (let j = 0; j < n; j++) {
+      const jx = X[j * 3] - cx, jy = X[j * 3 + 1] - cy, jz = X[j * 3 + 2] - cz;
+      r2 = Math.max(r2, jx * jx + jy * jy + jz * jz);
+      if (j < n - 1) {
+        const dx = X[j * 3 + 3] - X[j * 3], dy = X[j * 3 + 4] - X[j * 3 + 1], dz = X[j * 3 + 5] - X[j * 3 + 2], l = Math.hypot(dx, dy, dz);
+        Ln[j] = l;
+        if (l > 1e-6) { D[j * 3] = dx / l; D[j * 3 + 1] = dy / l; D[j * 3 + 2] = dz / l; } else { D[j * 3] = 0; D[j * 3 + 1] = 1; D[j * 3 + 2] = 0; }
+      }
+    }
+    const reach = Math.sqrt(r2) + B.R * 2.6 + 0.3;
+    B.cx = cx; B.cy = cy; B.cz = cz; B.cr2 = reach * reach;
+    this.sunStep(S, dt, pass);
+  }
+
+  /** The ray of sun down the eye, and the sun at its end: on while a pass has cards still ahead of it. */
+  sunStep(S, dt, pass) {
+    const B = this.bore, A = this.A, K = this.K.sun, Cv = A.C;
+    const want = pass && this.cardy && Cv.sa && A.s < Cv.s1 + 0.4 ? 1 : 0;
+    if (pass && Cv.sa) { B.sa = Cv.sa; B.sb = Cv.sb; }
+    B.sun = lerp(B.sun, want * smoother(this.w), damp(want ? 1.6 : 1.1, dt));
+    const u = B.sun, show = u > 0.004 && B.sb;
+    K.ray.visible = K.glow.visible = K.core.visible = !!show;
+    if (!show) return;
+    const a = B.sa, b = B.sb, d = w1.subVectors(b, a), len = d.length();
+    if (len < 1e-3) { K.ray.visible = false; return; }
+    d.divideScalar(len);
+    const r = B.R * 0.62;
+    K.ray.position.copy(a);
+    K.ray.quaternion.setFromUnitVectors(UP, d);
+    K.ray.scale.set(r, len, r);
+    K.ray.updateMatrixWorld();
+    const m = K.ray.material.uniforms;
+    m.uPower.value = 0.85 * u; m.uTime.value = B.time;
+    // (The sun: a wide warm bloom, and a white-hot middle, a little beyond the last of the cards.)
+    // (Softer the nearer the lens comes to it, so flying out into it never whites out the screen.)
+    const pulse = 1 + 0.06 * Math.sin(B.time * 1.7), f = u * (0.25 + 0.75 * smooth(1.2, 5, S.camPos.distanceTo(b)));
+    K.glow.position.copy(b); K.glow.scale.setScalar(B.R * 2.8 * pulse);
+    K.glow.material.color.setRGB(1.25 * f, 0.88 * f, 0.42 * f);
+    K.core.position.copy(b); K.core.scale.setScalar(B.R * 0.9);
+    K.core.material.color.setRGB(2.2 * f, 1.95 * f, 1.5 * f);
   }
 
   /**
-   * Card `i` (at p, turned q) as the plane's way through leaves it, into op and oq; returns how much it glows. Each card
-   * near the way moves off it, tipping as it goes, quickly; and back, slowly, once the plane has gone by.
+   * Card `i` (at p, turned q) as the whirl leaves it, into op and oq; returns how much it glows. Near the eye a card is
+   * carried out to its wall and round it, turned to face the eye, its long side along the turn; once the eye has gone
+   * by it winds down onto a whole turn and settles exactly where it was. Each card eases on a spring of its own, so
+   * none of it ever jumps; a card on the eye's own line takes a place of its own round it (a golden turn apart), so
+   * cards that stood in a column open into a spiral wall.
    */
   part(i, p, q, op, oq) {
-    const B = this.bore, bk = this.bk;
-    if (!bk || i >= bk.length) { op.copy(p); oq.copy(q); return 0; }
-    w3.subVectors(p, B.a);
-    const t = clamp(w3.dot(B.t), 0, B.len);
-    let dx = p.x - (B.a.x + B.t.x * t), dy = p.y - (B.a.y + B.t.y * t), dz = p.z - (B.a.z + B.t.z * t);
-    const d = Math.hypot(dx, dy, dz);
-    const want = B.amt * (1 - smooth(BORE.r * 0.5, BORE.r, d));
-    let k = bk[i];
-    k += (want - k) * (want > k ? this.eOpen : this.eClose);
-    if (k < 1e-4) k = 0;
-    bk[i] = k;
-    if (k === 0) { op.copy(p); oq.copy(q); return 0; }
-    const j = i * 3, bd = this.bd;
-    if (want > 0.01) {
-      if (d < 0.04) {
-        // (On the way itself: up off it, or across if it runs upright.)
-        w3.set(0, 1, 0).addScaledVector(B.t, -B.t.y);
-        if (w3.lengthSq() < 0.01) w3.set(1, 0, 0).addScaledVector(B.t, -B.t.x);
-        w3.normalize(); dx = w3.x; dy = w3.y; dz = w3.z;
-      } else { dx /= d; dy /= d; dz /= d; }
-      bd[j] = dx; bd[j + 1] = dy; bd[j + 2] = dz;
+    const B = this.bore, V = this.vk;
+    if (!V || (i + 1) * VK > V.length) { op.copy(p); oq.copy(q); return 0; }
+    const j = i * VK, dt = B.dt;
+    let k = V[j], kv = V[j + 1];
+    const qx0 = p.x - B.cx, qy0 = p.y - B.cy, qz0 = p.z - B.cz;
+    const near = B.n > 1 && B.amt > 1e-3 && qx0 * qx0 + qy0 * qy0 + qz0 * qz0 < B.cr2;
+    if (k === 0 && kv === 0 && !near) { op.copy(p); oq.copy(q); return 0; }
+    // ---- how open it should be: by how near it is to the way
+    let want = 0, fx = 0, fy = 0, fz = 0, tx = 0, ty = 1, tz = 0;
+    if (near) {
+      const X = B.X, D = B.D, Ln = B.Ln;
+      let best = Infinity;
+      for (let s = 0; s < B.n - 1; s++) {
+        const a = s * 3, ln = Ln[s];
+        const ax = p.x - X[a], ay = p.y - X[a + 1], az = p.z - X[a + 2];
+        let t = ax * D[a] + ay * D[a + 1] + az * D[a + 2];
+        t = t < 0 ? 0 : t > ln ? ln : t;
+        const ex = ax - D[a] * t, ey = ay - D[a + 1] * t, ez = az - D[a + 2] * t, d2 = ex * ex + ey * ey + ez * ez;
+        if (d2 < best) { best = d2; fx = X[a] + D[a] * t; fy = X[a + 1] + D[a + 1] * t; fz = X[a + 2] + D[a + 2] * t; tx = D[a]; ty = D[a + 1]; tz = D[a + 2]; }
+      }
+      want = B.amt * (1 - smooth(B.R * 1.1, B.R * 2.5, Math.sqrt(best)));
     }
-    const e = k * k * (3 - 2 * k), push = e * BORE.push;
-    op.set(p.x + bd[j] * push, p.y + bd[j + 1] * push, p.z + bd[j + 2] * push);
-    w3.set(bd[j + 2], 0, -bd[j]);                         // tipping over, away: about the level line across the way it goes
-    if (w3.lengthSq() < 1e-4) w3.set(1, 0, 0); else w3.normalize();
-    qs.setFromAxisAngle(w3, e * (i & 1 ? 0.7 : 0.55));
-    oq.copy(qs).multiply(q);
-    return e * 0.55;
+    if (dt > 0) {
+      const w = want > k ? WHIRL.open : WHIRL.close;
+      kv += (w * w * (want - k) - 2 * w * kv) * dt;
+      k += kv * dt;
+      if (k < 0) { k = 0; if (kv < 0) kv = 0; }
+      if (want === 0 && k < 2e-4 && Math.abs(kv) < 2e-3) { k = 0; kv = 0; }
+      V[j] = k; V[j + 1] = kv;
+    }
+    if (k === 0) { V[j + 17] = 0; V[j + 11] = 0; V[j + 12] = 0; op.copy(p); oq.copy(q); return 0; }
+    // ---- its line through the eye (eased while the eye is by it, kept once it has gone)
+    const fresh = V[j + 17] === 0;
+    if (near && want > 1e-3) {
+      if (fresh) { V[j + 2] = fx; V[j + 3] = fy; V[j + 4] = fz; V[j + 5] = tx; V[j + 6] = ty; V[j + 7] = tz; }
+      else {
+        const ef = damp(8, dt);
+        V[j + 2] += (fx - V[j + 2]) * ef; V[j + 3] += (fy - V[j + 3]) * ef; V[j + 4] += (fz - V[j + 4]) * ef;
+        const sg = tx * V[j + 5] + ty * V[j + 6] + tz * V[j + 7] < 0 ? -1 : 1;
+        V[j + 5] += (sg * tx - V[j + 5]) * ef; V[j + 6] += (sg * ty - V[j + 6]) * ef; V[j + 7] += (sg * tz - V[j + 7]) * ef;
+        const tl = Math.hypot(V[j + 5], V[j + 6], V[j + 7]) || 1;
+        V[j + 5] /= tl; V[j + 6] /= tl; V[j + 7] /= tl;
+      }
+    } else if (fresh) { V[j + 2] = p.x; V[j + 3] = p.y; V[j + 4] = p.z; V[j + 5] = 0; V[j + 6] = 1; V[j + 7] = 0; }
+    const Tx = V[j + 5], Ty = V[j + 6], Tz = V[j + 7];
+    let gx = p.x - V[j + 2], gy = p.y - V[j + 3], gz = p.z - V[j + 4];
+    const ga = gx * Tx + gy * Ty + gz * Tz;
+    gx -= Tx * ga; gy -= Ty * ga; gz -= Tz * ga;
+    const dp = Math.hypot(gx, gy, gz);
+    // ---- which way out from the line it goes: kept, so it never flips from one side to the other
+    let ux = V[j + 8], uy = V[j + 9], uz = V[j + 10];
+    if (fresh) {
+      if (dp > 0.05) { ux = gx / dp; uy = gy / dp; uz = gz / dp; }
+      else {
+        // (On the line itself: a place of its own round it, each card a golden turn on from the last.)
+        w1.set(Tz, 0, -Tx); if (w1.lengthSq() < 1e-4) w1.set(1, 0, 0); w1.normalize();
+        w2.set(Ty * w1.z - Tz * w1.y, Tz * w1.x - Tx * w1.z, Tx * w1.y - Ty * w1.x);
+        const a = i * GOLDEN, c = Math.cos(a), sn = Math.sin(a);
+        ux = w1.x * c + w2.x * sn; uy = w1.y * c + w2.y * sn; uz = w1.z * c + w2.z * sn;
+      }
+      V[j + 17] = 1; V[j + 11] = 0; V[j + 12] = 0;
+      V[j + 16] = 0;
+    } else if (dp > 0.05 && near && dt > 0) {
+      const ix = gx / dp, iy = gy / dp, iz = gz / dp;
+      if (ux * ix + uy * iy + uz * iz > -0.2) {
+        const ew = smooth(0.05, 0.5, dp) * damp(5, dt);
+        ux += (ix - ux) * ew; uy += (iy - uy) * ew; uz += (iz - uz) * ew;
+      }
+    }
+    const ua = ux * Tx + uy * Ty + uz * Tz;
+    ux -= Tx * ua; uy -= Ty * ua; uz -= Tz * ua;
+    const ul = Math.hypot(ux, uy, uz) || 1;
+    ux /= ul; uy /= ul; uz /= ul;
+    V[j + 8] = ux; V[j + 9] = uy; V[j + 10] = uz;
+    // ---- round the eye: on while it is open, then down onto a whole turn as it closes
+    let psi;
+    if (V[j + 12] === 0) {
+      if (dt > 0) {
+        let ph = V[j + 11] + B.spin * (0.85 + 0.3 * rnd(i, 61)) * k * k * dt;
+        if (ph > TAU * 4) ph -= TAU * 4;
+        V[j + 11] = ph;
+      }
+      psi = V[j + 11];
+      if (want < k * 0.6 && kv < 0 && k > 0.02) {
+        // (Closing: it lands on the nearest whole turn, on round if it is past a little way, back if only just over.)
+        const fr = ((psi % TAU) + TAU) % TAU;
+        V[j + 12] = 1; V[j + 13] = psi; V[j + 14] = k; V[j + 15] = fr < 1.2 ? psi - fr : psi + (TAU - fr);
+      }
+    }
+    if (V[j + 12] === 1) {
+      const x = V[j + 14] > 1e-4 ? clamp(k / V[j + 14]) : 0, E = x * x * (3 - 2 * x);
+      psi = V[j + 15] + (V[j + 13] - V[j + 15]) * E;
+      if (want > k + 0.03) { V[j + 12] = 0; V[j + 11] = psi; }   // (opening again before it landed: on from here)
+    }
+    // ---- where: out to the wall (never nearer the line than the eye), turned round the line by psi
+    const R = B.R, rk = R * Math.min(k, 1.15), dd = Math.sqrt(dp * dp + rk * rk);
+    const c = Math.cos(psi), sn = Math.sin(psi);
+    const bx = Ty * uz - Tz * uy, by = Tz * ux - Tx * uz, bz = Tx * uy - Ty * ux;     // round the turn (T × u)
+    const rx = ux * c + bx * sn, ry = uy * c + by * sn, rz = uz * c + bz * sn;
+    op.set(p.x - ux * dp + rx * dd, p.y - uy * dp + ry * dd, p.z - uz * dp + rz * dd);
+    // ---- how: its face in toward the eye, its long side along the turn, pitched as a blade in a whirl
+    const kk = clamp(k), ease = kk * kk * (3 - 2 * kk);
+    const tnx = Ty * rz - Tz * ry, tny = Tz * rx - Tx * rz, tnz = Tx * ry - Ty * rx;   // along the turn (T × r)
+    const pc = Math.cos(0.38), ps = Math.sin(0.38);
+    let xx = tnx * pc + Tx * ps, xy = tny * pc + Ty * ps, xz = tnz * pc + Tz * ps;
+    if (V[j + 16] === 0) {
+      // (Which way round the card lies along it, chosen once: the nearer to how it stood.)
+      const rqx = 1 - 2 * (q.y * q.y + q.z * q.z), rqy = 2 * (q.x * q.y + q.w * q.z), rqz = 2 * (q.x * q.z - q.w * q.y);
+      V[j + 16] = xx * rqx + xy * rqy + xz * rqz < 0 ? -1 : 1;
+    }
+    const sg = V[j + 16];
+    xx *= sg; xy *= sg; xz *= sg;
+    w1.set(xx, xy, xz); w3.set(-rx, -ry, -rz); w2.crossVectors(w3, w1);       // x along, z in (to the eye), y = z × x
+    mB.makeBasis(w1, w2, w3);
+    qs.setFromRotationMatrix(mB);
+    oq.copy(q).slerp(qs, ease * 0.9);
+    return kk * (0.22 + 0.62 * B.sun);
   }
 
   // ---------------------------------------------------------------- a tap: a balloon on it, and the plane pops it
@@ -820,7 +1316,7 @@ export class Aloft {
     const PK = this.PK = {
       ball: new THREE.LatheGeometry(prof, 14),
       knot: new THREE.ConeGeometry(0.014, 0.022, 6),
-      skin: new THREE.MeshStandardMaterial({ color: 0xe9b65c, roughness: 0.35, metalness: 0.1, emissive: 0x6a3d10, emissiveIntensity: 0.35, flatShading: true }),
+      skin: new THREE.MeshStandardMaterial({ color: hex(GOLD), roughness: 0.35, metalness: 0.1, emissive: 0x8a5a08, emissiveIntensity: 0.35, flatShading: true }),
       thread: new THREE.LineBasicMaterial({ color: 0xe8e2d4, transparent: true, opacity: 0.7 }),
       dart: new THREE.OctahedronGeometry(1, 0),
       lightM: new THREE.MeshBasicMaterial({ color: 0xfff1cf }),
@@ -900,7 +1396,7 @@ export class Aloft {
   burst(T, at) {
     const PK = this.PK;
     T.ball.visible = false; T.dart.visible = false; T.str.visible = false;
-    const mat = new THREE.MeshStandardMaterial({ color: 0xe9b65c, roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide, transparent: true, emissive: 0x6a3d10, emissiveIntensity: 0.4 });
+    const mat = new THREE.MeshStandardMaterial({ color: hex(GOLD), roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide, transparent: true, emissive: 0x8a5a08, emissiveIntensity: 0.4 });
     const ringM = new THREE.MeshBasicMaterial({ color: 0xfff1cf, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const ring = new THREE.Mesh(PK.ring, ringM); ring.position.copy(at); T.g.add(ring);
     const shards = [];
@@ -972,8 +1468,8 @@ export class Aloft {
     // (An upright phone sees little to either side: every view stands a little further off there.)
     const phone = asp < 1 ? clamp((1 - asp) / 0.55) : 0, nf = lerp(1, 1.9, phone);
     const fwh = v1.set(-Math.sin(F.psi), 0, -Math.cos(F.psi));
-    const out = v2.set(F.p.x - L.c.x, 0, F.p.z - L.c.z);
-    if (out.lengthSq() < 1e-6) out.set(Math.sin(L.az), 0, Math.cos(L.az)); else out.normalize();
+    const oa = this.outA == null ? Math.atan2(F.p.x - L.c.x, F.p.z - L.c.z) : this.outA;
+    const out = v2.set(Math.sin(oa), 0, Math.cos(oa));
     const rr = L.r + CLEAR;
     o.band = 1; o.roll = 0;
     // (Each view with the plane in it looks at about the plane's own height, so the plane sits just under the middle of
@@ -1000,7 +1496,11 @@ export class Aloft {
       const O = this.O, wide = name === 'wide';
       const yaw = L.az + (wide ? 0.75 + O.drift * 0.03 : O.yaw), pit = wide ? lerp(0.36, 0.46, phone) : O.pitch;
       // (Wide stands back far enough for the set to fill the screen's width, a phone's too; the loop may run past it.)
-      const t36 = Math.tan((36 * Math.PI) / 360), room = S.lee ? clamp(S.lee.bottom - S.lee.top, 0.35, 1) : 0.6;
+      // (How much room the words leave, eased: a chapter's new words never throw the lens back or in.)
+      const room0 = S.lee ? clamp(S.lee.bottom - S.lee.top, 0.35, 1) : 0.6;
+      if (this.roomE == null) this.roomE = room0;
+      else if (!this.posingPrev && this.roomF !== this.frameN) { this.roomE = lerp(this.roomE, room0, damp(1.2, this.dt || 0.016)); this.roomF = this.frameN; }
+      const t36 = Math.tan((36 * Math.PI) / 360), room = this.roomE;
       const fit = Math.max((L.r * 0.95) / (t36 * asp), ((L.yhi - L.ylo) * 1.15) / (2 * t36 * room)) + L.r * 0.5;
       const dist = wide ? Math.max(rr * 2.45, fit) : rr * 2.2 * O.zoom * nf;
       o.pos.set(mid.x + Math.sin(yaw) * Math.cos(pit) * dist, mid.y + Math.sin(pit) * dist, mid.z + Math.cos(yaw) * Math.cos(pit) * dist);
@@ -1009,13 +1509,14 @@ export class Aloft {
     } else if (name === 'thru' && this.A.C) {
       // Riding in behind it on its way through: a little back along the way it flies, looking on ahead of it.
       const A = this.A;
-      along(A.C, A.s - 0.95 * nf, o.pos); o.pos.y += 0.1;
-      along(A.C, A.s + 1.1, o.look);
+      along(A.C, A.s - 0.95 * nf, o.pos).add(A.d); o.pos.y += 0.1;
+      along(A.C, A.s + 1.1, o.look).add(A.d);
       o.fov = 64; o.roll = (F.ph * 180 / Math.PI) * 0.18; o.band = 0.6;
     } else if (name === 'thru') {
       // (Just out of a pass: still riding in behind it, the way the pass left it.)
+      // (Back along the way it came, as the pass had it, so leaving the pass never moves the lens.)
       const fw = F.fw;
-      o.pos.copy(F.p).addScaledVector(fw, -0.95 * nf); o.pos.y += 0.1;
+      this.behind(0.95 * nf, o.pos); o.pos.y += 0.1;
       o.look.copy(F.p).addScaledVector(fw, 1.1);
       o.fov = 64; o.roll = (F.ph * 180 / Math.PI) * 0.18; o.band = 0.6;
     } else {
@@ -1045,9 +1546,22 @@ export class Aloft {
       const mx = (F.p.x - o.pos.x) * (1 - c.k), my = (F.p.y - o.pos.y) * (1 - c.k), mz = (F.p.z - o.pos.z) * (1 - c.k);
       o.pos.x += mx; o.pos.y += my; o.pos.z += mz; o.look.x += mx; o.look.y += my; o.look.z += mz;
     }
-    const fl = this.floorY + 0.12;
+    const fl = this.flE + 0.12;
     if (o.pos.y < fl) o.pos.y = fl;
     return o;
+  }
+
+  /** The point `dist` back along the way the plane has flown (its marks), into `out`. */
+  behind(dist, out) {
+    const F = this.F, T = this.trail;
+    let x = F.p, left = dist;
+    for (let i = T.length - 1; i >= 0; i--) {
+      const d = x.distanceTo(T[i]);
+      if (d < 1e-6) continue;
+      if (d >= left) return out.lerpVectors(x, T[i], left / d);
+      left -= d; x = T[i];
+    }
+    return out.copy(x).addScaledVector(F.fw, -left);
   }
 
   /**
@@ -1081,7 +1595,7 @@ export class Aloft {
       so.f = this.frameN;
     }
     o.pos.copy(F.p).add(so.p); o.look.copy(F.p).add(so.l); o.roll = so.r;
-    if (o.pos.y < this.floorY + 0.12) o.pos.y = this.floorY + 0.12;
+    if (o.pos.y < this.flE + 0.12) o.pos.y = this.flE + 0.12;
   }
 
   /** Change the way of looking: the lens glides from wherever it is to the new view. */
@@ -1301,8 +1815,13 @@ export class Aloft {
     const items = VIEWS.map((id) => ({ label: NAMES[id], on: this.view === id, fn: () => this.setView(id) }));
     items.push({ label: this.ringsOn ? 'No rings' : 'Rings', sep: true, to: VIEWS.indexOf(this.view), fn: () => this.setRings(!this.ringsOn) });
     m.chips = { kicker: 'View', open: true, items };
+    // (aloft party: in someone's plane, or into one: everyone in one plane watches the same flight)
+    const AP = this.party && this.live ? this.party : null;
+    const ride = AP ? (AP.ride ? [{ label: 'Fly your own plane', hint: `Out of ${AP.pilot}'s`, fn: () => AP.rideIn(null) }]
+      : AP.pilots().slice(0, 3).map((q) => ({ label: `Ride with ${q.name}`, hint: 'In one plane', fn: () => AP.rideIn(q.id) }))) : [];
     m.actions = [
-      ...(this.onStory ? [{ label: 'Travel to Story', hint: 'Jump and glide down', gold: true, fn: () => this.onStory() }] : []),
+      ...ride,
+      ...(this.onStory ? [{ label: 'Travel to Story', hint: 'Jump and glide down', gold: !ride.length, fn: () => this.onStory() }] : []),
       ...m.actions.map((a) => ({ ...a, gold: false })),
     ];
     const sfx = this.sfx;

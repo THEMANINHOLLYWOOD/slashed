@@ -48,7 +48,7 @@ export function hourLabel(h) {
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Type system, as Slash sets it: headlines and big figures in Ivy Presto (a licensed display serif), everything else
+// Type system, as the brand sets it: headlines and big figures in Ivy Presto (a licensed display serif), everything else
 // in Inter: labels, figures, names, buttons. Ivy Presto is listed first so it takes over the moment a licensed copy
 // is loaded on the page; until then Instrument Serif stands in. (`mono` was IBM Plex Mono for labels and figures; it
 // read as generic, so it is Inter now, set plain. The name stays so nothing that uses it has to change.)
@@ -58,25 +58,68 @@ export const FONT = {
   mono: '"Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif',
 };
 
-let fontsPromise = null;
+let fontsPromise = null, fontsLoad = null;
 /**
  * Resolves once the web fonts are usable (or after `timeout`, so nothing ever
  * hangs on a slow network). Canvas text — card faces, share images, spatial
  * captions — must wait for this, or it is drawn in a fallback face.
  */
 export function fontsReady(timeout = 2500) {
-  if (!fontsPromise) {
+  if (!fontsPromise) fontsPromise = Promise.race([fontsIn(), new Promise((r) => setTimeout(r, timeout))]);
+  return fontsPromise;
+}
+
+/** The web fonts themselves, however long they take (no timeout: `fontsReady` is the wait that gives up). */
+export function fontsIn() {
+  if (!fontsLoad) {
     const want = [
       '400 32px "Instrument Serif"', 'italic 400 32px "Instrument Serif"',
       '400 32px Inter', '500 32px Inter', '600 32px Inter',
       '400 32px "La Belle Aurore"',
     ];
-    const load = document.fonts && document.fonts.load
+    fontsLoad = document.fonts && document.fonts.load
       ? Promise.all(want.map((f) => document.fonts.load(f).catch(() => null)))
       : Promise.resolve();
-    fontsPromise = Promise.race([load, new Promise((r) => setTimeout(r, timeout))]);
   }
-  return fontsPromise;
+  return fontsLoad;
+}
+
+let probe = null;
+/**
+ * Whether a canvas would really draw in `face` now, and not in whatever stands in for it: a word set in it measures
+ * differently from the same word in the stand-in alone. (`document.fonts.check` says yes to a face it has never heard
+ * of, so it cannot be asked.)
+ */
+export function faceIn(face = '"Instrument Serif"') {
+  try {
+    probe = probe || document.createElement('canvas').getContext('2d');
+    const word = 'Wrapped 2026';
+    probe.font = `400 72px ${face}, monospace`; const a = probe.measureText(word).width;
+    probe.font = '400 72px monospace'; const b = probe.measureText(word).width;
+    return Math.abs(a - b) > 0.5;
+  } catch { return true; }                                   // nothing to measure with: take it as in, and print once
+}
+
+/**
+ * Calls `fn` once, when `face` can be drawn with (at once if it already can). For canvas text that had to be printed
+ * before the web fonts arrived (a slow connection outlasting `fontsReady`): it prints itself again when they do,
+ * instead of keeping the system's serif for the rest of the visit. It gives up looking after a minute.
+ */
+export function whenFace(fn, face = '"Instrument Serif"') {
+  if (faceIn(face)) { fn(); return; }
+  let done = false, n = 0, timer = 0;
+  const F = document.fonts;
+  const look = () => {
+    if (done) return;
+    const yes = faceIn(face);
+    if (!yes && ++n <= 120) return;
+    done = true; clearInterval(timer);
+    if (F && F.removeEventListener) F.removeEventListener('loadingdone', look);
+    if (yes) fn();
+  };
+  timer = setInterval(look, 500);
+  if (F && F.addEventListener) F.addEventListener('loadingdone', look);
+  fontsIn().then(look);
 }
 
 /** Wrap digits so a counting number keeps a steady width in a proportional face. */
@@ -141,7 +184,7 @@ export function asPlayback() {
 }
 
 export const icon = {
-  // Phosphor Icons (src/icons.js): light weight, play filled.
+  // Tabler Icons (src/icons.js): the light line, play filled.
   play: ic('play', { w: 'fill' }),
   share: ic('export'),
   back: ic('caret-left'),
@@ -152,6 +195,7 @@ export const icon = {
   space: ic('virtual-reality'),
   arrow: ic('arrow-right'),
   replay: ic('arrow-counter-clockwise'),
+  check: ic('check', { w: 'regular' }),
 };
 
 /**

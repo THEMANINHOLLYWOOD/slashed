@@ -1,4 +1,4 @@
-// Slashed — a party's hands, seen live (together.js). While two or more of a group look at the same thing (the reel's
+// Wrapped — a party's hands, seen live (together.js). While two or more of a group look at the same thing (the reel's
 // same chapter, the same stop of Story, the party table, the overview and its charts), each sees the others' pointers
 // move, in their ink with their first name, and a ring wherever one of them taps or clicks. It is meant to feel like
 // a screen shared: on a chart (the year's bars, a lens's line) a hand on it is shown on everyone's chart too, so when
@@ -15,6 +15,9 @@ const GONE = 4;                   // a pointer not heard from for this long fade
 const SHOWN = 8;                  // at most this many other hands at once (the leader's always one of them)
 const SKIP = '.tg, .tg-fx, .cu, .cr-pill, .slash-menu, .mn, .sheet-backdrop, input, textarea';
 const CHART = '.yc-plot, .lz-plot';
+// Only where it is a screen watched together: the highlight reel, and the party's table (where the slashes show).
+// Anywhere you are in it yourself (Story, Spatial, the overview) nobody else's pointer is drawn over it.
+const SHARED = new Set(['reel', 'table']);
 const first = (n) => String(n || '').split(' ')[0];
 const clamp01 = (v) => Math.max(0, Math.min(1, Number(v) || 0));
 
@@ -65,6 +68,7 @@ export class Cursors {
     const T = this.T;
     if (!T.on || !T.s || T.off || T.see === 'none' || in3d()) return false;
     const me = T.person(T.id);
+    if (!me || !SHARED.has(me.w)) return false;
     let n = 0;
     for (const p of T.s.people) if (!p.bot && p.id !== T.id && T.mate(p.id) && p.w === me.w && (p.at ? p.at.i : -1) === (me.at ? me.at.i : -1)) n++;
     this.crowd = n;
@@ -97,7 +101,7 @@ export class Cursors {
     const T = this.T;
     if (!m || typeof m !== 'object' || !T.mate(from) || !T.sees(from)) return;
     const p = T.person(from), me = T.person(T.id);
-    if (!p || !me || p.w !== me.w || (p.at ? p.at.i : -1) !== (me.at ? me.at.i : -1)) return;
+    if (!p || !me || !SHARED.has(me.w) || p.w !== me.w || (p.at ? p.at.i : -1) !== (me.at ? me.at.i : -1)) return;
     // Where it lands here: on the same element if this page has it, else at the same place on the screen.
     const el = m.p ? atPath(String(m.p), typeof m.g === 'string' ? m.g : '') : null;
     let x = clamp01(m.x) * innerWidth, y = clamp01(m.y) * innerHeight;
@@ -167,7 +171,8 @@ export class Cursors {
       if (this.live()) this.T.sendHand({ t: 'cur', ...this.point(this.last.x, this.last.y) });
     }
     // In: each pointer eases to where it was said to be, and fades once not heard from. (None in 3D: `in3d`.)
-    const hide = in3d();
+    const mine = T.on && T.s ? T.person(T.id) : null;
+    const hide = in3d() || !mine || !SHARED.has(mine.w);
     if (hide !== this.hid) { this.hid = hide; this.el.style.visibility = hide ? 'hidden' : ''; }
     const now = performance.now(), k = 1 - Math.exp(-14 * dt);
     for (const [id, H] of this.them) {

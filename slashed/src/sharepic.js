@@ -1,8 +1,8 @@
-// Slashed — any picture an answer draws, made into a graphic to post.
+// Wrapped — any picture an answer draws, made into a graphic to post.
 //
 // The pictures under an answer (Ask's, viz.js; the overview's, lens.js: a figure along the year, columns, ranked
 // bars, a whole and its parts, this year against the last, one figure set large) can each go out as an image, in the
-// manner of Slash's one-pagers (the approved Affiliate World sheets): a white page; the Slash wordmark top left in
+// manner of the brand's one-pagers (the approved Affiliate World sheets): a white page; the wordmark top left in
 // liquid gold with a small label in spaced capitals across from it; one hairline weight; a lead label, the headline
 // in the display face, and the big figures in liquid gold with a caption under each, halves parted by a hairline;
 // the picture itself drawn as the page draws it, in warm neutrals with the highest in the gold, or as a ruled list
@@ -37,9 +37,9 @@ const C = {
   bar: '#F0E9DE', edge: '#CDB792', dense: '#E2D6C3', split: ['#D9C7A6', '#E9DFCE', '#F2ECE2'],
 };
 
-// The disclosure, word for word (the Design Masterfile's base line, and the card line wherever cashback is named).
-const DISCLOSE = 'Slash Financial, Inc. is a fintech company, not a bank. Banking services are provided by Column N.A., Member FDIC.';
-const CARD = 'The Slash Platinum Card is a Visa® charge card issued by Column N.A., pursuant to a license from Visa.';
+// No company small print: the foot carries only the tag.
+const DISCLOSE = '';
+const CARD = '';
 
 export const PIC_FORMATS = {
   post: { w: 1080, h: 1350, label: 'Post' },
@@ -95,9 +95,9 @@ export function posterOf(Y, pic) {
   const words = [P.title, ...P.figs.map((f) => f.c), ...(P.chart && P.chart.items ? P.chart.items.map((x) => x.label || '') : [])];
   if (!clean(Y, words, P.values || [], pic.id === 'chart')) return null;
   P.year = Y.year;
-  P.kicker = `My ${Y.year} on Slash`;
+  P.kicker = `My ${Y.year}, wrapped`;
   P.cash = /cashback|came back/i.test(words.join(' '));
-  P.caption = `${P.title}. My ${Y.year} on Slash. #Slashed${Y.year}`;
+  P.caption = `${P.title}. My ${Y.year}, wrapped. #Wrapped${Y.year}`;
   P.chapter = pic.chapter || (pic.D && pic.D.chapter) || (pic.S && pic.S.chapter) || null;
   P.id = pic.id || (pic.S ? `${pic.S.id}-${pic.S.scale}` : pic.kind);
   return P;
@@ -204,9 +204,9 @@ function ofView(Y, pic) {
 
 const ASSET = { mark: null, gold: null, ready: null };
 
-/** The approved wordmark (assets/slash-wordmark.svg) as a path, with the box its ink fills. */
+/** A wordmark drawn from an SVG path, with the box its ink fills. None is shipped: the poster sets the name in type. */
 async function loadMark() {
-  const svg = await (await fetch(new URL('../assets/slash-wordmark.svg', import.meta.url))).text();
+  const svg = '';
   const d = (svg.match(/\sd="([^"]+)"/) || [])[1];
   if (!d) throw new Error('no wordmark');
   const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -305,7 +305,7 @@ function goldText(g, text, x, y, align) {
 /** The wordmark, `h` tall by its ink, its top left at (x, y). Returns its width. */
 function wordmark(g, x, y, h) {
   const K = ASSET.mark;
-  if (!K) { face(g, 400, h * 1.25, SERIF, -0.01); g.textAlign = 'left'; goldText(g, 'Slash', x, y + h, 'left'); return g.measureText('Slash').width; }
+  if (!K) { face(g, 400, h * 1.25, SERIF, -0.01); g.textAlign = 'left'; goldText(g, 'Wrapped', x, y + h, 'left'); return g.measureText('Wrapped').width; }
   const s = h / K.h, w = K.w * s;
   gild(g, { x, y, w, h }, (tg) => { tg.translate(x - K.x * s, y - K.y * s); tg.scale(s, s); tg.fillStyle = '#000'; tg.fill(K.path, 'evenodd'); });
   return w;
@@ -354,7 +354,7 @@ export function renderPicPoster(P, fmt = 'post') {
   // The top line: the wordmark, and across from it, centred on it, what this is.
   let y = S.top;
   wordmark(g, M, y, S.mark);
-  caps(g, `Slashed ${P.year}`, W - M, y + S.mark / 2 + capH(S.cap) / 2, S.cap, C.label, 'right');
+  caps(g, `Wrapped ${P.year}`, W - M, y + S.mark / 2 + capH(S.cap) / 2, S.cap, C.label, 'right');
   y += S.mark + 26 * k;
   hair(g, M, W - M, y);
   y += 2;
@@ -383,7 +383,7 @@ export function renderPicPoster(P, fmt = 'post') {
 
   // The foot, measured first, so the picture can have all the room between: the tag and the site, then the disclosure.
   face(g, 400, S.legal, SANS, 0);
-  const legal = wrapAll(g, P.cash ? `${DISCLOSE} ${CARD}` : DISCLOSE, W - 2 * M), lh = S.legal * 1.38;
+  const legal = wrapAll(g, [DISCLOSE, P.cash ? CARD : ''].filter(Boolean).join(' '), W - 2 * M), lh = S.legal * 1.38;
   const legalA = capH(S.legal), footH = 24 * k + capH(S.cap) + 22 * k + legalA + (legal.length - 1) * lh + S.legal * 0.22;
   const footY = H - S.bottom - footH;
 
@@ -429,8 +429,7 @@ export function renderPicPoster(P, fmt = 'post') {
   // The foot.
   hair(g, M, W - M, footY);
   const tb = footY + 2 + 24 * k + capH(S.cap);
-  caps(g, `#Slashed${P.year}`, M, tb, S.cap, C.label);
-  caps(g, 'slash.com', W - M, tb, S.cap, C.label, 'right');
+  caps(g, `#Wrapped${P.year}`, M, tb, S.cap, C.label);
   face(g, 400, S.legal, SANS, 0);
   g.fillStyle = C.legal;
   g.textAlign = 'left';

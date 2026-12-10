@@ -1,4 +1,4 @@
-// Slashed — things to ride at a stop (Story, out of the train): a hot-air balloon, the biplane, a dune buggy, a
+// Wrapped — things to ride at a stop (Story, out of the train): a hot-air balloon, the biplane, a dune buggy, a
 // scooter and a skateboard, folded from the same card as the train.
 //
 // Out of the train, "Ride something" in the slash menu (or V) opens a tray of the five. Pick one and it unfolds at your feet and you are
@@ -30,6 +30,7 @@ import { RAILKIT, PAPER as C, paperTex } from './rails.js';
 import { paperKit, plane as buildPlane } from './plane.js';
 import { INKS } from './together.js';
 import { ic } from './icons.js';
+import { bake } from './bake.js';
 
 const { FLOOR, SIDE, FRONT } = PACE;
 const TAU = Math.PI * 2;
@@ -65,7 +66,11 @@ const SKY = {
 };
 const AIR = { x: 4.3, z0: -4.4, z1: 0.9, y0: 0.12, y1: 2.6 };     // as far as a flying one goes from the stop's middle
 const G = 6.4;                                                    // a hop comes down like the figure's jump
+const GRAV = G;
 const BEAT_IDLE = 1.5;                                            // seconds of doing nothing near the track before it takes over again
+// On wheels: from its front wheels to its back ones (L), and from side to side (T: 0 for one line of wheels), for
+// tipping it with the ground under it.
+const BASE = { skate: { L: 0.124, T: 0.05 }, scooter: { L: 0.173, T: 0 }, buggy: { L: 0.187, T: 0.176 } };
 
 // ---------------------------------------------------------------- the tracks
 
@@ -199,6 +204,12 @@ class Shop {
     this.crease = new THREE.LineBasicMaterial({ color: 0x3b404a, transparent: true, opacity: 0.55 });
     this.inks = new Map();
     this.planeT = null;
+    // Each kind is built once (and baked: one mesh a material, its creases one set of lines) with stand-ins where the
+    // rider's colour goes; every vehicle after that is a copy of it, sharing its geometry, with the colour put in.
+    this.INK = std({ color: 0xffffff });
+    this.GORE = std({ color: 0xffffff, side: THREE.DoubleSide });
+    this.tpl = new Map();
+    this.goreM = new Map();
   }
   ink(ink) {
     if (!this.inks.has(ink)) this.inks.set(ink, this.std({ color: inkOf(ink), roughness: 0.6 }));
@@ -212,18 +223,52 @@ class Shop {
     return o;
   }
   wheel(parent, r, w, x, y, z, m = this.coal) {
-    const g = new THREE.Group(); g.position.set(x, y, z);
-    const t = this.part(new THREE.CylinderGeometry(r, r, w, 10), m, g); t.rotation.x = Math.PI / 2;
-    const h = this.part(new THREE.CylinderGeometry(r * 0.45, r * 0.45, w * 1.05, 8), this.cream, g, 0, 0, 0, false); h.rotation.x = Math.PI / 2;
+    // (the wheel, its spinning part, and in that the tyre and its hub: it turns about its axle, `children[0].rotation.y`)
+    const g = new THREE.Group(), s = new THREE.Group();
+    g.position.set(x, y, z); g.name = 'wheel';
+    s.rotation.x = Math.PI / 2; g.add(s);
+    this.part(new THREE.CylinderGeometry(r, r, w, 10), m, s);
+    this.part(new THREE.CylinderGeometry(r * 0.45, r * 0.45, w * 1.05, 8), this.cream, s, 0, 0, 0, false);
     parent.add(g);
     return g;
   }
 
-  /** One vehicle of kind k, with the rider's ink on it: { W, wheels, prop, flame, vent, tail, ground }. */
+  /** One vehicle of kind k, with the rider's ink on it: { W, wheels, prop, flame, vent, tail, ground }. A copy of the
+   *  kind's one baked build: nothing new is made but the colour (once a colour). */
   make(k, ink) {
+    const T = this.template(k), W = T.W.clone(true);
+    const out = { W, body: W.children[0], kind: k, wheels: [], prop: null, flame: null, vent: T.vent, tail: T.tail, ground: T.ground };
+    const A = this.ink(ink), gore = k === 'balloon' ? this.goreMat(ink) : null;
+    W.traverse((o) => {
+      if (o.material === this.INK) o.material = A;
+      else if (o.material === this.GORE) o.material = gore;
+      if (o.name === 'wheel') out.wheels.push(o);
+      else if (o.name === 'prop') out.prop = o;
+      else if (o.name === 'flame') out.flame = o;
+    });
+    return out;
+  }
+  /** The balloon's envelope in a rider's colours (made once a colour). */
+  goreMat(ink) {
+    if (!this.goreM.has(ink)) this.goreM.set(ink, this.std({ map: this.gores(ink), side: THREE.DoubleSide }));
+    return this.goreM.get(ink);
+  }
+  template(k) {
+    if (this.tpl.has(k)) return this.tpl.get(k);
+    const T = this.build(k);
+    const keep = new Set([...T.wheels, T.flame, T.inner].filter(Boolean));
+    bake(T.body, keep);
+    for (const w of T.wheels) bake(w.children[0]);
+    const tp = { W: T.W, vent: T.vent, tail: T.tail, ground: T.ground };
+    this.tpl.set(k, tp);
+    return tp;
+  }
+
+  /** Kind k built part by part (the template `make` copies), the rider's colour a stand-in (`INK`, `GORE`). */
+  build(k) {
     const W = new THREE.Group(), body = new THREE.Group();
     W.add(body);
-    const A = this.ink(ink), out = { W, body, kind: k, wheels: [], prop: null, flame: null, vent: null, tail: null, ground: 0 };
+    const A = this.INK, out = { W, body, kind: k, wheels: [], prop: null, flame: null, vent: null, tail: null, ground: 0, inner: null };
     if (k === 'skate') {
       this.part(new THREE.BoxGeometry(0.17, 0.011, 0.062), this.coal, body, 0, 0.036, 0);
       for (const s of [-1, 1]) {
@@ -264,23 +309,20 @@ class Shop {
       }
       this.part(new THREE.CylinderGeometry(0.022, 0.018, 0.035, 10), this.foil, body, 0, 0.33, 0, false);
       const fl = new THREE.Mesh(new THREE.ConeGeometry(0.02, 0.09, 8), this.flame);
-      fl.position.set(0, 0.395, 0); body.add(fl); out.flame = fl;
+      fl.position.set(0, 0.395, 0); fl.name = 'flame'; body.add(fl); out.flame = fl;
       // the envelope: twelve gores, card and charcoal by turns, a band of the rider's colour round its middle
       const prof = [[0.045, 0.38], [0.09, 0.45], [0.2, 0.58], [0.275, 0.72], [0.3, 0.84], [0.285, 0.95], [0.22, 1.04], [0.12, 1.1], [0.0001, 1.12]].map(([x, y]) => new THREE.Vector2(x, y));
       const env = new THREE.LatheGeometry(prof, 12);
-      const tex = this.gores(ink);
-      const em = this.std({ map: tex, side: THREE.DoubleSide });
-      this.part(env, em, body);
+      this.part(env, this.GORE, body);
       out.vent = [0, 1.12, 0];
-      out.own = [env, em, tex];
     } else if (k === 'plane') {
       const T = this.planeTemplate();
       const inner = T.g.clone(true);
-      inner.userData.template = true;                            // (its shapes are the template's, shared by every copy: `drop` leaves them)
       inner.rotation.y = -Math.PI / 2;
       inner.scale.setScalar(0.77);
       inner.traverse((o) => { if (o.isMesh) o.castShadow = true; });
       body.add(inner);
+      out.inner = inner;
       out.prop = inner.getObjectByName('prop');
       out.ground = T.ground;
       out.tail = [-0.42, 0.02, 0];
@@ -310,6 +352,7 @@ class Shop {
     P.prop.name = 'prop';
     P.mount.visible = false;
     const box = new THREE.Box3().setFromObject(P.g);
+    bake(P.g, new Set([P.prop, P.mount].filter(Boolean)));          // (its tail does not move here: baked with the rest)
     this.planeT = { g: P.g, ground: -box.min.y * 0.77 };
     return this.planeT;
   }
@@ -365,7 +408,8 @@ class Ride {
     this.m = G.shop.make(kind, ink);
     G.inner().add(this.m.W);
     this.x = F.x; this.z = F.z; this.a = F.yaw; this.v = 0;
-    this.base = F.ground ? F.ground(F.x, F.z) : FLOOR; this.y = this.base + (this.m.ground || 0); this.vy = 0; this.hop = 0;
+    this.base = G.gnd(F, F.x, F.z); this.y = this.base + (this.m.ground || 0); this.vy = 0; this.hop = 0;
+    this.gy = this.base; this.gv = 0; this.tp = 0; this.tr = 0;     // (on wheels: the ground as it follows it, and its tip)
     this.roll = 0; this.pitch = 0; this.trickT = 9; this.burn = 0; this.wave = 0;
     this.auto = true; this.locked = false; this.s = null; this.target = null; this.idle = 0; this.climb = 0;
     this.phase = 'in'; this.t = 0; this.landAt = null;
@@ -410,6 +454,7 @@ class Ride {
 
   /** Each frame, from the figure's own update (walker.js): where it goes, and the figure with it. */
   step(F, S, st, dt) {
+    dt = Math.min(dt, 0.05);                 // (a stalled frame is not a leap across the page)
     this.t += dt;
     if (st.jump) { st.jump = false; this.trick(); }
     st.useNear = false;
@@ -426,6 +471,7 @@ class Ride {
     } else if (this.phase === 'out') {
       if (this.air) this.landing(F, dt); else { this.v += (0 - this.v) * damp(9, dt); this.move(F, dt, this.a); if (this.v < 0.03 || this.t > 0.6) this.phase = 'done'; }
     }
+    if (!this.air) this.terrain(F, dt);
     this.place(F, dt);
     this.smoke(dt);
     if (this.phase === 'done') F.unride();
@@ -490,7 +536,27 @@ class Ride {
       if (this.auto) this.locked = false;
     }
     this.x = nx; this.z = nz;
-    if (!this.air) this.base = F.ground ? F.ground(this.x, this.z) : FLOOR;
+    if (!this.air) this.base = this.G.gnd(F, this.x, this.z);
+  }
+  /**
+   * On wheels, over whatever is under it: up onto a card lying flat at once (eased a touch), off its edge with a drop
+   * the way a hop comes down, tipped with the ground under its wheels, and over a low card in its way with a hop
+   * (bumping on over it if it is a wide one) rather than through it.
+   */
+  terrain(F, dt) {
+    const G = this.G, g = this.base, D = BASE[this.kind] || BASE.skate;
+    if (g >= this.gy - 1e-4) { this.gy += (g - this.gy) * damp(30, dt); this.gv = 0; }
+    else { this.gv -= GRAV * dt; this.gy = Math.max(g, this.gy + this.gv * dt); if (this.gy <= g) this.gv = 0; }
+    const a = this.a, fx = Math.cos(a), fz = -Math.sin(a), lx = Math.sin(a), lz = Math.cos(a), x = this.x, z = this.z;
+    const hf = G.gnd(F, x + (fx * D.L) / 2, z + (fz * D.L) / 2), hb = G.gnd(F, x - (fx * D.L) / 2, z - (fz * D.L) / 2);
+    let tp = Math.atan2(hf - hb, D.L), tr = 0;
+    if (D.T > 0) tr = -Math.atan2(G.gnd(F, x + (lx * D.T) / 2, z + (lz * D.T) / 2) - G.gnd(F, x - (lx * D.T) / 2, z - (lz * D.T) / 2), D.T);
+    this.tp += (clamp(tp, -0.45, 0.45) - this.tp) * damp(14, dt);
+    this.tr += (clamp(tr, -0.45, 0.45) - this.tr) * damp(14, dt);
+    if (this.phase !== 'ride' || !F.cell || !F.grid || this.hop > 0.0005 || this.vy !== 0) return;
+    const ah = 0.05 + this.v * 0.07, here = F.cell(x, z);
+    if (here === 1 && this.v > 0.08) this.vy = 0.55 + this.v * 0.2;                                   // bumping over a wide one
+    else if (this.v > 0.2 && F.cell(x + fx * ah, z + fz * ah) === 1) this.vy = this.kind === 'buggy' ? 1.05 : 1.2;   // over it
   }
 
   /** In the air: round its loop, or where you sent it (holding its height unless asked), never off over the edge. */
@@ -541,7 +607,7 @@ class Ride {
     const fx = Math.cos(this.a), fz = -Math.sin(this.a);
     this.x = clamp(this.x + fx * this.v * dt, -AIR.x, AIR.x);
     this.z = clamp(this.z + fz * this.v * dt, AIR.z0, AIR.z1);
-    this.base = this.inside() && F.ground ? F.ground(this.x, this.z) : FLOOR;
+    this.base = this.inside() ? G.gnd(F, this.x, this.z) : FLOOR;
     if (this.kind === 'plane') {
       this.trickT += dt;
       const barrel = this.trickT < 1.1 ? TAU * smooth(0, 1.1, this.trickT) : 0;
@@ -563,7 +629,7 @@ class Ride {
     this.v += (pace - this.v) * damp(3, dt);
     const fx = Math.cos(this.a), fz = -Math.sin(this.a);
     if (d > 0.04) { this.x += fx * this.v * dt; this.z += fz * this.v * dt; }
-    const floor = (F.ground ? F.ground(this.x, this.z) : FLOOR) + (this.m.ground || 0);
+    const floor = this.G.gnd(F, this.x, this.z) + (this.m.ground || 0);
     this.base = floor - (this.m.ground || 0);
     const down = d < 0.6 || this.kind === 'balloon' ? 0.55 : 0.15;
     this.y = Math.max(floor, this.y - down * dt);
@@ -574,9 +640,9 @@ class Ride {
   /** The vehicle where it is, and you on it. */
   place(F, dt) {
     const W = this.m.W, X = this.G.X();
-    const y = this.air ? this.y : this.base + this.hop;
+    const y = this.air ? this.y : this.gy + this.hop;
     W.position.set(X + this.x, y, this.z);
-    turnOf(QW, this.a, this.roll, this.pitch);
+    turnOf(QW, this.a, this.roll + (this.air ? 0 : this.tr), this.pitch + (this.air ? 0 : this.tp));
     W.quaternion.copy(QW);
     for (const w of this.m.wheels) w.children[0].rotation.y += (this.v * dt) / 0.03;
     if (this.m.prop) this.m.prop.rotation.z += dt * (30 + this.v * 20);
@@ -607,8 +673,9 @@ class Ride {
 
   /** For the others: what you ride and where it is. */
   wire() {
-    const y = this.air ? this.y : this.base + this.hop;
-    return { r: this.kind, x: r3(this.x), z: r3(this.z), a: Math.round(this.a * 100) / 100, y: r3(y), b: Math.round(this.roll * 100) / 100, p: Math.round(this.pitch * 100) / 100, v: Math.round(this.v * 100) / 100, u: this.burn > 0 ? 1 : undefined };
+    const y = this.air ? this.y : this.gy + this.hop;
+    const b = this.roll + (this.air ? 0 : this.tr), p = this.pitch + (this.air ? 0 : this.tp);
+    return { r: this.kind, x: r3(this.x), z: r3(this.z), a: Math.round(this.a * 100) / 100, y: r3(y), b: Math.round(b * 100) / 100, p: Math.round(p * 100) / 100, v: Math.round(this.v * 100) / 100, u: this.burn > 0 ? 1 : undefined };
   }
 
   /** Off it (walker.js `unride`): you step down beside it, and it folds itself away. */
@@ -647,7 +714,7 @@ function emitFrom(Pf, m, k, X, x, y, z, a, v, burn, Q) {
 
 // ---------------------------------------------------------------- the garage: the tray, your ride, everyone else's
 
-// Their icons (Phosphor's light weight, src/icons.js).
+// Their icons (Tabler's, src/icons.js).
 const ICON = { balloon: 'hot-air-balloon', plane: 'airplane-tilt', buggy: 'jeep', scooter: 'scooter', skate: 'skateboard' };
 const svg = (k) => ic(ICON[k]);
 
@@ -661,6 +728,7 @@ export class Garage {
     this.them = new Map();                    // id → { m, kind, y, ink, emitT, …}: the others' vehicles
     this.folding = [];
     this.now = 0; this.climbV = 0; this.keyClimb = 0;
+    this.gC = new Map(); this.gT = 0;         // the ground's heights, kept a moment (`gnd`)
     this.used = new Set();                    // kinds you have ridden at this stop (for the party's log)
     this.ground = groundTrack();
     this.sky = { plane: skyTrack(SKY.plane), balloon: skyTrack(SKY.balloon) };
@@ -750,9 +818,23 @@ export class Garage {
     return { id: on ? T.id : 'me', name: p ? p.name : 'You', ink: p ? p.ink : 0 };
   }
 
+  /**
+   * The height of the ground under (x, z) at this stop (walker.js `ground`, which casts a ray at the cards lying flat),
+   * kept for a moment on a grid of 2 cm: a vehicle asks five times a frame, and the others' ask too.
+   */
+  gnd(F, x, z) {
+    if (!F || !F.ground) return FLOOR;
+    if (this.now - this.gT > 0.5 || this.gC.size > 6000) { this.gC.clear(); this.gT = this.now; }
+    const kx = Math.round(x * 50), kz = Math.round(z * 50), key = kx * 65536 + kz;
+    let y = this.gC.get(key);
+    if (y === undefined) { y = F.ground(kx / 50, kz / 50); this.gC.set(key, y); }
+    return y;
+  }
+
   /** The stop's own things: the track, the sky's route marks, the smoke. */
   build(i) {
     this.clear();
+    this.gC.clear();
     const st = this.st, S = this.stage();
     if (!st || !st.site || !st.site[i]) return;
     this.i = i;
@@ -819,10 +901,6 @@ export class Garage {
     if (!m) return;
     if (m.W.parent) m.W.parent.remove(m.W);
     if (m.own) for (const o of m.own) o.dispose && o.dispose();
-    // Its shapes were cut for it alone (`make`: every box, wheel and crease), so they go with it. Left to themselves
-    // they stayed with the renderer for good: some thirty more for every ride taken.
-    const cut = (o) => { if (o.userData.template) return; if (o.geometry) o.geometry.dispose(); for (const c of o.children) cut(c); };
-    cut(m.W);
   }
 
   // ---------------------------------------------------------------- yours

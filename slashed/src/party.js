@@ -1,6 +1,6 @@
-// Slashed Party: your year against other people's, played as a live game show.
+// Wrapped Party: your year against other people's, played as a live game show.
 //
-// You say who you are, a lobby shows whoever is in (and who else is on Slash right
+// You say who you are, a lobby shows whoever is in (and who else is here right
 // now, to ask in), then five rounds. Each asks a question ("who moved the most
 // money?") and gives everyone ten seconds to lock in an answer: you see the others
 // lock in as they do. Then the numbers count up, the cards answer in that round's
@@ -14,7 +14,7 @@
 // runs on one demo account), so two people playing would bring the same numbers
 // and tie every round. Until real data exists, everyone who sits down gets a
 // made-up year instead (`spoof`): totals for the five rounds, a type, and two
-// or three badges of the kind their own Slashed would give them, all drawn
+// or three badges of the kind their own Wrapped would give them, all drawn
 // from a seed kept on their device so they are the same person every time.
 // The only thing a player chooses is the name they go by. When accounts have
 // data, `spoof` is the one function to replace.
@@ -47,17 +47,43 @@ import { Room, roomLink } from './room.js';
 import { ic } from './icons.js';
 import { coach } from './coach.js';
 import { measure } from './boxes.js';
+import { cleanWear, dealWear, myWear } from './wearlist.js';
 
 // `move` is how the cards answer on stage (shot `podium` in shots.js).
 // `tease` is the host's aside under the question.
-const ROUNDS = [
+// Each game is five of these, drawn at random by whoever runs the table (and sent to everyone at it), so no two games
+// ask the same things in the same order.
+const POOL = [
   { key: 'spend', ask: 'Who moved the most money?', tease: 'Follow the money.', fmt: usdShort, move: 'rise', award: 'The Heavyweight', why: (v) => `${usdShort(v)} moved` },
   { key: 'cards', ask: 'Who minted the most cards?', tease: 'One for every vendor, probably.', fmt: num, move: 'stack', award: 'The Card Minter', why: (v) => `${num(v)} cards issued` },
   { key: 'miles', ask: 'Whose money flew the furthest?', tease: 'From home, in a straight line.', fmt: (v) => `${num(v)} mi`, move: 'glide', award: 'The Long Hauler', why: (v) => `${num(v)} miles from home` },
-  { key: 'hours', ask: 'Who practically lives in Slash?', tease: 'Hours inside. No judgment.', fmt: (v) => `${num(v)} hrs`, move: 'wind', award: 'The Regular', why: (v) => `${num(v)} hours inside` },
+  { key: 'hours', ask: 'Who practically lives here?', tease: 'Hours inside. No judgment.', fmt: (v) => `${num(v)} hrs`, move: 'wind', award: 'The Regular', why: (v) => `${num(v)} hours inside` },
   { key: 'returned', ask: 'Who clawed the most back?', tease: 'Money that came home.', fmt: usd, move: 'flip', award: 'The Collector', why: (v) => `${usd(v)} came back` },
+  { key: 'vendors', ask: 'Who paid the most different vendors?', tease: 'Everyone gets a slice.', fmt: num, move: 'hop', award: 'The Networker', why: (v) => `${num(v)} vendors paid` },
+  { key: 'software', ask: 'Who runs on the most software?', tease: 'Subscriptions all the way down.', fmt: num, move: 'stack', award: 'The Stack', why: (v) => `${num(v)} tools paid for` },
+  { key: 'streak', ask: 'Who spent the most days in a row?', tease: 'Not one day off.', fmt: (v) => `${num(v)} days`, move: 'hop', award: 'The Machine', why: (v) => `${num(v)} days in a row` },
+  { key: 'countries', ask: 'Who paid the most countries?', tease: 'Passport stamps, but for money.', fmt: num, move: 'glide', award: 'The Globetrotter', why: (v) => `${num(v)} countries paid` },
+  { key: 'agents', ask: 'Whose agents did the most work?', tease: 'Who let the robots pay?', fmt: num, move: 'wind', award: 'The Automator', why: (v) => `${num(v)} payments by agents` },
+  { key: 'peak', ask: 'Who had the biggest single day?', tease: 'One day. One number.', fmt: usdShort, move: 'tumble', award: 'The Big Day', why: (v) => `${usdShort(v)} in one day` },
+  { key: 'late', ask: 'Who spends the latest at night?', tease: 'After 10 pm. Asking for a friend.', fmt: (v) => `${num(v)}%`, move: 'tumble', award: 'The Night Owl', why: (v) => `${num(v)}% after 10 pm` },
 ];
-const KEYS = ROUNDS.map((r) => r.key);
+const KEYS = POOL.map((r) => r.key);
+const PER = 5;                                  // questions in a game
+const BY_KEY = new Map(POOL.map((r) => [r.key, r]));
+const FIRST = POOL.slice(0, PER).map((r) => r.key);   // (a game saved before the draw: these, in this order)
+/** The questions of a game, from their keys. */
+const roundsOf = (keys) => {
+  const out = (Array.isArray(keys) ? keys : []).map((k) => BY_KEY.get(k)).filter(Boolean);
+  return out.length === PER && new Set(out).size === PER ? out : FIRST.map((k) => BY_KEY.get(k));
+};
+/** Five at random. */
+const deal = () => {
+  const k = KEYS.slice();
+  for (let i = k.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [k[i], k[j]] = [k[j], k[i]]; }
+  return k.slice(0, PER);
+};
+// The game being played here now (one table to a page).
+let ROUNDS = roundsOf(FIRST);
 const ME = 'slashed.me';            // { name, seed }: who this device is in a party
 const GAMES = 'slashed.parties';    // finished games, newest first
 const NAME_MAX = 18;
@@ -66,7 +92,7 @@ const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(k
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* private mode: it just won't persist */ } };
 
 // ------------------------------------------------------------------ emblems
-// Beside a name: who this player is, the way their Slashed would put it. Each
+// Beside a name: who this player is, the way their Wrapped would put it. Each
 // is a small plate of the same dark metal as the cards in the overview, with a
 // mark cut into it in gold and one or two words. An emblem is [kind, value];
 // the first is always the player's type, and every type has a mark of its own.
@@ -128,6 +154,22 @@ export function spoof(Y, seed) {
     type, badges: [['type', type], ...more.slice(0, 2)],
     spend: Math.round((Y.spend * k()) / 1000) * 1000, cards: Math.max(3, Math.round(Y.cards * k())), miles: Math.round(far * (0.25 + r() * 1.2)),
     hours: Math.max(4, Math.round(Y.hoursIn * k())), returned: Math.round(Y.returned * k()),
+    ...more5(Y, k),
+  };
+}
+
+/** The other figures a game can ask about, scaled off the year like the first five (each with a floor, so no year
+ *  leaves a question where everyone is at nothing). */
+export function more5(Y, k) {
+  const ag = Y.agents ? Y.agents.total || 0 : 0;
+  return {
+    vendors: Math.max(5, Math.round((Y.uniqueMerchants || 40) * k())),
+    software: Math.max(2, Math.round((Y.software || 8) * k())),
+    streak: Math.min(365, Math.max(3, Math.round((Y.streak || 30) * k()))),
+    countries: Math.max(1, Math.round(Math.max(2, (Y.countries || []).length) * k())),
+    agents: Math.max(12, Math.round(Math.max(60, ag) * k())),
+    peak: Math.max(1000, Math.round((((Y.spike && Y.spike.amount) || Y.spend / 120) * k()) / 100) * 100),
+    late: Math.min(95, Math.max(2, Math.round((Y.lateShare || 0.12) * 100 * k()))),
   };
 }
 
@@ -170,7 +212,7 @@ export function partySpec(g) {
   };
 }
 
-// The same two marks the chapter cards carry (chapters.js keeps its own copies): the Slash stroke, the contactless waves.
+// The same two marks the chapter cards carry (chapters.js keeps its own copies): the one-stroke mark, the contactless waves.
 const MARK = '<svg class="cc-mark eng-s" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6 5.4 13.4"/></svg>';
 const WAVES = '<svg class="cc-nfc eng-s" viewBox="0 0 16 16" aria-hidden="true">' +
   [3.2, 6, 8.8, 11.6].map((r, i) => `<path d="M${(2.2 + i * 2.8).toFixed(1)} ${(8 - r * 0.62).toFixed(2)}a${r} ${r} 0 0 1 0 ${(r * 1.24).toFixed(2)}"/>`).join('') + '</svg>';
@@ -187,11 +229,11 @@ export function partyCard(g, i = 0) {
 }
 
 /** Who leaves with which title: the round each won, or came closest to winning; no title twice while others are left. */
-function titles(players) {
+function titles(players, rounds = ROUNDS) {
   const taken = new Set();
   return players.map((p) => {
     let best = null;
-    for (const R of ROUNDS) {
+    for (const R of rounds) {
       const max = Math.max(...players.map((x) => x[R.key] || 0), 1);
       const score = (p[R.key] || 0) / max - (taken.has(R.key) ? 0.25 : 0);
       if (!best || score > best.score) best = { R, score };
@@ -207,12 +249,12 @@ function titles(players) {
  * won, and how many you called.
  */
 export function partyFacts(game, year) {
-  const P = game.players, won = P.map(() => 0);
-  for (const R of ROUNDS) won[most(P, R.key)]++;
-  const said = game.right >= ROUNDS.length ? `all ${ROUNDS.length}` : game.right > 0 ? `${game.right} of ${ROUNDS.length}` : 'none';
+  const P = game.players, won = P.map(() => 0), RS = roundsOf(game.qs);
+  for (const R of RS) won[most(P, R.key)]++;
+  const said = game.right >= RS.length ? `all ${RS.length}` : game.right > 0 ? `${game.right} of ${RS.length}` : 'none';
   return {
-    year, day: day(game.at), head: `I called ${said}.`, caption: `Slashed Party: I called ${said}. #Slashed${year}`,
-    rows: titles(P).map(({ p, R }, k) => ({ name: p.name, you: !!p.you, type: TYPES[p.type] ? p.type : 'operator', title: R.award, why: R.why(p[R.key] || 0), won: won[k] })),
+    year, day: day(game.at), head: `I called ${said}.`, caption: `Wrapped Party: I called ${said}. #Wrapped${year}`,
+    rows: titles(P, RS).map(({ p, R }, k) => ({ name: p.name, you: !!p.you, type: TYPES[p.type] ? p.type : 'operator', title: R.award, why: R.why(p[R.key] || 0), won: won[k] })),
   };
 }
 
@@ -261,7 +303,8 @@ const award = (t, run) => 500 + Math.round(500 * (1 - Math.min(LIMIT, Math.max(0
 function transcript(game, players) {
   const chat = (game && game.chat) || [];
   if (!chat.length) return '<p class="pt-none">Nobody said a word.</p>';
-  const head = (r) => (r < 0 ? 'Before the first question' : r >= ROUNDS.length ? 'After the last answer' : `Round ${r + 1} · ${ROUNDS[r].ask}`);
+  const RS = roundsOf(game && game.qs);
+  const head = (r) => (r < 0 ? 'Before the first question' : r >= RS.length ? 'After the last answer' : `Round ${r + 1} · ${RS[r].ask}`);
   let out = '', at = null;
   for (const c of chat) {
     const p = players[c.p];
@@ -299,7 +342,7 @@ export class Party {
         <ol class="pt-strip" aria-label="Players and their points"></ol>
 
         <section class="party-name" data-phase="name">
-          <p class="eyebrow">Slashed Party</p>
+          <p class="eyebrow">Wrapped Party</p>
           <h2 class="party-h">What should we call you?</h2>
           <form class="party-form" novalidate>
             <input class="party-input" name="who" type="text" autocomplete="nickname" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="${NAME_MAX}" placeholder="Your name" aria-label="The name you go by in the party">
@@ -309,10 +352,10 @@ export class Party {
         </section>
 
         <section class="party-lobby" data-phase="lobby">
-          <p class="eyebrow">Slashed Party</p>
+          <p class="eyebrow">Wrapped Party</p>
           <h2 class="party-h">Who’s in?</h2>
           <ol class="party-roster"></ol>
-          <p class="eyebrow pt-on" hidden><i class="pt-live"></i>On Slashed now <b class="pt-count"></b></p>
+          <p class="eyebrow pt-on" hidden><i class="pt-live"></i>On Wrapped now <b class="pt-count"></b></p>
           <div class="pt-people" role="list" hidden></div>
           <div class="actions">
             <button class="link gold" data-act="invite" aria-label="Share: send the link, and whoever opens it is here">Share</button>
@@ -412,7 +455,8 @@ export class Party {
       else if (a === 'guess' && !this.replay) this.guess(Number(b.dataset.i));
       else if (a === 'stake' && !this.replay) this.stakeMine(b.dataset.on === '1');
       else if (a === 'react') this.react(b);
-      else if (a === 'ask') this.ask(b.dataset.id, b);
+      else if (a === 'ask') this.ask(b.dataset.id, b.closest('.pp'));
+      else if (a === 'pjoin') { if (this.T && this.phase === 'lobby') this.T.joinPerson(b.dataset.id); }
       else if (a === 'log') this.showLog(true);
       else if (a === 'log-close') this.showLog(false);
     });
@@ -551,10 +595,10 @@ export class Party {
   /** Something to do a little later, on the game's own clock. It is dropped if the game has moved on by then. */
   later(sec, fn) { this.cues.push({ at: this.now + sec, fn, token: this.token }); }
 
-  /** A bot from the crowd (someone on Slash who said yes, made up on this device). */
+  /** A bot from the crowd (someone here who said yes, made up on this device). */
   guestOf(person) { return { id: person.id, name: person.name, bot: true, crowd: true, ...spoof(this.Y, person.id) }; }
   /** A bot from the businesses a table starts with. */
-  botOf(f) { return { ...f, bot: true, badges: [['type', f.type], ...spoof(this.Y, f.id).badges.slice(1)] }; }
+  botOf(f) { const sp = spoof(this.Y, f.id); return { ...sp, ...f, bot: true, badges: [['type', f.type], ...sp.badges.slice(1)] }; }
   /** The bots at the table. An empty table starts with none: every bot is one somebody added (Add a bot, here or in
    *  the menu). */
   bench() {
@@ -591,9 +635,37 @@ export class Party {
     const n = this.players.length;
     // Someone came or went while the row stands in the lobby: it changes in place (a newcomer drops in) instead of the
     // whole row going dark and rising again.
-    if (S.shotName === 'podium' && !S.pending && S.state.n !== n && parked && S.shot.seat) S.shot.seat(S, n);
-    if (S.shotName !== 'podium' || S.pending || S.state.n !== n) S.go('podium', { count: n, parked, room });
-    else { S.shot.show(S, null); S.shot.park(S, parked, room); }
+    const seats = this.seats();
+    if (S.shotName === 'podium' && !S.pending && S.state.n !== n && parked && S.shot.seat) S.shot.seat(S, n, seats);
+    if (S.shotName !== 'podium' || S.pending || S.state.n !== n) S.go('podium', { count: n, parked, room, seats });
+    else { S.shot.show(S, null); S.shot.park(S, parked, room); if (S.shot.dress) S.shot.dress(S, seats); }
+  }
+
+  /**
+   * What each card in the row wears and the ink it wears it in, left to right (a seat: wearlist.js). In a party a look
+   * is the party's word for that person, the same on every device; yours is this device's own choice, so a pick shows
+   * here before the party has heard of it. Outside a party, and in a game watched again, the others wear what the room
+   * said of them, or the look their id deals.
+   */
+  seats() {
+    const T = this.tgOn() ? this.T : null, mine = myWear((me() || {}).seed);
+    return (this.players || []).map((p, j) => {
+      const q = T && T.person(String(p.id));
+      return { id: p.id, wear: p.you ? mine : (q && q.wear) || p.wear || dealWear(p.id), ink: this.ink(j) || [242, 246, 255] };
+    });
+  }
+
+  /**
+   * Someone's look or ink changed while the row stands: the row is told (shots.js `dress`). A row still on its way up
+   * takes the new seats with it. (While the row and the table disagree about how many there are, someone is being
+   * seated: `setStage` is about to say it all.)
+   */
+  dress() {
+    const S = this.stage, G = S && S.pending;
+    if (!S || !this.players) return;
+    const seats = this.seats();
+    if (G) { if (G.name === 'podium' && G.params && G.params.seats && G.params.count === seats.length) G.params.seats = seats; return; }
+    if (S.shotName === 'podium' && S.shot.dress && S.state.n === seats.length) S.shot.dress(S, seats);
   }
 
   /**
@@ -704,13 +776,15 @@ export class Party {
   ix(id) { return this.players ? this.players.findIndex((p) => p.id === id) : -1; }
 
   pack(p) {
-    return { id: p.id, name: p.name, type: p.type, bot: !!p.bot, badges: (p.badges || []).filter((b) => b[0] !== 'type'), ...Object.fromEntries(KEYS.map((k) => [k, Math.round(p[k] || 0)])) };
+    const wear = p.you ? myWear((me() || {}).seed) : p.wear || dealWear(p.id);          // (what their card wears: wearlist.js)
+    return { id: p.id, name: p.name, type: p.type, bot: !!p.bot, wear, badges: (p.badges || []).filter((b) => b[0] !== 'type'), ...Object.fromEntries(KEYS.map((k) => [k, Math.round(p[k] || 0)])) };
   }
 
   unpack(o) {
     if (!o || typeof o !== 'object' || !o.id) return null;
     const type = TYPES[o.type] ? o.type : 'operator';
     const p = { id: String(o.id).slice(0, 48), name: tidy(o.name) || 'Guest', type, bot: !!o.bot, badges: cleanBadges(o.badges, type) };
+    p.wear = o.wear && typeof o.wear === 'object' ? cleanWear(o.wear) : dealWear(p.id);
     KEYS.forEach((k) => { p[k] = Math.max(0, Number(o[k]) || 0); });
     return p;
   }
@@ -806,6 +880,7 @@ export class Party {
   /** The party changed: whoever runs the table now, who has left it, the bots at it. */
   tgChange() {
     if (!this.active || this.replay || !this.players || this.phase === 'name') return;
+    this.dress();                                              // (someone's look or ink may be what changed)
     const T = this.T, N = this.net;
     if (!T.on) {
       // Out of the party: the table is this device's own again (its bots, no room until Invite).
@@ -973,8 +1048,9 @@ export class Party {
     this.ended = null;
     const others = list.filter((p) => p.id !== you.id).map((p) => ({ ...p, remote: !p.bot }));
     if (this.phase === 'round' && !quiet) {                    // mid-game only names change; the seats stay as they are
-      others.forEach((o) => { const q = this.players.find((p) => p.id === o.id); if (q) q.name = o.name; });
+      others.forEach((o) => { const q = this.players.find((p) => p.id === o.id); if (q) { q.name = o.name; q.wear = o.wear; } });
       this.drawStrip(true);
+      this.dress();
       return;
     }
     this.players = [you, ...others].slice(0, 6);
@@ -1031,6 +1107,7 @@ export class Party {
         case 'round':
           if (!this.guest()) break;
           if (msg.players) this.setRoster(msg, false, true);
+          if (Array.isArray(msg.qs)) this.qsIn = roundsOf(msg.qs).map((r) => r.key);
           if (this.sitting) this.round(Number(msg.i) || 0, !!msg.fresh);
           break;
         case 'vote': {
@@ -1121,7 +1198,7 @@ export class Party {
   }
 
   /**
-   * Who else is on Slashed right now (presence.js): real people, each a tap away from this table. Nobody is made up:
+   * Who else is on Wrapped right now (presence.js): real people, each a tap away from this table. Nobody is made up:
    * with nobody else on, the row and its heading are not there. Rebuilt only when the faces change.
    */
   drawPeople() {
@@ -1129,7 +1206,7 @@ export class Party {
     const seated = new Set(this.players.map((p) => p.id));
     const list = (P ? P.people : []).filter((p) => !seated.has(p.id)).slice(0, 12);
     this.el.count.textContent = list.length ? String(list.length) : '';
-    // Everyone else on Slashed right now, by name, right here: one tap brings them to this table, no question asked
+    // Everyone else on Wrapped right now, by name, right here: one tap brings them to this table, no question asked
     // of them (together.js `bringPerson`). With nobody else on, the row and its heading are not there.
     this.el.on.hidden = this.el.people.hidden = !list.length;
     const sig = list.map((p) => p.id).join('|');
@@ -1140,10 +1217,13 @@ export class Party {
       list.forEach((p, i) => {
         let el = keep.get(p.id);
         if (!el) {
-          el = document.createElement('button');
-          el.className = 'pp'; el.dataset.act = 'ask'; el.dataset.id = p.id; el.setAttribute('role', 'listitem');
+          // Each face: tap it (or Bring in) and they come to this table; Join takes you into their party instead.
+          el = document.createElement('div');
+          el.className = 'pp'; el.dataset.id = p.id; el.setAttribute('role', 'listitem');
           el.style.setProperty('--i', this.peopleFor == null ? i : 0);
-          el.innerHTML = `${disc(p)}<span class="pp-n">${esc(p.name)}</span><span class="pp-w"></span>`;
+          el.innerHTML = `<button type="button" class="pp-b" data-act="ask" data-id="${esc(p.id)}">${disc(p)}<span class="pp-n">${esc(p.name)}</span></button>`
+            + `<span class="pp-acts"><button type="button" class="pp-j" data-act="pjoin" data-id="${esc(p.id)}" aria-label="Join ${esc(p.name)}’s party">Join</button>`
+            + `<button type="button" class="pp-w" data-act="ask" data-id="${esc(p.id)}"></button></span>`;
         }
         frag.appendChild(el);
       });
@@ -1154,7 +1234,7 @@ export class Party {
       const p = list.find((x) => x.id === el.dataset.id);
       if (!p || el.classList.contains('asked')) continue;
       el.querySelector('.pp-w').textContent = 'Bring in';
-      el.setAttribute('aria-label', `${p.name}. Bring them to your table`);
+      el.querySelector('.pp-b').setAttribute('aria-label', `${p.name}. Bring them to your table`);
     }
     this.lead();
   }
@@ -1174,7 +1254,7 @@ export class Party {
     else if (first) coach(first, 'lobby-bring');
     else coach(inv, 'lobby-invite');
   }
-  /** The people on Slashed changed (main.js, from presence.js). */
+  /** The people hereed changed (main.js, from presence.js). */
   peopleChanged() { if (this.active && this.phase === 'lobby') this.drawPeople(); }
 
   /** Bring someone from the row to this table: their page joins this party (together.js `bringPerson`). */
@@ -1207,7 +1287,7 @@ export class Party {
     if (!link) { this.el.note.textContent = 'The live room would not open. Check the connection, then Invite again.'; return; }
     // Where the device has a share sheet, the invite goes out through it (Messages, Slack, wherever).
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-      try { await navigator.share({ title: 'Let’s Slash', text: `${this.players[0].name} wants to see whose year was bigger.`, url: link }); this.el.note.textContent = 'Sent. Whoever opens it sits down here, live.'; return; }
+      try { await navigator.share({ title: 'Let’s play', text: `${this.players[0].name} wants to see whose year was bigger.`, url: link }); this.el.note.textContent = 'Sent. Whoever opens it sits down here, live.'; return; }
       catch (err) { if (err && err.name === 'AbortError') return; }
     }
     try {
@@ -1454,7 +1534,12 @@ export class Party {
     if (!this.players) return;                                 // nobody seated yet (the party has never opened)
     if (this.guest() && !this.inbound) return;                 // at someone else's table their host moves the game
     if (fresh && this.hosting()) this.settle();
-    if (this.hosting()) this.send({ t: 'round', i, fresh, host: this.players[0].id, players: fresh ? this.roster() : null });
+    // The game's five questions: a replay's own, the host's (heard with its 'round'), or five drawn here.
+    if (this.replay) this.qs = roundsOf(this.replay.qs).map((r) => r.key);
+    else if (this.guest()) { if (this.qsIn) this.qs = this.qsIn; }
+    else if (fresh || !this.qs) this.qs = deal();
+    ROUNDS = roundsOf(this.qs);
+    if (this.hosting()) this.send({ t: 'round', i, fresh, qs: this.qs, host: this.players[0].id, players: fresh ? this.roster() : null });
     this.pendingCut = undefined;
     this.lateQ = [];
     this.token++;
@@ -1639,7 +1724,7 @@ export class Party {
   ink(j) {
     const P = this.players, p = P && P[j];
     if (!p) return null;
-    if (this.tgOn()) { const q = this.T.person(String(p.id)); if (q) return INKS[q.ink] || null; }
+    if (this.tgOn()) { const c = this.T.inkOf(String(p.id)); if (c) return c; }   // (the party's own ten: the list here stops at six)
     const sig = P.map((q) => q.id).join('|');
     if (sig !== this.inksFor) { this.inksFor = sig; this.inkBy = inkMap(P); }
     return INKS[this.inkBy.get(String(p.id))] || null;
@@ -1751,7 +1836,7 @@ export class Party {
     const B = this.rowBox(), names = [...this.el.labels.children].reduce((m, el) => Math.max(m, el.getBoundingClientRect().bottom), 0);
     this.fx.call.style.setProperty('--cue', B ? `${Math.round(Math.max(B.y1, names) + 34)}px` : '58vh');
     // One word; the ghost of the blade crossing the row shows the stroke.
-    this.fx.say('Slash it.', 'cue');
+    this.fx.say('Unwrap it.', 'cue');
     if (this.cb.blade) this.cb.blade.arm(true, this.ink(0));
   }
 
@@ -2130,7 +2215,7 @@ export class Party {
   keep() {
     const at = Date.now();
     const game = {
-      id: at.toString(36), at, right: this.right, picks: ROUNDS.map((_, i) => (this.picks[i] ?? -1)),
+      id: at.toString(36), at, right: this.right, qs: (this.qs || FIRST).slice(), picks: ROUNDS.map((_, i) => (this.picks[i] ?? -1)),
       players: this.players.map((p) => ({ id: p.id, you: !!p.you, bot: !!p.bot, name: p.name, type: p.type, badges: p.badges, ...Object.fromEntries(KEYS.map((k) => [k, p[k] || 0])) })),
       votes: ROUNDS.map((_, i) => this.allVotes[i] || this.players.map(() => ({ k: -1, t: null }))),
       scores: this.scores.slice(),
@@ -2155,6 +2240,8 @@ export class Party {
    */
   finalOf(game) {
     this.replay = game;
+    this.qs = roundsOf(game.qs).map((r) => r.key);
+    ROUNDS = roundsOf(this.qs);
     this.players = game.players.map((p) => ({ ...p, badges: cleanBadges(p.badges, TYPES[p.type] ? p.type : 'operator') }));
     this.labelsFor = null;
     this.token++;

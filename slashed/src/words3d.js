@@ -1,4 +1,4 @@
-// Slashed — words that stand in the set. In Spatial (the flight over the reel, aloft.js) the words a chapter pins to
+// Wrapped — words that stand in the set. In Spatial (the flight over the reel, aloft.js) the words a chapter pins to
 // its set are cut out of solid stuff and stood where they were pinned, so the plane flies round them and behind them
 // instead of under a sheet of glass with the words painted on it. On the regular reel they are the page's own words,
 // as before (sharper, and the page's to lay out).
@@ -14,18 +14,19 @@
 import * as THREE from 'three';
 import { FONT } from './util.js';
 import { lerp, damp, ease, span } from './kit.js';
+import { GOLD, GOLD_HI, GOLD_DEEP } from './gold.js';
 
 const R = 4;                     // canvas pixels for a pixel of the page's own type
 const WPX = 0.0105;              // the set's units for a pixel of the page's type (a 8.6-tall frame on an 800-tall screen)
 const LAYERS = 9;                // layers behind the face
 
 const INK = '#f5efe2', INK2 = 'rgba(245, 239, 226, .62)';
-const SIDE = { ink: 0x2e2a24, gold: 0x4a3112 };
+const SIDE = { ink: 0x2e2a24, gold: 0x6e4a06 };
 
 function fill(g, kind, y0, y1) {
   if (kind !== 'gold') return kind === 'ink2' ? INK2 : INK;
   const gr = g.createLinearGradient(0, y0, 0, y1);
-  gr.addColorStop(0, '#fbe6b4'); gr.addColorStop(0.45, '#e9b965'); gr.addColorStop(1, '#b07a2f');
+  gr.addColorStop(0, GOLD_HI); gr.addColorStop(0.45, GOLD); gr.addColorStop(1, GOLD_DEEP);
   return gr;
 }
 

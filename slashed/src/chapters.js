@@ -11,7 +11,7 @@
 //
 // Someone's own file (own.js, `Y.own`) has only what the file says: cards need a card column, the mix needs merchants
 // that say what kind of spend they were, the clock needs times, the map a country column, and cashback has to be in
-// the file. What only Slash knows (rank, agents, time on Slash, the twin, a thank-you) is never there.
+// the file. What only the platform knows (rank, agents, time signed in, the twin, a thank-you) is never there.
 //
 // Merchant names and wire amounts are private: they never reach the poster.
 
@@ -38,7 +38,7 @@ export function typeLine(Y, id) {
     if (id === 'admachine' && !Y.mixOk) return 'Your file doesn’t say which spend was ads.';
     if (id === 'nightshift' && !Y.hours) return 'No times in your file.';
     if (id === 'rocket' && Y.yoy === null) return `${usdShort(Y.spend)} in ${Y.year}. Add last year to see the climb.`;
-    if (id === 'operator') return 'Agent calls live in Slash, not in a file.';
+    if (id === 'operator') return 'Agent calls live in the app, not in a file.';
   }
   switch (id) {
     case 'globetrotter': return `${Y.countries.length} countries. More stamps than your passport.`;
@@ -71,7 +71,7 @@ export function typeFacts(Y, id) {
   const nm = (m) => m.short || m.name;
   if (Y.own) {
     if (id === 'nightshift' && !Y.hours) return [`${Y.streak} days in a row with a payment.`];
-    if (id === 'operator') return ['Agent calls are counted inside Slash.', 'A file from your bank doesn’t have them.'];
+    if (id === 'operator') return ['Agent calls are counted inside the app.', 'A file from your bank doesn’t have them.'];
   }
   switch (id) {
     case 'globetrotter': return Y.countries.slice(0, 5).map((c) => `Next stop: ${c.city}. ${num(c.miles)} miles from ${Y.own ? 'home' : 'HQ'}.`);
@@ -92,7 +92,7 @@ const FULL = { share: 0.6, late: 0.55, countries: 14, cards: 4000, years: 6 };  
 
 /**
  * What a business has in common with its twin, closest first, then the one place they part, then how long the
- * twin has been on Slash. Every fact carries the two values it compares, yours first: as words for the labels
+ * twin has been here. Every fact carries the two values it compares, yours first: as words for the labels
  * under the two stacks of cards (`a`, `b`) and as the stacks' heights (`h`, 0…1). Level stacks are something
  * shared; stacks that part are the difference.
  */
@@ -170,7 +170,7 @@ export function twinFacts(Y, tw, T = Y.type) {
   if (apart) out.push(apart);
   const yours = Y.since ?? Y.year, n = Math.abs(tw.since - yours), yrs = `${n} year${n === 1 ? '' : 's'}`;
   out.push({
-    key: 'since', text: `On Slash since ${tw.since}${n === 0 ? ', same as you' : tw.since < yours ? `, ${yrs} before you` : `, ${yrs} after you`}.`,
+    key: 'since', text: `Here since ${tw.since}${n === 0 ? ', same as you' : tw.since < yours ? `, ${yrs} before you` : `, ${yrs} after you`}.`,
     a: String(yours), b: String(tw.since), h: [fill((Y.year - yours + 1) / FULL.years), fill((Y.year - tw.since + 1) / FULL.years)],
   });
   return out.map(({ text, a, b, h, key }) => ({ key, text, a, b, h }));
@@ -180,15 +180,15 @@ export function twinFacts(Y, tw, T = Y.type) {
 export function rankChip(Y) {
   const r = Y.rank;
   if (!r) return null;
-  if (r.overall <= 500) return `Top ${[10, 50, 100, 500].find((n) => r.overall <= n)} on Slash`;
+  if (r.overall <= 500) return `Top ${[10, 50, 100, 500].find((n) => r.overall <= n)} overall`;
   if (r.vSize >= 50 && r.vPct <= 25) return `Top ${Math.max(1, Math.round(r.vPct))}% in ${Y.vertical}`;
-  if (r.pct <= 25) return `Top ${Math.max(1, Math.round(r.pct))}% on Slash`;
+  if (r.pct <= 25) return `Top ${Math.max(1, Math.round(r.pct))}% overall`;
   return null;
 }
 
 /**
  * How one figure ranks. There are two fields to compare against — everyone on
- * Slash, and the businesses in the same vertical — and the one that flatters
+ * the platform, and the businesses in the same vertical — and the one that flatters
  * more is the one shown. Outside the top quarter there is nothing to say.
  */
 export function rankOf(Y, key) {
@@ -199,7 +199,7 @@ export function rankOf(Y, key) {
   const p = inOwn ? own : all;
   if (p == null || p > 25) return null;
   const n = Math.max(1, Math.round(p));
-  return { pct: n, own: inOwn, text: `Top ${n}% ${inOwn ? `in ${Y.vertical}` : 'on Slash'}` };
+  return { pct: n, own: inOwn, text: `Top ${n}% ${inOwn ? `in ${Y.vertical}` : 'overall'}` };
 }
 
 // What goes in the sealed pouch for each vertical (see sealed.js for the shapes).
@@ -215,22 +215,22 @@ export function fieldFeats(Y) {
   const r = Y.rank, V = Y.vertical;
   if (r && r.vSize >= 50 && r.vPct <= 25) {
     const n = Math.max(1, Math.round(r.vPct));
-    out.push({ id: 'field', symbol: VERTICAL_SYMBOL[V] || 'slash', kicker: `In ${V}`, pct: n, line: `You out-moved ${100 - n}% of ${num(r.vSize)} ${V} businesses on Slash.` });
+    out.push({ id: 'field', symbol: VERTICAL_SYMBOL[V] || 'slash', kicker: `In ${V}`, pct: n, line: `You out-moved ${100 - n}% of ${num(r.vSize)} ${V} businesses here.` });
   } else if (r && r.pct <= 25) {
     const n = Math.max(1, Math.round(r.pct));
-    out.push({ id: 'field', symbol: 'slash', kicker: 'On Slash', pct: n, line: `You out-moved ${100 - n}% of every business on Slash.` });
+    out.push({ id: 'field', symbol: 'slash', kicker: 'Overall', pct: n, line: `You out-moved ${100 - n}% of every business here.` });
   }
   const rest = [];
   const add = (key, symbol, kicker, stat) => {
     const k = rankOf(Y, key);
-    if (k) rest.push({ id: key, symbol, kicker, pct: k.pct, line: `${stat} More than ${100 - k.pct}% of ${k.own ? V : 'Slash'}.` });
+    if (k) rest.push({ id: key, symbol, kicker, pct: k.pct, line: `${stat} More than ${100 - k.pct}% of ${k.own ? V : 'everyone'}.` });
   };
   add('issued', 'card', 'Cards issued', `${num(Y.cards)} cards.`);
   if (Y.agents && Y.agents.total >= 50) add('agents', 'bolt', 'Agent calls', `${num(Y.agents.total)} calls.`);
   if (Y.countries.length >= 3) add('map', 'pin', 'Countries', `${Y.countries.length} countries.`);
   if (Y.streak >= 14) add('streak', 'flame', 'Longest streak', `${Y.streak} days in a row.`);
   if (Y.returned) add('returned', 'coin', 'Money back', `${usd(Y.returned)} back.`);
-  if (Y.hoursIn) add('hours', 'clock', 'Time on Slash', `${num(Y.hoursIn)} hours.`);
+  if (Y.hoursIn) add('hours', 'clock', 'Time signed in', `${num(Y.hoursIn)} hours.`);
   rest.sort((p, q) => p.pct - q.pct);
   return out.concat(rest).slice(0, 4);
 }
@@ -268,7 +268,7 @@ export function chapters(Y, { type = null } = {}) {
     // (a file of a few months says which months: "from Mar 1 to May 30")
     line: own
       ? `You moved ${usdShort(Y.spend)} ${!Y.span || Y.span === 'Jan 1 – Dec 31' ? 'this year' : `from ${Y.span.replace(' – ', ' to ')}`}.`
-      : `You moved ${usdShort(Y.spend)} through Slash this year.`,
+      : `You moved ${usdShort(Y.spend)} this year.`,
     small: [`Average month: ${usdShort(Y.avgMonth)}.`, Y.wires ? `Biggest in, ${usdShort(Y.wires.in)}. Biggest out, ${usdShort(Y.wires.out)}.` : null].filter(Boolean),
     rank: rankOf(Y, 'volume'),
   });
@@ -286,7 +286,7 @@ export function chapters(Y, { type = null } = {}) {
   if (!own || n >= 2) out.push({
     id: 'issued', kicker: 'Cards', big: num(n), value: n, fmt: num,
     line: n === 1 ? `One card. ${TIER_LINE[0]}` : `${num(n)} cards. ${TIER_LINE[Y.tier]}`,
-    small: [own ? (Y.firstCardMonth ? `The first one paid in ${Y.firstCardMonth}.` : null) : `Your first card went live in ${Y.firstCardMonth}.`, Y.since ? `On Slash since ${Y.since}.` : null].filter(Boolean),
+    small: [own ? (Y.firstCardMonth ? `The first one paid in ${Y.firstCardMonth}.` : null) : `Your first card went live in ${Y.firstCardMonth}.`, Y.since ? `Here since ${Y.since}.` : null].filter(Boolean),
     rank: rankOf(Y, 'issued'),
   });
 
@@ -344,12 +344,12 @@ export function chapters(Y, { type = null } = {}) {
     });
   }
 
-  // Time on Slash
+  // Time signed in
   if (Y.hoursIn) {
     const days = Y.hoursIn / 24;
     out.push({
-      id: 'hours', kicker: 'Time on Slash', big: num(Y.hoursIn), value: Y.hoursIn, fmt: num, unit: 'hrs',
-      line: days >= 2 ? `${num(Y.hoursIn)} hours inside Slash. That’s ${Math.round(days)} days of your year.` : `${num(Y.hoursIn)} hours inside Slash this year.`,
+      id: 'hours', kicker: 'Time signed in', big: num(Y.hoursIn), value: Y.hoursIn, fmt: num, unit: 'hrs',
+      line: days >= 2 ? `${num(Y.hoursIn)} hours signed in. That’s ${Math.round(days)} days of your year.` : `${num(Y.hoursIn)} hours signed in this year.`,
       small: [`Busiest week: ${Y.weekLabels[Y.peakWeek]}, ${num(Y.weeks[Y.peakWeek])} hours.`],
       rank: rankOf(Y, 'hours'),
     });
@@ -376,7 +376,7 @@ export function chapters(Y, { type = null } = {}) {
   if (Y.twin) {
     const tw = Y.twin;
     out.push({
-      id: 'twin', kicker: 'Your Slashed twin', big: tw.city,
+      id: 'twin', kicker: 'Your Wrapped twin', big: tw.city,
       line: `A ${tw.people}-person ${tw.vertical} business that moves money like you.`,
       small: [], chip: `${tw.match}% match`,
       facts: twinFacts(Y, tw, T),
@@ -410,7 +410,7 @@ export function chapters(Y, { type = null } = {}) {
   return out;
 }
 
-// Someone's own file: the setups that would say "we" (Slash counted it) say it of the file instead.
+// Someone's own file: the setups that would say "we" (the platform counted it) say it of the file instead.
 const OWN_SETUP = {
   volume: ['All the money you moved.', 'Every row, added up.'],
   issued: ['You paid with a few cards.', 'Here they are, stacked.'],
@@ -436,7 +436,7 @@ export function posterFacts(Y, type = null) {
 //
 // They are made like the real thing: a black metal card at a card's own
 // proportion (85.6 x 54 mm), with the chapter laser-etched into it the way a
-// Slash card carries its number, expiry and name — the coating cut away to
+// card carries its number, expiry and name — the coating cut away to
 // bright metal underneath. Etched marks are `.eng`; their light moves with the
 // card (see tiltCards below).
 
@@ -445,7 +445,7 @@ const escHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<'
 // The contactless mark, as on the back of the card: four arcs, opening to the right.
 const WAVES = '<svg class="cc-nfc eng-s" viewBox="0 0 16 16" aria-hidden="true">' +
   [3.2, 6, 8.8, 11.6].map((r, i) => `<path d="M${(2.2 + i * 2.8).toFixed(1)} ${(8 - r * 0.62).toFixed(2)}a${r} ${r} 0 0 1 0 ${(r * 1.24).toFixed(2)}"/>`).join('') + '</svg>';
-// The Slash mark: one stroke.
+// The brand mark: one stroke.
 const MARK = '<svg class="cc-mark eng-s" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6 5.4 13.4"/></svg>';
 
 /**

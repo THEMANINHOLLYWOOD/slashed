@@ -1,4 +1,4 @@
-/* Slashed — the overview page and the share sheet.
+/* Wrapped — the overview page and the share sheet.
 
    Loaded after styles.css, which owns the tokens, the shared type pieces
    (.eyebrow, .cta, .link, .orb, .bare), the keyframes and the chapter cards
@@ -212,7 +212,7 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
 .type.own span { font: 400 15px/1.5 var(--sans); color: var(--ink-2); max-width: 32ch; }
 .type:active { opacity: .5; }
 
-/* The shelves: the chapters and the types as Slash cards in clear cases on an arc (cases.js), drawn by the live
+/* The shelves: the chapters and the types as cards in clear cases on an arc (cases.js), drawn by the live
    stage standing in the box (hubring.js), and under it the words for the case in the middle, a slash for each case
    and how to use it. The box ends feathered on every side, so the light on the cases and the floor under them have
    no edge. A finger moving sideways turns the shelf; one moving up or down scrolls the page. The picture a box keeps
@@ -352,9 +352,12 @@ body.no-3d .shelf { display: none; }
 .seg { display: flex; justify-content: center; gap: 26px; }
 .seg button { flex: none; padding: 8px 0; font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); transition: color .2s; }
 .seg button.on { color: var(--gold); }
+/* In the share sheet the words sit where they did, and each is a finger's size to press: 44px tall, padded sideways. */
+.sheet > .seg { gap: 6px; margin: -6px 0; }
+.sheet > .seg button { min-height: 44px; padding: 0 10px; }
 .sheet-actions { display: flex; align-items: baseline; justify-content: center; gap: 34px; margin-top: 16px; }
-.sheet-social { display: flex; justify-content: center; gap: 30px; margin-top: 12px; }
-.sheet-social .link { padding: 8px 0; }
+.sheet-social { display: flex; justify-content: center; gap: 10px; margin-top: 4px; }
+.sheet-social .link { min-height: 44px; padding: 0 10px; }
 .sheet-note a { color: var(--silver); text-decoration: underline; text-underline-offset: 3px; }
 .sheet-note { min-height: 16px; margin-top: 12px; text-align: center; font: 400 12.5px/1.3 var(--sans); color: var(--ink-2); }
 
@@ -368,6 +371,13 @@ body.no-3d .shelf { display: none; }
   .sheet { margin-bottom: 24px; }
   .hero, .stage-art { aspect-ratio: 1 / .95; }
   body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .7; }
+  /* Narrower than the screen, the hero's dunes are feathered out at all four sides as well, so they meet the page's
+     own dunes without the edge of a box showing. */
+  .hero-art {
+    -webkit-mask-image: radial-gradient(74% 62% at 36% 52%, #000 18%, transparent 100%), linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent), linear-gradient(180deg, transparent, #000 14%, #000 86%, transparent);
+    mask-image: radial-gradient(74% 62% at 36% 52%, #000 18%, transparent 100%), linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent), linear-gradient(180deg, transparent, #000 14%, #000 86%, transparent);
+    -webkit-mask-composite: source-in, source-in; mask-composite: intersect;
+  }
 }
 /* A wide screen gets a wide page: the same pieces, set out across it instead of down it. */
 @media (min-width: 1000px) and (min-aspect-ratio: 1/1) {
@@ -377,9 +387,19 @@ body.no-3d .shelf { display: none; }
   .months { gap: 34px; -webkit-mask-image: none; mask-image: none; }
   .stage { margin-top: 40px; }
   .hero, .stage-art, body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .4; }
-  .hero h2 { font-size: clamp(120px, 11.5vw, 172px); }
-  .ring-art { position: absolute; top: -40px; bottom: -40px; right: -10px; width: 42%; }
-  .hero-art { inset: -70px calc(var(--pad) * -1) -70px; -webkit-mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%); mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%); }
+  /* The words take the left half and the wreath the right, and they never meet: the title is sized to the hero's
+     own width (its longest line is about 4.8 of its height wide, so at 11 % of the width it ends near 53 %), and
+     the wreath stands in the last 44 %, pulled a little past the hero's edge into the margin. */
+  .hero { container-type: inline-size; }
+  .hero h2 { font-size: clamp(88px, 11cqi, 172px); }
+  body.no-3d .hero h2 { font-size: clamp(120px, 15cqi, 172px); }
+  .ring-art { position: absolute; top: -40px; bottom: -40px; right: -4%; width: 44%; }
+  .hero-art {
+    inset: -70px calc(var(--pad) * -1) -70px;
+    -webkit-mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent);
+    mask-image: radial-gradient(60% 50% at 40% 50%, #000 30%, transparent 100%), linear-gradient(90deg, transparent, #000 14%, #000 86%, transparent), linear-gradient(180deg, transparent, #000 18%, #000 82%, transparent);
+    -webkit-mask-composite: source-in, source-in; mask-composite: intersect;
+  }
   /* An open month: its figure across the top, its days and where the money went side by side under it. */
   .stage .mo { --mo-top: 96px; }
   .mo { display: grid; grid-template-columns: 1.3fr 1fr; column-gap: 32px; align-items: start; }

@@ -1,4 +1,4 @@
-// Slashed — smoke, for the flight: a thin silver-white trail off the plane's tail and off each of the crew.
+// Wrapped — smoke, for the flight: a thin silver-white trail off the plane's tail and off each of the crew.
 //
 // Fresh smoke is narrow and bright; over a couple of seconds it widens, sinks a touch and thins to nothing. It is
 // thicker at speed and thinner slow. Each trail is one soft ribbon turned to face the lens, laid along the points the

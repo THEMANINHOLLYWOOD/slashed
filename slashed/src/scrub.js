@@ -1,4 +1,4 @@
-// Slashed — the line along the bottom as a timeline: the reel's (story.js) and Story's ride's (journey.js).
+// Wrapped — the line along the bottom as a timeline: the reel's (story.js) and Story's ride's (journey.js).
 //
 // One segment for each chapter (or stop), parted by a hairline: those behind are full, the one playing fills with its
 // own time, those ahead are empty. At rest that is all there is. A cursor over it, a finger on it or the keyboard's
@@ -7,6 +7,11 @@
 // the knob is on (the words as they would be by then, the counts at their value, the lens at that point of its move,
 // the set as it would stand), crossing into another segment cuts to that chapter, and letting go plays on from there.
 // On the ride the train rolls along the line with the knob, and draws up at the stop it is let go over.
+//
+// On the reel, a cursor over another place on the bar, or a finger set down on it, brings up a faint ghost of the knob
+// there, with its own label (the chapter it would go to and the second in it), coming in as the knob does. The knob
+// stays where the reel is until the finger lifts (it then glides to the ghost, and the reel goes there) or moves (it
+// is a drag then, and the ghost gives way to the knob under the finger).
 //
 // As a chapter runs out, a line over the bar says what comes next ("Next · Agents") and the last of its segment drains
 // away; while a hand holds the reel it says so ("Held"). A tap on that line goes on at once.
@@ -52,6 +57,8 @@ export class Bar {
     this.raf = 0;
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.cueState = null; this.cueName = null; this.cueAt = -1; this.cueW = 0; this.cueQ = -1; this.draining = false;
+    this.ghosts = !!side.ghost;              // (the reel's bar: a faint knob where a cursor or a finger would take it)
+    this.gx = -1; this.gKey = ''; this.gUp = false; this.glideT = 0;
     el.classList.add('seg');
     el.setAttribute('role', 'slider');
     el.setAttribute('aria-valuemin', '0');
@@ -59,12 +66,18 @@ export class Bar {
     el.setAttribute('aria-valuenow', '0');
     el.insertAdjacentHTML('beforeend', '<span class="pl-track" aria-hidden="true"></span>'
       + '<span class="pl-head" aria-hidden="true"><b></b></span><span class="pl-tip" aria-hidden="true"><span> </span></span>'
-      + '<span class="pl-next" aria-hidden="true"><span> </span></span>');
+      + '<span class="pl-next" aria-hidden="true"><span> </span></span>'
+      + (this.ghosts ? '<span class="pl-head pl-ghost" aria-hidden="true"><b></b></span><span class="pl-tip pl-gtip" aria-hidden="true"><span> </span></span>' : ''));
     this.track = el.querySelector('.pl-track');
     this.head = el.querySelector('.pl-head');
     this.tip = el.querySelector('.pl-tip');
     this.word = this.tip.firstChild.firstChild;             // the label's text (changed in place: no new nodes)
     this.next = el.querySelector('.pl-next');
+    if (this.ghosts) {
+      this.ghost = el.querySelector('.pl-ghost');
+      this.gtip = el.querySelector('.pl-gtip');
+      this.gword = this.gtip.firstChild.firstChild;
+    }
     this.nextWord = this.next.firstChild.firstChild;
     this.run = document.createElement('b');                 // the last of the playing segment, draining as it runs out
     this.run.className = 'pl-run';
@@ -169,7 +182,53 @@ export class Bar {
     const x = this.cur * (this.sw + GAP) + this.p * this.sw;
     this.head.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`;
     const half = (this.word.nodeValue.length * this.ch) / 2 + 2;
-    this.tip.style.transform = `translate3d(${clamp(x, half, Math.max(half, this.W - half)).toFixed(1)}px,0,0)`;
+    const tx = clamp(x, half, Math.max(half, this.W - half));
+    this.tip.style.transform = `translate3d(${tx.toFixed(1)}px,0,0)`;
+    this.tipX = tx; this.tipH = half;
+    if (this.gUp) this.clash();
+  }
+
+  // ---------------------------------------------------------------- the ghost (the reel's bar)
+
+  /** The ghost at x px along the bar: the knob, faint, and over it where it would go ("Biggest day  0:08"). */
+  ghostAt(x) {
+    if (!this.ghosts || !this.n) return;
+    if (!this.W) this.measure();
+    x = clamp(x, 0, this.W);
+    const sw = this.sw, i = clamp(Math.floor(x / (sw + GAP)), 0, this.n - 1);
+    const f = clamp((x - i * (sw + GAP)) / sw, 0, 1);
+    const knob = this.cur * (sw + GAP) + this.p * sw;
+    // (right over the knob it is the knob itself, not somewhere to go)
+    if (Math.abs(x - knob) < 12 || this.side.blocked()) { this.unghost(); return; }
+    const len = this.side.len(i), s = len ? Math.min(Math.floor(f * len), Math.max(0, Math.floor(len) - 1)) : 0;
+    const key = `${i}:${s}`;
+    if (key !== this.gKey) { this.gKey = key; this.gword.nodeValue = this.side.label(i, s); }
+    this.gx = x;
+    this.ghost.style.transform = `translate3d(${x.toFixed(1)}px,0,0)`;
+    const half = (this.gword.nodeValue.length * this.ch) / 2 + 2;
+    this.gtx = clamp(x, half, Math.max(half, this.W - half)); this.gth = half;
+    this.gtip.style.transform = `translate3d(${this.gtx.toFixed(1)}px,0,0)`;
+    if (!this.gUp) { void this.ghost.offsetWidth; this.gUp = true; this.el.classList.add('ghosting'); }   // (in where it is, not slid there)
+    this.clash();
+  }
+
+  unghost() {
+    if (!this.gUp) return;
+    this.gUp = false; this.gx = -1;
+    this.el.classList.remove('ghosting', 'crowded');
+  }
+
+  /** Where the two labels would run into each other, the knob's steps back for the ghost's. */
+  clash() {
+    const c = this.gUp && this.tipX != null && Math.abs(this.tipX - this.gtx) < this.tipH + this.gth + 8;
+    this.el.classList.toggle('crowded', !!c);
+  }
+
+  /** A tap let go: the knob glides over to where the ghost was, and the ghost goes into it. */
+  glide() {
+    this.el.classList.add('gliding');
+    clearTimeout(this.glideT);
+    this.glideT = setTimeout(() => this.el.classList.remove('gliding'), this.reduced ? 0 : 460);
   }
 
   /** What the label and a screen reader say, changed only when it would read differently. */
@@ -194,7 +253,7 @@ export class Bar {
       this.side.off();
       this.look();
     });
-    el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { this.hover = false; this.look(); } });
+    el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { this.hover = false; if (!this.press) this.unghost(); this.look(); } });
     el.addEventListener('pointerdown', (e) => this.down(e));
     el.addEventListener('pointermove', (e) => this.move(e));
     el.addEventListener('pointerup', (e) => this.up(e, false));
@@ -215,19 +274,34 @@ export class Bar {
     const r = this.el.getBoundingClientRect();
     this.left = r.left;
     if (r.width) this.W = r.width;
-    this.press = { id: e.pointerId, x: e.clientX, moved: false };
+    this.press = { id: e.pointerId, x: e.clientX, moved: false, wait: false };
     this.held = true;
     this.side.off();
     this.side.begin();
     this.look();
+    if (this.ghosts) {
+      // Away from the knob: the ghost shows where it would go, and the knob stays where the reel is until the finger
+      // lifts (a tap: it glides there) or moves (a drag: it comes to the finger).
+      this.ghostAt(e.clientX - this.left);
+      if (this.gUp) { this.press.wait = true; return; }
+    }
     this.drag(e.clientX - this.left);
   }
 
   move(e) {
     e.stopPropagation();
     const P = this.press;
-    if (!P || e.pointerId !== P.id) return;
-    if (!P.moved && Math.abs(e.clientX - P.x) > 3) P.moved = true;
+    if (!P) {
+      // A cursor over the bar: the ghost where a click would take the reel.
+      if (this.ghosts && e.pointerType === 'mouse' && this.hover) this.ghostAt(e.clientX - this.el.getBoundingClientRect().left);
+      return;
+    }
+    if (e.pointerId !== P.id) return;
+    if (!P.moved && Math.abs(e.clientX - P.x) > 3) {
+      P.moved = true;
+      if (P.wait) { P.wait = false; this.unghost(); }        // a drag after all: the knob comes to the finger
+    }
+    if (P.wait) { this.ghostAt(e.clientX - this.left); return; }
     this.drag(e.clientX - this.left);
   }
 
@@ -237,7 +311,13 @@ export class Bar {
     if (!P || e.pointerId !== P.id) return;
     this.press = null;
     try { this.el.releasePointerCapture(P.id); } catch { /* already let go */ }
+    const tap = !!P.wait;
     if (!cancelled) this.at(e.clientX - this.left);
+    else if (tap) { this.at(this.cur * (this.sw + GAP) + this.p * this.sw); }   // (taken away: the reel stays where it is)
+    if (tap) {
+      if (!cancelled) { this.glide(); this.show(this.ti, this.tf); }
+      this.unghost();
+    }
     if (this.raf) { cancelAnimationFrame(this.raf); this.raf = 0; }
     this.dirty = false;
     this.side.seek(this.ti, this.tf, false, P.moved);        // exactly there, set and all
@@ -289,7 +369,7 @@ export class Bar {
     const on = this.held || this.hover || this.focus;
     this.el.classList.toggle('live', on);
     if (on && !this.shown) { this.shown = true; this.measure(); this.place(); }
-    else if (!on) this.shown = false;
+    else if (!on) { this.shown = false; this.unghost(); }
   }
 }
 
@@ -562,7 +642,16 @@ class ReelSeek {
 /** The reel's line (story.js): its chapters, a stretch of time each. */
 export function reelBar(st) {
   const seek = new ReelSeek(st);
+  // A tap on the reel that brings in the rest of what is coming (story.js onward): the chapter run on to `T` on its
+  // own clock, words, counts and set, as a let-go scrub would leave it.
+  st.jumpTo = (T) => {
+    if (!st.active || !st.chapter || st.i >= st.list.length) return;
+    seek.begin();
+    seek.seek(st.i, T / Math.max(1e-6, st.lengthOf(st.i)), false);
+    seek.end();
+  };
   return new Bar(st.lineEl, {
+    ghost: true,
     count: () => st.list.length,
     len: (i) => st.lengthOf(i),
     label: (i, s) => `${st.list[i] ? st.list[i].kicker : ''}\u2002${clock(s)}`,   // (its name, then a little air, then its time)

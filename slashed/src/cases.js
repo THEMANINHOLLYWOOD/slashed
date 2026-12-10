@@ -1,4 +1,4 @@
-// The reel's last screen: every chapter is a Slash card sealed in a clear hard
+// The reel's last screen: every chapter is a card sealed in a clear hard
 // case, like a graded collectable — the card on end, and above it a label with
 // the chapter, its figure and its grade (its rank where there is one, else its
 // mark). The cases stand on an arc. Swipe to run along it; the one in the
@@ -11,7 +11,7 @@
 // (`back`), not arriving again.
 //
 // The overview's shelves go round for ever, turning by themselves (hubring.js: `caseDrift`), and the types' shelf
-// holds each type's own collector card (typecards.js) instead of the plain Slash card. Opened there, a case comes
+// holds each type's own collector card (typecards.js) instead of the plain card. Opened there, a case comes
 // forward and stays (`hold`): it leans with the hand, or sways by itself so its foil plays, turns over to show the
 // back of its card, and goes back into the arc when it is closed.
 //
@@ -196,7 +196,7 @@ function printLabels(K, items, year) {
     } else {
       g.font = `500 14px ${FONT.mono}`;
       g.fillStyle = 'rgba(245,239,226,.4)';
-      g.fillText(`SLASHED ${year}`, x + CELL_W - 26, y + 46);
+      g.fillText(`WRAPPED ${year}`, x + CELL_W - 26, y + 46);
       if (it.mark) {
         // Its pictogram where a grade would stand, in the label's silver, sitting on the figure's line.
         g.fillStyle = g.strokeStyle = '#d3d8e0';

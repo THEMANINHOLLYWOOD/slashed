@@ -1,6 +1,6 @@
-// Slashed — the person's agents, flying with them (Spatial's flight).
+// Wrapped — the person's agents, flying with them (Spatial's flight).
 //
-// While the visitor flies, their agents on Slash (agents.js: the ones that come with the year and any they added) fly
+// While the visitor flies, their agents here (agents.js: the ones that come with the year and any they added) fly
 // along ahead of the plane, up to six of them: each a wireframe of the plane itself, thin silver lines and nothing
 // else (no figure, no face), with its name over it and, while it is looked at or flown with, one of the things it
 // knows about the year. Each one trails a thin smoke. An agent put up or put away in flight grows out of a spark, or folds back into one.

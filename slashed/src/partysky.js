@@ -1,4 +1,4 @@
-// Slashed Party — what an answer throws into the air over the table.
+// Wrapped Party — what an answer throws into the air over the table.
 //
 // The podium shot (shots.js) stands the players' cards in a row and gives each round its own move. This adds what
 // fills the air round them as the answer lands, one thing per round (its `move`, ROUNDS in party.js):

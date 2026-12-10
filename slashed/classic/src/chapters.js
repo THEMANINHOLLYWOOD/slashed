@@ -54,9 +54,9 @@ export function typeFacts(Y, id) {
 export function rankChip(Y) {
   const r = Y.rank;
   if (!r) return null;
-  if (r.overall <= 500) return `Top ${[10, 50, 100, 500].find((n) => r.overall <= n)} on Slash`;
+  if (r.overall <= 500) return `Top ${[10, 50, 100, 500].find((n) => r.overall <= n)} overall`;
   if (r.vSize >= 50 && r.vPct <= 25) return `Top ${Math.max(1, Math.round(r.vPct))}% in ${Y.vertical}`;
-  if (r.pct <= 25) return `Top ${Math.max(1, Math.round(r.pct))}% on Slash`;
+  if (r.pct <= 25) return `Top ${Math.max(1, Math.round(r.pct))}% overall`;
   return null;
 }
 
@@ -71,7 +71,7 @@ export function chapters(Y, { type = null } = {}) {
   // 01 Volume
   out.push({
     id: 'volume', kicker: 'Volume', big: usdShort(Y.spend), value: Y.spend, fmt: usdShort,
-    line: `You moved ${usdShort(Y.spend)} through Slash this year.`,
+    line: `You moved ${usdShort(Y.spend)} this year.`,
     small: [`Average month: ${usdShort(Y.avgMonth)}.`, Y.wires ? `Biggest in, ${usdShort(Y.wires.in)}. Biggest out, ${usdShort(Y.wires.out)}.` : null].filter(Boolean),
   });
 
@@ -87,7 +87,7 @@ export function chapters(Y, { type = null } = {}) {
   out.push({
     id: 'issued', kicker: 'Cards', big: num(n), value: n, fmt: num,
     line: n === 1 ? `One card. ${TIER_LINE[0]}` : `${num(n)} cards. ${TIER_LINE[Y.tier]}`,
-    small: [`Your first card went live in ${Y.firstCardMonth}.`, Y.since ? `On Slash since ${Y.since}.` : null].filter(Boolean),
+    small: [`Your first card went live in ${Y.firstCardMonth}.`, Y.since ? `Here since ${Y.since}.` : null].filter(Boolean),
   });
 
   // 04 Vendors — the loyal merchant leads, unless it was paid in under 6 months

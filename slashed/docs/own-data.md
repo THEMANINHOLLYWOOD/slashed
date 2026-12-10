@@ -1,16 +1,16 @@
 # Your own data
 
-Slashed can play anyone's year, not only the demo's. Bring a CSV of payments from any bank or card (or a spreadsheet,
-or a Slashed summary) and the same reel, overview and chapters play from it. An agent can do the same through the
-Slashed MCP server, on your own machine.
+Wrapped can play anyone's year, not only the demo's. Bring a CSV of payments from any bank or card (or a spreadsheet,
+or a Wrapped summary) and the same reel, overview and chapters play from it. An agent can do the same through the
+Wrapped MCP server, on your own machine.
 
 ## Who can see what
 
-The short version: your data stays with you. Nobody else can open it, and that includes Slash.
+The short version: your data stays with you. Nobody else can open it, and that includes the platform.
 
 | | What happens to your data |
 |---|---|
-| Upload in the browser | The file is read by the page, in your browser. It is never sent anywhere: not to a server, not to Slash, not to an analytics service, not to the Ask model. |
+| Upload in the browser | The file is read by the page, in your browser. It is never sent anywhere: not to a server, not to the platform, not to an analytics service, not to the Ask model. |
 | While it is on screen | Party, Story and Ask are off, because each of them talks to the outside (other people's browsers, or the model that answers questions). The overview says so in one line. A party you were in is left. |
 | Where it lives | In the page's memory, while the tab is open. Close the tab or reload and it is gone. |
 | Keep on this device | Off unless you turn it on, in the sheet. When on, the summary (never the rows of your file) is kept in this browser's local storage, under `slashed.own.v1`, so it opens again next time. No one else can read another person's browser storage. |
@@ -36,7 +36,7 @@ What it reads:
   or negative is worked out, and can be changed.
 - **Excel (.xlsx)**: the first sheet. It is a zip of XML, opened with what the browser already has; nothing is added to
   the page for it. Older `.xls`, Numbers, PDF and OFX files are not read: the sheet asks for a CSV.
-- **A Slashed summary** (`.json`, below), such as one the MCP server saved.
+- **A Wrapped summary** (`.json`, below), such as one the MCP server saved.
 
 The sheet then shows which column it took for each thing (date, amount, merchant, category, country, card, time), lets
 each be changed, and says which chapters the file can make and which drop out, and why. The year with the most payments
@@ -69,11 +69,11 @@ A chapter plays only when the file can say something true for it:
 | Countries | A country column with payments in three or more countries besides home. |
 | Your type | Something in the file leaning one way. Types the file cannot speak to (Operator, for agent calls) are not scored. |
 | Cashback | Cashback or interest rows in the file. |
-| Agents, Time on Slash, your rank, your twin | Never. Only Slash has those. |
+| Agents, Time signed in, your rank, your twin | Never. Only the platform has those. |
 
 A thin file (date, amount, description, a few months) makes Volume, Biggest day, Top vendors, Spend mix and Your type.
 
-## Slashed summary v1
+## Wrapped summary v1
 
 What the reel needs, and nothing more: totals per day, per merchant per month, per country, per hour. No rows, no
 descriptions as the bank wrote them, no card numbers. The browser and the MCP server both make it the same way
@@ -135,7 +135,7 @@ The MCP server can hand a summary to the site in three ways. The first two are p
 2. **A one-time link.** `open_reel` returns a link like
    `https://slashed.inchipala.com/#src=http://127.0.0.1:53817/Zk2…`. The summary is served by the MCP server itself,
    from your own machine (127.0.0.1), on a random port, under a random 128-bit token, for one request, for 60 seconds,
-   and only to the Slashed site's own pages (https://slashed.inchipala.com, https://slashed-tau.vercel.app, and a copy
+   and only to the Wrapped site's own pages (https://slashed.inchipala.com, https://slashed-tau.vercel.app, and a copy
    on localhost). The page fetches it once, without cookies, and takes the link out of the address bar. After that
    the link is dead: anyone who sees it later gets nothing. The part after `#` never reaches the site's server.
    Chrome may ask once whether the site may talk to devices on your network; say yes, or use a file. Safari may refuse
@@ -178,12 +178,12 @@ Claude Desktop (`~/Library/Application Support/Claude/claude_desktop_config.json
 
 | Tool | What it does |
 |---|---|
-| `load_transactions(path, delimiter?, date_order?, sign?)` | Reads a CSV, TSV, .xlsx or Slashed summary you name. Says what it read and how it mapped each column. Replaces anything loaded before. |
+| `load_transactions(path, delimiter?, date_order?, sign?)` | Reads a CSV, TSV, .xlsx or Wrapped summary you name. Says what it read and how it mapped each column. Replaces anything loaded before. |
 | `describe()` | Rows, payments, date range, each column with an example, the mapping, years, edits, and which chapters the data makes and which drop out. |
 | `set_mapping(date?, amount?, money_out?, money_in?, merchant?, category?, country?, card?, time?, mcc?, type?, currency?, date_order?, sign?)` | Says which column is which, by header or index. |
 | `query(by, year?, filter?, top?, sort?)` | Totals, counts and averages by month, day, weekday, hour, merchant, category, country or card. Filters: merchant, category, country, month, min and max amount, words in the description. |
 | `edit(rename?, merge?, exclude?, include?, category?, business_name?, first_name?, year?, home?, reset?)` | Tidies the data before it becomes a reel. In memory only. |
-| `summary(year?)` | The Slashed summary, returned to the agent. |
+| `summary(year?)` | The Wrapped summary, returned to the agent. |
 | `save_summary(path, year?)` | Writes the summary to a file readable by you alone. |
 | `open_reel(year?, site?)` | The one-time local link (above). |
 | `reel_link(year?, site?)` | The link with the data in it (above), with its warning. |

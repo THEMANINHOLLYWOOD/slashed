@@ -1,4 +1,4 @@
-// Slashed — the walk-through without words: the next thing to tap glows once, softly, and is left alone after.
+// Wrapped — the walk-through without words: the next thing to tap glows once, softly, and is left alone after.
 // `coach(el, key)` rings `el` with a slow gold pulse until it is tapped or a few seconds pass, and never again for
 // that key on this device. Nothing is written on screen: the glow is the whole of it.
 

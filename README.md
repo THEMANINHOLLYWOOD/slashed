@@ -1,13 +1,13 @@
-# Slashed
+# Wrapped
 
-A year-in-review for Slash. You slash a sealed pack open, your card comes out
+A year in review. You open a sealed pack, your card comes out
 with your name on it, and a reel of up to fourteen chapters plays on a dark 3D
-stage built around Slash's real card. Each figure says where it puts you among
-everyone else on Slash. It ends on a shelf of cards in clear cases, one per
+stage built around a metal card. Each figure says where it puts you among
+everyone else here. It ends on a shelf of cards in clear cases, one per
 chapter, to pick from. There is also an overview page with the last chapter's
 wreath of cards playing at its head and its chapters and the six types on
 shelves of those same cases, a share picture and ten-second looping video of
-your card in that wreath, a score that plays under the whole thing, and Slashed
+your card in that wreath, a score that plays under the whole thing, and Wrapped
 Party: your year against other people's, played as a short game.
 
 The version before the party, the setup sentences and the three newer chapters
@@ -131,7 +131,7 @@ up (or why it failed). This repository is public: never commit a key.
   on a wide screen, at the left on a phone.) On a desk, pointing at them shows
   each one's number.
 - **The overview's chapters, parties and types are shelves**, the reel's last screen
-  in a box on the page: each a Slash card sealed in a clear case on an arc,
+  in a box on the page: each a card sealed in a clear case on an arc,
   its label giving the chapter, the figure and its grade (its rank, or with no
   rank its pictogram). The types' shelf has this business's own type in the
   middle, graded with its rank, and the other five either side with their
@@ -198,7 +198,7 @@ up (or why it failed). This repository is public: never commit a key.
   is touched is what is under the finger). A card that is being touched is asked for by where
   it rests, not where it has moved to (`overStream`, `overSheets` in
   `shots.js`), so it stays held instead of flickering as it turns or slides.
-- **The last screen** is a shelf: one Slash card per chapter, each sealed in a
+- **The last screen** is a shelf: one card per chapter, each sealed in a
   clear case with a printed label (chapter, figure, and its rank). Swipe along
   it; press the middle one, for any length of time, to open that chapter. The
   case comes forward toward the lens while its neighbours slide aside along the
@@ -248,8 +248,8 @@ Copy and rules live in `src/chapters.js`; the shot behind each is in `src/shots.
 | 6 | Peak hour | A 24-hour dial made of cards: 24 thin lines that each turn out to be a card seen edge-on. A wave runs round, every card rolls once and lands open by as much as its hour was busy; the busiest steps out | Point at an hour: its card steps out and the middle of the dial counts round to it. Tap: one more roll runs round both ways from there |
 | 7 | Countries | A globe; arcs to every country; the card flies the longest | Point at a landing: the figure becomes the miles. Drag to turn the globe |
 | 8 | Agents | A wall of requests scrolling by | Press "API" or "MCP": the wall shows only those calls and the figure follows |
-| 9 | Your type | One card, with the type cut into the metal where the Slash wordmark normally is | Tap the card: it flips and says one more fact. Drag to turn it |
-| 10 | Returned | The Slash card turns out of the dark; a wreath of 44 of the year's cards closes round it from the top, both ways at once, while coins come home to it; the ends meet under the card as the count lands and a ring of light goes out (`finale.js`) | Tap the card: it flips, and the total splits into cashback, then yield |
+| 9 | Your type | One card, with the type cut into the metal where the wordmark normally is | Tap the card: it flips and says one more fact. Drag to turn it |
+| 10 | Returned | The card turns out of the dark; a wreath of 44 of the year's cards closes round it from the top, both ways at once, while coins come home to it; the ends meet under the card as the count lands and a ring of light goes out (`finale.js`) | Tap the card: it flips, and the total splits into cashback, then yield |
 
 While a hand is on something the chapter waits (up to 12 seconds; a picked
 month holds for up to a minute), so nobody is moved on mid-look.
@@ -258,12 +258,12 @@ Three more chapters sit between Agents and the end:
 
 | Chapter | On stage | Touch it |
 | --- | --- | --- |
-| Time on Slash | The same dial, with a card for each of the 52 weeks | Point at a week: the figure counts to the hours spent in it |
-| Your Slashed twin | Two cards moving as mirror images, each standing on a stack of cards with its figure under it | One fact at a time: what you share (the stacks stand level, "18%" and "18%"), then where you part (the stacks part, "1,284" and "10"). Tap a card: both flip and the next fact comes up |
+| Time signed in | The same dial, with a card for each of the 52 weeks | Point at a week: the figure counts to the hours spent in it |
+| Your Wrapped twin | Two cards moving as mirror images, each standing on a stack of cards with its figure under it | One fact at a time: what you share (the stacks stand level, "18%" and "18%"), then where you part (the stacks part, "1,284" and "10"). Tap a card: both flip and the next fact comes up |
 | A thank you | A letter, written out in a hand and signed | Each line is written as if by a pen, one after the other, then the signature in silver. Tap to finish it at once |
 
 **The twin** is found, not written down (`twinOf()` in `data.js`). Every
-business on Slash that year is compared on how its money moved: the split of
+business here that year is compared on how its money moved: the split of
 spend across ads, software, travel and inventory, peak hour, late-night share,
 cards, volume and countries. The twin is the business of the same type that
 comes closest on everything except its one biggest difference (volume is never
@@ -272,7 +272,7 @@ which the chapter says out loud. It is shown only as a city, a vertical and a
 headcount, with a match percentage; below 85% there is no twin and the chapter
 drops out. The facts come from the comparison (`twinFacts()` in
 `chapters.js`): the closest matches, the most striking first, the type, the
-difference, and how long the twin has been on Slash. In this demo the crowd is
+difference, and how long the twin has been here. In this demo the crowd is
 4,000 seeded made-up businesses per year; with real data it is every other
 account's same year, and nothing else changes.
 
@@ -293,7 +293,7 @@ One more sits after Your type:
 | Against the field | A silver symbol vacuum-sealed in a crinkled clear pouch, turning. It starts as the account's vertical (a bag for e-commerce, a megaphone for marketing, brackets for software, a plane for travel) and turns into each thing they ranked highest for: a card, a bolt, a pin, a flame, a coin, a clock | Tap for the next one. The words follow: "Top 4%", then what it is for |
 
 **How they rank.** `PROFILE[year].ranks` in `data.js` holds, per figure, the
-account's percentile across all of Slash and inside its own vertical.
+account's percentile across everyone and inside its own vertical.
 `rankOf()` in `chapters.js` picks the better one that is honest to show: the
 vertical when it has at least 50 businesses, and nothing at all outside the top
 quarter. Volume, biggest day, cards, countries, agents, hours and returned each
@@ -319,7 +319,7 @@ The type is engraved on the card at run time (`src/types.js`): the baked
 wordmark is covered with clean metal from beside it and the type's name is sunk
 into the same maps. The share poster uses the same card.
 
-## Slashed Party
+## Wrapped Party
 
 From the last screen of the reel or the overview. Code: `src/party.js`, shot
 `podium` in `src/shots.js`.
@@ -330,12 +330,12 @@ From the last screen of the reel or the overview. Code: `src/party.js`, shot
 2. **The lobby.** One card per player in a row, and under the headline each
    player's name with their emblems.
 3. **Five rounds.** Each asks a question (who moved the most, issued the most
-   cards, sent money furthest, spent longest in Slash, got the most back), with
+   cards, sent money furthest, spent longest in the app, got the most back), with
    ten seconds to answer: a line under the question drains, and the seconds sit
    at its end. Pick a player by their name or by their card. **Locking in**: your
    card steps out of the row toward you (`picked()` on the shot), four brackets
    snap round it and follow it, and your disc in the strip at the top pops and
-   rings. When the votes are in, the host says **"Slash it."**: a stroke across
+   rings. When the votes are in, the host says **"Unwrap it."**: a stroke across
    the row, by finger or mouse, draws the pack's blade through it (`blade.cut`);
    nobody has to, since after three seconds the host makes the cut. The others'
    slashes follow a beat apart, fainter (`blade.strike`), every card is knocked
@@ -379,7 +379,7 @@ locking in, the same cut, the same points. Six at a table at most. The devices
 talk to each other directly (WebRTC data channels, through PeerJS); PeerJS's
 free public server only introduces them, and relays the encrypted traffic when
 two phones cannot reach each other directly. That is the whole backend until
-Slash runs a room server of its own (`LIB` and the `Peer` options in
+the platform runs a room server of its own (`LIB` and the `Peer` options in
 `room.js`).
 
 - **The host runs the game.** The device that opened the room keeps the
@@ -393,7 +393,7 @@ Slash runs a room server of its own (`LIB` and the `Peer` options in
   get up. Someone who opens the link mid-game waits and sits down for the next
   one.
 - **A bot in a party follows you.** "Add a bot" in the menu (in the Party
-  section, or under "On Slashed now", which starts a party for it) brings one
+  section, or under "On Wrapped now", which starts a party for it) brings one
   in where you are. It goes where you go, and is announced like a person.
   Tap its row for its page: Follow me or Stay here, send it to a place, have
   it take everyone to a place (it proposes the trip as a person would), have
@@ -411,14 +411,14 @@ Slash runs a room server of its own (`LIB` and the `Peer` options in
   (`slashed.room`), so a link sent yesterday finds the same host when they are
   back.
 
-**Who else is on Slashed is real.** The menu's "On Slashed now" lists everyone
+**Who else is on Wrapped is real.** The menu's "On Wrapped now" lists everyone
 who has the site open, with the place they are in, and two words beside each:
 Join (you go into their party; if they have none, their page opens one) and
 Bring (your party opens and their page joins it). Neither asks the other
 person first: it is there so that a party of real people is one tap away while
 parties are being tested. The party table's lobby shows the same people in a
 row. It is one PeerJS room that every page joins (`src/presence.js`; no server
-of Slash's own), and a page gives its name and the place it is in, nothing
+of the brand's own), and a page gives its name and the place it is in, nothing
 else. It is off while someone's own data is on screen. Delete the
 `new Presence(...)` statement in `main.js` and it is gone. Nobody is made up
 any more: the stand-ins that used to invite you are deleted, and `crowd.js`
@@ -427,7 +427,7 @@ only lends the bots their names and lines.
 **Games are kept.** A finished game is saved on the device (`slashed.parties`,
 the newest twelve): who played, their figures, what you picked each round. The
 overview shows them under "Parties" as a third shelf, like the chapters: each
-game a Slash card in a clear case, its label printed with the day, how many
+game a card in a clear case, its label printed with the day, how many
 you called, and where you placed among how many players (PLACED 4th, where a
 chapter has TOP 4%). It turns by itself like the others; a tap on the middle
 case brings it forward and opens that game, and Done there comes back to the
@@ -452,6 +452,22 @@ climb less; the screen is set tighter (`#party.tight`); on a short wide
 window the names go in two columns (`#party.cols`); and only then does the
 list scroll inside itself, fading at the edge. Checked with three and six
 players from 320×568 to 1920×1080: only at 320×568 does a list scroll.
+
+**What a card wears.** Each player's card can wear a hat, a spray-paint
+design and a sticker (six, five and five; the list is `src/wearlist.js`). The
+menu's "Your card" block picks them (`src/wearmenu.js`, `wear.css`): three
+tiles, one strip of choices, and the pick is on your card at once. A choice is
+`{ h, p, s }`, kept on the device (`slashed.wear`) and sent to the party like
+the slash colour; until someone picks, their card wears a look dealt from
+their seed, and a stand-in's from its id. Paint and hat trim take the wearer's
+slash colour. `src/wear.js` draws it all on the row (one rig per player,
+following their card through every move) and gives a newcomer their arrival: a
+beam in their colour, then paint, sticker and hat in turn. A row with hats is
+taller, and `parkFor()` allows for it. The files are in `assets/wear/` (hats as
+GLB, paint and stickers as a picture and its relief) and `tools/wear/` remakes
+them with Blender and Python; change one after it has been served and bump
+`WEAR_V`. To try looks without a party: `?debug=1&view=party`, then
+`dev/wear-check.js` (its header says how).
 
 ## Story
 
@@ -679,9 +695,49 @@ Out there:
   moment it does something of its own while the lens comes in close and to the
   side to watch;
 - the page can still be turned, and drag still looks round;
-- twenty seconds with no hand on anything and it is brought back aboard, so
-  the ride never waits on a tap. An invite to a party is held until it is back
-  in.
+- it is not kept to the page: the whole mountain is its to run about
+  (`terrain.js`, `st.ground`, from what `rails.js` built). It walks off an
+  edge and drops, and a ledge it walks into (a stack, the line's deck, the
+  train's roof) it goes up in one leap if it is no taller than `LEAP_MAX`;
+  the space bar or a tap on it sized to the ledge in front. A tap anywhere it
+  can see sends it there, up and down as it must. Off the page the lens
+  follows from behind and rises over whatever would come between them
+  (`roamFrame` in `rails.js`). Get back on runs it back if it is near, and
+  puts it back in the cab at once if it is far off;
+- a big drop (more than about two figures' height under it, falling) opens
+  the wing it flies in on as a parachute (`CHUTE` in `walker.js`): it comes
+  out of a bundle on its back and fills, it sinks slowly (faster from high
+  up) and drifts on ahead, steered like walking, flares near the ground and
+  lands soft, and the wing falls on ahead of it and folds away. A drop too
+  short for it lands hard: deep, arms out, a hand to the ground, and running
+  it rolls out of it once over (`HARD`, `TUMBLE`). Every landing shakes the
+  cards standing near it;
+- run onto another stop's page and it is that stop's (`rehome`): its cards
+  stand up for it (`st.roamAt` in `rails.js`), are solid and answer a touch,
+  its game is laid out and the lens follows it there. It is not put back
+  aboard while its own stop waits;
+- each stop has a game (`court.js`: hoops, soccer, mini golf or bowling). Two
+  or more of a party out at one is a match: it starts on its own from nil
+  ("Match on", and which side you are on), and the score hangs over the game
+  in 3D (`makeSigns`): Gold against Silver over the hoop's board or both
+  goals, the best three over the pins or the cup. It pops as a point lands,
+  and fades when you are left alone for a few seconds;
+- everyone in the party sees all of it (`beat` and `others` in `court.js`):
+  where each of the others is, at whichever stop they have roamed to and as
+  high or low as they are; while they do more than walk (a jump, a fall, a
+  parachute, a landing, a roll, a game's move) how they are posed, ten times
+  a second; their parachute opening, flaring and folding; their landings
+  shaking the cards and scattering the balls; the cards they brush past and
+  the cards they touch answering; and the cards standing up for them at a
+  stop they have walked to (`st.roamOthers`, `st.crowd`);
+- steel balls lie about each stop and wherever it roams (`marbles.js`): they
+  roll off what they lie on, drop and bounce, glance off stacks and cards,
+  knock into each other, are pushed and kicked by its feet (harder from
+  anything it rides) and scattered by its landings, and the train shoves
+  aside or carries off any in its way;
+- a minute with no hand on anything (and it standing still) and it is brought
+  back aboard, so the ride never waits on a tap. An invite to a party is held
+  until it is back in.
 
 **Who gets out** depends on the year's type (`CAST` in `cast.js`; `?type=` to
 preview another). Each has its own walk, gear, idle habits and signature:
@@ -737,8 +793,8 @@ three), `journey.css`.
 | `/?at=issued` | The reel, at one chapter (`volume` `spike` `issued` `vendors` `mix` `clock` `map` `agents` `hours` `standing` `field` `twin` `thanks` `returned`) |
 | `/?type=rocket` | Preview another type (`globetrotter` `admachine` `saas` `nightshift` `rocket` `operator`) |
 | `/?view=hub` | The overview |
-| `/?view=party` | Slashed Party |
-| `/party/?room=…` | A party invite: shows "Let's Slash" where it is pasted, then sits you down at that live table (an old `?join=` link opens the party) |
+| `/?view=party` | Wrapped Party |
+| `/party/?room=…` | A party invite: shows "Let's play" where it is pasted, then sits you down at that live table (an old `?join=` link opens the party) |
 | `/t/rocket/` | A shared type: shows that type's picture, then opens the reel at it |
 | `/c/returned/` | A shared chapter: shows that chapter's picture, then opens the reel there |
 | `/?view=story` | Story: the year by train |
@@ -799,7 +855,7 @@ three), `journey.css`.
 
 ### Fonts
 
-Slash's site sets headlines in **Ivy Presto** (a licensed face) and everything
+the brand's site sets headlines in **Ivy Presto** (a licensed face) and everything
 else in **Inter**; the dashboard adds **IBM Plex Mono**. Ivy Presto can't be
 shipped here, so **Instrument Serif** stands in. `--display` in `styles.css`
 (and `FONT.display` in `util.js`) lists Ivy Presto first: add its kit `<link>`
@@ -807,8 +863,8 @@ to `index.html` and it takes over everywhere, including the pack and the poster.
 
 ## The card
 
-Every card on stage is Slash's real one: a bead-blasted silver CR80 metal card
-with the debossed Slash wordmark, chip, flowing lines and VISA Business on the
+Every card on stage is the brand's real one: a bead-blasted silver CR80 metal card
+with the debossed wordmark, chip, flowing lines and VISA Business on the
 front, and the stripe, number, EXP, CVV, contactless mark, hologram and
 cardholder name (MASON WARNER) on the back.
 
@@ -817,7 +873,7 @@ and bakes each face into three maps in `slashed/assets/card/`. To re-bake after
 the model changes (a different name, a new design):
 
 ```bash
-/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec "$HOME/Desktop/Slash/Blender_Files/Card/card_asset_v10_maps_d_packed.blend" --python tools/bake_card.py -- slashed/assets/card
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --disable-autoexec "$HOME/Desktop/the platform/Blender_Files/Card/card_asset_v10_maps_d_packed.blend" --python tools/bake_card.py -- slashed/assets/card
 ```
 
 It takes about a minute and a half and never saves the `.blend`. The number,
@@ -843,7 +899,7 @@ show the name. The same clear plastic
 
 The overview's party cards (and its chapter cards where there is no 3D stage
 for the shelves) and the share pictures are struck
-by `src/mint.js`, so their words are cut into the metal the way "Slash" and
+by `src/mint.js`, so their words are cut into the metal the way the wordmark and
 "VISA" are on the real card instead of lying on top of it. It writes a card's
 words as a stencil, turns that into the same three maps the real card has
 (colour, normal, and occlusion/roughness/metalness, with the values measured
@@ -858,7 +914,7 @@ as it travels. Without WebGL the cards fall back to their CSS faces.
 
 **Every card has a mark of its own.** Where a bank card carries its
 contactless waves, a chapter's card has that chapter's pictogram cut into it
-(bars for volume, a pin for countries, an hourglass for time on Slash), and
+(bars for volume, a pin for countries, an hourglass for time signed in), and
 the type card has the mark of the type. The marks live in `src/marks.js` as
 path data on a 12-unit square; the same six type marks are the plates beside a
 player's name in the party, and the pictures a shared link shows carry the
@@ -901,7 +957,7 @@ wire amounts never reach it (`posterFacts()` in `chapters.js`).
 
 Every chapter of the reel has a share control at the top right, beside the
 slashes. It opens the same sheet on that chapter alone: its picture, its
-figure, its line, signed "Slashed ’26", as a 9:16 image, a 1:1 image, and a
+figure, its line, signed "Wrapped ’26", as a 9:16 image, a 1:1 image, and a
 ten-second loop with the score.
 
 - **How it is made** (`src/chapterloop.js`): the stage is lent to the sheet
@@ -1025,7 +1081,7 @@ are absolute, so change the domain there if the site moves.
 **Every kind of shared link has a picture of its own.** What a pasted link
 shows is read from that page's tags by a crawler that runs no script and
 ignores the query, so each kind of link has a small page of its own: `party/`
-(an invite: "Let's Slash"), `t/<type>/` (six) and `c/<chapter>/` (thirteen).
+(an invite: "Let's play"), `t/<type>/` (six) and `c/<chapter>/` (thirteen).
 Each is a few tags and one line of script that sends a person straight on to
 the app with the query kept. `inviteLink()` in `party.js` and `shareLink()`
 in `share.js` hand those addresses out; a chapter with no page goes out as
@@ -1063,6 +1119,21 @@ on a wide screen); Video records five seconds of the move and makes a ten-
 second loop that goes out and comes back, its last frames dissolved into its
 first, with the score (`film.js`). The result: Share (the phone's own sheet:
 Instagram, X, Messages) or Save.
+
+Along the foot, shots that frame themselves in one tap: Free, Top down, Hero,
+Orbit, Push in, Crane, Dutch, Vertigo and Macro. Each sets a lens and, for a
+video, a move. Under them the lens, each a dial on a tape: focal length
+(14–200 mm), aperture (f/1.2–16: how thin the focus is), ISO (100–6400:
+brightness and grain) and a look (Natural, Gold, Noir, Frost, Bleach, Ember).
+A tap on the world focuses there; AF puts it back on the subject. The kept
+picture is drawn as the whole screen and cut to the frame, so it is exactly
+what was framed.
+
+Every photo and loop also goes into the album on the overview (`src/album.js`,
+`album.css`), kept in IndexedDB. In a party, each one is sent to everyone in
+it (a 720-wide photo, or a small silent 288×512 copy of a loop made from the
+same frames), in pieces over the reel's channel, and theirs arrive the same
+way, with their names.
 
 Each shot gets its own link: its preview (1200×630 JPEG) is POSTed to
 `/api/snap` (`api/snap.py`), kept in the Vercel project's Blob store under
@@ -1186,7 +1257,7 @@ slashed/
   dive.css          the deep dive
   glass.css         liquid glass on the controls
   hub.css           the overview page and the share sheet
-  party.css         Slashed Party: the live show (strip, clock, chat, who is on Slash)
+  party.css         Wrapped Party: the live show (strip, clock, chat, who is here)
   party/            where a party invite lands (written by dev/pages.py)
   t/<type>/         where a shared type lands (same)
   c/<chapter>/      where a shared chapter lands (same)
@@ -1214,10 +1285,10 @@ slashed/
     data.js         seeded demo data, in the shape of the spec's "data to pull"
     chapters.js     what each chapter says, and whether it appears
     story.js        the reel: layouts, gestures, the index
-    party.js        Slashed Party: names, emblems, rounds, awards, invite links, saved games
+    party.js        Wrapped Party: names, emblems, rounds, awards, invite links, saved games
     partyfx.js      the party's air: votes, reactions, the host's words, confetti
     crowd.js        the names and lines the bots go by
-    presence.js     who else is on Slashed now: everyone with the site open, to join or bring
+    presence.js     who else is on Wrapped now: everyone with the site open, to join or bring
     dragscroll.js   rows that slide sideways drag with a mouse
     mint.js         strikes any words into the card's metal (overview cards, share pictures)
     marks.js        one pictogram per type and per chapter: cut into the cards, set beside names in the party
@@ -1517,7 +1588,7 @@ real data, replace `build()` and keep the shape.
 
 Anyone can play their own year: **Use your own data** in the overview's year
 menu (or the reel's slash menu) takes a CSV from any bank or card, an .xlsx, or
-a Slashed summary, shows how it read each column, says which chapters it can
+a Wrapped summary, shows how it read each column, says which chapters it can
 make and which drop out, and plays the same reel from it. The file is read in
 the browser and sent nowhere; Party, Story and Ask are off while it is on
 screen; it is kept on the device only if they turn that on, and **Forget my
@@ -1526,7 +1597,7 @@ data** clears it. `src/own.js` reads files and makes the year,
 and country rules the page and the MCP server share. Try it with
 `docs/sample-transactions.csv`.
 
-The full account, with the security model, the "Slashed summary v1" format and
+The full account, with the security model, the "Wrapped summary v1" format and
 what drops out with a thin file, is in `docs/own-data.md`.
 
 ### Through an agent

@@ -1,4 +1,4 @@
-// Slashed — liquid glass on the controls.
+// Wrapped — liquid glass on the controls.
 //
 // One import in main.js switches it on; remove that line and nothing else changes (this file loads its own
 // stylesheet, glass.css, and only ever adds classes). It picks the controls by selector, so markup elsewhere
@@ -12,7 +12,7 @@
 // Which controls, and what shape of glass each gets.
 const ROUND = '.hub-nav .orb, .dock-btn, .slash-btn, .dive-x, .ask-x, .shelf-x, .mn-cam, .camx-x';
 const PILL = [
-  '.jy-again', '.jy-b', '.year-pill', '.sheet-head .link', '.skip',
+  '.jy-again', '.jy-b', '.year-pill', '.sheet-head .link', '#intro .skip',
   '.s-index .actions .link', '#party .link[data-act="share"]', '#party .link[data-act="close"]', '.shelf-act:not(.shelf-x)', '.dock-way',
 ].join(', ');
 const BIG = '.sheet-actions .cta, .hub-actions .cta';

@@ -1,10 +1,10 @@
-// Slashed — who else is on Slashed right now (for testing parties: everyone shows up in everyone's slash menu).
+// Wrapped — who else is on Wrapped right now (for testing parties: everyone shows up in everyone's slash menu).
 //
-// There is no server of Slash's behind this yet. One visitor's page is the meeting point: it holds a name everyone
+// There is no server of the brand's behind this yet. One visitor's page is the meeting point: it holds a name everyone
 // knows (`slashed-lobby-…`, a PeerJS room like a party's, room.js), the others connect to it, each says who they are
 // and where, and it sends everyone the list. When that page goes, whoever is next opens the meeting point again and
 // the rest find it. So the list is as good as the browsers that are open: fine for a handful of people trying
-// parties out, not the way to run it for a launch (that wants a presence service of Slash's own).
+// parties out, not the way to run it for a launch (that wants a presence service of the brand's own).
 //
 // WHAT GOES OUT, to everyone else with the site open: the name you go by, an ink, which place you are in (overview,
 // reel, Story, Spatial, party table), how many are in your party, and that party's room name (so one tap joins it).
@@ -36,6 +36,21 @@ const okId = (v) => (typeof v === 'string' && /^[\w.:-]{1,48}$/.test(v) ? v : nu
 const okRoom = (v) => (typeof v === 'string' && /^[a-z0-9]{6,12}$/.test(v) ? v : '');
 const tidy = (s) => String(s || '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 18);
 const hash = (s) => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+// A device's own seed (together.js myId: `u-<seed>-<tab>`). Every tab has an id of its own, so the same person with
+// two tabs open was listed twice, and their own other tabs were listed to them as other people to bring in.
+const seedOf = (id) => { const m = /^u-([a-z0-9]+)-/.exec(String(id || '')); return m ? m[1] : ''; };
+/** The list as it is shown: none of this device's own tabs, and one line per device (the one in a party, if any). */
+function oneEach(list, me) {
+  const mine = seedOf(me), by = new Map(), out = [];
+  for (const p of list) {
+    const k = seedOf(p.id) || p.id;
+    if (p.id === me || (mine && k === mine)) continue;
+    const had = by.get(k);
+    if (had === undefined) { by.set(k, out.length); out.push(p); }
+    else if (!out[had].room && p.room) out[had] = p;
+  }
+  return out;
+}
 function clean(o, id) {
   if (!o || typeof o !== 'object' || !id) return null;
   return { id, name: tidy(o.name) || 'Guest', ink: hash(id) % 6, at: PLACES.includes(o.at) ? o.at : '', room: okRoom(o.room), n: Math.max(0, Math.min(20, Math.round(Number(o.n) || 0))) };
@@ -164,7 +179,7 @@ export class Presence {
   fromHub(m) {
     if (!m || typeof m !== 'object') return;
     if (m.t === 'who' && Array.isArray(m.list)) {
-      this.people = m.list.slice(0, MOST + 1).map((o) => clean(o, okId(o && o.id))).filter((p) => p && p.id !== this.id);
+      this.people = oneEach(m.list.slice(0, MOST + 1).map((o) => clean(o, okId(o && o.id))).filter(Boolean), this.id);
       this.emit();
       return;
     }
@@ -173,7 +188,7 @@ export class Presence {
 
   see() {
     if (!this.hub) return;
-    this.people = [...this.all.values()];
+    this.people = oneEach([...this.all.values()], this.id);
     this.emit();
   }
 

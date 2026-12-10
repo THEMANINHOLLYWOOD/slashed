@@ -1,4 +1,4 @@
-// Slashed — the games played at a stop, each about that stop's number: by two riders (duo.js) or by a whole party
+// Wrapped — the games played at a stop, each about that stop's number: by two riders (duo.js) or by a whole party
 // on its tour (together.js), two to six players at once.
 //
 //   Hoops           pull back and let go: baskets in sixteen seconds. The biggest number shoots at a wider rim.

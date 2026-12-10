@@ -1,4 +1,4 @@
-// Slashed — small pictures of the year, for Ask (ask.js).
+// Wrapped — small pictures of the year, for Ask (ask.js).
 //
 // An answer in Ask is a sentence and, under it, a picture of the figures it is about: a row of columns for
 // anything that runs through the year, bars for anything ranked, one split bar for a whole and its parts, pairs
@@ -61,7 +61,7 @@ export const VIEWS = {
     items: Y.cardsM.map((v, i) => ({ label: MONTHS[i], long: `${MONTHS_LONG[i]} ${Y.year}`, value: v })), prev: prevYear(Y) && prevYear(Y).cardsM }),
   hours: (Y) => ({ kind: 'columns', title: 'When the cards were used', unit: 'share', chapter: 'clock', every: 6,
     items: Y.hours.map((v, h) => ({ label: hourShort(h), long: hourShort(h), value: v })) }),
-  weeks: (Y) => ({ kind: 'columns', title: 'Hours in Slash, week by week', unit: 'hours', chapter: 'hours', every: 13, span: whole(Y),
+  weeks: (Y) => ({ kind: 'columns', title: 'Hours signed in, week by week', unit: 'hours', chapter: 'hours', every: 13, span: whole(Y),
     items: Y.weeks.map((v, i) => ({ label: (Y.weekLabels[i] || '').split(' ')[0].slice(0, 3), long: `Week of ${Y.weekLabels[i]}, ${Y.year}`, value: v })) }),
   vendors: (Y) => ({ kind: 'bars', title: 'Top vendors', unit: 'usd', chapter: 'vendors',
     // (a share here is of all card spend, as the page says it, not of the twelve listed)
@@ -80,7 +80,7 @@ export const VIEWS = {
     const rows = [
       ['Spend', 'usd', Y.spend, P && P.spend], ['Cards issued', 'count', Y.cards, P && P.cards],
       ['Came back', 'usd', Y.returned, P && P.returned], ['Countries', 'count', Y.countries.length, P && P.countries.length],
-      ['Agents', 'count', Y.agents.total, P && P.agents.total, 'Payments made by agents'], ['Hours in Slash', 'hours', Y.hoursIn, P && P.hoursIn],
+      ['Agents', 'count', Y.agents.total, P && P.agents.total, 'Payments made by agents'], ['Hours signed in', 'hours', Y.hoursIn, P && P.hoursIn],
     ];
     return { kind: 'pairs', title: P ? `${Y.year} against ${P.year}` : `${Y.year} at a glance`, unit: 'usd', chapter: 'volume', years: [Y.year, P && P.year],
       items: rows.map(([label, unit, value, prev, long]) => ({ label, long: long || label, unit, value, prev: prev == null ? null : prev })) };
@@ -90,14 +90,14 @@ export const VIEW_IDS = Object.keys(VIEWS);
 
 /** One figure, when one figure is the answer: `focus` names it. */
 export const FIGURES = {
-  spend: (Y) => ({ value: usdShort(Y.spend), label: `moved through Slash in ${Y.year}`, spark: Y.spendM }),
+  spend: (Y) => ({ value: usdShort(Y.spend), label: `moved in ${Y.year}`, spark: Y.spendM }),
   cards: (Y) => ({ value: num(Y.cards), label: 'cards issued', spark: Y.cardsM }),
   returned: (Y) => ({ value: usd(Y.returned), label: 'came back, in cashback and yield' }),
   countries: (Y) => ({ value: num(Y.countries.length), label: 'countries paid' }),
   streak: (Y) => ({ value: num(Y.streak), label: 'days in a row with a swipe' }),
   spike: (Y) => ({ value: usdShort(Y.spike.amount), label: `on ${Y.spike.label}, the biggest day`, spark: Y.daily.slice(Math.max(0, Y.spike.doy - 20), Y.spike.doy + 21) }),
   agents: (Y) => ({ value: num(Y.agents.total), label: 'payments made by agents' }),
-  hours: (Y) => ({ value: num(Y.hoursIn), label: 'hours in Slash', spark: Y.weeks }),
+  hours: (Y) => ({ value: num(Y.hoursIn), label: 'hours signed in', spark: Y.weeks }),
 };
 export const FIGURE_IDS = Object.keys(FIGURES);
 

@@ -1,4 +1,4 @@
-// Slashed — the agents chapter in Spatial: an agent of its own, floating in the set, for the plane to fly round.
+// Wrapped — the agents chapter in Spatial: an agent of its own, floating in the set, for the plane to fly round.
 // On the regular reel the chapter is its wall of requests scrolling by (shots.js, agents), as before. In Spatial
 // (the flight over the reel, aloft.js) the wall goes dark and this stands in front of it: a small paper figure with a
 // glass visor, gold eyes and the slash on its chest, hands floating at its sides, and round it a ring of the calls it
@@ -12,9 +12,10 @@
 import * as THREE from 'three';
 import { lerp, damp, ease, span } from './kit.js';
 import { spatialWeight } from './words3d.js';
+import { GOLD, GOLD_HI, GOLD_DEEP, GLOW_HI, hex } from './gold.js';
 
 const TILES = 22, RING = 1.18;
-const API = new THREE.Color(0xd6deef), MCP = new THREE.Color(0xe8b45c), DIM = 0.1;
+const API = new THREE.Color(0xd6deef), MCP = new THREE.Color(hex(GOLD)), DIM = 0.1;
 
 const hash = (n) => { const x = Math.sin(n * 91.7) * 43758.5453; return x - Math.floor(x); };
 
@@ -43,7 +44,7 @@ function matcap(base, shade, rim, spec = 0.5) {
 function build() {
   const paper = matcap(['#fffaf0', '#efe5d3'], '#8f8170', 'rgba(232,180,92,.55)', 0.35);
   const glass = matcap(['#3a3530', '#14120f'], '#050505', 'rgba(232,180,92,.35)', 0.9);
-  const goldM = matcap(['#fff0c8', '#e6b062'], '#6d4818', 'rgba(255,230,170,.6)', 0.7);
+  const goldM = matcap([GOLD_HI, GOLD], GOLD_DEEP, `rgba(${GLOW_HI},.6)`, 0.8);
   const mat = (m) => (m ? new THREE.MeshMatcapMaterial({ matcap: m }) : new THREE.MeshBasicMaterial({ color: 0xeeeeee }));
   const root = new THREE.Group(); root.name = 'agent3d';
   const fig = new THREE.Group(); root.add(fig);
@@ -62,13 +63,13 @@ function build() {
   const visor = new THREE.Mesh(new THREE.SphereGeometry(0.348, 40, 16, Math.PI / 2 - Math.PI * 0.36, Math.PI * 0.72, Math.PI * 0.36, Math.PI * 0.27), mat(glass));
   head.add(visor);
   const eyeG = new THREE.CapsuleGeometry(0.026, 0.05, 4, 10);
-  const eyeM = new THREE.MeshBasicMaterial({ color: 0xffd58a, toneMapped: false });
+  const eyeM = new THREE.MeshBasicMaterial({ color: hex(GOLD_HI), toneMapped: false });
   const eyes = [-1, 1].map((s) => { const e = new THREE.Mesh(eyeG, eyeM); e.position.set(0.085 * s, 0.02, 0.345); head.add(e); return e; });
   // The halo, turning slowly over it.
   const halo = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.014, 10, 64), mat(goldM));
   halo.position.y = 0.5; halo.rotation.x = Math.PI / 2 - 0.18; head.add(halo);
   // The slash on its chest.
-  const slash = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.2, 0.02), new THREE.MeshBasicMaterial({ color: 0xf0bf68, toneMapped: false }));
+  const slash = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.2, 0.02), new THREE.MeshBasicMaterial({ color: hex(GOLD), toneMapped: false }));
   slash.position.set(0, 0.02, 0.245); slash.rotation.z = -0.42; fig.add(slash);
   // Hands, floating at its sides.
   const handG = new THREE.SphereGeometry(0.085, 24, 16), handM = mat(paper);

@@ -1,6 +1,6 @@
 // A chapter of the reel as something to post: the chapter's own picture (the
 // live 3D stage, borrowed while the share sheet is open), its figure counting
-// up, its one line, and "Slashed" signed underneath.
+// up, its one line, and "Wrapped" signed underneath.
 //
 // One class draws all of it, so the image and the video are the same thing:
 //   · `still(fmt)`  the image, Story 1080×1920 or Square 1080×1080
@@ -24,6 +24,7 @@ import { Dunes } from './dunes.js';
 import { LOOP } from './loop.js';
 import { wordmark, kicker, font, tracked, trackedWidth, SERIF, GOLD } from './share.js';
 import { FONT, ease } from './util.js';
+import { GLOW_HI } from './gold.js';
 
 const MONO = FONT.mono;
 const INK = '#f5efe2';
@@ -257,14 +258,14 @@ export class ChapterLoop {
     return cx - x;
   }
 
-  /** "Slashed ’26" on the left, slash.com on the right: the same on every frame of every chapter. */
+  /** "Wrapped ’26" on the left, slash.com on the right: the same on every frame of every chapter. */
   signature(g) {
     const F = this.F;
     wordmark(g, F.M, F.sign, F.word, this.year);
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     font(g, 500, F.site, MONO);
     g.fillStyle = INK2;
-    const site = 'SLASH.COM';
+    const site = '';
     tracked(g, site, F.w - F.right - trackedWidth(g, site, F.site * 0.14), F.sign, F.site * 0.14);
   }
 
@@ -428,9 +429,9 @@ export class ChapterLoop {
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
     const stroke = (w, col) => { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
-    stroke(110, `rgba(214,156,64,${0.045 * a})`);                 // gold, as the blade's own cut is
+    stroke(110, `rgba(232,168,40,${0.045 * a})`);                 // gold, as the blade's own cut is
     stroke(34, `rgba(226,173,85,${0.11 * a})`);
-    stroke(8, `rgba(243,210,154,${0.42 * a})`);
+    stroke(8, `rgba(${GLOW_HI},${0.42 * a})`);
     stroke(2.4, `rgba(255,246,226,${0.95 * a})`);
     g.restore();
   }

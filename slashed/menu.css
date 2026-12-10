@@ -1,4 +1,4 @@
-/* Slashed — the slash in the corner and what it opens (src/menu.js). Liquid glass, words only: the glass is silver, what is current and the first thing to do are gold.
+/* Wrapped — the slash in the corner and what it opens (src/menu.js). Liquid glass, words only: the glass is silver, what is current and the first thing to do are gold.
    On a wide screen it is a glass panel under the slash; on a phone it is the whole screen. Every row answers a
    cursor and a press in its own way, and the words leave, as they came, one after another. */
 
@@ -240,7 +240,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .mn-pty-k { margin: 12px 0 2px; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 .mn-go { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 0 -6px; }
 .mn-go-b { position: relative; min-height: 58px; display: grid; justify-items: center; align-content: center; gap: 6px; border-radius: 14px; color: var(--ink-2); transition: color .25s, background .3s var(--ease), transform .5s var(--spring); }
-.mn-go-b svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: butt; }
+.mn-go-b svg { width: 22px; height: 22px; }
 .mn-go-b span { font: 500 11px/1 var(--sans); letter-spacing: 0; }
 .mn-go-b b { position: absolute; top: 7px; left: calc(50% + 13px); font: 500 9.5px/1 var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .mn-go-b.on { color: var(--gold); background: rgba(242, 246, 255, .045); }
@@ -248,13 +248,13 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .mn-go-b:active { transform: scale(.92); transition-duration: .1s; }
 .mn-pty-acts { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 4px; }
 .mn-pty-a { min-height: 44px; padding: 0; font: 400 14.5px/1 var(--sans); color: var(--ink-2); transition: color .25s, transform .5s var(--spring); }
-.mn-pty-a:last-child { color: var(--ink-3); }
+/* (every word in the row alike: none of them is an afterthought) */
 @media (hover: hover) { .mn-pty-a:hover { color: var(--gold-hi); } }
 .mn-pty-a:active { transform: scale(.94); transition-duration: .1s; }
 .slash-menu.open .mn-pty:not(.still) { animation: mn-in .6s var(--ease) .05s both; }
 .slash-menu.closing .mn-pty { animation: mn-out .26s var(--ease) both; }
 
-/* Who else is on Slashed now (presence.js), in every menu: a dot in their ink, the name, where they are under it,
+/* Who else is on Wrapped now (presence.js), in every menu: a dot in their ink, the name, where they are under it,
    and the two things to do: Join (in gold: into their party) and Bring (them into yours). Under them, a bot. */
 .mn-on { margin-top: 12px; }
 .mn-on-h { display: flex; align-items: baseline; margin: 18px 0 2px; }
@@ -516,7 +516,17 @@ body.spatial .pline { display: none; }
 .pl-next > span { color: var(--ink-2); }
 .pline.cueing .pl-next { opacity: 1; pointer-events: auto; }
 .pline.live .pl-next { opacity: 0; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .pl-track, .pl-seg i, .pl-run, .pl-head b, .pl-tip, .pl-next { transition: none; } }
+/* The ghost (the reel's bar): where a cursor or a finger would take it, the knob again, faint, with its own name and
+   second over it, coming in as the knob does. A tap let go: the knob glides there and the ghost goes into it. */
+.pline .pl-ghost b, .pline.live .pl-ghost b { opacity: 0; transform: scale(.4); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .5), 0 0 10px rgba(var(--glow), .25); }
+.pline.ghosting .pl-ghost b, .pline.live.ghosting .pl-ghost b { opacity: .38; transform: scale(.85); }
+.pl-gtip > span { color: var(--ink-2); }
+.pline .pl-gtip, .pline.live .pl-gtip { opacity: 0; }
+.pline.ghosting .pl-gtip, .pline.live.ghosting .pl-gtip { opacity: .72; }
+.pline.ghosting .pl-ghost, .pline.ghosting .pl-gtip { transition: transform .16s cubic-bezier(.16, .84, .24, 1), opacity .25s var(--ease); }
+.pline.live.crowded .pl-tip:not(.pl-gtip) { opacity: 0; }
+.pline.gliding .pl-head:not(.pl-ghost), .pline.gliding .pl-tip:not(.pl-gtip) { transition: transform .44s cubic-bezier(.16, .84, .24, 1), opacity .25s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .pl-track, .pl-seg i, .pl-run, .pl-head b, .pl-tip, .pl-next, .pl-ghost, .pl-gtip { transition: none !important; } }
 
 @media (prefers-reduced-motion: reduce) {
   .mn, .slash-menu.open .mn { transition: opacity .2s, visibility 0s; transform: none; filter: none; }
@@ -544,3 +554,15 @@ body.spatial .pline { display: none; }
 .mn-cam:active svg { transform: scale(.82); }
 .mn-cam svg { transition: transform .4s var(--spring); }
 @media (hover: hover) { .mn-cam:hover { color: var(--ink); } }
+
+/* A sheet docked in the panel (dock.js: share, your own data): a page of the menu like any other, not a layer over
+   the screen. The menu's own line (Back and the page's name) stands in for the sheet's head. */
+.mn-dock { padding-top: 2px; }
+.sheet-backdrop.docked { position: static; inset: auto; display: block; background: none; transition: none; pointer-events: auto; }
+.sheet-backdrop.docked .sheet { width: 100%; max-height: none; overflow: visible; padding: 0 0 6px; background: none; border: 0; border-radius: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; transform: none; transition: none; }
+.sheet-backdrop.docked .sheet-head { display: none; }
+.sheet-backdrop.docked .preview { height: min(50vh, 440px); margin: 2px 0 10px; }
+.sheet-backdrop.docked .sheet-actions { gap: 12px; margin-top: 12px; }
+.sheet-backdrop.docked .sheet-actions .cta { flex: 1 1 0; min-width: 0; }
+@media (max-width: 640px) { .sheet-backdrop.docked .preview { height: min(52vh, 460px); } }
+.sheet-backdrop.docked .sheet-actions .cta { white-space: nowrap; padding-left: 12px; padding-right: 12px; }

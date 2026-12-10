@@ -1,4 +1,4 @@
-// Slashed — one party, everywhere. People in a party are together in whichever of the year's worlds they are in: the
+// Wrapped — one party, everywhere. People in a party are together in whichever of the year's worlds they are in: the
 // table (the game show), the ride (Story's train), the sky (flight) and the reel. Anyone can go anywhere; everyone can
 // see where everyone is; one tap takes you to someone, and anyone can take everyone somewhere ("Go together").
 //
@@ -20,8 +20,9 @@
 //   comes up only to talk (Enter on a computer; Say something in the menu on a phone) and goes once sent.
 //
 // PROTOCOL (every message is { t, … }; the host stamps `from` on what it passes on; everything received is cleaned)
-//   guest → host  hello { player: { id, name, yr }, w, at }   the first message (room.js); yr: the made-up year
-//                 me    { w, at, name }        where I am now (world, and stop / chapter index), my name
+//   guest → host  hello { player: { id, name, yr, wear }, w, at }   the first message (room.js); yr: the made-up year
+//                 me    { w, at, name, ink, wear }   where I am now (world, and stop / chapter index), my name, my ink,
+//                                              what my card wears ({ h, p, s }: wearlist.js)
 //                 say   { text, as }           a line; `as`: one of the bots in my world speaking (its world only)
 //                 emo   { e, as }              a reaction (one of a fixed few)
 //                 w     { w, m, to }           a world's own message, to everyone in world w (or one person, `to`)
@@ -38,11 +39,12 @@
 //   guest → host  grp   { op: make|join|leave, g }   a group within the party (a sub-party); `g` on each person
 //                 lg    { text }               a line for the log
 //                 fr    { to, k }              a friend request to someone, or the answer
-//   state s       { v, name, host, lead, people: [{ id, name, ink, w, at, bot, yr, n }], trip, tour }
+//   state s       { v, name, host, lead, people: [{ id, name, ink, wear, w, at, bot, yr, n }], trip, tour }
 //                 trip { id, by, to, tour }    tour { id, leg, ph: move|play|done, pts: { id: n }, seed, got, in }
 //   Positions go as world messages ({ t: 'at', … }) only to the people in the same world, 5–8 a second.
-//   What goes to other people: a name, an ink, which world, where in it (an index), positions, what they say, and the
-//   made-up year (totals and a type). Never merchants, vendors, wire amounts or anyone's own Story stops.
+//   What goes to other people: a name, an ink, what their card wears (a hat, a paint and a sticker, each by its id
+//   on the list), which world, where in it (an index), positions, what they say, and the made-up year (totals and a
+//   type). Never merchants, vendors, wire amounts or anyone's own Story stops.
 //
 // OLD LINKS. ?room=X (party/), ?view=story&room=X (ride/) and ?sky=X all join the same kind of party; an old ride or
 // sky link knocks on its old name first (slashed-ride-X, slashed-sky-X), and a host that once gave those out answers on
@@ -58,16 +60,17 @@ import { TYPES } from './data.js';
 import { esc, num } from './util.js';
 import { Fx } from './partyfx.js';
 import { ic } from './icons.js';
+import { cleanWear, sameWear, dealWear, myWear, keepWear } from './wearlist.js';
 
 export const PREFIX = 'slashed-party-';
 const OLD = { ride: { prefix: 'slashed-ride-', keep: 'slashed.ride' }, sky: { prefix: 'slashed-sky-', keep: 'slashed.sky' } };
 export const OLD_PREFIX = { ride: OLD.ride.prefix, sky: OLD.sky.prefix };
 export const WORLDS = ['table', 'ride', 'sky', 'reel'];
 export const WORLD = {
-  table: { label: 'Party', to: 'the party table', at: 'At the party table', is: 'is at the party table too', glyph: ic('users-three') },
-  ride: { label: 'Story', to: 'Story', at: 'In Story', is: 'is in Story too', glyph: ic('train-simple') },
+  table: { label: 'Party', to: 'the party table', at: 'At the party table', is: 'is at the party table too', glyph: ic('users') },
+  ride: { label: 'Story', to: 'Story', at: 'In Story', is: 'is in Story too', glyph: ic('book') },
   sky: { label: 'Spatial', to: 'Spatial', at: 'In Spatial', is: 'is in Spatial too', glyph: ic('airplane-tilt') },
-  reel: { label: 'Reel', to: 'the reel', at: 'Watching the reel', is: 'is watching the reel too', glyph: ic('film-strip') },
+  reel: { label: 'Reel', to: 'the reel', at: 'Watching the reel', is: 'is watching the reel too', glyph: ic('play') },
 };
 // The inks people wear in a party: their name in the chat, their mark in the menu, their coach, their plane's trail.
 export const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96], [90, 214, 236], [236, 226, 92], [255, 150, 170], [150, 236, 110]];
@@ -112,7 +115,7 @@ export function cleanYr(o) {
   const type = TYPES[o.type] ? o.type : 'operator';
   const B = { rank: 1, hour: 1, reach: 1, agents: 1, since: 1 };
   const more = (Array.isArray(o.badges) ? o.badges : []).filter((b) => Array.isArray(b) && B[b[0]]).slice(0, 2).map(([k, v]) => [k, int(v, 0, 9999)]);
-  return { type, badges: [['type', type], ...more], spend: int(o.spend, 0, 1e10), cards: int(o.cards, 0, 1e6), miles: int(o.miles, 0, 30000), hours: int(o.hours, 0, 9000), returned: int(o.returned, 0, 1e9) };
+  return { type, badges: [['type', type], ...more], spend: int(o.spend, 0, 1e10), cards: int(o.cards, 0, 1e6), miles: int(o.miles, 0, 30000), hours: int(o.hours, 0, 9000), returned: int(o.returned, 0, 1e9), vendors: int(o.vendors, 0, 1e5), software: int(o.software, 0, 1e4), streak: int(o.streak, 0, 366), countries: int(o.countries, 0, 300), agents: int(o.agents, 0, 1e7), peak: int(o.peak, 0, 1e10), late: int(o.late, 0, 100) };
 }
 const cleanAt = (o) => (o && typeof o === 'object' && Number.isFinite(Number(o.i)) ? { i: int(o.i, -1, 99) } : null);
 function cleanPerson(o) {
@@ -120,7 +123,8 @@ function cleanPerson(o) {
   const id = okId(o.id);
   if (!id) return null;
   // (a bot: who it follows, `f`, and whether it has been told to stay where it is, `st`)
-  return { id, name: tidy(o.name) || 'Guest', ink: int(o.ink, 0, INKS.length - 1), w: okW(o.w), at: cleanAt(o.at), bot: !!o.bot, yr: cleanYr(o.yr), n: int(o.n, 0, 1e6), g: okId(o.g) || '', ...(o.bot ? { f: okId(o.f) || '', st: !!o.st } : {}) };
+  // (what their card wears: only ids on the list; someone who says nothing wears the look dealt from their id)
+  return { id, name: tidy(o.name) || 'Guest', ink: int(o.ink, 0, INKS.length - 1), wear: o.wear && typeof o.wear === 'object' ? cleanWear(o.wear) : dealWear(id), w: okW(o.w), at: cleanAt(o.at), bot: !!o.bot, yr: cleanYr(o.yr), n: int(o.n, 0, 1e6), g: okId(o.g) || '', ...(o.bot ? { f: okId(o.f) || '', st: !!o.st } : {}) };
 }
 function cleanState(s) {
   if (!s || typeof s !== 'object') return null;
@@ -185,7 +189,7 @@ export class Together {
     this.game = null;            // a leg game running here
     this.leg = { id: '', k: '' };
     this.tourSaid = '';
-    this.presence = null;        // who else is on Slashed now (presence.js; main.js hands it over)
+    this.presence = null;        // who else is on Wrapped now (presence.js; main.js hands it over)
     this.build();
   }
 
@@ -330,7 +334,7 @@ export class Together {
   /** Who this device is in the party. */
   mine(w = this.w) {
     const Y = this.cb.year(), k = myInk();
-    return { id: this.id, name: tidy(myName()) || 'Guest', yr: cleanYr(spoof(Y, `me:${seed()}`)), w: okW(w), at: this.at >= 0 ? { i: this.at } : null, ...(k >= 0 ? { ink: k } : {}) };
+    return { id: this.id, name: tidy(myName()) || 'Guest', yr: cleanYr(spoof(Y, `me:${seed()}`)), wear: myWear(seed()), w: okW(w), at: this.at >= 0 ? { i: this.at } : null, ...(k >= 0 ? { ink: k } : {}) };
   }
 
   /** Your slash's colour, chosen in the menu: kept on this device, and worn in every party from now on. */
@@ -342,6 +346,20 @@ export class Together {
     else if (this.room) this.room.send({ t: 'me', w: this.w, at: this.at >= 0 ? { i: this.at } : null, ink: k });
   }
 
+  /**
+   * What your card wears, chosen in the menu ({ h, p, s }: wearlist.js): kept on this device, and worn in every party
+   * from now on. It shows here at once, before the party has heard of it (the worlds are told now: the table's row).
+   */
+  setWear(w) {
+    w = keepWear(w);
+    if (!this.on || !this.s) return w;
+    const me = this.person(this.id);
+    if (me) me.wear = w;
+    if (this.host) this.dirty();
+    else { if (this.room) this.room.send({ t: 'me', w: this.w, at: this.at >= 0 ? { i: this.at } : null, wear: w }); this.changed(); }
+    return w;
+  }
+
   begin() {
     this.on = true;
     this.id = this.cb.id ? this.cb.id() : myId();          // (a test can stand a second device up in one page)
@@ -350,6 +368,9 @@ export class Together {
     crowd.quiet = true;
     this.el.classList.add('on');
     document.documentElement.classList.add('in-party');
+    // (Spatial is a mode of its own: into a party, the lens comes home and the plane flies off. Flying together is
+    // chosen from the party's menu: everyone in one plane, or each in their own.)
+    if (this.cb.began) this.cb.began();
   }
 
   /** The invite link. Known at once (the room's name is chosen before it opens), so Invite never waits on the network. */
@@ -394,6 +415,9 @@ export class Together {
     } catch (err) {
       opened(false);
       if (this.room !== room) return;
+      // Taking over, but the party's name never came free: its host is still there (it was this device whose line
+      // went quiet). Back in as a guest, not out of the party.
+      if (claim && err && err.type === 'unavailable-id' && this.on) { this.room = null; this.join(name, { w: this.cb.where() }); return; }
       this.end(claim ? 'The party ended.' : 'The party would not open. Check the connection.');
     }
   }
@@ -461,6 +485,8 @@ export class Together {
 
   humans() { return this.s ? this.s.people.filter((p) => !p.bot) : []; }
   person(id) { return this.s ? this.s.people.find((p) => p.id === id) || null : null; }
+  /** Someone's ink as [r, g, b], from the party's own ten (the table's older list stops at six); null: not in the party. */
+  inkOf(id) { const p = this.person(id); return p ? INKS[p.ink] || null : null; }
   freeInk() { const used = new Set(this.s.people.map((p) => p.ink)); for (let k = 0; k < INKS.length; k++) if (!used.has(k)) return k; return this.s.people.length % INKS.length; }
 
   /** Host: the state has changed. Everyone hears it, at most once per 80 ms. */
@@ -478,7 +504,7 @@ export class Together {
     if (!P) return;
     let p = this.person(id);
     if (!p && this.humans().length >= MAX) { this.room.to(id, { t: 'full' }); return; }
-    if (p) Object.assign(p, { name: P.name, yr: P.yr, w: P.w, at: P.at });
+    if (p) Object.assign(p, { name: P.name, yr: P.yr, wear: P.wear, w: P.w, at: P.at });
     else {
       // A real person: the bots make room.
       this.s.people = this.s.people.filter((q) => !q.bot);
@@ -513,8 +539,9 @@ export class Together {
     switch (m.t) {
       case 'me': {
         const w = okW(m.w), at = cleanAt(m.at), name = m.name != null ? tidy(m.name) : p.name, ink = m.ink != null ? int(m.ink, 0, INKS.length - 1) : p.ink;
-        if (w === p.w && (at ? at.i : -1) === (p.at ? p.at.i : -1) && name === p.name && ink === p.ink) return;
-        p.w = w; p.at = at; p.ink = ink; if (name) p.name = name;
+        const wear = m.wear && typeof m.wear === 'object' ? cleanWear(m.wear) : p.wear;
+        if (w === p.w && (at ? at.i : -1) === (p.at ? p.at.i : -1) && name === p.name && ink === p.ink && sameWear(wear, p.wear)) return;
+        p.w = w; p.at = at; p.ink = ink; p.wear = wear; if (name) p.name = name;
         this.follow();
         this.dirty();
         return;
@@ -695,7 +722,7 @@ export class Together {
     // An open menu shows the party as it is now.
     const M = this.cb.menu;
     if (M && M.open) {
-      const U = S.tour, sig = `${this.w}|${S.lead}|${S.people.map((p) => `${p.id}:${p.name}:${p.w}:${p.at ? p.at.i : -1}:${p.f || ''}:${p.st ? 1 : 0}:${U ? U.pts[p.id] : ''}`).join(',')}|${U ? `${U.leg}${U.ph}` : ''}`;
+      const U = S.tour, sig = `${this.w}|${S.lead}|${S.people.map((p) => `${p.id}:${p.name}:${p.ink}:${p.w}:${p.at ? p.at.i : -1}:${p.f || ''}:${p.st ? 1 : 0}:${U ? U.pts[p.id] : ''}`).join(',')}|${U ? `${U.leg}${U.ph}` : ''}`;
       if (sig !== this.menuSig) { this.menuSig = sig; M.refresh(); }
     }
     // A world's party code comes when someone is in it with you.
@@ -733,10 +760,12 @@ export class Together {
     this.dirty();
   }
 
-  /** Anyone (the leader's controls, everyone's for now): everyone watching the reel into Spatial over it, or out. */
-  allSpatial(on) {
+  /** Anyone (the leader's controls, everyone's for now): everyone watching the reel into Spatial over it, or out.
+   *  `one`: all in the one plane, the leader's (the others ride along), not each in their own. */
+  allSpatial(on, one = false) {
     if (!this.on) return;
-    if (this.host) this.allFrom({ k: 'sp', on: !!on }, this.id); else if (this.room) this.room.send({ t: 'all', k: 'sp', on: !!on });
+    const m = { k: 'sp', on: !!on, one: !!(on && one) };
+    if (this.host) this.allFrom(m, this.id); else if (this.room) this.room.send({ t: 'all', ...m });
   }
   /** Host: one of the leader's controls, to everyone in the world it is for. */
   allFrom(m, from) {
@@ -744,8 +773,8 @@ export class Together {
     const by = this.person(from);
     if (!by) return;
     this.s.lead = from;
-    const msg = { t: 'all', k: 'sp', on: !!m.on, by: from };
-    this.note(`${by.name} took everyone ${m.on ? 'into' : 'out of'} Spatial`);
+    const msg = { t: 'all', k: 'sp', on: !!m.on, one: !!(m.on && m.one), by: from };
+    this.note(m.on ? `${by.name} is flying everyone ${msg.one ? 'in one plane' : 'together'}` : `${by.name} took everyone out of Spatial`);
     for (const q of this.s.people) {
       if (q.bot || q.w !== 'reel' || this.group(q.id) !== this.group(from)) continue;   // (the leader's group)
       if (q.id === this.id) this.heardAll(msg); else if (this.room) this.room.to(q.id, msg);
@@ -753,7 +782,10 @@ export class Together {
     this.dirty();
   }
   heardAll(m) {
-    if (m.k === 'sp' && this.w === 'reel' && this.cb.spatial) this.cb.spatial(!!m.on);
+    if (m.k !== 'sp' || this.w !== 'reel' || !this.cb.spatial) return;
+    // (In one plane: everyone but its pilot rides in the leader's, aloftparty.js takes it from here as it comes in.)
+    this.rideWith = m.on && m.one && m.by && m.by !== this.id ? m.by : null;
+    this.cb.spatial(!!m.on);
   }
 
   /** The leader's tap on the reel's set: a point on what was tapped, so it lands on the same thing on every screen. */
@@ -781,7 +813,7 @@ export class Together {
     const c = (cid && !ids.has(cid) && crowd.people.find((x) => x.id === cid)) || crowd.online().find((x) => !x.busy && !ids.has(x.id)) || crowd.people.find((x) => !ids.has(x.id));
     if (!c) return false;
     const who = this.person(by) || this.person(S.lead);
-    S.people.push({ id: c.id, name: tidy(c.name), ink: this.freeInk(), w: (who && who.w) || '', at: who && who.at ? { ...who.at } : null, bot: true, f: who ? who.id : '', st: false, yr: cleanYr(spoof(this.cb.year(), c.id)), n: this.seq++ });
+    S.people.push({ id: c.id, name: tidy(c.name), ink: this.freeInk(), wear: dealWear(c.id), w: (who && who.w) || '', at: who && who.at ? { ...who.at } : null, bot: true, f: who ? who.id : '', st: false, yr: cleanYr(spoof(this.cb.year(), c.id)), n: this.seq++ });
     if (S.tour) S.tour.pts[c.id] = S.tour.pts[c.id] || 0;
     if (!quiet) this.dirty();
     return true;
@@ -1237,7 +1269,7 @@ export class Together {
     const by = this.person(T.by);
     // (on the wall clock, as the ring is: a slow frame rate must not make the move outlast the host's patience)
     this.trip = { id: T.id, to: T.to, end: performance.now() + RING * 1000, mine: T.by === this.id, going: false };
-    this.$.tripT.innerHTML = `${T.tour ? '<b>Tour</b>' : by ? `<b style="--c:${inkCss(by.ink)}">${esc(T.by === this.id ? 'You' : by.name)}</b>` : ''} <i>→</i> ${esc(WORLD[T.to].to)}`;
+    this.$.tripT.innerHTML = `${T.tour ? '<b>Tour</b>' : by ? `<b style="--c:${inkCss(by.ink)}">${esc(T.by === this.id ? 'You' : by.name)}</b>` : ''} <i>${ic('arrow-right', { w: 'regular' })}</i> ${esc(WORLD[T.to].to)}`;
     this.$.stay.textContent = this.trip.mine ? 'Cancel' : 'Stay';
     this.showTrip();
     // On its own clock too, not only the frame loop's: slow frames must not hold the move past the host's patience.
@@ -1573,26 +1605,45 @@ export class Together {
       x: p.bot ? () => this.dropBot(p.id) : p.id !== me && p.id !== S.host ? () => this.kick(p.id) : null,
     }));
     const n = S.people.filter((p) => p.id !== me).length;
+    // Three words under the people, no more: bring someone in, talk, and the rest (bots, groups, everyone at once,
+    // leaving) on the party's own page in the panel.
     const acts = [
-      { label: 'Party page', stay: true, fn: () => this.panel && this.panel.page() },
+      { label: 'Invite', sync: true, fn: () => this.invite() },
       { label: 'Say something', sync, fn: () => this.openBar() },
-      { label: 'Share', sync: true, fn: () => this.invite() },
     ];
     const game = this.w === 'sky' ? 'Race the rings' : this.w === 'ride' ? 'Play this stop' : '';
     if (game && !U && !this.game) acts.push({ label: game, fn: () => this.playHere() });
     if (!U && this.w === 'table') acts.push({ label: 'Play the tour', fn: () => this.startTour() });
     if (U && U.ph !== 'done') acts.push({ label: 'End the tour', fn: () => this.stopTour() });
-    if (S.people.length < MAX) acts.push({ label: 'Add a bot', stay: true, fn: () => this.addBot() });
-    // The leader's controls (everyone's, for now): the reel's crowd into Spatial and out, and everyone to Story.
+    acts.push({ label: 'More', stay: true, fn: () => this.panel && this.panel.page() });
+    // Flying together is asked for where it can happen (the reel, with someone else here), on a line of its own
+    // under the three words; the rest is on the page.
     if (n > 0 && this.w === 'reel') {
       const sp = !!(this.cb.spatialOn && this.cb.spatialOn());
-      acts.push({ label: sp ? 'Everyone out of Spatial' : 'Everyone into Spatial', fn: () => this.allSpatial(!sp) });
+      if (sp) acts.push({ label: 'Everyone out of Spatial', fn: () => this.allSpatial(false) });
+      else {
+        acts.push({ label: 'Fly in one plane', fn: () => this.allSpatial(true, true) });
+        acts.push({ label: 'Fly a plane each', fn: () => this.allSpatial(true, false) });
+      }
     }
-    if (n > 0 && this.w !== 'ride') acts.push({ label: 'Everyone to Story', fn: () => this.together('ride') });
     const mine = this.person(me), inks = { kicker: 'Your slash', items: INKS.map((c, k) => ({ ink: c.join(','), on: !!mine && mine.ink === k, fn: () => this.setInk(k) })) };
     const note = U ? (U.ph === 'done' ? 'Tour over' : `Tour ${U.leg + 1}/${LEGS.length} · ${LEGS[U.leg].name}`) : `${n + 1} here`;
-    return { kicker: 'Party', note, people, acts, inks };
+    // What your card wears (wearmenu.js draws it): this device's own choice, in your ink, and what a pick does.
+    const wear = { kicker: 'Your card', ink: inkCss(mine ? mine.ink : 0), wear: myWear(seed()), set: (w) => this.setWear(w) };
+    return { kicker: 'Party', note, people, acts, inks, wear };
   }
+
+  /** What the whole party can be sent to do from here (the party page): `[{ label, fn }]`. */
+  everyone() {
+    const S = this.s;
+    if (!S) return [];
+    const n = S.people.filter((p) => p.id !== this.id).length, out = [];
+    if (n > 0 && this.w !== 'ride') out.push({ label: 'Everyone to Story', fn: () => this.together('ride') });
+    return out;
+  }
+
+  /** Room at the table for one more (a bot)? */
+  roomFor() { return !!this.s && this.s.people.length < MAX; }
 
   whereOf(p) {
     if (!p.w) return 'On the overview';
@@ -1617,7 +1668,7 @@ export class Together {
 
   /**
    * A view's menu with the party in it: in one, the Party section at its head; and always (unless someone's own year
-   * is on screen) who else is on Slashed now, with Join and Bring, and a bot to try a party with.
+   * is on screen) who else is on Wrapped now, with Join and Bring, and a bot to try a party with.
    */
   wrap(model) {
     if (!model || this.off) return model;        // (`off`: someone's own year is on screen, main.js; nothing of it leaves the device)
@@ -1626,7 +1677,7 @@ export class Together {
     return { ...model, party: this.section(), people };
   }
 
-  /** Who else is on Slashed now (presence.js), for the menu (menu.js `people`): each a tap from being brought in. */
+  /** Who else is on Wrapped now (presence.js), for the menu (menu.js `people`): each a tap from being brought in. */
   peopleModel() {
     const P = this.presence;
     const mine = new Set(this.s ? this.s.people.map((p) => p.id) : []);
@@ -1636,11 +1687,12 @@ export class Together {
       where: `${AT[p.at] || 'Looking around'}${p.room && p.n > 1 ? ` · party of ${p.n}` : ''}`,
       // One tap brings them in, no questions on either side (a page already in a party with people gets an invite in
       // its menu instead: `brought`).
-      acts: [{ label: 'Bring in', fn: () => this.bringPerson(p.id) }],
+      // Or go to them instead: Join takes you into their party (their page opens one if they have none).
+      acts: [{ label: 'Join', fn: () => this.joinPerson(p.id) }, { label: 'Bring in', fn: () => this.bringPerson(p.id) }],
     }));
     const full = this.s && this.s.people.length >= MAX;
     return {
-      kicker: 'On Slashed now', note: items.length ? String(items.length) : '',
+      kicker: 'On Wrapped now', note: items.length ? String(items.length) : '',
       items, empty: P ? 'Nobody else is here right now.' : '',
       add: this.on || full ? null : { label: 'Add a bot', hint: 'Starts a party; it follows you', stay: true, fn: () => { this.start(); this.addBot(); } },
     };
@@ -1768,7 +1820,7 @@ export class Together {
     if (!link) { this.line('The room is still opening. Try Share again in a moment.'); return; }
     const me = tidy(myName()) || 'Someone';
     if (navigator.share && this.coarse) {
-      try { await navigator.share({ title: 'Let’s Slash', text: `${me} wants you in their party.`, url: link }); this.line('Sent. Whoever opens it joins you here.'); return; }
+      try { await navigator.share({ title: 'Let’s play', text: `${me} wants you in their party.`, url: link }); this.line('Sent. Whoever opens it joins you here.'); return; }
       catch (err) { if (err && err.name === 'AbortError') return; }
     }
     try { await navigator.clipboard.writeText(link); this.line('Link copied. Whoever opens it joins you here.'); }

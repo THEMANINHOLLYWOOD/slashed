@@ -1,7 +1,7 @@
-/* Slashed Party — the live show (src/party.js, src/partyfx.js). The table itself (name, lobby, the names under the
+/* Wrapped Party — the live show (src/party.js, src/partyfx.js). The table itself (name, lobby, the names under the
    cards, the awards) is in styles.css; this sheet is everything a game show adds: the players along the top who are
    also the scoreboard, the ten-second clock, the host's words, votes and reactions in the air, the chat, and who
-   else is on Slash. Words and light only: the one box is the field you type in. */
+   else is here. Words and light only: the one box is the field you type in. */
 
 #party { --kb: 0px; }
 /* Along the bottom: the bar you talk from, and above it two lines of what people are saying. Everything else stands on that. */
@@ -120,7 +120,7 @@
 #party.turn .pt-ask { opacity: 0; filter: blur(5px); }
 /* The row is closed and waits for its slash: the question steps back, the host's word has the middle. */
 #party.slashing .pt-ask { opacity: .34; transform: scale(.94); }
-#party.slashing .party-hint { opacity: 0; filter: blur(4px); }   /* the word "Slash it." stands alone */
+#party.slashing .party-hint { opacity: 0; filter: blur(4px); }   /* the word "Unwrap it." stands alone */
 
 /* ------------------------------------------------------------------ your lock-in: brackets close on the card you picked */
 .pt-lock { position: fixed; z-index: 3; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity .3s var(--ease); will-change: transform; }
@@ -266,7 +266,7 @@
 /* Once the answer is shown the mark under the name you picked has done its work: the winner's light says the rest. */
 #party.shown .pl::after { opacity: 0; transform: scale(.2); }
 
-/* ------------------------------------------------------------------ the lobby: who else is on Slash right now */
+/* ------------------------------------------------------------------ the lobby: who else is here right now */
 .pt-on { display: flex; align-items: center; gap: 8px; margin-top: 2px; color: var(--ink-2); animation: rise .9s var(--ease) .3s both; }
 .pt-on::before { content: none; }
 .pt-on[hidden], .pt-people[hidden] { display: none; }   /* nobody else is on: no heading over an empty row */
@@ -278,11 +278,16 @@
   -webkit-mask: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent); mask: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent);
 }
 .pt-people::-webkit-scrollbar { display: none; }
-.pp { flex: none; width: 78px; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 4px 0 2px; animation: pp-in .6s var(--ease) both; animation-delay: calc(var(--i) * 50ms + 260ms); transition: opacity .3s; }
+.pp { flex: none; width: 84px; display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0 2px; animation: pp-in .6s var(--ease) both; animation-delay: calc(var(--i) * 50ms + 260ms); transition: opacity .3s; }
 .pp .pc-a { width: 38px; height: 38px; }
 .pp .pc-a b { font-size: 12px; }
 .pp-n { max-width: 100%; font: 500 11px/1.2 var(--sans); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pp-w { max-width: 100%; font: 500 9px/1 var(--sans); letter-spacing: 0; color: var(--silver); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-b { display: flex; flex-direction: column; align-items: center; gap: 5px; width: 100%; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; transition: opacity .2s; }
+.pp-b:active { opacity: .55; }
+.pp-acts { display: flex; align-items: center; justify-content: center; gap: 2px; max-width: 100%; }
+.pp-w, .pp-j { min-height: 26px; padding: 0 5px; border: 0; background: none; font: 500 10px/1 var(--sans); letter-spacing: 0; color: var(--silver); white-space: nowrap; cursor: pointer; transition: color .2s, opacity .2s; }
+.pp-j { color: var(--gold-hi); }
+.pp-w:active, .pp-j:active { opacity: .55; }
 .pp.busy .pp-w { color: var(--ink-3); }
 .pp.busy .pc-a { opacity: .55; }
 .pp.asked .pc-a { box-shadow: inset 0 0 0 1.5px var(--gold); animation: pt-live 1.1s var(--ease) infinite; }
@@ -293,7 +298,6 @@
 @keyframes pp-no { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
 .pt-people.full .pp { opacity: .35; pointer-events: none; }
 @media (hover: hover) { .pp:not(.asked):hover .pc-a { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--gold), 0 8px 18px rgba(0, 0, 0, .5); } }
-.pp:active { opacity: .55; }
 /* Someone who just said yes takes their place at the table. */
 .party-roster li.new { animation: pr-new .9s var(--spring) both; }
 .party-roster li.new .pr-n { animation: pr-gold 1.4s var(--ease) both; }

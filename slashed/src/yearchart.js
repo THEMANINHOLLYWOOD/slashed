@@ -1,8 +1,8 @@
-// Slashed — the overview's chart: one figure along the year, changed where it stands.
+// Wrapped — the overview's chart: one figure along the year, changed where it stands.
 //
 // Under its section line the overview draws the year in bars (timechart.js), and it can be changed right there,
 // with nothing to ask:
-//   · the section's line is the figures to pick from: spend, cards issued, hours in Slash, the biggest and the average
+//   · the section's line is the figures to pick from: spend, cards issued, hours signed in, the biggest and the average
 //     day, spend abroad, and each country paid into. The one picked stands after the slash, in the light;
 //   · under the bars (at the right end of the section's line, on a wide screen) are its timescales, the day, the
 //     week, the month and the quarter, and the year before. A timescale the figure is not kept at stays dim, and says
@@ -50,7 +50,7 @@ const FIG = {
 };
 export const fig = (unit, v) => (FIG[unit] || FIG.count)(v);
 export const full = (unit, v) => (unit === 'usd' ? usd(Math.round(v)) : unit === 'hours' ? `${num(v)} hours` : fig(unit, v));
-/** A figure in a sentence, with what it counts: "155 cards", "$1.1M abroad", "312 hours in Slash". */
+/** A figure in a sentence, with what it counts: "155 cards", "$1.1M abroad", "312 hours signed in". */
 export const phrase = (S, v) => `${S.unit === 'hours' ? `${num(v)} hours` : fig(S.unit, v)}${S.noun ? ` ${S.noun}` : ''}`;
 const argmax = (a) => a.reduce((b, v, i) => (v > a[b] ? i : b), 0);
 
@@ -134,7 +134,7 @@ export class YearChart {
     nav.className = 'yc-what';
     nav.setAttribute('aria-label', 'What the chart shows');
     const cs = [...Y.countries].sort((a, b) => b.amount - a.amount);
-    // (Only what this year has: someone's own file may have no cards, no hours in Slash, nothing abroad.)
+    // (Only what this year has: someone's own file may have no cards, no hours signed in, nothing abroad.)
     nav.innerHTML = `<b class="yc-slash" aria-hidden="true">/</b>${KINDS.filter(([id]) => !Y.own || series(Y, id)).map(([id, l]) => `<button type="button" data-id="${id}" aria-pressed="false">${l}</button>`).join('')}${
       cs.map((c) => `<button type="button" data-id="country" data-name="${esc(c.name)}" aria-pressed="false" aria-label="Spend in ${esc(c.name)}">${esc(c.short || c.name)}</button>`).join('')}`;
     title.after(nav);
@@ -395,7 +395,7 @@ export class YearChart {
   strokeCap(i) {
     const S = this.S, Y = this.hub.Y, v = S.values[i], per = S.scale, P = S.periods[i], hrs = S.unit === 'hours';
     const say = (x) => (hrs ? `${Math.round(x * 10) / 10} hours` : full(S.unit, x));
-    // (Hours in Slash say what they count themselves: "6.5 hours in Slash in the week of March 2".)
+    // (Hours signed in say what they count themselves: "6.5 hours signed in in the week of March 2".)
     const out = [v ? `${hrs ? Math.round(v * 10) / 10 : say(v)} ${S.cap(i)}.` : `Nothing ${P.at}.`];
     if (i === argmax(S.values) && v) out.push(`The highest ${per} of the year.`);
     else if (i > 0 && S.values[i - 1] && v) {

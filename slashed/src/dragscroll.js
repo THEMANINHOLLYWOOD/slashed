@@ -1,4 +1,4 @@
-// Slashed — rows that slide sideways can be dragged with a mouse.
+// Wrapped — rows that slide sideways can be dragged with a mouse.
 //
 // A finger already swipes any row that scrolls sideways (the months along the top of the overview, the buttons under a
 // picture, the people at the party table). A mouse could only turn its wheel. This gives every such row a hand: press

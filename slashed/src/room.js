@@ -1,9 +1,9 @@
-// Slashed — a live party room: people at one party from their own devices (together.js says what is sent).
+// Wrapped — a live party room: people at one party from their own devices (together.js says what is sent).
 //
 // Whoever opens the party hosts a room; the Invite link carries its name (`?room=`), and whoever opens the link
 // joins it. The devices talk to each other directly (WebRTC data channels, through PeerJS). PeerJS's free public
 // server only introduces them (it sees the room name and connection details, never what is said); when two phones
-// cannot reach each other directly it relays the encrypted traffic. Until Slash runs a room server of its own, that
+// cannot reach each other directly it relays the encrypted traffic. Until the platform runs a room server of its own, that
 // is the whole backend. Nothing here knows about the game: party.js decides what is sent.
 //
 // The host is the hub: guests talk to the host, and the host passes on what one guest says to the others.
@@ -238,7 +238,7 @@ export class Room {
   }
 
   /** Guest: knock on the host's door and say hello. */
-  async dial() {
+  async dial(patience = 15000) {
     await this.awake();
     if (this.closed) throw new Error('closed');
     return new Promise((resolve, reject) => {
@@ -252,7 +252,7 @@ export class Room {
         reject(err);
       };
       const onErr = (err) => { if (err && err.type === 'peer-unavailable') fail(err); };
-      const timer = setTimeout(() => fail(new Error('timeout')), 15000);
+      const timer = setTimeout(() => fail(new Error('timeout')), patience);
       this.peer.on('error', onErr);
       conn.on('open', () => {
         if (settled) return;
@@ -281,6 +281,16 @@ export class Room {
     if (this.hub !== conn || this.closed) return;
     this.hub = null;
     if (conn.open) conn.close();
+    // A line that closed without a goodbye is as often this device's doing as the host's (a phone in a pocket, a
+    // page that hung for a moment, and the host stopped waiting for it): knock a few times before anyone concludes the host
+    // has gone. A host that is there answers, and nothing else changes; one that has gone is refused at once.
+    if (!bye) {
+      for (let k = 0; k < 4 && !this.closed && !this.hub; k++) {
+        try { await this.dial(6000); return; }
+        catch (err) { if (err && err.type === 'peer-unavailable') break; await wait(800); }   // (refused: the host has gone)
+      }
+      if (this.closed || this.hub) return;
+    }
     // (Whoever is next in line may open the room again under its name now: together.js.)
     const again = this.cb.dropped ? this.cb.dropped(bye) !== false : !bye;
     if (again && !this.closed) {

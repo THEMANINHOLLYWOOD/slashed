@@ -1,6 +1,6 @@
 /* Story: the year as a train ride. The stage carries the picture (src/rails.js);
    this is the caption, the progress slashes and the way out. Words only — no
-   boxes — as everywhere else in Slashed. Type and tokens come from styles.css. */
+   boxes — as everywhere else in Wrapped. Type and tokens come from styles.css. */
 
 #journey { touch-action: none; -webkit-user-select: none; user-select: none; cursor: grab; }
 #journey.grab { cursor: grabbing; }
@@ -182,6 +182,7 @@
 .jy-ticks .tick.own { width: 12px; }
 .jy-ticks .tick.own i { height: 12px; }
 .jy-ticks .tick.own.now i { height: 17px; }
+.jy-ticks .tick.own::before { height: 24px; margin-top: -12px; }
 @media (max-width: 359px) { .jy-ticks:has(.tick.own) .tick { width: 14px; } .jy-ticks:has(.tick.own) .tick.own { width: 9px; } }
 
 /* ------------------------------------------------------------------ the foot of a stop: glass
@@ -215,10 +216,54 @@
 #journey.barin .jy-hint, #journey.barout .jy-hint { bottom: calc(var(--sab) + 104px); }
 #journey.looking .jy-b { opacity: .35; }
 #journey.inside .jy-bar, #journey.looking .jy-bar { transition: opacity .4s var(--ease); }
-/* In the gondola (gondola.js) the one thing on screen is the way back down onto the train. It comes up once the
-   cabin is on the rope. */
+/* In the gondola (gondola.js) the one thing on screen is a disc of glass that turns the view: a figure walking in
+   (stand inside the cabin), or, inside, the cabin itself (see the whole ride). Back onto the train is in the menu.
+   It comes up once the cabin is on the rope. */
 #journey.gondola .jy-b-gd { display: inline-flex; opacity: 1; animation: jy-b-in .7s var(--ease) .9s backwards; }
+#journey .jy-b-gd { width: 46px; min-width: 46px; padding: 0; justify-content: center; }
+#journey .jy-b-gd .jy-ico { width: 20px; height: 20px; flex-basis: 20px; transition: opacity .35s var(--ease), transform .5s var(--spring); }
+#journey .jy-b-gd .jy-gd-out, #journey.gdin .jy-b-gd .jy-gd-in { display: none; }
+#journey.gdin .jy-b-gd .jy-gd-out { display: block; }
 #journey.gondola .jy-b-out, #journey.gondola .jy-b-in, #journey.gondola .jy-b-play { display: none !important; }
+
+/* Over each cabin someone in the party rides: their colour and their name, in glass. A tap gets you in with them. */
+.jy-gtags { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+.jy-gtag {
+  position: absolute; left: 0; top: 0; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px 0 8px;
+  border: 0; border-radius: 999px; font: 500 12.5px/1 var(--sans); letter-spacing: -.01em; color: var(--ink); white-space: nowrap;
+  background: linear-gradient(180deg, rgba(242, 246, 255, .09), rgba(242, 246, 255, .02)), rgba(11, 12, 14, .28);
+  -webkit-backdrop-filter: blur(6px) saturate(1.6); backdrop-filter: blur(6px) saturate(1.6);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .26), 0 8px 22px -10px rgba(0, 0, 0, .7);
+  opacity: 0; pointer-events: none; cursor: pointer; touch-action: manipulation; will-change: transform;
+  transition: opacity .45s var(--ease); -webkit-tap-highlight-color: transparent;
+}
+.jy-gtag.on { opacity: 1; pointer-events: auto; }
+.jy-gtag.mine { opacity: .55; }
+.jy-gtag-d { width: 8px; height: 8px; border-radius: 50%; background: var(--c, var(--gold)); box-shadow: 0 0 8px var(--c, var(--gold)); }
+.jy-gtag::after { content: ""; position: absolute; left: 50%; bottom: -5px; width: 1px; height: 5px; background: rgba(242, 246, 255, .35); }
+#journey.looking .jy-gtag.on { opacity: .4; }
+
+/* The walk-through, without words: one mark at a time, each shown once. A dot that slides (the picture turns), a
+   ring on the floor (a tap walks there), a ring on the next cabin (a tap hops across). */
+.jy-cues { position: absolute; inset: 0; pointer-events: none; z-index: 3; overflow: hidden; }
+.jy-cue { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; transition: opacity .5s var(--ease); }
+.jy-cue.out { opacity: 0; }
+.jy-cue b {
+  position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%;
+  border: 1px solid rgba(var(--glow), .85); box-shadow: 0 0 18px rgba(var(--glow), .35);
+  animation: jy-cue-ring 1.8s var(--ease-io) infinite;
+}
+.jy-cue.coach { animation: none !important; box-shadow: none !important; }
+.jy-cue-walk b { transform: scaleY(.42); animation-name: jy-cue-floor; }
+.jy-cue-look b {
+  left: -9px; top: -9px; width: 18px; height: 18px; border: 0;
+  background: radial-gradient(circle at 40% 35%, rgba(255, 246, 226, .95), rgba(var(--glow), .85) 60%, rgba(var(--glow), .2));
+  box-shadow: 0 0 16px 4px rgba(var(--glow), .45); animation: jy-cue-slide 1.7s var(--ease-io) infinite;
+}
+@keyframes jy-cue-ring { 0% { transform: scale(.55); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
+@keyframes jy-cue-floor { 0% { transform: scaleY(.42) scale(.5); opacity: 0; } 30% { opacity: 1; } 100% { transform: scaleY(.42) scale(1.5); opacity: 0; } }
+@keyframes jy-cue-slide { 0% { transform: translate3d(-70px, 0, 0); opacity: 0; } 18% { opacity: 1; } 82% { opacity: 1; } 100% { transform: translate3d(70px, 0, 0); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .jy-cue b { animation: none; opacity: 1; } .jy-cue-look b { transform: none; } }
 
 /* The page's activity on the set itself: its light is gold and larger, with its name over it. */
 .jy-spot.act b { transform: scale(2.1); background: #fff2d2; box-shadow: 0 0 16px 5px rgba(var(--glow), .75); }

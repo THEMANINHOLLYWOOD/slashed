@@ -1,4 +1,4 @@
-// Slashed — talking to an agent in the air, and the controls for the flyers.
+// Wrapped — talking to an agent in the air, and the controls for the flyers.
 //
 // In Spatial's Fly mode the flyers beside the plane are the person's agents (agents.js). Tapped, one opens a small
 // panel beside it: its name, its opening line, three things to ask it, and a box to type into. It answers in the
@@ -116,7 +116,7 @@ export function bodyFor(Y, agent, messages) {
 /** The opening line: the first thing the agent shows, or, for one of their own the year says nothing about, that. */
 function firstLine(agent, Y) {
   if (agent.facts.length) return agent.facts[0];
-  return `Your ${Y.year} on Slash records nothing on ${topicWords(agent.topic)} directly. Ask me about it, and I’ll tie it to what your year does show.`;
+  return `Your ${Y.year} records nothing on ${topicWords(agent.topic)} directly. Ask me about it, and I’ll tie it to what your year does show.`;
 }
 
 /** Three questions to start with, that the year (or the topic) can answer. */

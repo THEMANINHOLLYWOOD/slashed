@@ -1,4 +1,4 @@
-/* Slashed — what a party lays over every world (src/together.js). Nothing stands on screen for it: what is said rises
+/* Wrapped — what a party lays over every world (src/together.js). Nothing stands on screen for it: what is said rises
    quietly in the corner and fades; a move someone proposes is one line with a ring that runs out; the bar to talk comes
    up only to talk. All of it stays lit through the dark between worlds (the veil is 85). */
 
@@ -45,6 +45,7 @@
 .tg-trip.on { opacity: 1; transform: none; filter: none; }
 .tg-trip b { font: 500 11px/1 var(--sans); letter-spacing: 0; color: rgb(var(--c, 214, 222, 234)); }
 .tg-trip i { font-style: normal; color: var(--ink-3); margin: 0 1px; }
+.tg-trip i svg { width: 13px; height: 13px; vertical-align: -2px; }
 .tg-ring { flex: none; width: 18px; height: 18px; transform: rotate(-90deg); }
 .tg-ring circle { fill: none; stroke: rgba(242, 246, 255, .16); stroke-width: 1.6; }
 .tg-ring circle.run { stroke: var(--gold); stroke-linecap: round; stroke-dasharray: 50.27; stroke-dashoffset: 0; }
@@ -117,7 +118,7 @@ body.ov-menu.ov-menu .tg-feed, body.ov-sheet .tg-col, body.ov-ask.ov-ask .tg-col
   position: fixed; z-index: 87; top: calc(var(--sat) + 10px); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 99px;
   background: rgba(16, 12, 8, .62); border: .5px solid rgba(255, 255, 255, .14); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, .35); animation: tg-in .45s var(--ease) both; --c: 226, 173, 85;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .35); animation: tg-in .45s var(--ease) both; --c: var(--glow);
 }
 .cr-pill[hidden] { display: none; }
 .cr-pill button { min-height: 34px; padding: 0 12px; border-radius: 99px; font: 500 12.5px/1 var(--sans); color: var(--ink); white-space: nowrap; transition: background .2s, color .2s, transform .35s var(--spring); }
@@ -173,20 +174,22 @@ html.veiled .cr-pill, body.intro .cr-pill, body[data-view="intro"] .cr-pill { di
 
 /* Hands shared (cursors.js): each pointer in its owner's ink with their first name, and a ring where they tapped. */
 .cu { position: fixed; inset: 0; z-index: 88; pointer-events: none; overflow: hidden; }
-.cu-h { position: absolute; left: 0; top: 0; --c: 226, 173, 85; opacity: 0; transition: opacity .35s; will-change: transform; }
+.cu-h { position: absolute; left: 0; top: 0; --c: var(--glow); opacity: 0; transition: opacity .35s; will-change: transform; }
 .cu-h.on { opacity: 1; }
 .cu-h i { position: absolute; left: -2px; top: -11px; width: 4px; height: 22px; border-radius: 3px; background: rgb(var(--c)); transform: rotate(24deg); box-shadow: 0 0 10px rgba(var(--c), .55), 0 1px 3px rgba(0, 0, 0, .45); }
 .cu-h.lead i { height: 26px; top: -13px; box-shadow: 0 0 14px rgba(var(--c), .8), 0 1px 3px rgba(0, 0, 0, .45); }
 .cu-h b { position: absolute; left: 10px; top: 9px; padding: 3px 7px; border-radius: 99px; color: rgb(var(--c)); font: 600 11px/1 var(--sans); white-space: nowrap;
   background: rgba(255, 255, 255, .08); -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6);
   box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .22), 0 2px 10px rgba(0, 0, 0, .25); }
-.cu-r { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgb(var(--c, 226, 173, 85)); animation: cu-r .9s var(--ease) forwards; }
+.cu-r { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%; border: 2px solid rgb(var(--c, var(--glow))); animation: cu-r .9s var(--ease) forwards; }
 @keyframes cu-r { from { opacity: 1; scale: .3; } to { opacity: 0; scale: 1.4; } }
 @media (prefers-reduced-motion: reduce) { .cu-r { animation-duration: .01s; } }
 
 /* Your slash's colour (the menu's Party section): a row of small slashes, yours lit. */
-.mn-inks { display: flex; flex-wrap: wrap; gap: 2px; margin: 2px 0 4px; }
-.mn-ink { width: 30px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+/* Every colour on one row, never a slash left over on a line of its own: the row shares out its width (like the
+   vendors' row), each slash still a full-height target. */
+.mn-inks { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 0; margin: 2px -4px 4px; }
+.mn-ink { flex: 1 1 0; min-width: 0; max-width: 34px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
 .mn-ink i { width: 3.5px; height: 18px; border-radius: 3px; background: rgb(var(--c)); transform: rotate(24deg); opacity: .55; transition: opacity .25s, height .35s var(--spring), box-shadow .25s; }
 .mn-ink.on i { opacity: 1; height: 24px; box-shadow: 0 0 12px rgba(var(--c), .75); }
 @media (hover: hover) { .mn-ink:hover i { opacity: .9; } }
@@ -196,9 +199,14 @@ html.veiled .cr-pill, body.intro .cr-pill, body[data-view="intro"] .cr-pill { di
 .cr-pg > :nth-child(2) { animation-delay: 40ms; } .cr-pg > :nth-child(3) { animation-delay: 80ms; } .cr-pg > :nth-child(4) { animation-delay: 120ms; } .cr-pg > :nth-child(5) { animation-delay: 160ms; }
 .cr-pg:not(.cr-first) > * { animation: none; }
 @keyframes cr-rise { from { opacity: 0; transform: translate3d(0, 10px, 0); } }
-.cr-share { display: flex; align-items: baseline; justify-content: space-between; width: 100%; min-height: 52px; margin: 2px 0 8px; padding: 0 18px; border-radius: 16px; background: var(--gold); color: #1a1206; font: 500 16px/1 var(--sans); transition: transform .45s var(--spring), filter .25s; }
-.cr-share small { font: 500 12px/1 var(--sans); opacity: .62; }
-.cr-share:active { transform: scale(.97); transition-duration: .1s; }
+/* The party page's first line: how many are here, and one gold Invite, its word in the middle of it. */
+.cr-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 4px; min-height: 44px; }
+.cr-count { margin: 0; font: 400 13px/1 var(--sans); color: var(--ink-3); }
+.cr-count b { font-weight: 500; color: var(--ink); }
+.cr-inv { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 18px; border-radius: 99px; background: var(--gold); color: #1a1206; font: 500 14px/1 var(--sans); letter-spacing: -.005em; transition: transform .45s var(--spring), filter .25s; }
+.cr-inv:active { transform: scale(.95); transition-duration: .1s; }
+@media (hover: hover) { .cr-inv:hover { filter: brightness(1.06); } }
+.cr-pg .cr-k { margin: 16px 0 0; }
 .cr-row { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 52px; padding: 0; text-align: left; color: inherit; transition: opacity .25s, transform .45s var(--spring); }
 .cr-row:disabled { cursor: default; }
 .cr-row:not(:disabled):active { transform: translateX(3px); opacity: .7; transition-duration: .1s; }
@@ -208,8 +216,8 @@ html.veiled .cr-pill, body.intro .cr-pill, body[data-view="intro"] .cr-pill { di
 .cr-q.gold { color: var(--gold); }
 .cr-list li { animation: none; }
 .cr-pg.cr-first .cr-list li { animation: cr-rise .55s var(--ease) both; animation-delay: calc(var(--i, 0) * 35ms + 60ms); }
-.cr-quiet { display: grid; margin-top: 18px; border-top: .5px solid var(--hair); }
-.cr-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 46px; padding: 0 2px; text-align: left; font: 400 13.5px/1.2 var(--sans); color: var(--ink-2); border-bottom: .5px solid var(--hair); cursor: pointer; list-style: none; transition: color .2s; }
+.cr-quiet { display: grid; margin-top: 14px; border-top: .5px solid var(--hair); }
+.cr-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; padding: 0; text-align: left; font: 400 14.5px/1.2 var(--sans); color: var(--ink-2); border-bottom: .5px solid var(--hair); cursor: pointer; list-style: none; transition: color .2s; }
 .cr-line em { font-style: normal; color: var(--ink-3); font-size: 12.5px; }
 .cr-line.on em, .cr-line:active { color: var(--ink); }
 .cr-line.out { color: rgb(255, 150, 130); border-bottom: 0; }

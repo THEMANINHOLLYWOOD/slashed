@@ -1,4 +1,4 @@
-// Slashed — the calendar on the stage: month marks and the year beside the 3D charts that run along the year.
+// Wrapped — the calendar on the stage: month marks and the year beside the 3D charts that run along the year.
 //
 // So that a chart made of cards or bars reads as the calendar year at a glance, the months stand beside it as words:
 // at the head of each row of the biggest day's calendar, up the side of the tower of cards issued, round the dial of
