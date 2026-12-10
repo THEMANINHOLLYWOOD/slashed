@@ -55,7 +55,7 @@
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" crossorigin>
   <!-- There is no build step, so the browser finds each module only after reading the one that imports it: four
        round trips deep for the stage. Naming them here fetches them all at once. Keep the list in step with the
-       imports (loop.js, film.js, spatial.js and the share pieces are left out on purpose: they load when asked for). The card's maps
+       imports: `node tools/preload-check.mjs` says which are missing (loop.js, film.js, spatial.js and the share pieces are left out on purpose: they load when asked for). The card's maps
        are named too, so they come down while the code is still being read. -->
   <link rel="modulepreload" href="src/main.js">
   <link rel="modulepreload" href="src/data.js">
@@ -103,6 +103,40 @@
   <link rel="modulepreload" href="src/asklocal.js">
   <link rel="modulepreload" href="src/lens.js">
   <link rel="modulepreload" href="src/track.js">
+  <link rel="modulepreload" href="src/agent3d.js">
+  <link rel="modulepreload" href="src/bake.js">
+  <link rel="modulepreload" href="src/calmarks.js">
+  <link rel="modulepreload" href="src/coach.js">
+  <link rel="modulepreload" href="src/crew.js">
+  <link rel="modulepreload" href="src/cursors.js">
+  <link rel="modulepreload" href="src/dock.js">
+  <link rel="modulepreload" href="src/dragscroll.js">
+  <link rel="modulepreload" href="src/fly.js">
+  <link rel="modulepreload" href="src/gold.js">
+  <link rel="modulepreload" href="src/gondola.js">
+  <link rel="modulepreload" href="src/icons.js">
+  <link rel="modulepreload" href="src/logos.js">
+  <link rel="modulepreload" href="src/marbles.js">
+  <link rel="modulepreload" href="src/menuintro.js">
+  <link rel="modulepreload" href="src/monthwear.js">
+  <link rel="modulepreload" href="src/ownstops.js">
+  <link rel="modulepreload" href="src/partysky.js">
+  <link rel="modulepreload" href="src/presence.js">
+  <link rel="modulepreload" href="src/railfuse.js">
+  <link rel="modulepreload" href="src/ropeseats.js">
+  <link rel="modulepreload" href="src/scrub.js">
+  <link rel="modulepreload" href="src/sharepic.js">
+  <link rel="modulepreload" href="src/skyline.js">
+  <link rel="modulepreload" href="src/terrain.js">
+  <link rel="modulepreload" href="src/timechart.js">
+  <link rel="modulepreload" href="src/typecards.js">
+  <link rel="modulepreload" href="src/viewport.js">
+  <link rel="modulepreload" href="src/wear.js">
+  <link rel="modulepreload" href="src/wearlist.js">
+  <link rel="modulepreload" href="src/wearmenu.js">
+  <link rel="modulepreload" href="src/wing.js">
+  <link rel="modulepreload" href="src/words3d.js">
+  <link rel="modulepreload" href="src/yearchart.js">
   <link rel="preload" as="image" href="assets/card/color.webp" type="image/webp" crossorigin>
   <link rel="preload" as="image" href="assets/card/normal.webp" type="image/webp" crossorigin>
   <link rel="preload" as="image" href="assets/card/orm.webp" type="image/webp" crossorigin>
