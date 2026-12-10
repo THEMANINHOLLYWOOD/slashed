@@ -271,3 +271,26 @@ html.riding .ct-pads button, html.vh-picking .ct-pads button { pointer-events: n
    The page tab, the activity's own button and the "play" line under the words are gone: pages turn with a flick
    (or the space bar, or a tap on the right while aboard), and what is there to play with glints on the set itself. */
 #journey .jy-flip, #journey .jy-b-play, #journey.duo .jd-play { display: none !important; }
+
+/* ------------------------------------------------------------------ the train leaving (and the train called back) */
+#journey .jd-dep {
+  position: absolute; z-index: 5; left: 50%; bottom: calc(var(--sab) + 104px);
+  display: inline-flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 6px 0 16px;
+  color: var(--ink); font: 500 13px/1 var(--sans); letter-spacing: -.005em; white-space: nowrap; font-variant-numeric: tabular-nums;
+  visibility: hidden; opacity: 0; transform: translate3d(-50%, 10px, 0) scale(.97); pointer-events: none;
+  transition: opacity .45s var(--ease), transform .6s var(--spring), visibility 0s linear .45s;
+}
+#journey .jd-dep.on { visibility: visible; opacity: 1; transform: translate3d(-50%, 0, 0); pointer-events: auto; transition: opacity .45s var(--ease), transform .6s var(--spring), visibility 0s; }
+.jd-dep-t { padding-right: 4px; }
+.jd-dep-b {
+  height: 30px; padding: 0 14px; border: 0; border-radius: 999px; cursor: pointer; touch-action: manipulation;
+  color: var(--gold-hi); font: 600 12.5px/1 var(--sans); letter-spacing: 0;
+  background: rgba(242, 246, 255, .08); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .28), inset 0 1px 0 rgba(255, 255, 255, .1);
+  transition: transform .35s var(--spring), background .3s var(--ease);
+}
+.jd-dep-b[hidden] { display: none; }
+.jd-dep:has(.jd-dep-b[hidden]) { padding-right: 16px; }
+@media (hover: hover) { .jd-dep-b:hover { background: rgba(242, 246, 255, .14); } }
+.jd-dep-b:active { transform: scale(.94); }
+@media (max-height: 700px) { .jd-dep { bottom: calc(var(--sab) + 92px); } }
+@media (prefers-reduced-motion: reduce) { .jd-dep, .jd-dep.on { transition: opacity .2s linear, visibility 0s; transform: translate3d(-50%, 0, 0); } }

@@ -19,6 +19,7 @@
 import { persona } from './crowd.js';
 import { INKS } from './together.js';
 
+const DEPART = 10;      // seconds everyone has to get on before the train leaves (while anyone is off it)
 const BEAT = 0.2;                            // where you are, five times a second
 // The sport at each stop (court.js has the same list).
 const SPORT_AT = (i) => ['Hoops', 'Soccer', 'Mini golf', 'Bowling'][((i % 4) + 4) % 4];
@@ -98,11 +99,15 @@ export class Duo {
     this.cues = [];
     this.pinKey = '';
     this.msg = { t: 'here', pos: 0, at: 0, pg: 0, busy: false, out: false };   // (one object, sent again and again)
+    this.dep = null;                 // the train about to leave: { to, dur, end, mine } (everyone has DEPART seconds to get on)
+    this.behind = -1;                // it left while you were off it: the stop it went to, for when you call it
+    this.leaving = false;
     this.reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.build();
     // Story tells the ride what it does (journey.js hooks): a stop gone to, a page turned, the ride opened.
     const prev = J.cb.onPage;
     J.cb.onGo = (i) => this.went(i);
+    J.cb.depart = (i, dur) => this.depart(i, dur);
     J.cb.onPage = (i, p) => { if (prev) prev(i, p); this.turned(i, p); };
     J.cb.onOpen = () => this.opened();
     if (this.T) this.T.world('ride', { hear: (m, from) => this.hear(m, from), change: () => this.sync(), said: (p, text, mine) => this.said(p, text, mine), near: (p) => this.near(p), play: (o) => this.play(o) });
@@ -127,6 +132,15 @@ export class Duo {
     L.innerHTML = `<div class="jd-pins">${'<div class="jd-pin"><b></b><span></span><i class="jd-x2"></i></div>'.repeat(PINS)}</div>`;
     jy.appendChild(L);
     this.$pins = L.querySelector('.jd-pins');
+    // The train leaving (everyone has a few seconds to get on), or gone without you (call it back). One small glass line.
+    const D = this.$dep = document.createElement('div');
+    D.className = 'jd-dep lg';
+    D.setAttribute('role', 'status');
+    D.innerHTML = '<span class="jd-dep-t"></span><button type="button" class="jd-dep-b"></button>';
+    this.J.root.appendChild(D);
+    for (const ev of ['pointerdown', 'pointerup', 'pointermove', 'wheel']) D.addEventListener(ev, (e) => e.stopPropagation());
+    D.querySelector('button').addEventListener('click', (e) => { e.stopPropagation(); this.depAct(); });
+    this.$depT = D.querySelector('.jd-dep-t'); this.$depB = D.querySelector('.jd-dep-b'); this.depSig = '';
     this.pool = [...L.querySelectorAll('.jd-pin')].map((el) => ({ el, b: el.querySelector('b'), v: el.querySelector('span'), x2: el.querySelector('i'), up: false, w: 90, x: 0, y: 0, ok: false, row: 0, tf: '' }));
     this.order = this.pool.slice();
   }
@@ -240,8 +254,18 @@ export class Duo {
       return;
     }
     if (!r || !r.mate) return;                         // (another group's ride goes its own way)
+    if (m.t === 'dep') {
+      const i = num(m.i, -1, 99) | 0;
+      if (i < 0 || i >= J.n) return;
+      this.dep = { to: i, end: this.now + num(m.s, 0, DEPART), mine: false, by: from };
+      this.whistle();
+      return;
+    }
     if (m.t === 'go') {
       const i = num(m.i, -1, 99) | 0;
+      this.dep = null;
+      // Off the train when it goes: it goes without you. You stay where you are, and can call it (depAct).
+      if (J.out && i !== J.at && i >= 0 && i < J.n) { this.behind = i; return; }
       // (Two of you may have set off for the same stop at once: one going already is not sent again.)
       if (i !== J.at && i >= 0 && i < J.n) this.heard(() => J.go(i));
       return;
@@ -471,9 +495,72 @@ export class Duo {
     if (this.cb.meet && this.cb.meet(M.id)) this.meet = null;
   }
 
+  // ---------------------------------------------------------------- the train leaving
+
+  /**
+   * The train asked to move on while someone in your group is off it: it does not go at once. It whistles, everyone
+   * sees it leaving with a count, and those off it can get on; then it goes. (Journey's `go` asks here first.)
+   */
+  depart(i, dur) {
+    if (!this.on || !this.live() || this.inbound || this.leaving) return false;
+    // (Someone off the train at the stop it is going to is not left behind by it.)
+    const off = this.mates.some((r) => !r.bot && r.out && r.at !== i && this.now - r.seen < 3);
+    if (!off) return false;
+    if (this.dep && this.dep.mine) { this.dep.to = i; this.dep.dur = dur; }
+    else this.dep = { to: i, dur, end: this.now + DEPART, mine: true, by: this.T.id };
+    this.send({ t: 'dep', i, s: Math.max(0, Math.round((this.dep.end - this.now) * 10) / 10) });
+    this.whistle();
+    return true;
+  }
+
+  whistle() { const F = this.cb && this.cb.sfx; if (F && F.ui) try { F.ui('invite'); } catch (_) { /* no sound */ } }
+
+  /** The one button on the line: get on (it is leaving), go now (the party's leader), or call the train (it left). */
+  depAct() {
+    const J = this.J, T = this.T;
+    if (this.behind >= 0 || (this.dep && J.out)) { J.getIn(); return; }   // (once aboard, the train takes you on: `depTick`)
+    if (this.dep && T && T.s && T.s.lead === T.id) this.go(this.dep.to, this.dep.dur);
+  }
+
+  /** The train goes now, for everyone (without asking again). */
+  go(i, dur) {
+    this.dep = null;
+    this.leaving = true;
+    try { this.J.go(i, dur); } finally { this.leaving = false; }
+  }
+
+  depTick() {
+    const J = this.J, T = this.T, D = this.dep;
+    // (Everyone aboard before the count is out: no one is left to wait for, so it goes.)
+    if (D && D.mine && this.now < D.end && D.end - this.now < DEPART - 0.8 && !J.out && !this.mates.some((r) => !r.bot && r.out && r.at !== D.to && this.now - r.seen < 3)) D.end = this.now;
+    if (D && this.now >= D.end) {
+      if (D.mine) this.go(D.to, D.dur);
+      else if (this.now >= D.end + 4) this.dep = null;          // (whoever sent it off has gone: nothing to wait for)
+    }
+    // Back aboard after it left without you: it comes for you, and takes you to the others.
+    if (this.behind >= 0 && !J.out) { const i = this.behind; this.behind = -1; if (i !== J.at) this.go(i, Math.min(4.2, 1.4 + Math.abs(i - J.pos) * 0.8)); }
+    // The line.
+    let t = '', b = '';
+    const lead = !!(T && T.s && T.s.lead === T.id);
+    if (this.behind >= 0) { t = 'The train left'; b = 'Call the train'; }
+    else if (this.dep) {
+      const n = Math.max(0, Math.ceil(this.dep.end - this.now));
+      t = n > 0 ? `Choo-choo · leaving in ${n}` : 'Choo-choo · leaving';
+      b = J.out ? 'Get on' : lead ? 'Go now' : '';
+    }
+    const sig = `${t}|${b}`;
+    if (sig !== this.depSig) {
+      this.depSig = sig;
+      if (t) { this.$depT.textContent = t; this.$depB.textContent = b; this.$depB.hidden = !b; }
+      this.$dep.classList.toggle('on', !!t);
+    }
+  }
+
   tick(dt) {
     this.now += dt;
     this.meeting(dt);
+    if (this.on) this.depTick();
+    else if (this.dep || this.behind >= 0) { this.dep = null; this.behind = -1; this.depTick(); }
     for (let k = this.cues.length - 1; k >= 0; k--) {
       const c = this.cues[k];
       if (c.at > this.now) continue;
