@@ -1050,9 +1050,7 @@ function frame(now) {
         // shelf the stage is standing in, hubring.js).
         stage.inputOn = (state.view === 'hub' ? !!hubRing && hubRing.input() : true)
           && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on');
-        // (A tap hurrying the reel on, story.js hurry: the set runs at the reel's speed too.)
-        const k = state.view === 'story' && story.rate > 1 ? story.rate : 1;
-        if (state.view !== 'hub' && !stage.lent) stage.update(Math.min(0.1, dt * k));   // lent: the share sheet is stepping it (0.1: the sets' springs stay steady)
+        if (state.view !== 'hub' && !stage.lent) stage.update(dt);   // lent: the share sheet is stepping it
       }
       if (state.view === 'story') story.tick(dt);
       else if (state.view === 'party') party.tick(dt);
