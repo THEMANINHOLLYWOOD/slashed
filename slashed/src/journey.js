@@ -39,8 +39,7 @@ const AFTER = 3.6;            // …and after it has been read the page holds at
 const HURRY = 2.2;            // pressing on again while it rolls only hurries it, this much at most
 const NOLOOK = { az: 0, el: [0, 0], zoom: [0, 0] };
 const FINE = typeof matchMedia === 'function' && matchMedia('(pointer: fine)').matches;
-// (On a phone the pages turn themselves, or with a flick up: nothing else on the screen says so, so the first hint does.)
-const HINT = FINE ? 'Tap what glints · Drag to look around' : 'Flick up for the next page · Tap what glints';
+const HINT = 'Tap what glints · Drag to look around';
 // Out of the train it is the paper figure that walks (walker.js); driving, the throttle is a hand held down.
 // (Nothing on the screen jumps or gets back in: on a phone a tap on the figure jumps (walker.js, `tap`), and the way
 // back in is the slash's, with the way out.)
@@ -52,8 +51,8 @@ const HINT_DRIVE = FINE ? 'Hold ↑ to drive · Let go to stop' : 'Hold to drive
 const DACC = 0.075, DMAX = 0.3, CRUISE = 0.12, DRAG = 0.012, DRIVE_IDLE = 10;
 // Where the link sent with a shared stop goes: the page of the reel's chapter on the same subject (share.js, `shareLink`).
 const LINKS = { depart: 'issued', volume: 'volume', spike: 'spike', vendors: 'mix', map: 'map', agents: 'agents', clock: 'clock', terminus: 'returned' };
-// A phone: a tap on the picture is a hand on the set, never a turn of the page (that is the glass tab's, `.jy-flip`,
-// or a flick), so reaching for something on the set can never send the train on by mistake.
+// A phone: a tap on the picture is a hand on the set, never a turn of the page (that is the one round arrow's at the
+// foot, `.jy-flip`, or a flick up), so reaching for something on the set can never send the train on by mistake.
 const COARSE = !FINE;
 // What each page is for, once you are out of the train: the one thing on it made to be played with, and what the
 // button at the foot calls it. A stop lists its pieces in the order they are preferred; the first that is on the open
@@ -488,7 +487,7 @@ export class Journey {
           <button class="jy-b jy-b-in" data-act="in" tabindex="-1">${ic('train-simple', { cls: 'jy-ico' })}<span>Get back on</span></button>
           <button class="jy-b jy-b-gd" data-act="gview" tabindex="-1" aria-label="Stand inside the cabin">${ic('person-simple-walk', { cls: 'jy-ico jy-gd-in' })}${ic('cable-car', { cls: 'jy-ico jy-gd-out' })}</button>
         </div>
-        <button class="jy-flip" data-act="flip" tabindex="-1" aria-label="Turn the page"><span class="jy-flip-hole" aria-hidden="true"></span><span class="jy-flip-w">Flip</span><span class="jy-flip-n"></span></button>
+        <button class="jy-flip" data-act="flip" tabindex="-1" aria-label="Next page"><span class="jy-flip-hole" aria-hidden="true"></span></button>
         <div class="jy-own" role="group" aria-label="A stop of your own">
           <button type="button" class="jo-close" data-act="own-close" aria-label="Close">Done</button>
           <div class="jo-body" aria-live="polite"></div>
@@ -501,7 +500,7 @@ export class Journey {
     const q = (s) => root.querySelector(s);
     this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline'), spots: q('.jy-spots'), hint: q('.jy-hint'),
       own: q('.jy-own'), ownBody: q('.jo-body'), ownForm: q('.jo-form'), ownIn: q('.jo-in'), ownSend: q('.jo-send'),
-      bar: q('.jy-bar'), gd: q('.jy-b-gd'), gtags: q('.jy-gtags'), cues: q('.jy-cues'), playV: q('.jy-b-v'), inB: q('.jy-b-in'), inW: q('.jy-b-in span'), flip: q('.jy-flip'), flipW: q('.jy-flip-w'), flipN: q('.jy-flip-n') };
+      bar: q('.jy-bar'), gd: q('.jy-b-gd'), gtags: q('.jy-gtags'), cues: q('.jy-cues'), playV: q('.jy-b-v'), inB: q('.jy-b-in'), inW: q('.jy-b-in span'), flip: q('.jy-flip') };
     this.ownWant = false;           // a stop of one's own was asked for, from the menu (the surface opens for it at this stop)
     this.shown = { act: '', flip: '' };   // what the foot's buttons say right now (written only when it changes)
     this.keys = { up: false, down: false, left: false, right: false, run: false };
@@ -1224,7 +1223,7 @@ export class Journey {
     const s = this.line[this.at], P = s && s.pages[this.pg];
     if (P && P.facts && P.facts[a.key]) { this.letGo(); this.fact = { key: a.key, t: 0 }; }
   }
-  /** The cardboard tab: the next page, and after the last, the next stop (back aboard first). One press, one page. */
+  /** The arrow at the foot of a phone's screen: the next page, and after the last, the next stop (back aboard first). One press, one page. */
   flip() {
     if (this.move || this.done || this.cap.stop !== this.at || this.cap.pg !== this.pg) return;
     this.idle = 0;
@@ -1287,12 +1286,10 @@ export class Journey {
     if (inW !== this.shown.inW) { this.shown.inW = inW; this.$.inW.textContent = inW; this.$.inB.classList.toggle('jy-b-off', inW !== 'Get back on'); }
     const more = this.pg < this.pages - 1, on = at && landed && !own && !this.drive && (more || this.at < this.n - 1);
     R.classList.toggle('canflip', on);
-    const f = on ? (more ? `p${this.pg + 2}/${this.pages}` : 'next') : this.shown.flip;
+    const f = on ? (more ? `p${this.pg + 2}` : 'next') : this.shown.flip;
     if (f !== this.shown.flip) {
       this.shown.flip = f;
-      this.$.flipW.textContent = more ? 'Flip' : 'Next';
-      this.$.flipN.textContent = more ? `${this.pg + 2}/${this.pages}` : 'stop';
-      this.$.flip.setAttribute('aria-label', more ? 'Turn the page' : 'On to the next stop');
+      this.$.flip.setAttribute('aria-label', more ? 'Next page' : 'Next stop');
       this.$.flip.classList.remove('flipped'); void this.$.flip.offsetWidth; this.$.flip.classList.add('flipped');
     }
     // (The featured piece is marked on the set, and the hint stands clear of the buttons.)
@@ -1699,7 +1696,7 @@ export class Journey {
     }
     this.gondolaUI(S, dt);
     // Once, at the first stop, as the lens goes in: that the picture can be taken hold of.
-    if (!this.hinted && this.at === 0 && !this.move && (this.inside || (S && S.reduced && this.stay > 1.4))) { this.hinted = true; this.hintT = FINE ? 4.5 : 7; this.root.classList.add('hint'); }
+    if (!this.hinted && this.at === 0 && !this.move && (this.inside || (S && S.reduced && this.stay > 1.4))) { this.hinted = true; this.hintT = 4.5; this.root.classList.add('hint'); }
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0 || this.move) { this.hintT = 0; this.root.classList.remove('hint'); } }
 
     // Getting out is offered wherever the train stands and its words are up, and taken back when it moves.

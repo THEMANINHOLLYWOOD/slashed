@@ -1767,7 +1767,7 @@ export class Flight {
     // In a race (race.js): leaving it, where everyone stands, and out of Spatial (which leaves it too).      (race)
     if (this.race) {
       const r = this.race.menu();
-      r.links = [...this.soundLinks(), leave]; r.pause = (on) => this.pause(on);
+      r.links = [leave]; r.pause = (on) => this.pause(on);
       return r;
     }
     const actions = [];
@@ -1789,13 +1789,8 @@ export class Flight {
       }
       if (items.length) m.list = { kicker: 'Your agents', items };
     }
-    m.links = [...this.soundLinks(), leave];
+    m.links = [leave];
     return m;
-  }
-
-  soundLinks() {
-    const sfx = this.sfx;
-    return sfx && typeof sfx.toggle === 'function' ? [{ label: sfx.on ? 'Sound off' : 'Sound on', fn: () => sfx.toggle() }] : [];
   }
 
   /**

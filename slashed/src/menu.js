@@ -29,7 +29,7 @@
 //
 // Where you can go is the same row in every menu, at its foot (`places` in the model: Overview, Reel, Story, Spatial,
 // Party; the one you are in is lit, and in a party each says how many are there), and under it the ways out of
-// whatever you are in (`exits`: Leave Spatial, Leave the party). Who else is here now is a section of its own
+// whatever you are in (`exits`: Sound on or off, Leave Spatial, Leave the party). Who else is here now is a section of its own
 // (`people`: a name, where they are, and Join / Bring).
 //
 // In a party (together.js) every world's menu begins with the party: `party` in the model,
@@ -128,6 +128,7 @@ export class Menu {
       const it = k[0] === 'a' ? m.actions[i] : k[0] === 'l' ? m.list.items[i] : k[0] === 'c' ? m.chips.items[i] : k[0] === 'p' ? m.places.items[i] : (m.exits || m.links)[i];
       if (!it) return;
       const fn = it.fn;
+      if (it.sync) { fn && fn(); this.refresh(); return; }            // (a switch, flipped in place inside the tap: Sound)
       // The one chosen lights for a breath, then the menu leaves and it happens.
       b.classList.add('picked');
       // (One that opens a page inside the panel keeps the menu: `stay`.)
@@ -509,7 +510,7 @@ export class Menu {
     const P = m.places, X = m.exits || m.links || [];
     const places = P && P.items.length ? `<p class="mn-pl-k">${esc(P.kicker)}</p><div class="mn-go mn-pl" style="--n:${P.items.length}">${P.items.map((g, i) => `
       <button class="mn-go-b${g.on ? ' on' : ''}" data-k="p${i}" aria-label="${esc(P.kicker)}: ${esc(g.label)}${g.n ? `, ${g.n} there` : ''}${g.on ? ' (you are here)' : ''}"${g.on ? ' aria-current="page"' : ''}>${g.glyph}<span>${esc(g.label)}</span>${g.n ? `<b>${g.n}</b>` : ''}</button>`).join('')}</div>` : '';
-    const exits = X.length ? `<div class="mn-exits">${X.map((l, i) => `<button class="mn-link${l.out ? ' out' : ''}" data-k="k${i}">${esc(l.label)}</button>`).join('')}</div>` : '';
+    const exits = X.length ? `<div class="mn-exits">${X.map((l, i) => `<button class="mn-link${l.out ? ' out' : ''}" data-k="k${i}">${esc(l.label)}${l.value ? ` <b>${esc(l.value)}</b>` : ''}</button>`).join('')}</div>` : '';
     this.foot.innerHTML = places + exits;
     this.foot.classList.toggle('placed', !!places);
     this.foot.hidden = !(places || exits);

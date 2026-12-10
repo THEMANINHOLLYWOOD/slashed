@@ -275,10 +275,10 @@ html.riding .ct-pads button, html.vh-picking .ct-pads button { pointer-events: n
 @media (min-width: 900px) { .vh-pads { right: 40px; bottom: calc(var(--sab, 0px) + 110px); } }
 
 /* ---------------------------------------------------------------- the stop, kept to the few things that matter
-   On screen at a stop: the slash (the menu), "Get out" (aboard) or "Get back on" (out), and the game's one button.
-   The page tab, the activity's own button and the "play" line under the words are gone: pages turn with a flick
-   (or the space bar, or a tap on the right while aboard), and what is there to play with glints on the set itself. */
-#journey .jy-flip, #journey .jy-b-play, #journey.duo .jd-play { display: none !important; }
+   On screen at a stop: the slash (the menu), "Get out" (aboard) or "Get back on" (out), the game's one button and,
+   on a phone, one arrow that turns the page (journey.css, `.jy-flip`). The activity's own button and the "play" line
+   under the words are gone: what is there to play with glints on the set itself. */
+#journey .jy-b-play, #journey.duo .jd-play { display: none !important; }
 
 /* ------------------------------------------------------------------ the train leaving (and the train called back) */
 #journey .jd-dep {

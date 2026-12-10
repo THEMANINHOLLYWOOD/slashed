@@ -10,7 +10,7 @@
 // frosted and lit, without the bend.
 
 // Which controls, and what shape of glass each gets.
-const ROUND = '.hub-nav .orb, .dock-btn, .slash-btn, .dive-x, .ask-x, .shelf-x, .mn-cam, .camx-x';
+const ROUND = '.hub-nav .orb, .dock-btn, .slash-btn, .dive-x, .ask-x, .shelf-x, .mn-cam, .camx-x, .jy-flip';
 const PILL = [
   '.jy-again', '.jy-b', '.year-pill', '.sheet-head .link', '#intro .skip',
   '.s-index .actions .link', '#party .link[data-act="share"]', '#party .link[data-act="close"]', '.shelf-act:not(.shelf-x)', '.dock-way',
@@ -19,8 +19,6 @@ const BIG = '.sheet-actions .cta, .hub-actions .cta';
 // A bar: a wide capsule that other glass sits in (the overview's dock), frosted more, so what is written on it reads.
 const BAR = '.dock-bar';
 const GOLD = '.sheet-actions .cta.gold';
-// A tall capsule: Story's page tab, which stands by the right edge with an arrow over its words.
-const TALL = '.jy-flip';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -128,7 +126,6 @@ function dress(root = document) {
   mark(PILL, 'lg-pill');
   mark(BIG, 'lg-big');
   mark(BAR, 'lg-bar');
-  mark(TALL, 'lg-tall');
   root.querySelectorAll(GOLD).forEach((el) => el.classList.add('lg-gold'));
 }
 
