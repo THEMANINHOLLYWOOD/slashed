@@ -250,7 +250,7 @@ export class Duo {
     const J = this.J, r = this.byId.get(from);
     if (m.t === 'here') {
       if (!r || r.bot) return;
-      r.pos = num(m.pos, -2, 99); r.at = num(m.at, 0, 99) | 0; r.pg = num(m.pg, 0, 99) | 0; r.busy = !!m.busy; r.out = !!m.out; r.seen = this.now;
+      r.pos = num(m.pos, -2, 99); r.at = num(m.at, 0, 99) | 0; r.pg = num(m.pg, 0, 99) | 0; r.busy = !!m.busy; r.out = !!m.out; r.seen = this.now; r.heard = true;
       r.gd = m.gd == null ? -1 : num(m.gd, -1, 5) | 0;      // which gondola cabin they ride in (gondola.js), −1 none
       return;
     }
@@ -478,9 +478,26 @@ export class Duo {
    * they are out there playing, you get out and are over beside them (court.js `meet`, through `cb.meet`).
    */
   near(p) {
-    const r = p && this.byId.get(p.id), J = this.J;
-    if (!this.on || !r || r.bot) return;
-    if (r.at >= 0 && r.at < J.n && r.at !== J.at && !J.move) J.go(r.at);
+    this.goTo = p && p.id ? { id: p.id, i: p.at && p.at.i >= 0 ? p.at.i | 0 : -1, t: 5 } : null;
+    this.toward(0);
+  }
+
+  /**
+   * A `near` once it can be: just come onto the ride, it may not be up yet, so it waits a few seconds for that. Their
+   * stop is the one they last said on the ride, or, not heard from on it yet (a rider is first put where you are), the
+   * one the party has them at (together.js, as the menu shows it). A train still pulling in simply goes on to it
+   * (journey.js `go` takes a move on from wherever the train is).
+   */
+  toward(dt) {
+    const G = this.goTo, J = this.J;
+    if (!G) return;
+    if ((G.t -= dt) <= 0) { this.goTo = null; return; }
+    const r = this.byId.get(G.id);
+    if (!this.on || !r) return;
+    this.goTo = null;
+    if (r.bot) return;
+    const at = r.heard ? r.at : G.i;
+    if (at >= 0 && at < J.n && at !== J.at) J.go(at);
     this.meet = r.out ? { id: r.id, t: 8 } : null;
   }
 
@@ -559,6 +576,7 @@ export class Duo {
 
   tick(dt) {
     this.now += dt;
+    this.toward(dt);
     this.meeting(dt);
     if (this.on) this.depTick();
     else if (this.dep || this.behind >= 0) { this.dep = null; this.behind = -1; this.depTick(); }
