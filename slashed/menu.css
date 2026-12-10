@@ -531,3 +531,16 @@ body.spatial .pline { display: none; }
 .mn-back { justify-self: start; min-width: 0; padding: 0 6px; }
 .mn-back .mn-sub-k { display: block; font-size: 14px; color: var(--ink); }
 .mn-back:active .mn-sub-k { opacity: .6; }
+
+/* The camera icon beside the slash, while the menu is open (menu.js). */
+.mn-cam {
+  position: absolute; z-index: 2; top: calc(var(--sat) + 11px); right: 64px; width: 44px; height: 44px; display: grid; place-items: center;
+  pointer-events: none; color: var(--silver); font-size: 19px; opacity: 0; transform: translate3d(14px, 0, 0) scale(.7); filter: blur(4px);
+  transition: opacity .3s var(--ease), transform .5s var(--spring), filter .3s var(--ease);
+}
+.mn-cam[hidden] { display: none; }
+.mn-cam:not(.lg) { border-radius: 50%; background: rgba(11, 12, 14, .4); box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .2); }
+.slash-menu.open .mn-cam { pointer-events: auto; opacity: 1; transform: none; filter: none; transition-delay: .06s; }
+.mn-cam:active svg { transform: scale(.82); }
+.mn-cam svg { transition: transform .4s var(--spring); }
+@media (hover: hover) { .mn-cam:hover { color: var(--ink); } }

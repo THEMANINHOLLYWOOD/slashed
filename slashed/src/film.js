@@ -18,10 +18,10 @@ const CODECS = ['avc1.640028', 'avc1.4d0028', 'avc1.42002a', 'avc1.42E028'];
 // A turn of the event loop that a hidden tab does not slow down (timers there fire once a second).
 const breathe = () => new Promise((res) => { const c = new MessageChannel(); c.port1.onmessage = () => res(); c.port2.postMessage(0); });
 
-async function videoConfig() {
+async function videoConfig(w = LOOP.w, h = LOOP.h, fps = LOOP.fps) {
   if (typeof VideoEncoder !== 'function' || typeof VideoFrame !== 'function') return null;
   for (const codec of CODECS) {
-    const cfg = { codec, width: LOOP.w, height: LOOP.h, bitrate: VIDEO.bitrate, framerate: LOOP.fps, avc: { format: 'avc' } };
+    const cfg = { codec, width: w, height: h, bitrate: VIDEO.bitrate, framerate: fps, avc: { format: 'avc' } };
     try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return cfg; } catch (_) { /* try the next */ }
   }
   return null;
@@ -198,10 +198,13 @@ export async function canFilm() {
  * @param score       an AudioBuffer exactly one loop long, or null for a silent film
  * @param onProgress  called with 0 … 1
  * @param signal      an AbortSignal: stops the work and rejects with an AbortError
+ * @param frames, fps how many frames and how fast (the loop's own by default); a loop with `w` and `h` of its own
+ *                    is filmed at that size (the camera's wide shots, camera.js)
  * @returns { blob, sound }  `sound` is false when the browser could not encode the audio
  */
-export async function film({ loop, score = null, onProgress = () => {}, signal = null }) {
-  const vcfg = await videoConfig();
+export async function film({ loop, score = null, onProgress = () => {}, signal = null, frames: count = 0, fps = LOOP.fps }) {
+  const W = loop.w || LOOP.w, H = loop.h || LOOP.h;
+  const vcfg = await videoConfig(W, H, fps);
   if (!vcfg) throw new Error('This browser cannot encode video.');
   const acfg = score ? await audioConfig(score.sampleRate, score.numberOfChannels) : null;
   const { Muxer, ArrayBufferTarget } = await import('mp4-muxer');
@@ -209,7 +212,7 @@ export async function film({ loop, score = null, onProgress = () => {}, signal =
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
     target,
-    video: { codec: 'avc', width: LOOP.w, height: LOOP.h, frameRate: LOOP.fps },
+    video: { codec: 'avc', width: W, height: H, frameRate: fps },
     audio: acfg ? { codec: 'aac', numberOfChannels: acfg.numberOfChannels, sampleRate: acfg.sampleRate } : undefined,
     fastStart: 'in-memory',
     firstTimestampBehavior: 'offset',
@@ -235,11 +238,11 @@ export async function film({ loop, score = null, onProgress = () => {}, signal =
       stopped();
     }
 
-    const frames = Math.round(LOOP.T * LOOP.fps), dur = Math.round(1e6 / LOOP.fps);
+    const frames = count || Math.round(LOOP.T * fps), dur = Math.round(1e6 / fps);
     for (let i = 0; i < frames; i++) {
       stopped();
-      loop.draw(i / LOOP.fps);
-      const frame = new VideoFrame(loop.canvas, { timestamp: Math.round((i * 1e6) / LOOP.fps), duration: dur });
+      loop.draw(i / fps);
+      const frame = new VideoFrame(loop.canvas, { timestamp: Math.round((i * 1e6) / fps), duration: dur });
       venc.encode(frame, { keyFrame: i % VIDEO.keyEvery === 0 });
       frame.close();
       onProgress((i + 1) / frames);

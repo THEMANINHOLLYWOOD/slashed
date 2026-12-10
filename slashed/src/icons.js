@@ -45,6 +45,7 @@ const P = {
   'skateboard': `M22 120L40 102H216L234 120L216 138H40ZM70 138V156M186 138V156${poly(70, 178, 20, 6, Math.PI / 6)}${poly(186, 178, 20, 6, Math.PI / 6)}`,
   'cable-car': `M14 74L242 30M128 54V100${chamfer(40, 100, 216, 226, 26)}M40 164H216M98 100V164M158 100V164`,
   'play': 'M68 32V224L228 128Z',
+  'camera': `${chamfer(20, 72, 236, 212, 22)}M80 72L100 40H156L176 72${poly(128, 142, 42, 6, Math.PI / 6)}M196 100H212`,
 };
 P['play:fill'] = P.play;
 const FILLED = new Set(['play:fill']);

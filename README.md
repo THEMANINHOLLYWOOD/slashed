@@ -1051,6 +1051,28 @@ the site itself.
   `dev/og.js`; add a chapter there and to `PAGES` in `share.js`.
 - Not done: a picture with the sender's own numbers. That needs an image
   drawn per link on a server; these are static files.
+- A shot from the camera (below) does carry its own picture: `/s/<id>`.
+
+### The camera
+
+The camera icon beside the slash (menu open, in the reel, Story and Party)
+opens `src/camera.js`: the world without words, a free lens over it. Drag to
+orbit, pinch or scroll to move in, two fingers or a right-drag to slide,
+double-tap to come home. Photo keeps the frame (1080×1920 upright, 1920×1080
+on a wide screen); Video records five seconds of the move and makes a ten-
+second loop that goes out and comes back, its last frames dissolved into its
+first, with the score (`film.js`). The result: Share (the phone's own sheet:
+Instagram, X, Messages) or Save.
+
+Each shot gets its own link: its preview (1200×630 JPEG) is POSTed to
+`/api/snap` (`api/snap.py`), kept in the Vercel project's Blob store under
+`snaps/`, and `/s/<id>` is a page whose link preview is that picture. It
+needs `BLOB_READ_WRITE_TOKEN`, which Vercel sets once a Blob store is
+connected to the project (Storage > Blob); until then the shot goes out with
+the site's own link. `serve.py` keeps them in `exports/snaps/` instead.
+
+The share sheet opens on the Loop wherever there is one (silent until a tap
+on the picture), and on the stills for someone who asked for less motion.
 
 ## Sound
 

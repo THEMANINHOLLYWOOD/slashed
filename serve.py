@@ -59,9 +59,19 @@ def load_sfx():
     return mod
 
 
+def load_snap():
+    """A shot's own link (standard library only). Here the pictures go to exports/snaps/, not the Blob store."""
+    spec = importlib.util.spec_from_file_location("slashed_snap", os.path.join(ROOT, "api", "snap.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    mod.LOCAL = os.path.join(HERE, "exports", "snaps")
+    return mod
+
+
 load_env(os.path.join(HERE, ".env.local"))
 ASK = load_ask()
 SFX = load_sfx()
+SNAP = load_snap()
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
@@ -75,9 +85,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path.split("?")[0] == "/api/sfx":
             return SFX.serve(self)
+        if self.path.split("?")[0] == "/api/snap" or self.path.startswith("/s/"):
+            return SNAP.get(self)
         super().do_GET()
 
     def do_POST(self):
+        if self.path.split("?")[0] == "/api/snap":
+            return SNAP.post(self)
         if self.path.split("?")[0] != "/api/ask":
             return self.send_error(404)
         if ASK is None:

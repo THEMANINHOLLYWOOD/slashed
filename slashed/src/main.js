@@ -22,7 +22,7 @@ import { Together, PREFIX, OLD_PREFIX, WORLDS, WORLD, myId } from './together.js
 import { Presence } from './presence.js';
 import { Crew } from './crew.js';
 import { Cursors } from './cursors.js';
-import { openShare } from './share.js';
+import { openShare, shareLink } from './share.js';
 import { fontsReady, setMoney, esc } from './util.js';
 import { Sound } from './sound.js';
 import { Menu } from './menu.js';
@@ -285,6 +285,19 @@ function flightMenu() {
   if (F && typeof F.menuModel === 'function') return F.menuModel();
   return { actions: [], links: [{ label: 'Leave Spatial', fn: () => leaveSpace() }] };
 }
+// The camera (camera.js): beside the slash while the menu is open, wherever the stage is the whole screen. The view
+// under it holds still (its menu's `pause`) for as long as it is open. Removable: this block, its import line in
+// glass.js's ROUND, `.camx.on` in the frame loop's inputOn, and the `camera` lines in menu.js.
+let cam = null;
+menu.camera = {
+  ok: () => !!stage && ['story', 'journey', 'party'].includes(state.view) && !state.spatial && !xr.session && !(flight && (flight.on || (flight.aloft && flight.aloft.on))),
+  fn: () => import('./camera.js').then(({ CamMode }) => {
+    if (!stage) return;
+    if (!cam) cam = new CamMode({ stage, dunes, year: state.year, site: () => shareLink(), hold: (on) => { const m = MENUS[state.view] ? MENUS[state.view]() : null; if (m && m.pause) m.pause(on); } });
+    cam.year = state.year;
+    cam.open();
+  }).catch((err) => console.warn('[slashed] the camera could not open:', err)),
+};
 // The name you go by heads the menu everywhere, and can be changed there.
 menu.you = { get: myName, set: (v) => { setMyName(v); party.renamed(); together.renamed(); if (duo) duo.renamed(); }, max: NAME_MAX };
 // While the menu has the screen the picture steps back a little (on a phone, where the menu is the whole screen),
@@ -1058,7 +1071,7 @@ function frame(now) {
         // The stage only listens to the pointer while it is the thing on screen (on the overview: while it is over the
         // shelf the stage is standing in, hubring.js).
         stage.inputOn = (state.view === 'hub' ? !!hubRing && hubRing.input() : true)
-          && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on');
+          && !document.querySelector('.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on, .camx.on');
         if (state.view !== 'hub' && !stage.lent) stage.update(dt);   // lent: the share sheet is stepping it
       }
       if (state.view === 'story') story.tick(dt);

@@ -63,6 +63,7 @@ export class Menu {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path class="s1" d="M12 5.2v13.6"/><path class="s2" d="M12 5.2v13.6"/></svg>
         <span class="mn-badge" aria-hidden="true" hidden></span><i class="mn-ring" aria-hidden="true"></i>
       </button>
+      <button class="mn-cam" type="button" aria-label="Camera" hidden>${ic('camera')}</button>
       <nav class="mn" aria-label="Menu"><div class="mn-you" hidden></div><div class="mn-box" hidden></div><div class="mn-in"></div><div class="mn-foot"></div>
         <section class="mn-sub" hidden>
           <header class="mn-sub-h"><button class="mn-back" type="button" data-back aria-label="Back to the menu"><span class="eyebrow mn-sub-k"></span></button><span class="mn-sub-t"></span></header>
@@ -100,6 +101,11 @@ export class Menu {
     this.youEl.addEventListener('click', (e) => { if (e.target.closest('[data-you]')) this.rename(); });
     this.youEl.addEventListener('submit', (e) => { e.preventDefault(); this.renamed(true); });
     this.btn.addEventListener('click', () => (this.open ? this.hide() : this.show()));
+    // The camera (camera.js), beside the slash while the menu is open, where the stage is the screen:
+    // `menu.camera = { ok: () => boolean, fn }`.
+    this.camera = null;
+    this.camBtn = el.querySelector('.mn-cam');
+    this.camBtn.addEventListener('click', () => { const C = this.camera; this.hide(); if (C) setTimeout(() => C.fn(), this.reduced ? 0 : 160); });
     el.querySelector('.mn-scrim').addEventListener('pointerdown', (e) => { e.preventDefault(); this.hide(); });
     this.panel.addEventListener('click', (e) => {
       if (e.target.closest('[data-back]')) { this.back(); return; }
@@ -333,6 +339,7 @@ export class Menu {
     this.subEl.hidden = true;
     this.panel.style.height = '';
     this.body.innerHTML = this.render(m);
+    this.camBtn.hidden = !(this.camera && this.camera.ok());
     this.editing = false;
     this.drawYou();
     this.drawn = null;
