@@ -46,6 +46,24 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
   plane.addEventListener('pointerdown', (e) => e.stopPropagation());
   plane.addEventListener('click', (e) => { e.stopPropagation(); if (go && go.space) go.space(); });
 
+  // Both planes sit beside the slash in the top-right corner and rest out of sight (flight.css): one comes back for a
+  // few seconds whenever a hand moves, a key is pressed or the view changes, then fades again unless it is under the
+  // pointer. The reel is never covered by a button nobody is reaching for.
+  let nap = 0, seen = '';
+  const wake = () => {
+    btn.classList.add('awake'); plane.classList.add('awake');
+    clearTimeout(nap);
+    nap = setTimeout(() => {
+      if (btn.matches(':hover') || plane.matches(':hover')) { wake(); return; }
+      btn.classList.remove('awake'); plane.classList.remove('awake');
+    }, 3200);
+  };
+  for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, wake, { passive: true });
+  new MutationObserver(() => {
+    const b = document.body, now = (b.dataset.view || '') + (b.classList.contains('spatial') ? '+s' : '') + (b.classList.contains('aloft') ? '+a' : '');
+    if (now !== seen) { seen = now; wake(); }
+  }).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-view'] });
+
   const can = () => (document.body.classList.contains('spatial') || (A && A.on)) && !document.body.classList.contains('in-xr');
 
   function release() {
