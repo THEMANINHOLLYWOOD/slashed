@@ -506,7 +506,8 @@ def write_index():
             e["midi"] = x["midi"]
         return e
     here = lambda t: {k: entry(k, t) for k in t if os.path.exists(os.path.normpath(os.path.join(L.SFX, t[k][1])))}
-    old = {k[:-4]: f"old/{k}" for k in sorted(os.listdir(os.path.join(L.SFX, "old")))} if os.path.isdir(os.path.join(L.SFX, "old")) else {}
+    OLD = os.path.join(HERE, "tools", "sounds", "old")      # not on the site: serve.py answers for it locally
+    old = {k[:-4]: f"old/{k}" for k in sorted(os.listdir(OLD))} if os.path.isdir(OLD) else {}
     with open(os.path.join(L.SFX, "index.json"), "w") as f:
         json.dump({"v": int(time.time()), "sounds": here(SOUNDS), "music": here(MUSIC), "old": old, "cut": CUT}, f, indent=1, ensure_ascii=False)
         f.write("\n")
@@ -519,8 +520,8 @@ def write_sources():
         "Every file the app plays is made by `python3 tools/sfx.py build` from the recordings listed here",
         "(`python3 tools/sfx.py fetch` downloads them into `exports/sfx-src/`, which is not committed). Every recording is",
         "CC0 1.0, public domain: no credit is owed, and it is given anyway. None of these files was generated from a text",
-        "prompt. The files in `old/` are the set before this one (ElevenLabs text-to-sound, one take of each brief in",
-        "`api/sfx.py`), kept only so that `dev/sounds.html` can play old against new.", "",
+        "prompt. The set before this one (ElevenLabs text-to-sound, one take of each brief in `api/sfx.py`) is kept in",
+        "`tools/sounds/old/`, off the site, so that `tools/sounds/sounds.html` can play old against new on your own machine.", "",
         "One line a file. Where a line says \"synthesised\", that part is filtered noise made in `tools/sfx.py`.", "",
         "| File | How it was made | Recorded material | Author, licence |", "|---|---|---|---|",
     ]

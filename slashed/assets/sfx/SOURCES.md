@@ -3,8 +3,8 @@
 Every file the app plays is made by `python3 tools/sfx.py build` from the recordings listed here
 (`python3 tools/sfx.py fetch` downloads them into `exports/sfx-src/`, which is not committed). Every recording is
 CC0 1.0, public domain: no credit is owed, and it is given anyway. None of these files was generated from a text
-prompt. The files in `old/` are the set before this one (ElevenLabs text-to-sound, one take of each brief in
-`api/sfx.py`), kept only so that `dev/sounds.html` can play old against new.
+prompt. The set before this one (ElevenLabs text-to-sound, one take of each brief in `api/sfx.py`) is kept in
+`tools/sounds/old/`, off the site, so that `tools/sounds/sounds.html` can play old against new on your own machine.
 
 One line a file. Where a line says "synthesised", that part is filtered noise made in `tools/sfx.py`.
 

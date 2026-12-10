@@ -803,7 +803,7 @@ three), `journey.css`.
 | `/?year=2025` | A different year (2024–2026) |
 | `/?fx=0` | Cinematic pass off |
 | `/?sfx=0` | The synthesiser only, without the made sounds |
-| `/dev/sounds.html` | Every sound, to play and to read |
+| `/dev/sounds.html` | Every sound, to play and to read. Only on your own machine (`python3 serve.py`): the page is kept in `tools/sounds/` and is not on the site |
 | `/?debug=1` | Exposes `window.slashed` for poking at the stage |
 
 ## Design rules
@@ -1201,8 +1201,10 @@ plays the visit instead. `/?mute=1` is a visit with no sound at all, for a
 browser driven by a script.
 
 **Hearing them.** `/dev/sounds.html` plays every sound the way the app does,
-old against new. The set before this one (ElevenLabs text-to-sound) is kept in
-`assets/sfx/old/` for that page only.
+old against new. It is a private tool: the page and the set before this one
+(ElevenLabs text-to-sound) are kept in `tools/sounds/`, outside the folder
+the site is made from, and only `serve.py` on your own machine answers for
+them. Nothing new goes on the public site without being approved first.
 
 **Making them.**
 
@@ -1262,7 +1264,7 @@ slashed/
   c/<chapter>/      where a shared chapter lands (same)
   journey.css       Story: the caption, the progress slashes, the way out
   assets/card/      baked card maps: color.png, normal.png, orm.png
-  assets/sfx/       the sounds, index.json saying which are there, SOURCES.md saying what each was cut from; old/ is the set before
+  assets/sfx/       the sounds, index.json saying which are there, SOURCES.md saying what each was cut from
   assets/music/     the notes the music is played on: four of a piano, two bowed bars
   assets/og.jpg     the picture a pasted link shows
   assets/og-*.jpg   the same for a party invite, each type and each chapter; og-*.mp4 are their films
@@ -1273,7 +1275,7 @@ slashed/
   dev/share-check.js  every chapter's share picture side by side, and frames of its loop
   dev/score-check.js  measure the loop's score
   dev/sound-check.js  measure the app's own sound
-  dev/sounds.html   every sound, to play old against new and to read
+  ../tools/sounds/  every sound, to play old against new and to read (sounds.html, old/): local only, not on the site
   dev/reel-step.js  step the reel by hand and measure one chapter giving way to the next
   dev/ride-step.js  step Story by hand, go to any moment of any stop, and measure what is under its words
   dev/hub-step.js   hold the overview's clock and put a month opening in place at any moment

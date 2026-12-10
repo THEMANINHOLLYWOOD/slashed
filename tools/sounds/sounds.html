@@ -18,7 +18,7 @@
     short scenes played by the app's own sound engine (src/sound.js), and last the sounds that were cut, with why.
 
     Nothing plays until a line is tapped, and a second tap stops it. Nothing here is part of the app.
-    Open /dev/sounds.html.
+    Open /dev/sounds.html on your own machine (python3 serve.py): the page is kept in tools/sounds/ and is not on the site.
 
     For checking it without speakers, in the console: await audition.render('cut', 'new') plays a line into an
     offline context and returns its levels; await audition.all() does every line, both ways.

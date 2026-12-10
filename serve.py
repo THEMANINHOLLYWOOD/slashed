@@ -74,6 +74,19 @@ SFX = load_sfx()
 SNAP = load_snap()
 
 
+SOUNDS = os.path.join(HERE, "tools", "sounds")
+
+
+def LOCAL_ONLY(path):
+    """Where a local-only address is kept, or None. Never anything outside tools/sounds/."""
+    if path == "/dev/sounds.html":
+        return os.path.join(SOUNDS, "sounds.html")
+    if path.startswith("/assets/sfx/old/"):
+        name = os.path.basename(path)
+        return os.path.join(SOUNDS, "old", name) if name else None
+    return None
+
+
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {
         **http.server.SimpleHTTPRequestHandler.extensions_map,
@@ -83,11 +96,27 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     }
 
     def do_GET(self):
+        # The page that plays every sound, and the set before this one, are not part of the site: they live in
+        # tools/sounds/ and only this server, on this machine, answers for them.
+        local = LOCAL_ONLY(self.path.split("?")[0])
+        if local:
+            return self.send_local(local)
         if self.path.split("?")[0] == "/api/sfx":
             return SFX.serve(self)
         if self.path.split("?")[0] == "/api/snap" or self.path.startswith("/s/"):
             return SNAP.get(self)
         super().do_GET()
+
+    def send_local(self, path):
+        if not os.path.isfile(path):
+            return self.send_error(404)
+        with open(path, "rb") as f:
+            body = f.read()
+        self.send_response(200)
+        self.send_header("Content-Type", self.guess_type(path))
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
 
     def do_POST(self):
         if self.path.split("?")[0] == "/api/snap":
