@@ -8,3 +8,4 @@ exports/
 .env
 .env.*
 .sfx-token
+dist/

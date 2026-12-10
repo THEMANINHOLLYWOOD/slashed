@@ -29,6 +29,17 @@ the web fonts and the globe's land mask load from CDNs, so the machine needs to
 be online. (`exports/` beside this file is for rendered videos and is not
 tracked.)
 
+The live site is built, though you never have to build it yourself. On every push
+Vercel runs `slashed/build.mjs` (`node build.mjs`, from `slashed/`), which copies
+the site into `dist/`, links `src/main.js` and all it imports into one minified
+file (`b/app-<hash>.js`), joins the stylesheets `index.html` names into one, and
+points the page at both. Nothing in the source changes, and the plain files are
+still served beside the bundle (`/src/…`, `/dev/…`). `/build.json` on the site
+says what is live: `"mode": "bundle"` and the commit, or `"mode": "plain"` with
+the reason if the bundle could not be made (the site then goes out file by file,
+as it did before Dec 10, 2026). To take the build out again, revert the commit
+that added it: `slashed/vercel.json` then serves the folder as it is.
+
 The server listens on all interfaces, so a phone on the same Wi-Fi can open
 `http://<this-mac's-ip>:4173`.
 
