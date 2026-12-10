@@ -95,10 +95,13 @@ export function cardGeometry() {
   return g;
 }
 
-export function canvas2d(w, h) {
+export function canvas2d(w, h, read = false) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
-  return [c, c.getContext('2d')];
+  // `read`: its pixels will be read back (the paper's grain is added to them: rails.js `fibre`). Said up front, the
+  // browser keeps the sheet in memory and the read is a copy; unsaid, each read waited on the GPU to hand it back,
+  // which was half of the time Story's world took to make (64 sheets), and far more of it on a phone.
+  return [c, c.getContext('2d', read ? { willReadFrequently: true } : undefined)];
 }
 
 /** A soft round sprite, for motes and markers. */

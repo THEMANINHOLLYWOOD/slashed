@@ -168,7 +168,7 @@ const TEX = new Map();
 function paperTex(base, kind = 'plain', ink = C.coal, per = 1.5) {
   const key = [base, kind, ink, per].join('|');
   if (TEX.has(key)) return TEX.get(key);
-  const n = 128, [c, g] = canvas2d(n, n);
+  const n = 128, [c, g] = canvas2d(n, n, true);
   g.fillStyle = base; g.fillRect(0, 0, n, n);
   g.fillStyle = ink; g.strokeStyle = ink;
   if (kind === 'stripes') { g.fillRect(0, 0, 32, n); g.fillRect(64, 0, 32, n); }
@@ -358,7 +358,7 @@ function makeKit(reduced) {
   /** A card with something printed across the whole of it (a sign, a clock face). */
   const printed = (shape, [x0, y0, w, h], base, draw) => {
     const px = Math.min(320, Math.floor(1300 / Math.max(w, h)));
-    const [c, g] = canvas2d(Math.round(w * px), Math.round(h * px));
+    const [c, g] = canvas2d(Math.round(w * px), Math.round(h * px), true);
     g.fillStyle = C[base]; g.fillRect(0, 0, c.width, c.height);
     g.textAlign = 'center'; g.textBaseline = 'middle';
     g.save(); draw(g, c.width, c.height, px); g.restore();
@@ -481,7 +481,7 @@ const sheetTex = (K, c) => { const t = new THREE.CanvasTexture(c); t.colorSpace 
 const CUTS = {
   // A banknote, 0.21 long: pale stock, a ruled border, the slash in a roundel.
   bill(K) {
-    const [c, g] = canvas2d(256, 116);
+    const [c, g] = canvas2d(256, 116, true);
     g.fillStyle = C.cream; g.fillRect(0, 0, 256, 116);
     g.strokeStyle = C.slate; g.lineWidth = 5; g.strokeRect(11, 11, 234, 94);
     g.lineWidth = 2; g.strokeRect(21, 21, 214, 74);
@@ -494,7 +494,7 @@ const CUTS = {
   },
   // A card as it leaves the station, 0.3 long: foil stock, its chip, its slash.
   slip(K) {
-    const [c, g] = canvas2d(256, 162);
+    const [c, g] = canvas2d(256, 162, true);
     g.fillStyle = C.gold; g.fillRect(0, 0, 256, 162);
     g.fillStyle = C.coal; g.fillRect(28, 60, 42, 32);
     g.strokeStyle = C.coal; g.lineWidth = 9; g.lineCap = 'round'; g.beginPath(); g.moveTo(198, 126); g.lineTo(224, 78); g.stroke();
@@ -942,7 +942,7 @@ function airfield(K, X, s) {
   K.sway(K.put(sock, K.card(poly([[0, -0.1], [0.46, -0.05], [0.46, 0.05], [0, 0.1]]), 'orange/stripes/cream/7'), 0.03, 1.38, 1), 0.16, 1.3);
 
   // The runway: printed on the page (it lies under the hinges' own height, so a light folded down lies over it).
-  const RZ = -1.75, [rc, rg] = canvas2d(1240, 184);
+  const RZ = -1.75, [rc, rg] = canvas2d(1240, 184, true);
   rg.fillStyle = C.night; rg.fillRect(0, 0, 1240, 184);
   rg.fillStyle = C.cream;
   rg.fillRect(0, 9, 1240, 4); rg.fillRect(0, 171, 1240, 4);
@@ -1935,7 +1935,7 @@ function ballastTex(K) {
 
 /** Sleeper timber: dark, creosoted, the grain running the length of it. */
 function timberTex(K) {
-  const [c, g] = canvas2d(32, 256);
+  const [c, g] = canvas2d(32, 256, true);
   g.fillStyle = '#2a2c31'; g.fillRect(0, 0, 32, 256);
   for (let i = 0; i < 46; i++) {
     const x = rnd(i, 61) * 32;
@@ -1952,7 +1952,7 @@ function timberTex(K) {
 
 /** A plate girder's web: flanges along its edges, a stiffener every 30 cm, rivets down the flanges. */
 function girderTex(K) {
-  const W = 128, H = 64, [c, g] = canvas2d(W, H);
+  const W = 128, H = 64, [c, g] = canvas2d(W, H, true);
   g.fillStyle = '#202328'; g.fillRect(0, 0, W, H);
   g.fillStyle = '#3c4048'; g.fillRect(0, 0, W, 6); g.fillRect(0, H - 6, W, 6);
   for (const x of [20, 84]) {
@@ -2339,7 +2339,7 @@ function buildTrain(K) {
 
   // A side is printed once and lit from inside: the windows are the only part that glows.
   const side = (l, h, base, draw) => {
-    const px = 256, [c, g] = canvas2d(Math.round(l * px), Math.round(h * px)), [e, eg] = canvas2d(c.width, c.height);
+    const px = 256, [c, g] = canvas2d(Math.round(l * px), Math.round(h * px), true), [e, eg] = canvas2d(c.width, c.height);
     g.fillStyle = base; g.fillRect(0, 0, c.width, c.height);
     eg.fillStyle = '#000'; eg.fillRect(0, 0, e.width, e.height);
     draw(g, eg, c.width, c.height);

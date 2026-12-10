@@ -24,7 +24,7 @@ export function paperKit(K, S) {
     return mesh;
   };
   K.print = (w, h, draw, grain = 0.7) => {
-    const [c, g] = canvas2d(w, h);
+    const [c, g] = canvas2d(w, h, !!grain);
     draw(g, w, h);
     if (grain) fibre(g, w, h, grain);
     const t = new THREE.CanvasTexture(c);
