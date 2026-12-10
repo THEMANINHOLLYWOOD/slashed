@@ -879,3 +879,25 @@ html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-s
 @keyframes sk-fill { to { stroke-dashoffset: 0; } }
 @keyframes sk-done { to { transform: rotate(-90deg) scale(1.35); opacity: 0; } }
 #story.at-index .skip, body.spatial #story .skip { display: none; }
+
+/* The first look at the menu (src/menuintro.js): a soft spotlight on the slash, a ghost fingertip that glides up and
+   taps it, then the light comes back up as the reel begins. No words. */
+.mintro { position: fixed; inset: 0; z-index: 39; pointer-events: none; opacity: 0;
+  background: radial-gradient(circle at var(--x) var(--y), rgba(0, 0, 0, 0) 0 30px, rgba(0, 0, 0, .3) 62px, rgba(0, 0, 0, .62) 170px);
+  transition: opacity .6s cubic-bezier(.33, 0, .2, 1); }
+.mintro.mi-in { opacity: 1; }
+.mintro.mi-out { opacity: 0; transition: opacity .65s cubic-bezier(.4, 0, .2, 1); }
+.mintro i { position: absolute; left: var(--x); top: var(--y); border-radius: 50%; }
+.mi-tip { width: 30px; height: 30px; margin: -15px 0 0 -15px; background: radial-gradient(circle, rgba(255, 255, 255, .55) 0 38%, rgba(255, 255, 255, .16) 62%, rgba(255, 255, 255, 0) 72%);
+  opacity: 0; transform: translate(var(--fx), var(--fy)) scale(.9);
+  transition: transform 1.1s cubic-bezier(.45, 0, .2, 1), opacity .45s ease; }
+.mintro.mi-go .mi-tip { opacity: 1; transform: translate(0, 0) scale(1); }
+.mintro.mi-press .mi-tip { transform: translate(0, 0) scale(.72); transition: transform .22s cubic-bezier(.3, 0, .2, 1); }
+.mintro.mi-lift .mi-tip { opacity: 0; transform: translate(-6px, 14px) scale(1.05); transition: transform .5s cubic-bezier(.3, 0, .2, 1), opacity .45s ease; }
+.mi-ring { width: 44px; height: 44px; margin: -22px 0 0 -22px; box-shadow: 0 0 0 1.4px rgba(233, 196, 106, .85); opacity: 0; transform: scale(.8); }
+.mintro.mi-press .mi-ring { animation: mi-ring .9s cubic-bezier(.2, .7, .2, 1) forwards; }
+@keyframes mi-ring { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.9); } }
+.slash-btn.mi-on { color: var(--gold-hi, #f3d58c); transition: color .6s ease; filter: drop-shadow(0 0 7px rgba(233, 196, 106, .55)); }
+.slash-btn.mi-on svg { transition: transform .3s cubic-bezier(.3, 0, .2, 1); }
+.slash-btn.mi-tap svg { transform: scale(.82) rotate(-8deg); }
+.mintro.mi-still .mi-tip, .mintro.mi-still .mi-ring { display: none; }
