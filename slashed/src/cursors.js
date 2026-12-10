@@ -37,6 +37,10 @@ function atPath(p, tag) {
   return e && (!tag || e.tagName === tag) ? e : null;
 }
 
+// Off the train on foot, or flying: the world is 3D and everyone is in it as themselves, so no pointers are shown
+// or sent (a pointer there is only a finger steering the camera, and drawn over the figures it reads as lag).
+const in3d = () => !!document.querySelector('#journey.isout') || document.body.classList.contains('aloft') || document.body.classList.contains('flying');
+
 export class Cursors {
   constructor(T) {
     this.T = T;
@@ -59,7 +63,7 @@ export class Cursors {
   /** Whether hands are shared here now: in a party, with someone of your group looking at the same thing. */
   live() {
     const T = this.T;
-    if (!T.on || !T.s || T.off || T.see === 'none') return false;
+    if (!T.on || !T.s || T.off || T.see === 'none' || in3d()) return false;
     const me = T.person(T.id);
     let n = 0;
     for (const p of T.s.people) if (!p.bot && p.id !== T.id && T.mate(p.id) && p.w === me.w && (p.at ? p.at.i : -1) === (me.at ? me.at.i : -1)) n++;
@@ -162,7 +166,9 @@ export class Cursors {
       this.sendT = RATE * (1 + Math.max(0, n - 4) / 4);
       if (this.live()) this.T.sendHand({ t: 'cur', ...this.point(this.last.x, this.last.y) });
     }
-    // In: each pointer eases to where it was said to be, and fades once not heard from.
+    // In: each pointer eases to where it was said to be, and fades once not heard from. (None in 3D: `in3d`.)
+    const hide = in3d();
+    if (hide !== this.hid) { this.hid = hide; this.el.style.visibility = hide ? 'hidden' : ''; }
     const now = performance.now(), k = 1 - Math.exp(-14 * dt);
     for (const [id, H] of this.them) {
       if (!T.on || !T.person(id) || now - H.seen > GONE * 1000) { if (now - H.seen > (GONE + 1) * 1000 || !T.on || !T.person(id)) this.drop(id); else H.el.classList.remove('on'); continue; }

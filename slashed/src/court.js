@@ -463,7 +463,12 @@ export class Court {
       const A = this.avatar(from);
       if (!A) return;
       const rk = typeof m.r === 'string' && /^[a-z]{3,10}$/.test(m.r) ? m.r : '';     // riding (vehicles.js)
-      A.tx = rk ? num(m.x, -4.6, 4.6) : num(m.x, -SIDE, SIDE); A.tz = rk ? num(m.z, -4.7, 1.2) : num(m.z, BACK - 0.5, FRONT + 0.4); A.ta = num(m.a, -10, 10); A.v = num(m.v, 0, 3); A.act = m.j ? 1 : A.act; A.seen = this.now;
+      const nx = rk ? num(m.x, -4.6, 4.6) : num(m.x, -SIDE, SIDE), nz = rk ? num(m.z, -4.7, 1.2) : num(m.z, BACK - 0.5, FRONT + 0.4);
+      // How fast they were going between the last two words from them: between words (six a second) they are drawn
+      // carrying on at that pace, so a walker glides instead of stepping from one heard place to the next.
+      const gap = this.now - A.seen;
+      if (!A.fresh && !rk && gap > 0.04 && gap < 0.6) { A.vx = (nx - A.tx) / gap; A.vz = (nz - A.tz) / gap; } else { A.vx = 0; A.vz = 0; }
+      A.tx = nx; A.tz = nz; A.ta = num(m.a, -10, 10); A.v = num(m.v, 0, 3); A.act = m.j ? 1 : A.act; A.seen = this.now;
       A.k = rk ? 0 : num(m.k, 0, 4) | 0;
       A.rk = rk; A.ty = rk ? num(m.y, -0.2, 3) : 0; A.tb = rk ? num(m.b, -7, 7) : 0; A.tp = rk ? num(m.p, -2, 2) : 0; A.burn = rk && m.u ? 1 : 0;
       if (A.fresh) { A.x = A.tx; A.z = A.tz; A.a = A.ta; A.fresh = false; }
@@ -1361,8 +1366,10 @@ export class Court {
     const t = this.now, box = S.renderer && S.renderer.domElement ? S.renderer.domElement.getBoundingClientRect() : { left: 0, top: 0 };
     for (const [id, A] of this.them) {
       if (this.now - A.seen > STALE || (this.T && (!this.T.person(id) || !this.T.sees(id)))) { this.drop(id); continue; }
-      const k = damp(8, dt);
-      A.x += (A.tx - A.x) * k; A.z += (A.tz - A.z) * k; A.a += wrap(A.ta - A.a) * k;
+      // Where they will be by now (carried on from the last word, for a beat and a little more at most), followed closely.
+      const ahead = Math.min(this.now - A.seen, BEAT * 1.5), px = A.tx + (A.vx || 0) * ahead, pz = A.tz + (A.vz || 0) * ahead;
+      const k = damp(12, dt);
+      A.x += (px - A.x) * k; A.z += (pz - A.z) * k; A.a += wrap(A.ta - A.a) * damp(10, dt);
       const sp = A.v;
       A.amt += (clamp(sp / (WALK * 0.6)) - A.amt) * damp(10, dt);
       A.runK += (clamp((sp - WALK) / (RUN - WALK)) - A.runK) * damp(6, dt);
