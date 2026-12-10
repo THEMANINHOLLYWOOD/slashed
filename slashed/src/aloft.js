@@ -306,6 +306,14 @@ export class Aloft {
     const A = this.A; A.mode = 'loop'; A.t = 0; A.next = PASS_FIRST; A.C = null; this.handV = false; this.trail.length = 0; this.outA = null;
     if (!this.party) this.party = new AloftParty(this);   // aloft party
     this.party.enter();
+    // The first time out, the plane's programs are made off the frame and it is in the picture once they are (it
+    // starts behind the lens anyway). Made as it was first drawn, they held the reel still as it came in.
+    if (!this.made && S.ready) {
+      this.made = true;
+      const root = this.K.root;
+      root.visible = false;
+      S.ready(root).then(() => { root.visible = true; });
+    }
     this.tipsT = -1; this.tipsDone = [false, false, false]; this.tipsXY = null; this.demoX = 0;
     try { const seen = Number(localStorage.getItem('slashed.flydemo') || 0); if (seen < 3) { this.tipsT = 0; localStorage.setItem('slashed.flydemo', String(seen + 1)); } } catch (_) { this.tipsT = 0; }
     return new Promise((r) => setTimeout(r, ENTER * 1000));

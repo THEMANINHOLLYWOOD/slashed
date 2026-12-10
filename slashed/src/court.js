@@ -310,6 +310,10 @@ export class Court {
     this.$.go.setAttribute('aria-label', VERB[this.sport]);
     this.pts.clear();
     this.drawScore();
+    // The court's programs are made off the frame, and it is on the page once they are. Made as it was first drawn,
+    // they held the frame you got out on (seven of them at hoops).
+    const S = this.cb.stage ? this.cb.stage() : null;
+    if (S && S.ready) { g.visible = false; S.ready(g).then(() => { g.visible = true; }); }
   }
 
   /** A ball's mesh, in the court's group. */

@@ -908,6 +908,23 @@ export class CardScene {
     this.lastT = 0; this.avg = 1 / 60; this.frames = 0;     // what the loader cost is not what the device can do
   }
 
+  /**
+   * Something put on the set after the loader has gone (a plane, a court): what it is drawn with is compiled for the
+   * buffer it will really be drawn into (`warm` says why), off the frame where the browser can. Resolves once its
+   * programs are ready, so whoever made it can keep it out of the picture until then: met for the first time as it
+   * was drawn, each program held the frame until it was made (a few of them, and the whole page stood still).
+   * Never rejects, and never waits longer than `ms`: if it cannot be done, it compiles as it is first drawn, as before.
+   */
+  ready(obj, ms = 2500) {
+    const r = this.renderer, was = r.getRenderTarget();
+    try {
+      r.setRenderTarget(this.post && this.post.enabled && !this.spatial ? this.post.rtScene : null);
+      const p = r.compileAsync(obj, this.camera, this.scene);
+      r.setRenderTarget(was);
+      return Promise.race([p, new Promise((ok) => setTimeout(ok, ms))]).then(() => {}, () => {});
+    } catch (_) { r.setRenderTarget(was); return Promise.resolve(); }
+  }
+
   cut() {
     const { name, params } = this.pending;
     this.pending = null;
@@ -1426,8 +1443,7 @@ export class CardScene {
     if (!this.lent) { this.lent = { dpr: this.dpr }; this.canvas.style.visibility = 'hidden'; }
     this.dpr = this.px = 1;
     this.w_ = w; this.h_ = h;
-    this.renderer.setPixelRatio(1);
-    this.renderer.setSize(w, h, false);
+    this.renderer.setDrawingBufferSize(w, h, 1);
     if (this.post) this.post.setSize(w, h);
     this.aspect = w / h;
     this.camera.aspect = this.aspect;
@@ -1465,8 +1481,9 @@ export class CardScene {
     const h = this.canvas.clientHeight || window.innerHeight || 844;
     this.w_ = w; this.h_ = h;
     this.px = this.ratio(w, h);
-    this.renderer.setPixelRatio(this.px);
-    this.renderer.setSize(w, h, false);
+    // (Size and ratio in one go: set one after the other, the canvas was given a new buffer twice over, the first
+    // of them at a size nothing was ever drawn at. That was every turn of a phone and every way out of the overview.)
+    this.renderer.setDrawingBufferSize(w, h, this.px);
     if (this.post) this.post.setSize(w * this.px, h * this.px);
     this.aspect = w / h;
     this.camera.aspect = this.aspect;
