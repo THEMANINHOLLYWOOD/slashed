@@ -688,6 +688,24 @@ Out there:
   follows from behind and rises over whatever would come between them
   (`roamFrame` in `rails.js`). Get back on runs it back if it is near, and
   puts it back in the cab at once if it is far off;
+- a big drop (more than about two figures' height under it, falling) opens
+  the wing it flies in on as a parachute (`CHUTE` in `walker.js`): it comes
+  out of a bundle on its back and fills, it sinks slowly (faster from high
+  up) and drifts on ahead, steered like walking, flares near the ground and
+  lands soft, and the wing falls on ahead of it and folds away. A drop too
+  short for it lands hard: deep, arms out, a hand to the ground, and running
+  it rolls out of it once over (`HARD`, `TUMBLE`). Every landing shakes the
+  cards standing near it;
+- run onto another stop's page and it is that stop's (`rehome`): its cards
+  stand up for it (`st.roamAt` in `rails.js`), are solid and answer a touch,
+  its game is laid out and the lens follows it there. It is not put back
+  aboard while its own stop waits;
+- each stop has a game (`court.js`: hoops, soccer, mini golf or bowling). Two
+  or more of a party out at one is a match: it starts on its own from nil
+  ("Match on", and which side you are on), and the score hangs over the game
+  in 3D (`makeSigns`): Gold against Silver over the hoop's board or both
+  goals, the best three over the pins or the cup. It pops as a point lands,
+  and fades when you are left alone for a few seconds;
 - steel balls lie about each stop and wherever it roams (`marbles.js`): they
   roll off what they lie on, drop and bounce, glance off stacks and cards,
   knock into each other, are pushed and kicked by its feet (harder from

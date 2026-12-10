@@ -3066,7 +3066,7 @@ function direct(S, st, dt) {
     }
     if (st.in > 0) {
       let c = close(S, st, near, tall);
-      if (st.foot > 0 && st.walk) c = blend(c, st.fig ? follow(S, st, near, tall) : foot(S, st, near, tall), ease.inOut(st.foot));
+      if (st.foot > 0 && st.walk) c = blend(c, st.fig ? follow(S, st, st.fig.mode === 'out' && st.fig.i >= 0 ? st.fig.i : near, tall) : foot(S, st, near, tall), ease.inOut(st.foot));
       f = blend(f, c, ease.inOut(st.in));
     }
   }
@@ -3374,7 +3374,8 @@ export const rails = {
     const k = dt > 0 ? damp(14, dt) : 1;
     for (const q of K.pops) {
       const B = q.pg < 0 ? null : st.books[q.si];
-      const up = standing(q, x) && (!B || (B.page === q.pg && !B.turn)) && (q.after == null || K.reduced || A[q.si] >= q.after);
+      // (Up where the train is; and at a stop the visitor has walked to on their own, for them: walker.js `rehome`.)
+      const up = (standing(q, x) || (q.stop != null && q.si === st.roamAt)) && (!B || (B.page === q.pg && !B.turn)) && (q.after == null || K.reduced || A[q.si] >= q.after);
       q.r = up ? Math.min(1, q.r + dt / UP) : Math.max(0, q.r - dt / DOWN);
       q.o += (openAt(q.r, K.reduced) - q.o) * k;
       const breathe = K.reduced ? 0 : Math.sin(t * 0.8 + q.ph) * 0.011 * clamp(q.o);

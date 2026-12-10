@@ -42,7 +42,8 @@ import { INKS, inkCss } from './together.js';
 import { TYPES } from './data.js';
 import { Moves, moveAt } from './moves.js';
 import { coach, coached } from './coach.js';
-import { GOLD, hex } from './gold.js';
+import { GOLD, GOLD_HI, hex } from './gold.js';
+import { canvas2d } from './kit.js';
 
 const { WALK, RUN, STRIDE, FLOOR, SIDE, FRONT } = PACE;
 const BACK = -3.25;                            // the far edge of what is walked on (a page's back row stands behind it)
@@ -63,6 +64,10 @@ const HALF = Math.PI / 2;
 const COOL = 20;                               // seconds a power takes to come back
 const BEAT = 1 / 6, KEEP = 0.2;                // your figure, and the ball, to the others
 const STALE = 2.5;                             // someone not heard from for this long has gone back in
+const APART = 6;                               // a match ends when only one player has been out here this long
+const SIGN_W = 320, SIGN_H = 104, SIGN_S = 0.5; // the score over the goal: its canvas, and its width in the world
+const SILVER = '#dfe4ec';
+const SIGN_FONT = (px, w = 700) => `${w} ${px}px Inter, -apple-system, "Helvetica Neue", sans-serif`;
 
 const HOOP = { x: 2.62, y: 0.5, z: -1.75, r: 0.072, board: 2.75 };
 const GOALS = { x: 2.98, z0: -2.15, z1: -1.3, h: 0.26 };
@@ -291,6 +296,8 @@ export class Court {
       this.setPins();
     }
     this.guides(g, mat, geo);
+    this.signs = this.makeSigns(g);
+    this.match = false; this.apart = 0;
     this.findPower();
     this.$.sport.textContent = SPORT[this.sport];
     this.$.goT.textContent = VERB[this.sport];
@@ -398,6 +405,7 @@ export class Court {
     this.g = null; this.holeG = null; this.i = -1; this.sport = '';
     this.balls.clear(); this.pins = [];
     this.arc = null; this.halo = null; this.aim = null; this.demo = null;
+    this.signs = null; this.match = false; this.apart = 0;
     for (const id of [...this.them.keys()]) this.drop(id);
   }
 
@@ -450,6 +458,96 @@ export class Court {
   keeps() { return this.keeper() === this.who().id; }
   team(id) { const P = this.players(); const k = P.findIndex((p) => p.id === id); return k < 0 ? 0 : k % 2; }
   together() { return !!(this.T && this.T.on && this.players().length > 1); }
+
+  // ---------------------------------------------------------------- the match, and its score in the air
+
+  /** Two or more out at one sport is a match: it starts on its own, from nil, and ends when you are alone a while. */
+  matchTick(dt) {
+    const tog = this.together();
+    this.apart = tog ? 0 : this.apart + dt;
+    if (tog && !this.match) {
+      this.match = true;
+      this.pts.clear();
+      const team = this.sport === 'hoops' || this.sport === 'soccer';
+      const mine = this.team(this.who().id) ? 'Silver' : 'Gold';
+      this.toast(team ? `Match on · you're ${mine}` : 'Match on · most points wins', 2.8);
+      this.drawScore();
+      for (const L of this.signs || []) L.pop = 1;
+      if (this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('open'); } catch (_) { /* quiet */ }
+    } else if (this.match && this.apart > APART) this.match = false;
+  }
+
+  /** Where the score hangs: over the hoop's board, over both goals, over the pins, over the cup. */
+  makeSigns(g) {
+    const at = [];
+    if (this.sport === 'hoops') at.push([HOOP.board - 0.03, HOOP.y + 0.26, HOOP.z]);
+    else if (this.sport === 'soccer') for (const side of [-1, 1]) at.push([side * GOALS.x, GOALS.h + 0.13, (GOALS.z0 + GOALS.z1) / 2]);
+    else if (this.sport === 'bowling') at.push([PINS[6][0], 0.3, -1.75]);
+    else at.push([this.cup ? this.cup.x : 0, 0.3, this.cup ? this.cup.z : -1.75]);
+    return at.map(([x, y, z]) => {
+      const [cv, c] = canvas2d(SIGN_W, SIGN_H);
+      const tex = new THREE.CanvasTexture(cv);
+      tex.colorSpace = THREE.SRGBColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+      const m = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false, toneMapped: false, opacity: 0 });
+      this.owned.push(tex, m);
+      const s = new THREE.Sprite(m);
+      s.center.set(0.5, 0); s.renderOrder = 992; s.frustumCulled = false; s.visible = false;
+      s.position.set(x, y, z); s.scale.set(SIGN_S, SIGN_S * SIGN_H / SIGN_W, 1);
+      g.add(s);
+      return { s, m, cv, c, tex, key: null, pop: 0, o: 0, x, y, z, ph: at.length > 1 ? x : 0 };
+    });
+  }
+
+  /** What a sign says now: the teams' totals (hoops, soccer), or the best three (golf, bowling). */
+  tally() {
+    const T = this.T, me = this.who().id;
+    if (this.sport === 'hoops' || this.sport === 'soccer') {
+      const t = [0, 0];
+      for (const [id, n] of this.pts) t[this.team(id)] += n;
+      return { team: t };
+    }
+    const P = this.players(), rows = P.map((p) => [p.id === me ? 'You' : first((T && T.person(p.id) || {}).name || ''), this.pts.get(p.id) || 0]);
+    return { rows: rows.sort((a, b) => b[1] - a[1]).slice(0, 3) };
+  }
+
+  paintSign(L, v) {
+    const c = L.c, W = SIGN_W, H = SIGN_H;
+    c.clearRect(0, 0, W, H);
+    c.textBaseline = 'middle';
+    c.shadowColor = 'rgba(0,0,0,.65)'; c.shadowBlur = 12; c.shadowOffsetY = 2;
+    if (v.team) {
+      c.textAlign = 'right'; c.font = SIGN_FONT(70); c.fillStyle = GOLD; c.fillText(String(v.team[0]), W / 2 - 26, H / 2 + 4);
+      c.textAlign = 'left'; c.fillStyle = SILVER; c.fillText(String(v.team[1]), W / 2 + 26, H / 2 + 4);
+      c.textAlign = 'center'; c.font = SIGN_FONT(40, 400); c.fillStyle = 'rgba(240,242,246,.55)'; c.fillText('·', W / 2, H / 2 + 2);
+    } else {
+      const rows = v.rows, n = Math.max(1, rows.length), h = Math.min(40, (H - 8) / n);
+      c.font = SIGN_FONT(Math.round(h * 0.78), 600);
+      rows.forEach(([name, pts], k) => {
+        const y = 4 + h * (k + 0.5) + (H - 8 - h * n) / 2;
+        c.fillStyle = k === 0 && pts > 0 ? GOLD_HI : 'rgba(240,242,246,.9)';
+        c.textAlign = 'left'; c.fillText(name.slice(0, 10), 26, y);
+        c.textAlign = 'right'; c.fillText(String(pts), W - 26, y);
+      });
+    }
+    L.tex.needsUpdate = true;
+  }
+
+  /** The signs fade in for a match, pop when a point lands, and bob a little; golf's sign follows the cup. */
+  signTick(dt) {
+    if (!this.signs) return;
+    const on = this.match && this.i >= 0, v = on ? this.tally() : null, key = v ? JSON.stringify(v) : null;
+    for (const L of this.signs) {
+      if (key && key !== L.key) { if (L.key) L.pop = 1; L.key = key; this.paintSign(L, v); }
+      L.o += ((on ? 1 : 0) - L.o) * damp(5, dt);
+      L.pop = Math.max(0, L.pop - dt * 2.2);
+      const k = SIGN_S * (1 + 0.32 * Math.sin(Math.PI * L.pop) * L.pop);
+      L.s.scale.set(k, k * SIGN_H / SIGN_W, 1);
+      L.m.opacity = L.o;
+      L.s.visible = L.o > 0.01;
+      if (this.sport === 'golf' && this.cup) { L.x = this.cup.x; L.z = this.cup.z; }
+      L.s.position.set(L.x, L.y + Math.sin(this.now * 1.7 + L.ph) * 0.008 + 0.03 * Math.sin(Math.PI * L.pop), L.z);
+    }
+  }
 
   // ---------------------------------------------------------------- the network
 
@@ -1154,6 +1252,8 @@ export class Court {
     this.step(dt);
     this.others(dt, S);
     this.keep(dt);
+    this.matchTick(dt);
+    this.signTick(dt);
     // Your moves: they play on your figure (walker.js calls `over` as it poses), and are timed here.
     const F = st.fig;
     if (F && F.over !== this.overFn) F.over = this.overFn || (this.overFn = (P) => this.mv.apply(P));
