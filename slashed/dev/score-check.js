@@ -1,10 +1,13 @@
-// Numbers about the score (src/score.js), for when nobody can listen to it:
-//   const { check } = await import('/dev/score-check.js?v=' + Date.now()); await check();
+// Numbers about the share loop's score (src/score.js), for when nobody can listen to it:
+//   const { check } = await import('/dev/score-check.js?v=' + Date.now());
+//   await check();                  // the score as the app renders it: played on the files
+//   await check({ made: false });   // the synthesiser's (what `?sfx=0` renders)
 // Levels are dB relative to full scale; the loop point is compared with an ordinary step between samples.
-export async function check() {
-  const { renderScore } = await import('/src/score.js?v=' + Date.now());
+// Nothing here makes a sound: it renders offline.
+export async function check({ made = true } = {}) {
+  const { renderScore } = await import('/src/score.js');
   const t0 = performance.now();
-  const buf = await renderScore();
+  const buf = await renderScore({ made });
   const ms = Math.round(performance.now() - t0);
   window.scoreBuf = buf;
   const L = buf.getChannelData(0), R = buf.getChannelData(1), sr = buf.sampleRate, N = buf.length;
