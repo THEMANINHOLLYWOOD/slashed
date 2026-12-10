@@ -17,6 +17,7 @@ import {
 import { chapters } from './chapters.js';
 import { MONTHS } from './data.js';
 import { esc, num } from './util.js';
+import { dock } from './dock.js';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -53,7 +54,7 @@ const range = (S) => {
 };
 const list = (a) => (a.length <= 1 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}`);
 
-export function openOwnSheet({ onMake, keepOn = false, note = '', root = document.getElementById('sheet-root') }) {
+export function openOwnSheet({ onMake, keepOn = false, note = '', root = null }) {
   const st = {
     step: 'pick', busy: false, file: null, table: null, map: null, order: 'mdy', ambiguous: false, sign: 'auto',
     read: null, years: [], year: null, name: '', first: '', summary: null, from: null, keep: !!keepOn, made: null,
@@ -70,6 +71,13 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
       <input class="own-file" type="file" accept="${ACCEPT}" hidden>
     </div>`;
   wrap.style.visibility = 'hidden';
+  // In the slash menu's panel, as one of its pages (the menu's Back is its Close); without a menu, over the screen.
+  let D = null;
+  if (!root) {
+    D = dock({ kicker: 'Your own data', label: 'Use your own data', onBack: () => close() });
+    root = D ? D.root : document.getElementById('sheet-root');
+  }
+  if (D) wrap.classList.add('docked');
   root.appendChild(wrap);
   const body = wrap.querySelector('.own-body');
   const input = wrap.querySelector('.own-file');
@@ -253,7 +261,7 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
   // ---------------------------------------------------------------- hands
 
   wrap.addEventListener('click', (e) => {
-    if (e.target === wrap) return close();
+    if (e.target === wrap && !D) return close();
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const a = b.dataset.act;
@@ -268,7 +276,7 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
       clearTimeout(typing); rebuild();            // a name typed a moment ago is in it
       if (!st.made) return;
       const S = st.made.S;
-      close();
+      close(true);                                // (the menu goes with it: the reel plays the file)
       onMake(S, { keep: st.keep });
     } else if (b.dataset.order) {
       st.order = b.dataset.order; reread(); segOn(b); redrawMakes();
@@ -318,14 +326,15 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
     if (f) take(f, f.name);
   });
 
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const onKey = (e) => { if (e.key === 'Escape' && !D) close(); };   // (docked, the menu's own Escape is its Back)
   window.addEventListener('keydown', onKey);
 
   let closed = false;
-  function close() {
+  function close(hide = false) {
     if (closed) return;
     closed = true;
     window.removeEventListener('keydown', onKey);
+    if (D) D.leave(hide);
     wrap.classList.remove('on');
     // What was read goes with the sheet: nothing of the file is kept but the summary handed on.
     st.table = st.read = st.summary = null;

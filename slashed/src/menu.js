@@ -137,7 +137,7 @@ export class Menu {
         lit.setAttribute('aria-pressed', 'true');
       }
       this.picking = true;
-      setTimeout(() => { this.picking = false; this.hide(); fn && fn(); }, this.reduced ? 0 : 130);
+      setTimeout(() => { this.picking = false; this.go(fn); }, this.reduced ? 0 : 130);
     });
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     // iOS shows :active only where something listens for touches.
@@ -160,6 +160,17 @@ export class Menu {
     }, true);
   }
 
+  /**
+   * A row's act: it happens, and the menu leaves, unless what it opened is a page of the menu itself (a sheet docked in
+   * the panel, dock.js): then the menu stays and the rows fade into that page, with nothing closing and reopening.
+   */
+  go(fn) {
+    const was = this.pane;
+    if (fn) fn();
+    if (this.open && this.pane && this.pane !== was) return;
+    this.hide();
+  }
+
   /** A pick in the Party section. A bot sent away leaves the menu open (the section is drawn again); the rest act as any row. */
   partyPick(b, kind, i) {
     const P = this.model && this.model.party;
@@ -175,9 +186,9 @@ export class Menu {
     if (it.stay) { fn(); setTimeout(() => this.refresh(), 60); return; }      // (acts in place: Add a bot)
     if (kind === 'x') { b.closest('.mn-pp').classList.add('gone'); fn(); setTimeout(() => this.refresh(), 360); return; }
     b.classList.add('picked');
-    if (it.sync) { this.hide(); fn(); return; }                       // inside the tap: a keyboard, a share sheet
+    if (it.sync) { this.go(fn); return; }                             // inside the tap: a keyboard, a share sheet
     this.picking = true;
-    setTimeout(() => { this.picking = false; this.hide(); fn(); }, this.reduced ? 0 : 130);
+    setTimeout(() => { this.picking = false; this.go(fn); }, this.reduced ? 0 : 130);
   }
 
   /**
@@ -209,7 +220,7 @@ export class Menu {
     b.classList.add('picked');
     if (it.stay) { setTimeout(() => { it.fn(); this.refresh(); }, this.reduced ? 0 : 110); return; }
     this.picking = true;
-    setTimeout(() => { this.picking = false; this.hide(); it.fn(); }, this.reduced ? 0 : 130);
+    setTimeout(() => { this.picking = false; this.go(it.fn); }, this.reduced ? 0 : 130);
   }
 
   // ---------------------------------------------------------------- a page inside the panel
@@ -258,6 +269,45 @@ export class Menu {
     }
     this.body.scrollTop = 0;
     return true;
+  }
+
+  /**
+   * A sheet (share, your own data) inside the panel, as a page: `{ root, leave() }`. The sheet draws into `root`;
+   * `leave()` (its Done) brings the menu's rows back, and `onBack` tells the sheet when the menu leaves it first.
+   */
+  dock({ kicker = '', label = '', wide = true, onBack = null } = {}) {
+    const el = document.createElement('div');
+    el.className = 'mn-pg mn-dock';
+    const pane = { el, kicker, label, wide, onLeave: () => { if (onBack) onBack(); } };
+    if (!this.enter(pane)) return null;
+    // The sheet is drawn after the panel has sized itself to the empty page, and it changes as it goes (a step, a
+    // note): on a wide screen the panel follows it, gliding to each new height.
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => { if (this.pane !== pane) { ro.disconnect(); return; } this.fit(); });
+      ro.observe(el);
+    }
+    return {
+      root: el,
+      leave: (hide = false) => {
+        if (this.pane !== pane) return;
+        pane.onLeave = null;
+        if (hide) this.hide(); else this.back();
+      },
+    };
+  }
+
+  /** The panel glides to the height the open page needs now (a wide screen; on a phone the menu is the screen). */
+  fit() {
+    const pane = this.pane, S = this.subEl, P = this.panel;
+    if (!pane || !this.open || pane.fill || innerWidth <= 640) return;
+    const B = S.querySelector('.mn-sub-b'), cs = getComputedStyle(B), was = P.style.height;
+    P.style.height = '9999px';
+    const most = P.offsetHeight;                          // (the panel's own max-height has the last word)
+    const need = Math.min(most, S.querySelector('.mn-sub-h').offsetHeight + pane.el.offsetHeight + parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 2);
+    P.style.height = was;
+    if (Math.abs(parseFloat(was) - need) < 2) return;
+    void P.offsetHeight;
+    P.style.height = `${need}px`;
   }
 
   /** Back from a page inside the panel: it leaves, and the menu's own rows come back as they are now. */

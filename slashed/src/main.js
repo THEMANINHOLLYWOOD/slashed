@@ -26,6 +26,7 @@ import { openShare, shareLink } from './share.js';
 import { fontsReady, fontsIn, setMoney, esc } from './util.js';
 import { Sound } from './sound.js';
 import { Menu } from './menu.js';
+import { setDock } from './dock.js';
 import { Ask } from './ask.js';
 // Flight: the plane in the flat Spatial preview (fly.js, flight.js, flight.css). Remove the lines marked "flight".
 import { wireFlight } from './fly.js';
@@ -201,6 +202,7 @@ keepViewport({ onSize: () => { if (stage) stage.resize(); blade.resize(); party.
 
 // The one control on the reel, Story and the party: a slash in the top-right corner (src/menu.js).
 const menu = new Menu($('#app'));
+setDock((o) => menu.dock(o));                    // sheets open inside the menu's panel, as its pages
 // Each world's menu begins with the party (together.js), while one is on. While the plane is up the menu is the
 // flight's own (flight.menuModel(), once the flight has one) with the party at its head.
 // Riding at a stop lives in the menu too (vehicles.js), under "Back on the train".
@@ -475,7 +477,6 @@ let ownSheet = null;
 function openOwn(note = '') {
   if (ownSheet) return;
   ownSheet = import('./ownsheet.js').then(({ openOwnSheet }) => {
-    menu.hide && menu.hide();
     let keepOn = false;
     try { keepOn = !!localStorage.getItem('slashed.own.v1'); } catch (_) { /* storage is off */ }
     openOwnSheet({
@@ -488,9 +489,9 @@ function openOwn(note = '') {
 /** The rows the reel's slash menu adds for it: bring a file, or (with one brought) back to the demo, or forget it. */
 function withOwn(m) {
   const rows = !O.Y
-    ? [{ label: 'Use your own data', hint: 'Upload a CSV', fn: () => openOwn() }]
+    ? [{ label: 'Use your own data', hint: 'Upload a CSV', stay: true, fn: () => openOwn() }]
     : O.showing
-      ? [{ label: 'Back to the demo', fn: () => { leaveOwn(); startReel(); } }, { label: 'Forget my data', hint: 'Gone from this device', fn: () => forgetOwn() }, { label: 'Use another file', fn: () => openOwn() }]
+      ? [{ label: 'Back to the demo', fn: () => { leaveOwn(); startReel(); } }, { label: 'Forget my data', hint: 'Gone from this device', fn: () => forgetOwn() }, { label: 'Use another file', stay: true, fn: () => openOwn() }]
       : [{ label: 'Your data', hint: `${O.Y.year}, on this device`, fn: () => { ownMode(true); startReel(); } }, { label: 'Forget my data', hint: 'Gone from this device', fn: () => forgetOwn() }];
   return { ...m, actions: [...(m.actions || []), ...rows] };
 }

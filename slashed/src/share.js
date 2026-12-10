@@ -26,6 +26,7 @@ const INK = '#f5efe2';
 const INK2 = 'rgba(245,239,226,.6)';
 const INK3 = 'rgba(245,239,226,.38)';
 import { GOLD } from './gold.js';
+import { dock } from './dock.js';
 export { GOLD };                    // the highlight: the brand's gold, for the word or figure that matters and for you
 export const SILVER = '#dde2ea'; // the world: labels and the room, the metal the gold stands against
 
@@ -468,7 +469,7 @@ const getScore = () => (scoreMade = scoreMade || import('./score.js').then((m) =
  *   pic    optional, from posterOf() (sharepic.js): share a picture from an answer instead, as a one-pager-style
  *          graphic (stills only: Post, Story and Square).
  */
-export function openShare({ Y, type = null, card = null, loop = null, ring = null, chapter = null, party = null, pic = null, onClose = null, root = document.getElementById('sheet-root') }) {
+export function openShare({ Y, type = null, card = null, loop = null, ring = null, chapter = null, party = null, pic = null, onClose = null, root = null }) {
   const facts = posterFacts(Y, type);
   // It opens on the loop wherever there is one (the picture moving, silent until a tap), unless less motion was asked for.
   const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -523,6 +524,13 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
       </div>
       <p class="sheet-note" aria-live="polite"></p>
     </div>`;
+  // In the slash menu's panel, as one of its pages (the menu's Back is its Done); without a menu, over the screen.
+  let D = null, closed = false;
+  if (!root) {
+    D = dock({ kicker: 'Share', label: wrapEl.firstElementChild.getAttribute('aria-label'), onBack: () => close() });
+    root = D ? D.root : document.getElementById('sheet-root');
+  }
+  if (D) wrapEl.classList.add('docked');
   root.appendChild(wrapEl);
   const img = wrapEl.querySelector('img');
   const preview = wrapEl.querySelector('.preview');
@@ -797,6 +805,8 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
   }
 
   function close() {
+    if (closed) return;
+    closed = true;
     job++;
     leaveLoop();
     if (onClose) { onClose(); onClose = null; }
@@ -806,6 +816,7 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
     else if (rg && ring.onRelease) ring.onRelease();       // (closed before it had borrowed the stage: give it back all the same)
     wrapEl.classList.remove('on');
     window.removeEventListener('keydown', onKey);
+    if (D) D.leave();
     setTimeout(() => {
       wrapEl.remove();
       if (state.url) URL.revokeObjectURL(state.url);
@@ -814,11 +825,11 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
       if (live.ac) { live.ac.close().catch(() => {}); live.ac = null; }
     }, 320);
   }
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const onKey = (e) => { if (e.key === 'Escape' && !D) close(); };   // (docked, the menu's own Escape is its Back)
   window.addEventListener('keydown', onKey);
 
   wrapEl.addEventListener('click', (e) => {
-    if (e.target === wrapEl) return close();
+    if (e.target === wrapEl && !D) return close();
     const f = e.target.closest('[role="tab"]');              // not '[data-fmt]': the preview carries one too
     const a = e.target.closest('[data-act]');
     if (f) {
