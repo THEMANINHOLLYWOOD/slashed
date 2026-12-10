@@ -314,7 +314,7 @@ export class Party {
           <div class="pt-people" role="list" hidden></div>
           <div class="actions">
             <button class="link gold" data-act="start">Start</button>
-            <button class="link" data-act="tour" aria-label="Play the tour: quiz, ring race, a stop game, the podium">Tour</button>
+            <button class="link" data-act="tour" aria-label="Play the tour: quiz, a stop game, the podium">Tour</button>
             <button class="link" data-act="bot">Add a bot</button>
           </div>
           <p class="party-note" aria-live="polite"></p>
@@ -849,7 +849,7 @@ export class Party {
     this.awards();
     this.tourEnd = false;
     this.el.awardsK.textContent = 'The tour';
-    this.el.score.textContent = 'Quiz, ring race, stop game: every leg counted.';
+    this.el.score.textContent = 'Quiz and stop game: every leg counted.';
     this.setStage();
   }
 

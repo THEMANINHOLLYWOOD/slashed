@@ -27,14 +27,8 @@ const PORTALS = false;
 export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, go = null, mood = null }) {
   let F = null, on = false, busy = false, was = null;
 
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'fly-go lg';
-  btn.setAttribute('aria-label', 'Fly the plane');
-  btn.innerHTML = ic('airplane-tilt');
-  document.body.appendChild(btn);
-  btn.addEventListener('pointerdown', (e) => e.stopPropagation());     // a press on it is not a tap on the stage
-  btn.addEventListener('click', (e) => { e.stopPropagation(); enter(); });
+  // (There is no "Fly the plane" pill any more: it took off into the empty mountain sky. Spatial is the flight over the
+  // reel, from the reel's small plane below; the mountain sky is only the moment of the jump down into Story.)
 
   // aloft: on the regular reel, a small plane: a tap and the lens goes out into the plane's (two taps in the air, back).
   const plane = document.createElement('button');
@@ -46,16 +40,16 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
   plane.addEventListener('pointerdown', (e) => e.stopPropagation());
   plane.addEventListener('click', (e) => { e.stopPropagation(); if (go && go.space) go.space(); });
 
-  // Both planes sit beside the slash in the top-right corner and rest out of sight (flight.css): one comes back for a
+  // The plane sits beside the slash in the top-right corner and rest out of sight (flight.css): one comes back for a
   // few seconds whenever a hand moves, a key is pressed or the view changes, then fades again unless it is under the
   // pointer. The reel is never covered by a button nobody is reaching for.
   let nap = 0, seen = '';
   const wake = () => {
-    btn.classList.add('awake'); plane.classList.add('awake');
+    plane.classList.add('awake');
     clearTimeout(nap);
     nap = setTimeout(() => {
-      if (btn.matches(':hover') || plane.matches(':hover')) { wake(); return; }
-      btn.classList.remove('awake'); plane.classList.remove('awake');
+      if (plane.matches(':hover')) { wake(); return; }
+      plane.classList.remove('awake');
     }, 3200);
   };
   for (const ev of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(ev, wake, { passive: true });
@@ -164,21 +158,13 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
   // ---- a party in the air: a link with ?sky= takes off into the sky of whoever sent it, once Spatial is up (sky party)
   const sky = new URLSearchParams(location.search).get('sky');
   if (sky && /^[a-z0-9]{6,12}$/.test(sky)) {
-    let tries = 0;
-    const join = async () => {
-      if (!can() || busy) { if (++tries < 60) setTimeout(join, 500); return; }
-      await enter();
-      if (on && F && F.party) F.party(sky);
-    };
-    setTimeout(join, 600);
+    // (An old sky link now opens the flight over the reel: the empty mountain sky is not somewhere to land.)
+    const join = () => { if (go && go.space) go.space(); };
+    setTimeout(join, 1200);
   }
 
   // ---- a race against bots: ?race=1 takes off by itself once Spatial is up (flight.js then starts it: race.js)  (race)
-  if (new URLSearchParams(location.search).get('race') === '1') {
-    let tries = 0;
-    const up = async () => { if (!can() || busy) { if (++tries < 60) setTimeout(up, 500); return; } if (!on) await enter(); };
-    setTimeout(up, 600);
-  }
+  // (?race=1 no longer takes off: the race was flown in the empty mountain sky.)
 
   // ---- Spatial on a flat screen: the flight over the reel (aloft.js). The mountain sky above is now only where
   //      Travel to Story jumps from (and a sky party, and a race).                                       (aloft)

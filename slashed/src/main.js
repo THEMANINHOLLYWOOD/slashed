@@ -720,7 +720,7 @@ async function enterPreview() {
       dim(false);
     }
     swapping = false;
-    if (up || !inReel) return;
+    return;                                        // (up, or it could not come up: either way, never the mountain sky)
   }
   swapping = true;
   await dim(true);
@@ -729,10 +729,9 @@ async function enterPreview() {
   state.spatial = true;
   document.body.classList.add('spatial');
   if (state.spaceFrom === 'story' && state.view === 'story') story.replay(); else startReel();
-  await frames(flight ? 2 : 3);
+  await frames(3);
   swapping = false;
-  if (flight) await flight.enter();                // flight (its dark is this one: it takes off and lets the light back)
-  if (!flight || !flight.on) dim(false);
+  dim(false);
 }
 
 async function leaveSpace(ended = false, to = null) {   // flight: `to`, where a portal out of the sky leads instead
@@ -808,21 +807,12 @@ async function travel(w, opts = {}) {
     // Out of Spatial (and the plane down) in its own dark, into the next world.
     if (state.spatial && w !== 'sky') { await leaveSpace(false, open); return; }
     if (w === 'sky') {
-      if (!stage || !flight || xr.session) return;
-      swapping = true;
-      await dim(true);
-      if (hubRing) hubRing.hide();
-      state.spaceFrom = 'story';
-      if (!state.spatial) {
-        startReel();
-        await stage.enterSpatial(null);
-        state.spatial = true;
-        document.body.classList.add('spatial');
-        story.replay();
-        await frames(2);
-      }
-      swapping = false;
-      await flight.enter();                        // (its dark is this one: it takes off and lets the light back)
+      // Spatial is the flight over the reel (aloft). The empty mountain sky it used to take off into is not a place
+      // anyone is sent any more: there was nothing in it but the plane and the rings.
+      // (The party still counts whoever is over the reel as at the reel: together.js keeps the reel in step for them.)
+      if (!stage || !flight || xr.session || state.spatial) return;
+      if (state.view !== 'story') state.spaceFrom = 'hub';
+      await enterPreview();
       return;
     }
     await dim(true);
@@ -969,7 +959,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
       if (o) { dunes.mood({ horizon: Math.min(0.97, Math.max(0.35, MOODS.story.horizon + o.lift)) }); dunes.lean = o.lean; }
       else { dunes.mood({ horizon: MOODS.story.horizon }); dunes.lean = 0; }
     } });
-    story.cb.onFly = () => flight.enter();
+    story.cb.onFly = () => enterSpace();          // (over the reel, never the empty mountain sky)
     stageEl.classList.toggle('on', state.view !== 'hub');
     hubRing = new HubRing(stage, { reduced, shelves: () => hub.shelves() });
     hub.ring = hubRing;                               // the overview's shelves are turned and opened through it

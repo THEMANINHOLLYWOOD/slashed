@@ -82,8 +82,9 @@ const VOL = new Set(['here', 'at', 'fg', 'cur', 'cb']);
 // How much of other people this device shows (`sees`): everyone, your group, your friends, or no one.
 export const SEE = { all: 'Everyone', crew: 'My group', friends: 'Friends', none: 'No one' };
 const BOTS = 0;                 // bots a party seats by itself: none (they come only from Add a bot, in the menu)
-// The tour: quiz rounds at the table, a ring race in the sky, a game at a stop of the ride, and the podium.
-export const LEGS = [{ k: 'quiz', w: 'table', name: 'Quiz' }, { k: 'race', w: 'sky', name: 'Ring race' }, { k: 'stop', w: 'ride', name: 'Stop game' }, { k: 'final', w: 'table', name: 'Podium' }];
+// The tour: quiz rounds at the table, a game at a stop of the ride, and the podium.
+// (No ring race: it was flown in the empty mountain sky, which is no longer somewhere anyone is sent.)
+export const LEGS = [{ k: 'quiz', w: 'table', name: 'Quiz' }, { k: 'stop', w: 'ride', name: 'Stop game' }, { k: 'final', w: 'table', name: 'Podium' }];
 const RANK = [1000, 750, 550, 400, 300, 200];
 const LEG_MAX = 80;             // seconds a leg waits for everyone's result
 // The ring race (race.js, another hand's). (The stop game is duogames.js, through the ride: duo.js `play`.)
