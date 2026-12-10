@@ -516,7 +516,17 @@ body.spatial .pline { display: none; }
 .pl-next > span { color: var(--ink-2); }
 .pline.cueing .pl-next { opacity: 1; pointer-events: auto; }
 .pline.live .pl-next { opacity: 0; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) { .pl-track, .pl-seg i, .pl-run, .pl-head b, .pl-tip, .pl-next { transition: none; } }
+/* The ghost (the reel's bar): where a cursor or a finger would take it, the knob again, faint, with its own name and
+   second over it, coming in as the knob does. A tap let go: the knob glides there and the ghost goes into it. */
+.pline .pl-ghost b, .pline.live .pl-ghost b { opacity: 0; transform: scale(.4); box-shadow: 0 0 0 .5px rgba(255, 255, 255, .5), 0 0 10px rgba(var(--glow), .25); }
+.pline.ghosting .pl-ghost b, .pline.live.ghosting .pl-ghost b { opacity: .38; transform: scale(.85); }
+.pl-gtip > span { color: var(--ink-2); }
+.pline .pl-gtip, .pline.live .pl-gtip { opacity: 0; }
+.pline.ghosting .pl-gtip, .pline.live.ghosting .pl-gtip { opacity: .72; }
+.pline.ghosting .pl-ghost, .pline.ghosting .pl-gtip { transition: transform .16s cubic-bezier(.16, .84, .24, 1), opacity .25s var(--ease); }
+.pline.live.crowded .pl-tip:not(.pl-gtip) { opacity: 0; }
+.pline.gliding .pl-head:not(.pl-ghost), .pline.gliding .pl-tip:not(.pl-gtip) { transition: transform .44s cubic-bezier(.16, .84, .24, 1), opacity .25s var(--ease); }
+@media (prefers-reduced-motion: reduce) { .pl-track, .pl-seg i, .pl-run, .pl-head b, .pl-tip, .pl-next, .pl-ghost, .pl-gtip { transition: none !important; } }
 
 @media (prefers-reduced-motion: reduce) {
   .mn, .slash-menu.open .mn { transition: opacity .2s, visibility 0s; transform: none; filter: none; }

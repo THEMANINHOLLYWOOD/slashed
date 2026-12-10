@@ -932,7 +932,8 @@ export class Story {
         return;
       }
       if (held || dtm > (this.atIndex ? 900 : 420)) return;
-      if (!this.free) { if (!this.atIndex && e.clientX >= r.clientWidth * 0.28 && !document.body.classList.contains('spatial')) tell(e.clientX, e.clientY); return; }   // the chapter is still playing through: it has the stage
+      // The chapter is still playing through (it has the stage): a tap brings on the next thing in it, all of it.
+      if (!this.free) { if (!this.atIndex && e.clientX >= r.clientWidth * 0.28 && !document.body.classList.contains('spatial')) this.onward(); return; }
       if (performance.now() - (this.openedAt || 0) < 1200) return;   // the second click of a double click on a case: the chapter it opened stays
       // Something on stage took it. If what it did was open a chapter (a case on the last screen), that chapter starts
       // on its own clock: the hand was on the case, not on it.
@@ -943,9 +944,9 @@ export class Story {
       if (document.body.classList.contains('spatial')) { this.touched(1.6); return; }
       // On the last screen a tap beside the cases turns the arc one case that way (it goes round, so for ever).
       if (this.atIndex) { const x = e.clientX / r.clientWidth; if (x < 0.28) this.turnCases(-1); else if (x > 0.72) this.turnCases(1); return; }
-      // A tap on the left goes back. Anywhere else a tap does not move the reel on (a hold does: above): the words
-      // are given their time.
-      if (e.clientX < r.clientWidth * 0.28) this.prev(); else tell(e.clientX, e.clientY);
+      // A tap on the left goes back. Anywhere else it brings on the next thing: the rest of the words coming in, then
+      // each beat, then the next chapter (a hold of SKIP seconds goes straight to the next chapter: above).
+      if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.onward();
     });
     r.addEventListener('pointercancel', () => { down = null; release(); });
     r.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { this.mouse.on = false; this.reading = false; } });
@@ -2112,6 +2113,46 @@ export class Story {
   next() {
     if (this.i >= this.list.length) return;
     this.go(this.i + 1);
+  }
+
+  /**
+   * A tap: the next thing, and nothing missed on the way. Words still coming in (the setup sentence, then the
+   * chapter's own words and figure) are brought in whole at once; with everything in, the next beat comes now; with
+   * no beat left, the next chapter. As fast as the taps come, every line is still shown.
+   */
+  onward() {
+    if (!this.active || this.atIndex || this.frozen || this.i >= this.list.length || !this.chapter) return;
+    this.hold = 0; this.touch = 0; this.paused = false; this.reading = false;
+    this.root.classList.remove('touching', 'held');
+    const len = this.length(), t = this.elapsed, M = [];
+    if (this.lead > 0) M.push(this.lead - 0.45);                                   // the setup sentence, read
+    let all = this.lead + this.landGuess(this.i) + 0.05;                            // the chapter's own words, in
+    if (!this.beats && this.durOverride) all = Math.max(all, this.durOverride - DWELL);   // (a letter written out whole)
+    M.push(all);
+    const at = M.find((m) => m > t + 0.08 && m < len - 0.2);
+    const counting = this.tweens.some((w) => !w.done);
+    if (at != null && this.jumpTo) { this.jumpTo(at); this.kick(); return; }
+    if (counting && this.jumpTo && this.beatK < 0 && this.beatNext === Infinity) {
+      // The figure is still running up to its number: on to where it lands, in short steps so that its first beat,
+      // set going as it lands, is not passed over.
+      for (let k = 0, T = t; k < 24 && T < len - 0.2 && this.beatK < 0 && this.beatNext === Infinity && this.tweens.some((w) => !w.done); k++) {
+        T = Math.min(len - 0.2, T + 0.25);
+        this.jumpTo(T);
+      }
+      return;
+    }
+    if (this.beats && this.beatK < this.beats.length - 1) {
+      if (this.beatK < 0 && this.beatNext === Infinity) this.armBeats();
+      if (this.beatNext !== Infinity) {
+        const early = Math.max(0, this.beatNext - this.elapsed);
+        if (this.durOverride) this.durOverride -= early;                            // (the rest of the plan comes that much sooner)
+        this.handOn = false;
+        this.playBeat();
+        this.lock(false);
+        return;
+      }
+    }
+    this.next();
   }
 
   prev() {
