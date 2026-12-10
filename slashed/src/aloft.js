@@ -1833,11 +1833,7 @@ export class Aloft {
       ...(this.onStory ? [{ label: 'Travel to Story', hint: 'Jump and glide down', gold: !ride.length, fn: () => this.onStory() }] : []),
       ...m.actions.map((a) => ({ ...a, gold: false })),
     ];
-    const sfx = this.sfx;
-    m.links = [
-      ...(sfx && typeof sfx.toggle === 'function' ? [{ label: sfx.on ? 'Sound off' : 'Sound on', fn: () => sfx.toggle() }] : []),
-      { label: 'Leave Spatial', fn: () => this.onLeave() },
-    ];
+    m.links = [{ label: 'Leave Spatial', fn: () => this.onLeave() }];
     const pause = m.pause;
     m.pause = (on) => { this.paused = !!on; if (on) this.letGo(); if (pause) pause(on); };
     return m;

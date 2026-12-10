@@ -41,7 +41,7 @@
   opacity: 0; pointer-events: none; transition: opacity .7s var(--ease);
 }
 #journey.done .jy-again { opacity: 1; pointer-events: auto; }
-/* At a stop the foot has its glass buttons (below, `.jy-bar`) and the right edge its page tab (`.jy-flip`); the rest
+/* At a stop the foot has its glass buttons (below, `.jy-bar`) and on a phone, to their right, the arrow that turns the page (`.jy-flip`); the rest
    (the party, sharing, making a stop of your own) is the menu's (journey.js `menuModel`). */
 
 /* Someone has taken hold of the picture to look round: the words step back until they let go. */
@@ -280,20 +280,20 @@
 }
 @keyframes jy-tag { from { opacity: 0; transform: translate(-50%, 6px) scale(.85); } }
 
-/* ------------------------------------------------------------------ the page tab (journey.js, `flip`)
-   A tall capsule of the same glass by the right edge: an arrow, "Flip", and which page of how many. A press turns the
-   page; after a stop's last page it goes on to the next stop. Every so often its arrow leans on, so it reads as
-   something that turns. (glass.js dresses it: `.lg.lg-tall`.) */
+/* ------------------------------------------------------------------ next (journey.js, `flip`)
+   On a phone, one round arrow of the same glass at the foot of the screen, on the right, level with the foot's
+   buttons: a press turns the page, and after a stop's last page goes on to the next stop. (With a cursor there is
+   none: a click on the right, the space bar or the arrow keys do it. glass.js dresses it: `.lg.lg-round`.) */
 .jy-flip {
-  position: absolute; z-index: 4; right: max(12px, calc(var(--pad) - 8px)); bottom: calc(var(--sab) + 118px); width: 58px; height: 90px; padding: 2px 0 0; border: 0;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; cursor: pointer; color: var(--ink);
+  position: absolute; z-index: 4; right: var(--pad); bottom: calc(var(--sab) + 46px); border: 0;
+  display: flex; align-items: center; justify-content: center; cursor: pointer; color: var(--ink);
   pointer-events: none; opacity: 0; touch-action: manipulation;
 }
-#journey .jy-flip { transform: translate3d(22px, 0, 0) scale(var(--lg-s, 1)); transition: transform .7s var(--spring), opacity .4s var(--ease), box-shadow .35s var(--ease), background .35s var(--ease); }
+@media (max-height: 700px) { .jy-flip { bottom: calc(var(--sab) + 38px); } }
+@media (pointer: fine) { .jy-flip { display: none; } }
+#journey .jy-flip { width: 46px; min-width: 46px; height: 46px; transform: translate3d(22px, 0, 0) scale(var(--lg-s, 1)); transition: transform .7s var(--spring), opacity .4s var(--ease), box-shadow .35s var(--ease), background .35s var(--ease); }
 /* the arrow: two strokes, gold, so the eye finds it */
-.jy-flip-hole { width: 10px; height: 10px; margin: 0 4px 3px 0; border: solid var(--gold); border-width: 1.6px 1.6px 0 0; border-radius: 1px; transform: rotate(45deg); pointer-events: none; }
-.jy-flip-w { font: 500 13px/1 var(--sans); letter-spacing: -.01em; }
-.jy-flip-n { font: 500 11px/1 var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.jy-flip-hole { width: 10px; height: 10px; margin-right: 4px; border: solid var(--gold); border-width: 1.6px 1.6px 0 0; border-radius: 1px; transform: rotate(45deg); pointer-events: none; }
 #journey.canflip .jy-flip { pointer-events: auto; opacity: 1; transform: scale(var(--lg-s, 1)); }
 #journey.canflip .jy-flip .jy-flip-hole { animation: jy-peel 4.2s var(--ease-io) 1.4s infinite; }
 @keyframes jy-peel { 0%, 78%, 100% { transform: rotate(45deg); } 86% { transform: translate3d(5px, 0, 0) rotate(45deg); } 93% { transform: translate3d(-1px, 0, 0) rotate(45deg); } }

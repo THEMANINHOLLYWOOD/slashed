@@ -294,6 +294,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .mn-exits .mn-link.out::after { left: 17px; }
 .mn-link { position: relative; padding: 6px 0; font: 500 16.5px/1.2 var(--sans); color: var(--ink-2); transition: color .25s, transform .5s var(--spring); }
 .mn-link:last-child { color: var(--ink-3); }
+.mn-link b { margin-left: 4px; font-weight: 500; color: var(--ink); }   /* (a switch's side: Sound On, Sound Off) */
 .mn-link::after { content: ""; position: absolute; left: 0; right: 0; bottom: 3px; height: 1px; background: currentColor; transform: scaleX(0); transform-origin: right; transition: transform .5s var(--ease); }
 @media (hover: hover) {
   .mn-link:hover { color: var(--gold-hi); transform: translateY(-1px); }
