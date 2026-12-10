@@ -823,6 +823,8 @@ html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-s
 /* It runs all the time the reel plays, faint; when the reel holds it brightens, so the hold never reads as stuck. */
 #story .fx-run { opacity: .22; }
 #story.quiet .fx-run { opacity: 1; }
+/* A tap hurrying the reel on (story.js hurry): the edge light comes up with the speed, and goes as it slows. */
+#story.warp .fx-run { opacity: calc(.22 + .78 * var(--warp, 0)); transition: none; }
 .fx-t::after { animation: fx-x 2.4s linear infinite; }
 .fx-r::after { animation: fx-y 2.4s linear -1.8s infinite; }
 .fx-b::after { animation: fx-x 2.4s linear -1.2s infinite reverse; }

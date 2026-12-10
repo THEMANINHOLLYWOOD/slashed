@@ -66,6 +66,12 @@ const READ = 0.75, WORD = 0.04, DWELL = 1.7, BEAT_READ = 0.45, LAND = 0.35, RISE
 const MAX_READ = 1.0, MAX_HOLD = 1.0;
 // The words come in quicker than they were first set (every --d in this file is scaled by PACE: styles.css --pace).
 const PACE = 0.45;
+// A tap that asks for the next chapter does not cut to it: the reel's whole clock (its words, counts, beats, the set)
+// eases up to speed and back down just before the next chapter starts (hurry, warpStep). TOP: fastest it goes;
+// ARRIVE: about how long the trip should take at full speed, in real seconds; WARP_IN: real seconds to get up to
+// speed; WARP_OUT: the last stretch of the chapter, in its own seconds, over which it slows back to normal.
+const TOP = 5.5, ARRIVE = 1.0, WARP_IN = 0.35, WARP_OUT = 1.5;
+const smooth = (x) => x * x * (3 - 2 * x);
 // A chapter answers a hand this soon after its words start in, the first time it plays (it used to wait for its
 // last beat). FREE_AFTER is counted from the end of its setup sentence.
 const FREE_AFTER = 0.3;
@@ -792,6 +798,7 @@ export class Story {
     this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.hold = 0; this.seg = 0; this.lead = 0; this.durOverride = 0;
     this.leavings = [];             // chapters on their way out: { el, t, anims }
+    this.rate = 1; this.warp = null;  // a tap's hurry on to the next chapter (hurry): how fast the clock runs now
     this.beats = null; this.beatK = -1; this.beatNext = Infinity; this.beatWords = null; this.beatWait = 0; this.handOn = false;
     // What a tap has kept on stage (pinTo), what is under the hand (for the label beside it), and what the words are on.
     this.pin = null; this.hover = null; this.handHover = null; this.said = null; this.overT = 0;
@@ -880,8 +887,9 @@ export class Story {
         return;
       }
       if (held || dtm > (this.atIndex ? 900 : 420)) return;
-      if (!this.free) return;                                   // the chapter is still playing through: it has the stage
       if (performance.now() - (this.openedAt || 0) < 1200) return;   // the second click of a double click on a case: the chapter it opened stays
+      // The chapter is still playing through (it has the stage): a tap hurries it on, it does not cut it short.
+      if (!this.free) { if (e.clientX >= r.clientWidth * 0.28 && !this.atIndex && !document.body.classList.contains('spatial')) this.hurry(); return; }
       // Something on stage took it. If what it did was open a chapter (a case on the last screen), that chapter starts
       // on its own clock: the hand was on the case, not on it.
       const was = this.i;
@@ -891,7 +899,7 @@ export class Story {
       if (document.body.classList.contains('spatial')) { this.touched(1.6); return; }
       // On the last screen a tap beside the cases turns the arc one case that way (it goes round, so for ever).
       if (this.atIndex) { const x = e.clientX / r.clientWidth; if (x < 0.28) this.turnCases(-1); else if (x > 0.72) this.turnCases(1); return; }
-      if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.next();
+      if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.hurry();
     });
     r.addEventListener('pointercancel', () => { down = null; release(); });
     r.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { this.mouse.on = false; this.reading = false; } });
@@ -1112,7 +1120,7 @@ export class Story {
    */
   kick() {
     this.still = 0;
-    if (this.seeking || this.reduced) return;
+    if (this.seeking || this.reduced || this.rate > 1.4) return;   // (hurrying through: the beats go by without a knock each)
     const r = this.root;
     r.classList.remove('kick');
     void r.offsetWidth;                                       // (so the flash starts again, beat after beat)
@@ -1120,6 +1128,53 @@ export class Story {
     clearTimeout(this.kickT);
     this.kickT = setTimeout(() => r.classList.remove('kick'), 600);
     this.buzz(8);
+  }
+
+  /**
+   * A tap that asks for the next chapter: not a cut. The whole reel (its words, counts and beats, the set, the CSS
+   * animations under it) speeds up smoothly, runs on to the end of this chapter, and slows back to normal just before
+   * the next one starts, which then plays at its own pace. A second tap on the way changes nothing.
+   */
+  hurry() {
+    if (!this.active || this.atIndex || this.frozen || this.i >= this.list.length) return;
+    if (this.reduced) { this.next(); return; }
+    if (this.warp) return;
+    this.hold = 0; this.touch = 0; this.root.classList.remove('touching');
+    this.warp = { i: this.i, up: 0, t: 0, top: 1 };
+    this.root.classList.add('warp');
+    this.buzz(6);
+  }
+
+  /** Each frame, on the real clock: how fast the reel runs now (`rate`), easing up and then back down to arrive. */
+  warpStep(dt) {
+    const w = this.warp;
+    if (!w) return;
+    w.t += dt;
+    const left = this.length() - this.elapsed;
+    if (w.i !== this.i || w.t > 6 || this.paused || this.reading || this.diving || this.overlay || left <= 0.02) { this.endWarp(); return; }
+    w.top = Math.max(w.top, clamp(left / ARRIVE, 1.6, TOP));   // (the chapter can turn out longer once its figure lands)
+    w.up = Math.min(1, w.up + dt / WARP_IN);
+    this.rate = 1 + (w.top - 1) * smooth(w.up) * smooth(clamp(left / WARP_OUT, 0, 1));
+    this.root.style.setProperty('--warp', ((this.rate - 1) / (TOP - 1)).toFixed(3));
+    this.speedAnims(this.rate);
+  }
+
+  endWarp() {
+    if (!this.warp && this.rate === 1) return;
+    this.warp = null;
+    this.rate = 1;
+    this.root.classList.remove('warp');
+    this.root.style.setProperty('--warp', '0');
+    this.speedAnims(1);
+  }
+
+  /** The CSS animations in the reel (words rising, the edge light) run at the clock's speed. */
+  speedAnims(r) {
+    if (!this.root.getAnimations) return;
+    for (const a of this.root.getAnimations({ subtree: true })) {
+      if (Math.abs(a.playbackRate - r) < 0.02) continue;
+      if (a.updatePlaybackRate) a.updatePlaybackRate(r); else a.playbackRate = r;
+    }
   }
 
   /**
@@ -1895,6 +1950,7 @@ export class Story {
     this.pin = null; this.hover = null; this.handHover = null; this.said = null;
     this.touch = 0; this.ghost = null; this.ghostEl.style.opacity = '0'; this.root.classList.remove('touching');
     this.still = 0; this.root.classList.remove('quiet');
+    this.endWarp();
     this.beats = null; this.beatK = -1; this.beatNext = Infinity; this.beatWords = null; this.beatWait = 0;
     this.reading = false; this.wordsAt = 0;                  // (a cursor resting where these words will be is looked at again: tick)
     if (this.i >= 0 && els[this.i]) els[this.i].querySelectorAll('video').forEach((v) => v.pause());
@@ -2056,6 +2112,8 @@ export class Story {
 
   tick(dt) {
     if (!this.active || this.frozen) return;                 // frozen: the share sheet is open over it
+    this.warpStep(dt);
+    dt *= this.rate;                                         // (a tap's hurry on: everything on the reel's clock runs faster)
     // A hand on the line along the bottom (scrub.js): the chapter stands where it has been taken to, as the stage
     // does, until it is let go.
     const held = !!(this.bar && this.bar.held);
