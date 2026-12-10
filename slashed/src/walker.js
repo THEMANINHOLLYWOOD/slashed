@@ -1284,7 +1284,9 @@ class Walker {
     const wx = cam.position.x - o.x, wz = cam.position.z - o.z;
     const p = [wx * cs - wz * sn, cam.position.y - o.y, wx * sn + wz * cs], d = [V2.x * cs - V2.z * sn, V2.y, V2.x * sn + V2.z * cs];
     const tx = st.x - X;
-    if (rayBox(p, d, [tx - 1.65, tx + 1.62, 0.04, 0.68, -0.24, 0.24]) < Infinity) { st.wantIn = true; return; }
+    // (Not while it rides something, vehicles.js: the train is in most of what there is to tap from up there, and a tap
+    // that was meant to steer would end the ride. Then the tap steers, and the button at the foot gets off.)
+    if (!this.ride && rayBox(p, d, [tx - 1.65, tx + 1.62, 0.04, 0.68, -0.24, 0.24]) < Infinity) { st.wantIn = true; return; }
     let best = Infinity, to = null;
     for (const q of this.K.pops) {
       if (!this.standing(q, this.i, B) || Math.abs(d[2]) < 1e-6) continue;

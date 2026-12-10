@@ -499,7 +499,7 @@ export class Journey {
     const q = (s) => root.querySelector(s);
     this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline'), spots: q('.jy-spots'), hint: q('.jy-hint'),
       own: q('.jy-own'), ownBody: q('.jo-body'), ownForm: q('.jo-form'), ownIn: q('.jo-in'), ownSend: q('.jo-send'),
-      bar: q('.jy-bar'), gd: q('.jy-b-gd'), gtags: q('.jy-gtags'), cues: q('.jy-cues'), playV: q('.jy-b-v'), flip: q('.jy-flip'), flipW: q('.jy-flip-w'), flipN: q('.jy-flip-n') };
+      bar: q('.jy-bar'), gd: q('.jy-b-gd'), gtags: q('.jy-gtags'), cues: q('.jy-cues'), playV: q('.jy-b-v'), inB: q('.jy-b-in'), inW: q('.jy-b-in span'), flip: q('.jy-flip'), flipW: q('.jy-flip-w'), flipN: q('.jy-flip-n') };
     this.ownWant = false;           // a stop of one's own was asked for, from the menu (the surface opens for it at this stop)
     this.shown = { act: '', flip: '' };   // what the foot's buttons say right now (written only when it changes)
     this.keys = { up: false, down: false, left: false, right: false, run: false };
@@ -589,7 +589,7 @@ export class Journey {
       else if (a === 'tick') this.go(Number(b.dataset.i));
       else if (a === 'again') this.go(0);
       else if (a === 'out') this.getOut();
-      else if (a === 'in') this.getIn();
+      else if (a === 'in') { const R = this.riding(); if (R) R.G.getOff(); else this.getIn(); }
       else if (a === 'ground') this.leaveGondola();
       else if (a === 'gview') this.gondolaView();
       else if (a === 'gtag') this.takeGondola(Number(b.dataset.slot));
@@ -1032,6 +1032,11 @@ export class Journey {
     } else D.halt = 0;
   }
   /** Back aboard (asked for, or because nobody has touched anything for a while: nothing here waits on a tap). */
+  /** What the visitor is riding out at the stop (vehicles.js), while it can still be got off. */
+  riding() {
+    const S = this.stage, st = S && S.shotName === 'rails' ? S.state : null, F = st && st.fig;
+    return this.out && F && F.ride && F.ride.phase !== 'out' && F.ride.phase !== 'done' && F.ride.G ? F.ride : null;
+  }
   getIn() {
     if (!this.out) return;
     this.out = false;
@@ -1269,6 +1274,9 @@ export class Journey {
     if (swap) swap();
     const verb = a ? a.verb : '';
     if (verb !== this.shown.act) { this.shown.act = verb; if (verb) this.$.playV.textContent = verb; }
+    // (On something it rides, vehicles.js, the same button gets off it first: one way down, where the thumb already is.)
+    const inW = bo && this.riding() ? 'Get off' : 'Get back on';
+    if (inW !== this.shown.inW) { this.shown.inW = inW; this.$.inW.textContent = inW; this.$.inB.classList.toggle('jy-b-off', inW !== 'Get back on'); }
     const more = this.pg < this.pages - 1, on = at && landed && !own && !this.drive && (more || this.at < this.n - 1);
     R.classList.toggle('canflip', on);
     const f = on ? (more ? `p${this.pg + 2}/${this.pages}` : 'next') : this.shown.flip;

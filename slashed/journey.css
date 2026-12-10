@@ -204,6 +204,7 @@
 .jy-ico { position: relative; width: 18px; height: 18px; flex: 0 0 18px; display: block; }
 #journey.barin .jy-b-out, #journey.barout.hasplay .jy-b-play, #journey.barout .jy-b-in { display: inline-flex; animation: jy-b-in .7s var(--ease) backwards; }
 #journey.barout .jy-b-in { animation-delay: .08s; }
+#journey .jy-b-in.jy-b-off .jy-ico { display: none; }   /* (riding something: the button gets off it, and the train's mark would say otherwise) */
 #journey.barin .jy-b, #journey.barout .jy-b { opacity: 1; }
 @keyframes jy-b-in { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.96); } }
 /* The activity calls a little, now and then, until it has been played with: its glyph, not the glass (which keeps

@@ -2701,6 +2701,7 @@ function foot(S, st, i, tall) {
 // of the line still, and a little from up it, as low as it can stand and still see the figure over whatever is
 // between them (the train, a card in front of it), and as near as it can stand without being in any card's room
 // (each card's strip and a little round it, up to a little over its top), so the standpoint itself meets nothing.
+const RIDE_D = { plane: [1.9, 1.4], balloon: [1.35, 1.2], buggy: [1.3, 1.15], scooter: [1.15, 1.08], skate: [1.12, 1.06] };   // [a tall screen, a wide one]
 function follow(S, st, i, tall) {
   const o = st.site[i], F = st.fig, w = st.walk, g = st.cutT, X = i * GAP, dt = st.dt || 0;
   // Something it has just hit is answering: the lens opens out and up to take the card in, then comes back.
@@ -2711,9 +2712,11 @@ function follow(S, st, i, tall) {
   cc.near = (cc.near || 0) + (nt - (cc.near || 0)) * (dt > 0 ? damp(1.6, dt) : 1);
   const near = ease.inOut(clamp(cc.near));
   const th = lerp(-22 + 4 * Math.sin(g * 0.11), -54, near), ct = Math.cos(th / DEG), tt = Math.tan(th / DEG), fy = F.y + lerp(0.24, 0.2, near);
+  // (What has to be seen over them: its head, on foot; on wheels, the machine under it too.)
+  const oy = F.ride && !F.ride.air ? F.y + 0.05 : fy;
   const over = (x0, x1, z, h) => {
     const dz = z - w.z, x = w.x + dz * tt;
-    return dz > 0.03 && x > x0 - 0.15 && x < x1 + 0.15 ? Math.atan2(h + 0.1 - fy, dz / ct) * DEG : 0;
+    return dz > 0.03 && x > x0 - 0.15 && x < x1 + 0.15 ? Math.atan2(h + 0.1 - oy, dz / ct) * DEG : 0;
   };
   // (Over the train always; over a card only so far: one that is still in the way turns to tracing paper, walker.js.)
   let need = 0;
@@ -2728,9 +2731,12 @@ function follow(S, st, i, tall) {
     return true;
   };
   // (Close in, it would rather rise a little than stand back.)
-  let D = (tall ? 2.0 : 1.7) * (1 + (wa ? clamp((wa.at[1] + 0.5) / 1.2, 0.4, 1.6) : 0) * wk) * lerp(1, 0.6, near), E = el;
+  // On something it rides (vehicles.js) the lens stands further back: the whole machine and where it is going, not a wing.
+  const rw = F.ride && RIDE_D[F.ride.kind] ? RIDE_D[F.ride.kind][tall ? 0 : 1] : 1;
+  cc.wide = (cc.wide || 1) + (rw - (cc.wide || 1)) * (dt > 0 ? damp(1.5, dt) : 1);
+  let D = (tall ? 2.0 : 1.7) * (1 + (wa ? clamp((wa.at[1] + 0.5) / 1.2, 0.4, 1.6) : 0) * wk) * lerp(1, 0.6, near) * cc.wide, E = el;
   while (D < 9 && !free(D, E)) { if (near > 0.05 && E < el + 14) E += 2; else D += 0.08; }
-  const cam = F.cam || (F.cam = { el: E, D, near: cc.near }), k = dt > 0 ? damp(2.2, dt) : 1;
+  const cam = F.cam || (F.cam = { el: E, D, near: cc.near, wide: cc.wide }), k = dt > 0 ? damp(2.2, dt) : 1;
   cam.el += (E - cam.el) * k; cam.D += (D - cam.D) * k;
   const fov = tall ? 54 : 46;
   const f = { box: [0.01, 2 * cam.D * Math.tan((fov * Math.PI) / 360)], shift: [0, tall ? -0.12 : -0.08] };
