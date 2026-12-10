@@ -441,7 +441,7 @@ export class Together {
     const was = this.on;
     if (this.room) { this.room.close(); this.room = null; }
     this.on = false; this.host = false; this.s = null;
-    clearTimeout(this.flushT); this.flushT = 0; clearTimeout(this.botT); clearTimeout(this.tripT); clearTimeout(this.legT);
+    clearTimeout(this.flushT); this.flushT = 0; clearTimeout(this.botT); clearTimeout(this.tripT); clearTimeout(this.tripGoT); clearTimeout(this.legT);
     this.trip = null; this.showTrip();
     this.stopGame();
     this.closeBar();
@@ -1225,7 +1225,12 @@ export class Together {
   /** A move proposed: the line, the ring, and three seconds (each device keeps its own). */
   seeTrip() {
     const T = this.s && this.s.trip;
-    if (!T) { if (this.trip && !this.trip.going) { this.trip = null; this.showTrip(); } return; }
+    if (!T) {
+      // Gone from the host's state: taken back (before its time), or let go after its time. A phone whose frames
+      // stalled (a heavy scene, a hitch) may not have gone yet: past its time it is a move that stands, so go now.
+      if (this.trip && !this.trip.going) { if (performance.now() >= this.trip.end - 120) this.tripDue(); else { this.trip = null; this.showTrip(); } }
+      return;
+    }
     if (this.trip && this.trip.id === T.id) return;
     if (T.to === this.w && T.by !== this.id) return;                   // already there
     if (!T.tour && (T.g || '') !== this.group()) return;              // another group's move
@@ -1235,6 +1240,18 @@ export class Together {
     this.$.tripT.innerHTML = `${T.tour ? '<b>Tour</b>' : by ? `<b style="--c:${inkCss(by.ink)}">${esc(T.by === this.id ? 'You' : by.name)}</b>` : ''} <i>→</i> ${esc(WORLD[T.to].to)}`;
     this.$.stay.textContent = this.trip.mine ? 'Cancel' : 'Stay';
     this.showTrip();
+    // On its own clock too, not only the frame loop's: slow frames must not hold the move past the host's patience.
+    clearTimeout(this.tripGoT);
+    this.tripGoT = setTimeout(() => this.tripDue(), RING * 1000 + 20);
+  }
+
+  /** The move's three seconds are up (and nobody stayed): go. */
+  tripDue() {
+    const T = this.trip;
+    if (!T || T.going || !this.on) return;
+    T.going = true;
+    this.trip = null; this.showTrip();
+    if (T.to !== this.cb.where()) this.go(T.to);
   }
 
   showTrip() {
@@ -1774,14 +1791,7 @@ export class Together {
     if (!this.tapHook) { const S = this.cb.stage && this.cb.stage(); if (S) { this.tapHook = true; S.onTap = (p) => this.reelTap(p); } }
     if (!this.on) return;
     const T = this.trip;
-    if (T && !T.going) {
-      if (performance.now() >= T.end) {
-        T.going = true;
-        const to = T.to;
-        this.trip = null; this.showTrip();
-        if (to !== this.cb.where()) this.go(to);
-      }
-    }
+    if (T && !T.going && performance.now() >= T.end) this.tripDue();
     this.reel(dt);
   }
 }
