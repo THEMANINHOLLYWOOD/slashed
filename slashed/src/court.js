@@ -42,6 +42,7 @@ import { INKS, inkCss } from './together.js';
 import { TYPES } from './data.js';
 import { Moves, moveAt } from './moves.js';
 import { coach, coached } from './coach.js';
+import { GOLD, hex } from './gold.js';
 
 const { WALK, RUN, STRIDE, FLOOR, SIDE, FRONT } = PACE;
 const BACK = -3.25;                            // the far edge of what is walked on (a page's back row stands behind it)
@@ -1199,7 +1200,7 @@ export class Court {
     const N = 34;
     const dotM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthWrite: false });
     const ringM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
-    const haloM = new THREE.MeshBasicMaterial({ color: 0xe9c46a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    const haloM = new THREE.MeshBasicMaterial({ color: hex(GOLD), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
     this.owned.push(dotM, ringM, haloM);
     const dots = new THREE.InstancedMesh(geo(new THREE.SphereGeometry(0.0085, 8, 6)), dotM, N);
     dots.frustumCulled = false; dots.renderOrder = 3;

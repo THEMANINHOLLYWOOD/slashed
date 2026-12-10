@@ -238,7 +238,7 @@ export const finale = {
       const R = IN * 0.7 + reach * ease.outQuint(x);
       m.scale.set(R, R, 1);
       const v = Math.pow(1 - x, 2.4) * 0.62 * (edge === Infinity ? 1 : 1 - smooth(edge - 0.6, edge - 0.05, R));
-      m.material.color.setRGB(v, v * 0.78, v * 0.44);              // gold: the one light here that is not the card's own
+      m.material.color.setRGB(v, v * 0.8, v * 0.32);              // gold: the one light here that is not the card's own
     };
     ringAt(K.ring, 0, 5.0, 1.5);
     ringAt(K.ring2, 0.18, 3.3, 1.3);

@@ -22,6 +22,7 @@ import { wear, unwear } from './monthwear.js';   // each month's card in its own
 import { marks, showMarks } from './calmarks.js';   // the months beside the charts along the year: remove this line and the lines marked "calmarks"
 import { mixWords, dropWords } from './words3d.js';   // the labels as solids in Spatial: remove this line and the lines marked "words3d"
 import { agentFrame, agentOff } from './agent3d.js';   // the agents chapter's figure in Spatial: remove this line and the lines marked "agent3d"
+import { GOLD, GOLD_LIGHT, hex } from './gold.js';
 
 const qa = new THREE.Quaternion();
 const qb = new THREE.Quaternion();
@@ -48,7 +49,7 @@ function bars(S) {
   mesh.frustumCulled = false;
   mesh.castShadow = true; mesh.receiveShadow = true;
   for (let i = 0; i < 400; i++) mesh.setColorAt(i, ca.setRGB(1, 1, 1));
-  const lit = new THREE.Mesh(box, glowMat(0xe2ad55, 3.2));    // the one bar that matters, in gold
+  const lit = new THREE.Mesh(box, glowMat(hex(GOLD), 3.2));    // the one bar that matters, in gold
   lit.visible = false;
   S.world.add(mesh, lit);
   S.bars = { mesh, lit, p: new THREE.Vector3(), s: new THREE.Vector3(), q: new THREE.Quaternion() };
@@ -66,7 +67,7 @@ function setBar(B, i, x, y, z, w, h, d, q = null, glow = 0) {
   B.mesh.setMatrixAt(i, ma);
   // A bar a little lit stays silver (a breath cool); the one that matters, lit high, is gold.
   const g = 1 + glow * 5, k = clamp((glow - 0.45) / 0.4), c = Math.min(1, glow) * (1 - k);
-  B.mesh.setColorAt(i, ca.setRGB(g * (1 - 0.18 * c), g * (1 - 0.09 * c - 0.42 * k), g * (1 - 0.78 * k)));
+  B.mesh.setColorAt(i, ca.setRGB(g * (1 - 0.18 * c), g * (1 - 0.09 * c - 0.34 * k), g * (1 - 0.84 * k)));
 }
 
 // ---------------------------------------------------------------- a steady hand
@@ -376,7 +377,7 @@ const calendar = {
         B.lit.visible = rise > 0.02;
         B.lit.position.set(st.x[i], 0, st.z[i]);
         B.lit.scale.set(CAL.w * 1.04, h * 1.001, CAL.d * 1.04);
-        B.lit.material.color.setRGB(1, 0.4, 0.085).multiplyScalar((0.3 + 1.5 * rise) * 0.62);   // gold, kept under white
+        B.lit.material.color.setRGB(...GOLD_LIGHT).multiplyScalar((0.3 + 1.5 * rise) * 0.62);   // gold, kept under white
       }
     }
     B.mesh.instanceMatrix.needsUpdate = true;

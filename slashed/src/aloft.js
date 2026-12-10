@@ -23,6 +23,7 @@ import { figure, posed } from './walker.js';
 import { LEAN, SQ, HY, HZ, HIP, KNEE, ANK, SW, OUT, ELB, WIND, NP } from './cast.js';
 import { paperKit, plane, bakePlane } from './plane.js';
 import { AloftParty } from './aloftparty.js';   // aloft party
+import { GOLD, hex } from './gold.js';
 
 const PS = 0.42;                 // the plane, against the mountain flight's: a span of 0.71 (a card is 1.59 across)
 const CLEAR = 1.05;              // how far outside the set the loop runs
@@ -151,7 +152,7 @@ export class Aloft {
     const geo = new THREE.TorusGeometry(1, 0.045, 8, 56);
     K.rings = [];
     for (let i = 0; i < RINGS; i++) {
-      const m = new THREE.MeshStandardMaterial({ color: 0xd3d8e0, metalness: 0.9, roughness: 0.28, emissive: 0xe2ad55, emissiveIntensity: 0 });
+      const m = new THREE.MeshStandardMaterial({ color: 0xd3d8e0, metalness: 0.9, roughness: 0.28, emissive: hex(GOLD), emissiveIntensity: 0 });
       const mesh = new THREE.Mesh(geo, m);
       mesh.scale.set(RING_R * 0.78, RING_R, RING_R);
       mesh.visible = false;
@@ -817,7 +818,7 @@ export class Aloft {
     const PK = this.PK = {
       ball: new THREE.LatheGeometry(prof, 14),
       knot: new THREE.ConeGeometry(0.014, 0.022, 6),
-      skin: new THREE.MeshStandardMaterial({ color: 0xe9b65c, roughness: 0.35, metalness: 0.1, emissive: 0x6a3d10, emissiveIntensity: 0.35, flatShading: true }),
+      skin: new THREE.MeshStandardMaterial({ color: hex(GOLD), roughness: 0.35, metalness: 0.1, emissive: 0x8a5a08, emissiveIntensity: 0.35, flatShading: true }),
       thread: new THREE.LineBasicMaterial({ color: 0xe8e2d4, transparent: true, opacity: 0.7 }),
       dart: new THREE.OctahedronGeometry(1, 0),
       lightM: new THREE.MeshBasicMaterial({ color: 0xfff1cf }),
@@ -897,7 +898,7 @@ export class Aloft {
   burst(T, at) {
     const PK = this.PK;
     T.ball.visible = false; T.dart.visible = false; T.str.visible = false;
-    const mat = new THREE.MeshStandardMaterial({ color: 0xe9b65c, roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide, transparent: true, emissive: 0x6a3d10, emissiveIntensity: 0.4 });
+    const mat = new THREE.MeshStandardMaterial({ color: hex(GOLD), roughness: 0.35, metalness: 0.3, side: THREE.DoubleSide, transparent: true, emissive: 0x8a5a08, emissiveIntensity: 0.4 });
     const ringM = new THREE.MeshBasicMaterial({ color: 0xfff1cf, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const ring = new THREE.Mesh(PK.ring, ringM); ring.position.copy(at); T.g.add(ring);
     const shards = [];

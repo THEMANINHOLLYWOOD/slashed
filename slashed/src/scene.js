@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import { Post } from './post.js';
 import { CARD, cardGeometry, TAU, AX, AY, rnd, lerp, clamp, smooth, damp, ease, dotTexture, LIGHT_ONLY, roomEnv } from './kit.js';
 import { SHOTS } from './shots.js';
+import { GOLD, GOLD_HI, hex } from './gold.js';
 
 const FOV = 30;
 // The most pixels the stage draws (see `resize`): about a 2K picture. Past it a moving, softly lit set looks no
@@ -40,7 +41,7 @@ const m2 = new THREE.Matrix4(), mInv = new THREE.Matrix4();
 const TURN0 = [0, 0];
 const capAt = [0, 0, 0, 1];
 const CW_RATIO = 1.6;                       // the Spatial words' sheet, wide to tall (spatial.js, 1280 × 800)
-const SPARK = 0xf2c27c;                     // the spark's own colour: gold (a shot that lends it silver gives back spark.userData.base)
+const SPARK = hex(GOLD_HI);                     // the spark's own colour: gold (a shot that lends it silver gives back spark.userData.base)
 // The phone's own orientation → a camera looking out of the back of it (as three's old DeviceOrientationControls).
 const ZEE = new THREE.Vector3(0, 0, 1), UPY = new THREE.Vector3(0, 1, 0), mEuler = new THREE.Euler(), mq0 = new THREE.Quaternion(), mqYaw = new THREE.Quaternion();
 const BACK = new THREE.Quaternion(-Math.sqrt(0.5), 0, 0, Math.sqrt(0.5));   // -90° about x: out of the back, not the top
@@ -720,7 +721,7 @@ export class CardScene {
       // A card a little lit stays the silver it is made of (a breath cool); one truly in the light (the one picked,
       // the one the reel points at, one that flashes, the wreath's lit edge) turns gold, and gold keeps under white.
       const G = Math.max(this.G[i], lift), k = smooth(this.goldAt, this.goldAt + 0.6, G), c = Math.min(1, G) * (1 - k), g = 1 + G * (1 - 0.7 * k);
-      this.cards.setColorAt(i, c1.setRGB(g * (1 - 0.1 * c), g * (1 - 0.05 * c - 0.38 * k), g * (1 - 0.88 * k)));
+      this.cards.setColorAt(i, c1.setRGB(g * (1 - 0.1 * c), g * (1 - 0.05 * c - 0.3 * k), g * (1 - 0.86 * k)));
     }
     this.cards.visible = n > 0;
     this.cards.instanceMatrix.needsUpdate = true;
@@ -1309,7 +1310,7 @@ export class CardScene {
     const dot = this.seedDot;
     if (!sp) { if (dot) dot.visible = false; return fn(); }
     if (!dot) {
-      const m = new THREE.SpriteMaterial({ map: dotTexture(64), color: 0xe2ad55, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+      const m = new THREE.SpriteMaterial({ map: dotTexture(64), color: hex(GOLD), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
       this.seedDot = new THREE.Sprite(m);
       this.seedDot.renderOrder = 6;
       this.scene.add(this.seedDot);

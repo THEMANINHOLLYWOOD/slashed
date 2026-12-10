@@ -247,15 +247,15 @@
 .jy-cue.out { opacity: 0; }
 .jy-cue b {
   position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border-radius: 50%;
-  border: 1px solid rgba(233, 196, 106, .85); box-shadow: 0 0 18px rgba(233, 196, 106, .35);
+  border: 1px solid rgba(var(--glow), .85); box-shadow: 0 0 18px rgba(var(--glow), .35);
   animation: jy-cue-ring 1.8s var(--ease-io) infinite;
 }
 .jy-cue.coach { animation: none !important; box-shadow: none !important; }
 .jy-cue-walk b { transform: scaleY(.42); animation-name: jy-cue-floor; }
 .jy-cue-look b {
   left: -9px; top: -9px; width: 18px; height: 18px; border: 0;
-  background: radial-gradient(circle at 40% 35%, rgba(255, 246, 226, .95), rgba(233, 196, 106, .85) 60%, rgba(233, 196, 106, .2));
-  box-shadow: 0 0 16px 4px rgba(233, 196, 106, .45); animation: jy-cue-slide 1.7s var(--ease-io) infinite;
+  background: radial-gradient(circle at 40% 35%, rgba(255, 246, 226, .95), rgba(var(--glow), .85) 60%, rgba(var(--glow), .2));
+  box-shadow: 0 0 16px 4px rgba(var(--glow), .45); animation: jy-cue-slide 1.7s var(--ease-io) infinite;
 }
 @keyframes jy-cue-ring { 0% { transform: scale(.55); opacity: 0; } 30% { opacity: 1; } 100% { transform: scale(1.35); opacity: 0; } }
 @keyframes jy-cue-floor { 0% { transform: scaleY(.42) scale(.5); opacity: 0; } 30% { opacity: 1; } 100% { transform: scaleY(.42) scale(1.5); opacity: 0; } }

@@ -25,6 +25,7 @@ import { SKYLINE, skyRun, GAP } from './skyline.js';   // in from the sky: where
 import { rideBar } from './scrub.js';   // the line along the bottom as a timeline to drag the train along: remove this line and the `rideBar` one below for the plain line
 import { ic } from './icons.js';
 import { coach, coached } from './coach.js';   // the gondola's walk-through, without words
+import { GOLD_RGB } from './gold.js';
 
 const DWELL = 8.6;            // seconds a stop holds before the train moves on: its words, then the lens goes in and its act plays out
 const HOLD = 4;               // …and how long it goes on waiting after a hand has been on the picture
@@ -1100,7 +1101,7 @@ export class Journey {
         const who = tg.ids.filter((id) => id !== G.me.id).map((id) => G.riders.find((q) => q.id === id)).filter(Boolean);
         const first = (who[0] && who[0].name ? String(who[0].name) : '').split(/\s+/)[0];
         el.querySelector('.jy-gtag-n').textContent = who.length > 1 ? `${first} +${who.length - 1}` : first;
-        const c = (who[0] && who[0].ink) || [233, 196, 106];
+        const c = (who[0] && who[0].ink) || GOLD_RGB;
         el.style.setProperty('--c', `rgb(${c[0]}, ${c[1]}, ${c[2]})`);
         el.setAttribute('aria-label', `Ride with ${who.map((q) => q.name).join(', ')}`);
       }

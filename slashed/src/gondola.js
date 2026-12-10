@@ -39,6 +39,7 @@ import * as THREE from 'three';
 import { TAU, clamp, lerp, smooth, damp } from './kit.js';
 import { mergeParts } from './bake.js';
 import { SEATS, MAX, SPACE, cabins, seating, pickSlot, convoy, cabinAt, seat, ROOM, inRoom, soft, angleAt } from './ropeseats.js';
+import { GOLD, GOLD_RGB, hex } from './gold.js';
 
 export const FRONT = 3.4;       // the rope runs this far out from the line at each stop
 const LIFT = 8.2;               // …and at least this far above it
@@ -211,7 +212,7 @@ export function gondola(K, st, path, rel) {
   K.root.add(root);
   const steel = K.std({ color: 0x2b2e35, metalness: 0.65, roughness: 0.42, envMapIntensity: 0.9 });
   const rope = K.std({ color: 0x1d1f24, metalness: 0.8, roughness: 0.34, envMapIntensity: 0.8 });
-  const gold = K.std({ color: 0xe2ad55, metalness: 1, roughness: 0.3, envMapIntensity: 1.2 });
+  const gold = K.std({ color: hex(GOLD), metalness: 1, roughness: 0.24, envMapIntensity: 1.35 });
   const coal = K.std({ color: 0x17181c, metalness: 0.55, roughness: 0.32, envMapIntensity: 1.1 });
 
   // ---- the towers: every member of every one, one draw
@@ -378,7 +379,7 @@ export function gondola(K, st, path, rel) {
     view: 'out',            // 'out': the whole ride; 'in': standing in the cabin
     vk: 1,                  // (s) since the view last changed
     hop: null,              // { from, t }: gliding from one cabin to another
-    me: { id: 'me', ink: [233, 196, 106] },
+    me: { id: 'me', ink: GOLD_RGB },
     walk: { x: 0, z: 0, tx: 0, tz: 0, yaw: 0, pitch: -0.42, zoom: 0, side: 1, ly: 0, lz: 0, lp: 0, bob: 0 },
     riders: [],             // the party's riders: [{ id, gd, ink, name, mate, bot }]
     sig: [],                // (what `riders` were, to know when they change)
@@ -808,7 +809,7 @@ export function gondola(K, st, path, rel) {
   };
   /** How far along the rope cabin k hangs from the middle of the line. */
   function cabOff(k) { return cabinAt(0, k, 1) * 1; }
-  function inkColor(ink) { const c = ink || [233, 196, 106]; return tint.setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace); }
+  function inkColor(ink) { const c = ink || GOLD_RGB; return tint.setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace); }
   return G;
 }
 

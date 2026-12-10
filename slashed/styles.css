@@ -14,22 +14,27 @@
 
 :root {
   --bg: #070402;
-  --scrim: 12, 6, 2;   /* what darkens the dunes under type: umber, so gold goes to bronze and not to olive */
+  --scrim: 12, 6, 2;   /* what darkens the dunes under type: a warm black, never grey over gold */
   --ink: #f5efe2;
   --ink-2: rgba(245, 239, 226, .62);
   --ink-3: rgba(245, 239, 226, .36);
   /* Two metals, on purpose. Silver is the world: the card's own metal, the glass, the labels, the hairlines.
      Gold is the highlight against it: the figure or word that matters, what is current, what is live, progress,
-     focus. The brand's gold (hue 38-45, never toward green), lifted a little for a dark room. `--glow` and `--sheen`
-     are the two as r, g, b triplets, for light that spills: rgba(var(--glow), .4). */
-  --gold: #e2ad55;
-  --gold-hi: #f3d29a;
-  /* Gold as metal, not paint, for what is set large in it: the brand's figure gold (#E2AD55 > #C08A3A > #A3742E >
-     #B8843A) under a lit top edge and over a warm reflection at its foot (the stops allow for the pad round each
-     figure, .gm below). `--gold-sheen`: one band of light that crosses a figure once, as it lands. */
-  --gold-metal: linear-gradient(178deg, #f6d99c 0%, #fbe5b0 17%, #efc274 30%, #e2ad55 43%, #c08a3a 59%, #a3742e 70%, #b8843a 80%, #e3b665 90%, #f1cd85 100%);
-  --gold-sheen: linear-gradient(101deg, rgba(255, 246, 222, 0) 41%, rgba(255, 246, 222, .92) 50%, rgba(255, 246, 222, 0) 59%);
-  --glow: 226, 173, 85;
+     focus. It is polished yellow gold, the gold of a jeweller's window: bright, clean and warm (hue 42-46, never
+     toward green, and never down to bronze: its darkest note is still gold). THE ONE DEFINITION: every gold on a
+     page comes from the lines below, and src/gold.js holds the same values for what is drawn in script (3D, canvas,
+     share pictures); change both together. `--gold` is the colour, `--gold-hi` its lit edge, `--gold-deep` its
+     shade. `--glow`, `--glow-hi` and `--sheen` are r, g, b triplets, for light that spills: rgba(var(--glow), .4). */
+  --gold: #f4c44c;
+  --gold-hi: #ffe7a0;
+  --gold-deep: #cf9620;
+  /* Gold as metal, not paint, for what is set large in it: a lit top edge, the full colour through the middle, one
+     narrow band of shade (gold still, not brown) and a bright reflection at its foot (the stops allow for the pad
+     round each figure, .gm below). `--gold-sheen`: one band of light that crosses a figure once, as it lands. */
+  --gold-metal: linear-gradient(178deg, #ffeeb4 0%, #fff6d2 16%, #ffe189 29%, #f8cb55 42%, #e6ae33 56%, #cf9620 67%, #e2ab31 77%, #f9cf5c 89%, #ffe596 100%);
+  --gold-sheen: linear-gradient(101deg, rgba(255, 250, 230, 0) 41%, rgba(255, 250, 230, .95) 50%, rgba(255, 250, 230, 0) 59%);
+  --glow: 246, 198, 78;
+  --glow-hi: 255, 231, 160;
   --silver: #d3d8e0;
   --silver-hi: #ffffff;
   --sheen: 214, 222, 234;
@@ -205,7 +210,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .tick { position: relative; width: 17px; height: 38px; display: grid; place-items: center; cursor: pointer; }
 @media (min-width: 700px) { .tick { width: 20px; } }
 .tick i { position: relative; display: block; width: 3px; height: 18px; border-radius: 2px; background: rgba(245, 239, 226, .2); transform: skewX(-22deg); overflow: hidden; transition: height .5s var(--spring), background .3s var(--ease); }
-.tick b { position: absolute; inset: 0; background: linear-gradient(180deg, #fbe2aa, #e2ad55 42%, #b8843a); transform-origin: 50% 100%; transform: scaleY(0); }
+.tick b { position: absolute; inset: 0; background: linear-gradient(180deg, var(--gold-hi), var(--gold) 42%, var(--gold-deep)); transform-origin: 50% 100%; transform: scaleY(0); }
 .tick.now i { height: 24px; }
 /* On a desk each slash shows its number (the key that goes there) once the cursor is on the row. */
 .tick::after { content: attr(data-n); position: absolute; top: 100%; left: 50%; transform: translate(-50%, -2px); font: 500 9px/1 var(--sans); letter-spacing: 0; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink-3); opacity: 0; transition: opacity .35s var(--ease), transform .45s var(--ease); pointer-events: none; }
@@ -356,7 +361,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .far b { font-weight: 500; color: inherit; opacity: .7; min-width: 5.6em; }
 
 /* 08 agents */
-.s-agents .mega { font-size: 36cqw; text-shadow: 0 0 60px rgba(0, 0, 0, .9), 0 1px 30px rgba(0, 0, 0, .9); }
+.s-agents .mega { font-size: 36cqw; filter: drop-shadow(0 0 26px rgba(var(--glow), .26)) drop-shadow(0 1px 30px rgba(0, 0, 0, .9)); }   /* a drop shadow, not a text shadow: that would be drawn over the metal and turn it brown */
 .s-agents .line, .s-agents .note { text-shadow: 0 0 22px rgba(0, 0, 0, 1), 0 0 40px rgba(0, 0, 0, .9); }
 
 /* 09 standing — a poster, one word per line */
@@ -813,12 +818,12 @@ html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-s
    the words. Only transforms and opacity move, on four thin strips and two layers, so it costs a phone next to nothing. */
 .fx { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; contain: strict; }
 .fx-run { position: absolute; overflow: hidden; opacity: 0; transition: opacity .35s var(--ease); }
-.fx-run::after { content: ""; position: absolute; border-radius: 2px; background: linear-gradient(90deg, rgba(255, 214, 140, 0), rgba(255, 226, 170, .95) 70%, #fff); box-shadow: 0 0 10px 2px rgba(255, 196, 96, .55); will-change: transform; }
+.fx-run::after { content: ""; position: absolute; border-radius: 2px; background: linear-gradient(90deg, rgba(var(--glow-hi), 0), rgba(var(--glow-hi), .95) 70%, #fff); box-shadow: 0 0 10px 2px rgba(var(--glow), .55); will-change: transform; }
 .fx-t, .fx-b { left: 0; right: 0; height: 3px; }
 .fx-l, .fx-r { top: 0; bottom: 0; width: 3px; }
 .fx-t { top: 0; } .fx-b { bottom: 0; } .fx-l { left: 0; } .fx-r { right: 0; }
 .fx-t::after, .fx-b::after { top: 0; bottom: 0; left: 0; width: 38%; }
-.fx-l::after, .fx-r::after { left: 0; right: 0; top: 0; height: 30%; background: linear-gradient(180deg, rgba(255, 214, 140, 0), rgba(255, 226, 170, .95) 70%, #fff); }
+.fx-l::after, .fx-r::after { left: 0; right: 0; top: 0; height: 30%; background: linear-gradient(180deg, rgba(var(--glow-hi), 0), rgba(var(--glow-hi), .95) 70%, #fff); }
 /* Clockwise: across the top, down the right, back along the bottom, up the left. One lap every 2.4 s. */
 /* It runs all the time the reel plays, faint; when the reel holds it brightens, so the hold never reads as stuck. */
 #story .fx-run { opacity: .22; }
@@ -832,12 +837,12 @@ html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-s
 @keyframes fx-y { 0% { transform: translateY(-100%); } 25%, 100% { transform: translateY(340%); } }
 /* The corners breathe gold while it holds. */
 .fx-glow { position: absolute; inset: 0; opacity: 0; transition: opacity .4s var(--ease);
-  background: radial-gradient(120% 80% at 50% 50%, rgba(0, 0, 0, 0) 62%, rgba(255, 186, 80, .16) 100%); }
+  background: radial-gradient(120% 80% at 50% 50%, rgba(0, 0, 0, 0) 62%, rgba(var(--glow), .16) 100%); }
 #story.quiet .fx-glow { animation: fx-breathe 1.2s ease-in-out infinite alternate; }
 @keyframes fx-breathe { from { opacity: .35; } to { opacity: 1; } }
 /* A beat lands: a flash and a ring from under the words. */
 .fx-hit { position: absolute; left: 50%; top: 62%; width: 70vmin; height: 70vmin; margin: -35vmin 0 0 -35vmin; border-radius: 50%; opacity: 0;
-  background: radial-gradient(closest-side, rgba(255, 220, 150, .26), rgba(255, 200, 110, .08) 60%, rgba(255, 200, 110, 0)); box-shadow: inset 0 0 0 1px rgba(255, 220, 160, .35); }
+  background: radial-gradient(closest-side, rgba(var(--glow-hi), .26), rgba(var(--glow), .08) 60%, rgba(var(--glow), 0)); box-shadow: inset 0 0 0 1px rgba(var(--glow-hi), .35); }
 #story.kick .fx-hit { animation: fx-hit .55s cubic-bezier(.16, .84, .24, 1) both; }
 @keyframes fx-hit { 0% { opacity: .9; transform: scale(.25); } 100% { opacity: 0; transform: scale(1.25); } }
 /* …and the words give a small push as they turn over. */
@@ -848,13 +853,13 @@ html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-s
 
 /* The walk-through without words (src/coach.js): the next thing to tap glows once, a slow gold pulse, then lets go. */
 .coach { animation: coach-ring 1.6s var(--ease) infinite !important; border-radius: 999px; }
-.coach.coach-out { animation: none !important; box-shadow: 0 0 0 0 rgba(233, 196, 106, 0); transition: box-shadow .5s var(--ease); }
+.coach.coach-out { animation: none !important; box-shadow: 0 0 0 0 rgba(var(--glow), 0); transition: box-shadow .5s var(--ease); }
 @keyframes coach-ring {
-  0% { box-shadow: 0 0 0 0 rgba(233, 196, 106, .55), inset 0 0 0 1.2px rgba(233, 196, 106, .9); }
-  70% { box-shadow: 0 0 0 14px rgba(233, 196, 106, 0), inset 0 0 0 1.2px rgba(233, 196, 106, .9); }
-  100% { box-shadow: 0 0 0 0 rgba(233, 196, 106, 0), inset 0 0 0 1.2px rgba(233, 196, 106, .5); }
+  0% { box-shadow: 0 0 0 0 rgba(var(--glow), .55), inset 0 0 0 1.2px rgba(var(--glow), .9); }
+  70% { box-shadow: 0 0 0 14px rgba(var(--glow), 0), inset 0 0 0 1.2px rgba(var(--glow), .9); }
+  100% { box-shadow: 0 0 0 0 rgba(var(--glow), 0), inset 0 0 0 1.2px rgba(var(--glow), .5); }
 }
-@media (prefers-reduced-motion: reduce) { .coach { animation: none !important; box-shadow: inset 0 0 0 1.2px rgba(233, 196, 106, .9); } }
+@media (prefers-reduced-motion: reduce) { .coach { animation: none !important; box-shadow: inset 0 0 0 1.2px rgba(var(--glow), .9); } }
 /* One line each (story.js oneLine): the words under a figure are set smaller to fit their column, never wrapped or cut. */
 #story .line, #story .note, #story .hint .h-do, #story .yr, #story .eyebrow, #story .chip { white-space: nowrap; }
 #story .line { max-width: none; text-wrap: nowrap; }
@@ -866,7 +871,7 @@ html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-s
 #story .skip svg { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; transform: rotate(-90deg); overflow: visible; }
 #story .skip circle { fill: none; stroke-width: 2.2; }
 #story .skip .sk-bg { stroke: rgba(255, 255, 255, .16); }
-#story .skip .sk-fg { stroke: var(--gold-hi); stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 5px rgba(255, 196, 96, .5)); }
+#story .skip .sk-fg { stroke: var(--gold-hi); stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 5px rgba(var(--glow), .5)); }
 #story .skip span { position: absolute; left: 0; top: 24px; transform: translateX(-50%); white-space: nowrap; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); text-shadow: 0 0 10px rgba(0, 0, 0, 1), 0 0 20px rgba(0, 0, 0, .9); }
 #story .skip.on { opacity: 1; }
 #story .skip.on .sk-fg { animation: sk-fill 1.65s cubic-bezier(.45, 0, .55, 1) forwards; }
@@ -894,10 +899,10 @@ html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-s
 .mintro.mi-go .mi-tip { opacity: 1; transform: translate(0, 0) scale(1); }
 .mintro.mi-press .mi-tip { transform: translate(0, 0) scale(.72); transition: transform .22s cubic-bezier(.3, 0, .2, 1); }
 .mintro.mi-lift .mi-tip { opacity: 0; transform: translate(-6px, 14px) scale(1.05); transition: transform .5s cubic-bezier(.3, 0, .2, 1), opacity .45s ease; }
-.mi-ring { width: 44px; height: 44px; margin: -22px 0 0 -22px; box-shadow: 0 0 0 1.4px rgba(233, 196, 106, .85); opacity: 0; transform: scale(.8); }
+.mi-ring { width: 44px; height: 44px; margin: -22px 0 0 -22px; box-shadow: 0 0 0 1.4px rgba(var(--glow), .85); opacity: 0; transform: scale(.8); }
 .mintro.mi-press .mi-ring { animation: mi-ring .9s cubic-bezier(.2, .7, .2, 1) forwards; }
 @keyframes mi-ring { 0% { opacity: .9; transform: scale(.8); } 100% { opacity: 0; transform: scale(1.9); } }
-.slash-btn.mi-on { color: var(--gold-hi, #f3d58c); transition: color .6s ease; filter: drop-shadow(0 0 7px rgba(233, 196, 106, .55)); }
+.slash-btn.mi-on { color: var(--gold-hi); transition: color .6s ease; filter: drop-shadow(0 0 7px rgba(var(--glow), .55)); }
 .slash-btn.mi-on svg { transition: transform .3s cubic-bezier(.3, 0, .2, 1); }
 .slash-btn.mi-tap svg { transform: scale(.82) rotate(-8deg); }
 .mintro.mi-still .mi-tip, .mintro.mi-still .mi-ring { display: none; }

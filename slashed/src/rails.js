@@ -87,6 +87,7 @@ import { SKYLINE, skyRun } from './skyline.js';
 import { terrain } from './terrain.js';  // the whole mountain as ground, to roam and roll on (walker.js, marbles.js)
 import { marbles } from './marbles.js';  // steel balls loose about the set that feet and wheels knock about
 import { gondola } from './gondola.js';   // the ropeway over the mountain: remove this line and the `ropeway` lines below
+import { GOLD } from './gold.js';
 
 const GAP = 26;                 // track between two stops
 const LEVEL = 4.1;              // half of a stop's level: straight track, on a terrace of its own
@@ -1816,7 +1817,7 @@ function air(K, S, path, sites, hill) {
   lg.setAttribute('aS', new THREE.Float32BufferAttribute(ls, 1));
   const lm = new THREE.ShaderMaterial({
     vertexShader: LAMP_VERT, fragmentShader: LAMP_FRAG, transparent: true, depthWrite: false, fog: false, ...LIGHT_ONLY,
-    uniforms: { uAt: { value: 0 }, uTime: { value: 0 }, uPx: { value: 800 }, uSize: { value: 0.2 }, uMin: { value: 3 }, uNear: { value: 26 }, uFar: { value: 70 }, uPower: { value: 2.4 }, uColor: { value: new THREE.Color(1, 0.5, 0.12) } },   // gold lamps
+    uniforms: { uAt: { value: 0 }, uTime: { value: 0 }, uPx: { value: 800 }, uSize: { value: 0.2 }, uMin: { value: 3 }, uNear: { value: 26 }, uFar: { value: 70 }, uPower: { value: 2.4 }, uColor: { value: new THREE.Color(1, 0.56, 0.12) } },   // gold lamps
   });
   const lamps = new THREE.Points(lg, lm);
   lamps.frustumCulled = false; lamps.renderOrder = 3;
@@ -2017,7 +2018,7 @@ function land(K, path, sites) {
 
 const SKY_LAY = 0.4, SKY_FOLD = 0.46;      // (s) a sleeper turning down into place, and one folding away
 const SKY_FRONT = 1.62, SKY_REAR = -1.72;  // the train's two ends, from its middle
-const GLINT = '#E2AD55';                   // the page's gold (the wing's second sheet is the same: wing.js)
+const GLINT = GOLD;                   // the page's gold (the wing's second sheet is the same: wing.js)
 const M4 = new THREE.Matrix4(), M4Q = new THREE.Quaternion(), M4R = new THREE.Quaternion(), M4P = new THREE.Vector3(), M4S = new THREE.Vector3();
 const AXZ = new THREE.Vector3(0, 0, 1), M40 = new THREE.Matrix4().makeScale(0, 0, 0);
 

@@ -24,6 +24,7 @@ import { Dunes } from './dunes.js';
 import { LOOP } from './loop.js';
 import { wordmark, kicker, font, tracked, trackedWidth, SERIF, GOLD } from './share.js';
 import { FONT, ease } from './util.js';
+import { GLOW_HI } from './gold.js';
 
 const MONO = FONT.mono;
 const INK = '#f5efe2';
@@ -428,9 +429,9 @@ export class ChapterLoop {
     g.globalCompositeOperation = 'lighter';
     g.lineCap = 'round';
     const stroke = (w, col) => { g.lineWidth = w; g.strokeStyle = col; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
-    stroke(110, `rgba(214,156,64,${0.045 * a})`);                 // gold, as the blade's own cut is
+    stroke(110, `rgba(232,168,40,${0.045 * a})`);                 // gold, as the blade's own cut is
     stroke(34, `rgba(226,173,85,${0.11 * a})`);
-    stroke(8, `rgba(243,210,154,${0.42 * a})`);
+    stroke(8, `rgba(${GLOW_HI},${0.42 * a})`);
     stroke(2.4, `rgba(255,246,226,${0.95 * a})`);
     g.restore();
   }

@@ -8,6 +8,7 @@
 
 import * as THREE from 'three';
 import { FONT } from './util.js';
+import { GOLD } from './gold.js';
 
 const SANS = FONT.sans;
 const SERIF = FONT.display;
@@ -208,7 +209,7 @@ function drawCaption(g, s, bigOverride) {
   const style = s.bigSerif ? 'italic' : '';
   // Sized against the final value, so the number doesn't change size as it counts.
   const size = fit(g, s.big || '', CW * 0.9, s.bigSerif ? 230 : 300, 400, SERIF, style);
-  g.fillStyle = '#e2ad55';                                     // the figure is the gold on the screen; the kicker over it stays silver
+  g.fillStyle = GOLD;                                     // the figure is the gold on the screen; the kicker over it stays silver
   g.fillText(big, CW / 2, y);
   y += size * 0.98;
   if (s.bigLabel) {
