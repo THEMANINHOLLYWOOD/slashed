@@ -372,6 +372,8 @@ body.no-3d .slash-it { bottom: 46vh; bottom: 46svh; }
 .pin.centre { display: flex; align-items: baseline; gap: .5em; }
 .pin.centre .mega { font-size: 21cqw; line-height: 1; font-variant-numeric: lining-nums; }
 .pin.centre .unit { font: 500 13.5px/1 var(--sans); letter-spacing: 0; color: var(--silver); }
+/* The clock counts round the dial, 12 to 1 and back past 10: it keeps room for two figures, so am / pm beside it holds still. */
+.pin.centre .mega.hh { min-width: 1.2em; text-align: right; font-variant-numeric: lining-nums tabular-nums; }
 .pin.centre { transition: opacity 1s; }
 #story.no3d .pin.centre { top: 30%; }
 

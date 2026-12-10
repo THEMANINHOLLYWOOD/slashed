@@ -488,10 +488,21 @@ const VIEW = {
       const half = size.ow / 2, w = off.cw;
       const x = Math.min(w - half - 16, Math.max(half + 16, p.x - off.left));
       const y = Math.max(58, p.y - off.top - size.oh - 6);
-      // A long way (the reel moving it to another day) it glides; a short way (a finger, the spike rising) it keeps up.
-      const k = pin._x == null || !st.pinMoved ? 1 : Math.hypot(x - pin._x, y - pin._y) > 30 ? 0.16 : 0.5;
-      pin._x = pin._x == null ? x : pin._x + (x - pin._x) * k;
-      pin._y = pin._y == null ? y : pin._y + (y - pin._y) * k;
+      // A long way (the reel moving it to another day, a kept day let go) it glides all the way there; a short way (a
+      // finger, the spike rising) it keeps up. A spring on the stage's clock: it sets off from rest rather than leaping the
+      // first frame, a new target mid-way bends the path instead of breaking it, and 120 Hz glides as 60 Hz does.
+      const t = S.time || 0, dt = pin._t == null ? 0 : Math.min(0.1, Math.max(0, t - pin._t)), far = pin._x == null ? 0 : Math.hypot(x - pin._x, y - pin._y);
+      pin._t = t;
+      if (pin._x == null || !st.pinMoved) { pin._x = x; pin._y = y; pin._vx = pin._vy = 0; }
+      else {
+        if (far > 30) pin._glide = true; else if (far < 0.5) pin._glide = false;
+        const w = pin._glide ? 11 : 34;
+        for (let left = dt; left > 1e-6; left -= 1 / 240) {
+          const h = Math.min(left, 1 / 240);
+          pin._vx += (w * w * (x - pin._x) - 2 * w * pin._vx) * h; pin._x += pin._vx * h;
+          pin._vy += (w * w * (y - pin._y) - 2 * w * pin._vy) * h; pin._y += pin._vy * h;
+        }
+      }
       st.pinMoved = true;
       pin.style.transform = `translate3d(${(pin._x - half).toFixed(1)}px, ${pin._y.toFixed(1)}px, 0)`;
       pin.style.opacity = S.meter > 0.02 ? 1 : 0;
@@ -617,6 +628,10 @@ const VIEW = {
           const tallest = 2 * Math.min(up, down);
           let size = Math.max(20, Math.min(off.width * 0.25, room / emWidth(label.textContent, label)));
           if (Number.isFinite(tallest)) size = Math.max(20, Math.min(size, (tallest - 22) / 0.95));
+          // (It holds its size through the small drifts of the cards under it: a size that moves a tenth of a pixel
+          // a frame is new lines of type every frame, which a phone draws as a shimmer.)
+          const had = parseFloat(label.style.fontSize);
+          if (had > 0 && Math.abs(size - had) < had * 0.03) size = had;
           const px = `${size.toFixed(1)}px`;
           if (label.style.fontSize !== px) {
             label.style.fontSize = px;
@@ -654,7 +669,7 @@ const VIEW = {
     shot: (c, Y) => ['dial', { values: Y.hours, peak: Y.peakHour, lead: c.setup ? LEAD : 0 }], beatAt: 3.2, mood: 0.14,
     html: (c, Y) => `
       <div class="tl">${kicker(c)}${yearLine(Y)}</div>
-      <div class="pin centre"><span class="mega" data-value="${Y.peakHour}">${esc(c.big.replace(/[ap]m$/, ''))}</span><span class="unit">${esc(c.big.slice(-2))}</span></div>
+      <div class="pin centre"><span class="mega hh" data-value="${Y.peakHour}">${esc(c.big.replace(/[ap]m$/, ''))}</span><span class="unit">${esc(c.big.slice(-2))}</span></div>
       <div class="bl"><p class="line r" style="--d:3000">${esc(c.line)}</p>${hint('A card for every hour. Tap one to keep it.')}</div>`,
     probe: (d, c, Y, kept) => ({ label: `${hourShort(d.idx)}, all of ${Y.year}`, hint: kept ? AGAIN : KEEP }),
     track: trackCentre,

@@ -195,13 +195,25 @@ export class Menu {
     set.querySelector('.mn-fold-h').setAttribute('aria-expanded', String(open));
     if (open) this.folds.add(name); else this.folds.delete(name);
     if (!open) return;
-    const B = this.body, t0 = performance.now();
+    // Where the panel will rest once the fold is open is known now (what it holds is laid out, only clipped), so the
+    // panel eases there in one smooth move, setting off and settling gently, over the time the fold takes to grow:
+    // following the fold's edge frame by frame instead set the whole menu racing up from a standstill and stopping dead.
+    const B = this.body, inner = set.querySelector('.mn-fold-in'), box = set.querySelector('.mn-fold-b');
+    if (!B || !inner || !box) return;
     const top = (el) => { let y = 0; for (let e = el; e && e !== B; e = e.offsetParent) y += e.offsetTop; return y; };
+    const y = top(set), h = set.offsetHeight - box.offsetHeight + inner.scrollHeight;
+    const from = B.scrollTop, to = Math.min(y + 1, y + h - B.clientHeight + 26, B.scrollHeight - B.clientHeight + inner.scrollHeight - box.offsetHeight);
+    if (!(to > from + 0.5)) return;
+    if (this.reduced) { B.scrollTop = to; return; }
+    const t0 = performance.now(), dur = 560;
+    let last = from;
     const step = () => {
       if (!set.isConnected || !set.classList.contains('open')) return;
-      const y = top(set), want = Math.min(y + 1, y + set.offsetHeight - B.clientHeight + 26);
-      if (want > B.scrollTop) B.scrollTop = want;
-      if (performance.now() - t0 < 700) requestAnimationFrame(step);
+      if (Math.abs(B.scrollTop - last) > 2) return;                    // a finger took the panel: it is theirs now
+      const k = Math.min(1, (performance.now() - t0) / dur), e = k * k * k * (k * (k * 6 - 15) + 10);
+      B.scrollTop = last = from + (to - from) * e;
+      last = B.scrollTop;
+      if (k < 1) requestAnimationFrame(step);
     };
     requestAnimationFrame(step);
   }
