@@ -737,7 +737,10 @@ async function leaveSpace(ended = false, to = null) {   // flight: `to`, where a
   if (flight && flight.aloft && flight.aloft.on) {    // aloft: the lens glides back into the reel's frame
     swapping = true;
     state.spatial = false;
-    if (to || state.spaceFrom === 'hub') {
+    // (Wherever it was opened from, it is over the reel now: out of it is the reel, from where the lens is, in place.
+    // Only a way to somewhere else goes through the dark.)
+    state.spaceFrom = 'story';
+    if (to) {
       await dim(true);
       flight.aloft.drop();
       document.body.classList.remove('aloft');
@@ -952,6 +955,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
       }),
       hub: () => leaveSpace(false, showHub),
       leave: () => leaveSpace(),
+      space: () => enterSpace(),                     // aloft: the reel's small plane
     },
     // aloft: the dunes behind the reel follow the flight's lens (the horizon where its tilt puts it, the light leaning
     // the way it has turned), and go back to the reel's own after.

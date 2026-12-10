@@ -35,6 +35,16 @@ export function wireFlight({ stage, story, dim, frames, sfx = null, year, type, 
   btn.addEventListener('pointerdown', (e) => e.stopPropagation());     // a press on it is not a tap on the stage
   btn.addEventListener('click', (e) => { e.stopPropagation(); enter(); });
 
+  // aloft: on the regular reel, a small plane: a tap and the lens goes out into the plane's (two taps in the air, back).
+  const plane = document.createElement('button');
+  plane.type = 'button';
+  plane.className = 'aloft-go lg';
+  plane.setAttribute('aria-label', 'Fly over the reel');
+  plane.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13.2 21 6l-5.4 13.4-3.4-4.6L3 13.2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="m12.2 14.8 3.2-5.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
+  document.body.appendChild(plane);
+  plane.addEventListener('pointerdown', (e) => e.stopPropagation());
+  plane.addEventListener('click', (e) => { e.stopPropagation(); if (go && go.space) go.space(); });
+
   const can = () => (document.body.classList.contains('spatial') || (A && A.on)) && !document.body.classList.contains('in-xr');
 
   function release() {

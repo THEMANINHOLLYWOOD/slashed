@@ -300,7 +300,7 @@ export class Aloft {
         this.goneT += dt;
         const p = S.project(this.F.p.x, this.F.p.y, this.F.p.z, this.scr || (this.scr = {}));
         const off = p.behind || p.x < -80 || p.x > S.w_ + 80 || p.y < -80 || p.y > S.h_ + 80;
-        if ((off && this.goneT > 0.6) || this.goneT > 3.5) { this.detach(); return; }
+        if ((off && this.goneT > 0.4) || this.goneT > 2.2) { this.detach(); return; }
       }
     }
     const k = smoother(this.w);
@@ -537,6 +537,9 @@ export class Aloft {
   place(dt) {
     const F = this.F, PL = this.K.plane, tx = this.stX || 0, ty = this.stY || 0;
     PL.g.position.copy(F.p);
+    // (Out of Spatial it is small and on its way, so it never takes the reel's eye: a third its size by the time the
+    // lens is the reel's own again.)
+    PL.g.scale.setScalar(PS * (this.live ? 1 : 0.32 + 0.68 * smoother(this.w)));
     PL.g.rotation.set(F.th, F.psi, F.ph, 'YXZ');
     PL.g.updateMatrixWorld(true);
     PL.prop.rotation.z += dt * (38 + F.speed * 6);
@@ -1222,6 +1225,15 @@ export class Aloft {
       this.stick.classList.remove('on');
       if (D.moved && !D.orbit) this.tipDone(1);
       if (e.type === 'pointerup' && !D.moved && performance.now() - D.t < 420) {
+        // Two quick taps in one place: back to the regular view (what the first put up goes with the plane).
+        const now = performance.now(), L = this.lastTap;
+        if (L && now - L.t < 340 && Math.hypot(e.clientX - L.x, e.clientY - L.y) < 44) {
+          this.lastTap = null;
+          this.clearPops();
+          this.onLeave();
+          return;
+        }
+        this.lastTap = { t: now, x: e.clientX, y: e.clientY };
         // (The stage never saw this finger, the flight had it: it is told where it is for the tap, as its own would be.)
         const P = this.S.ptr;
         P.on = true; P.px = e.clientX; P.py = e.clientY;
