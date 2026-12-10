@@ -51,8 +51,14 @@
      tail); `--ease-io` is for anything that travels from one place to another;
      `--spring` lands with one small overshoot. */
   --ease-io: cubic-bezier(.66, 0, .2, 1);
-  --spring: linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1);
+  --spring: cubic-bezier(.34, 1.56, .64, 1);   /* (a browser without linear(): one overshoot, no settle; the real curve is set just below) */
   --u: 88px; /* one 3D design unit in CSS px; set from JS */
+}
+/* The spring itself is a linear() curve, which Safari has only had since 17.2. Named outright, a browser without it
+   throws away every transition and animation that uses the name (they snap, and nothing waiting on an animation's end
+   is ever told), so it is given only where it is understood. */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root { --spring: linear(0, .009, .035 2.1%, .141 4.4%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1); }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
