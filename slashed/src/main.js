@@ -174,7 +174,7 @@ const journey = new Journey($('#journey'), {
 // fetched the first time a party is on the ride.                                                          (duo)
 let duo = null, duoP = null;
 const needDuo = () => duoP || (duoP = import('./duo.js').then(({ Duo }) => {
-  duo = new Duo(journey, { stage: () => stage, sfx, year: () => getYear(state.year), together });
+  duo = new Duo(journey, { stage: () => stage, sfx, year: () => getYear(state.year), together, meet: (id) => !!court && court.meet(id) });
   return duo;
 }).catch((err) => { duoP = null; console.warn('[slashed] no ride together:', err); return null; }));
 // Out of the train, each stop's page is a court (src/court.js): hoops, soccer, mini golf or bowling, with everyone out

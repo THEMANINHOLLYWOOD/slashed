@@ -105,7 +105,7 @@ export class Duo {
     J.cb.onGo = (i) => this.went(i);
     J.cb.onPage = (i, p) => { if (prev) prev(i, p); this.turned(i, p); };
     J.cb.onOpen = () => this.opened();
-    if (this.T) this.T.world('ride', { hear: (m, from) => this.hear(m, from), change: () => this.sync(), said: (p, text, mine) => this.said(p, text, mine), near: () => {}, play: (o) => this.play(o) });
+    if (this.T) this.T.world('ride', { hear: (m, from) => this.hear(m, from), change: () => this.sync(), said: (p, text, mine) => this.said(p, text, mine), near: (p) => this.near(p), play: (o) => this.play(o) });
   }
 
   // ---------------------------------------------------------------- the page
@@ -447,8 +447,32 @@ export class Duo {
   /** Something to do a little later, on the ride's own clock. */
   later(sec, fn) { this.cues.push({ at: this.now + sec, fn }); }
 
+  /**
+   * Taken to someone on the ride (together.js `toPerson`, or their name tapped): the ride goes to their stop, and if
+   * they are out there playing, you get out and are over beside them (court.js `meet`, through `cb.meet`).
+   */
+  near(p) {
+    const r = p && this.byId.get(p.id), J = this.J;
+    if (!this.on || !r || r.bot) return;
+    if (r.at >= 0 && r.at < J.n && r.at !== J.at && !J.move) J.go(r.at);
+    this.meet = r.out ? { id: r.id, t: 8 } : null;
+  }
+
+  /** A `near` still on its way: there, out, and beside them (or given up after a while). */
+  meeting(dt) {
+    const M = this.meet, J = this.J;
+    if (!M) return;
+    const r = this.byId.get(M.id);
+    M.t -= dt;
+    if (!this.on || !r || !r.out || M.t <= 0) { this.meet = null; return; }
+    if (J.move || J.cap.stop !== J.at || J.at !== r.at) return;
+    if (!J.out) { J.getOut(); return; }
+    if (this.cb.meet && this.cb.meet(M.id)) this.meet = null;
+  }
+
   tick(dt) {
     this.now += dt;
+    this.meeting(dt);
     for (let k = this.cues.length - 1; k >= 0; k--) {
       const c = this.cues[k];
       if (c.at > this.now) continue;

@@ -1551,7 +1551,7 @@ export class Together {
     const people = S.people.slice().sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.n - b.n)).map((p) => ({
       id: p.id, name: p.id === me ? 'You' : p.name, ink: inkCss(p.ink), you: p.id === me, bot: p.bot, lead: p.id === S.lead,
       where: p.bot ? this.botLine(p) : this.whereOf(p), pts: U ? num(U.pts[p.id] || 0) : '',
-      fn: !p.bot && p.id !== me && p.w && p.w !== this.w ? () => this.toPerson(p.id) : null,
+      fn: !p.bot && p.id !== me && p.w ? () => this.toPerson(p.id) : null,
       open: p.bot ? () => this.botPage(p.id) : null,
       x: p.bot ? () => this.dropBot(p.id) : p.id !== me && p.id !== S.host ? () => this.kick(p.id) : null,
     }));

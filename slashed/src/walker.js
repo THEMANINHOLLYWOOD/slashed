@@ -1338,6 +1338,8 @@ class Walker {
       }
       mixP(P, Q, this.actK);
     }
+    // A move of a game's (court.js: a shot, a dribble, a steal, the stance held while aiming; moves.js plays them).
+    if (this.over && this.mode === 'out' && !this.ride) this.over(P, dt);
     // Through the cab's doorway (a `snug` step of the climb): its arms in at its sides, where there is room
     // for them, and not swinging or reaching out ahead into the coach's end or the cab's sides; its knees not drawn
     // up ahead of it as they are in a jump, and its head up.

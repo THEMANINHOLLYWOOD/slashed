@@ -218,8 +218,47 @@ export class SkyParty {
     if (bots.length && Math.random() < 0.7) { const b = pick(bots); this.later(1 + Math.random() * 1.8, () => { if (!b.gone) T.botSay(b.id, pick(SKY.reply)); }); }
   }
 
-  /** Taken to someone (together.js `toPerson`): their sky, if they are in someone else's. */
-  near(q) { void q; }
+  /**
+   * Taken to someone (together.js `toPerson`, or their name tapped in the air): through to their sky if they fly in
+   * their own, then a glide in, eased, to just behind and over their shoulder (`glideStep`).
+   */
+  near(q) {
+    const p = q && this.players.get(q.id);
+    if (!this.on || !p || p.gone) return;
+    if (p.w && p.w !== this.w && p.w === p.id) this.through(p);
+    this.glide = { id: p.id, t: 0, from: null, psi: 0, th: 0, wait: 6 };
+  }
+
+  /** Whose name is under (x, y) on the screen (CSS px), if one is up there to tap. */
+  tagAt(x, y) {
+    if (!this.on || !this.k3) return null;
+    for (const fl of this.k3.flyers) {
+      const L = fl.label, r = L.rect;
+      if (fl.p && !fl.p.gone && L.o > 0.3 && x >= r[0] - 10 && x <= r[2] + 10 && y >= r[1] - 10 && y <= r[3] + 10) return fl.p;
+    }
+    return null;
+  }
+
+  /** A `near` on its way: once they are in this sky, the plane is eased in behind them (and steered as they fly). */
+  glideStep(F, dt, out) {
+    const g = this.glide;
+    if (!g) return;
+    const p = this.players.get(g.id);
+    g.wait -= dt;
+    if (!p || p.gone || (g.wait < 0 && !g.from)) { this.glide = null; return; }
+    if (out || this.going || this.fl.passing || !p.show.ok || p.w !== this.w) return;
+    if (!g.from) { g.from = F.p.clone(); g.psi = F.psi; g.th = F.th; g.dur = clamp(0.55 + F.p.distanceTo(p.show.p) / 160, 0.6, 1.2); }
+    g.t = Math.min(1, g.t + dt / g.dur);
+    const e = g.t * g.t * g.t * (g.t * (g.t * 6 - 15) + 10);
+    const S2 = p.show, fw = FW(S2.psi, 0, v1);
+    v2.copy(S2.p).add(p.dodge).addScaledVector(fw, -8.5);
+    v2.y += 3.2;
+    if (F.ground) v2.y = Math.max(v2.y, F.ground(v2.x, v2.z) + 3);
+    F.p.lerpVectors(g.from, v2, e);
+    F.psi = g.psi + wrap(S2.psi - g.psi) * e;
+    F.th = lerp(g.th, S2.th * 0.5, e);
+    if (g.t >= 1) { F.speed = Math.max(F.speed, p.at.s || F.speed); this.glide = null; }
+  }
 
   /** Someone in the air, as this device keeps them. */
   player(o) {
@@ -426,6 +465,7 @@ export class SkyParty {
       // (in a breath of sparks, not out of nowhere)
       if (was === 0 && p.u > 0) for (let k = 0; k < 16; k++) K.fire.spark(p.show.p.x, p.show.p.y, p.show.p.z, (Math.random() - 0.5) * 2.4, (Math.random() - 0.3) * 2, (Math.random() - 0.5) * 2.4, 0.7 + Math.random() * 0.5, 0.16);
     }
+    this.glideStep(F, dt, out);
     // ---- the flyers: a slot each for whoever shows, kept while they do (their smoke and their rift are the slot's)
     const slots = k3.slots, freed = k3.freed;
     for (let j = 0; j < MAX; j++) { const q = slots[j]; if (q && (this.players.get(q.id) !== q || q.u === 0)) { slots[j] = null; freed[j] = t; q.slot = -1; } }
@@ -533,7 +573,7 @@ export class SkyParty {
       if (F.ground) v2.y = Math.max(v2.y, F.ground(v2.x, v2.z) + 5);
       v3.subVectors(F.p, fl.g.position);
       const behind = v3.dot(fw) < -1.5, near = v3.lengthSq() < NEAR * NEAR, along = F.fw.dot(fw) > 0.3;
-      const want = u > 0.95 && behind && near && along && this.w !== p.id && !this.going && !out;
+      const want = u > 0.95 && behind && near && along && this.w !== p.id && !this.going && !out && !this.glide;
       R.open = clamp(R.open + (want ? dt / 0.7 : -dt / 0.45));
       R.set(v2, fw, p.ink);
       R.step(t, fog);

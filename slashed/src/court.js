@@ -1,9 +1,16 @@
 // Slashed — a game on every stop's page, played on foot (Story, out of the train). Each stop is a court of its own:
 // a hoop (3 on 3, or one on one, or alone), a pitch with two goals, a putting green whose hole moves on each time
 // someone sinks it, or a bowling lane. Nothing ends: you play for as long as you stand there. Out of the train you
-// walk with a tap (or the keys), and one round button does the sport's one thing (shoot, kick, putt, bowl): hold it,
-// let go when the ring is full. It is the only button: a power that is ready goes with the next press that it helps
-// (the gold ring round the button fills as it comes back).
+// walk with a tap (or the keys), and one round button does the sport's one thing (shoot, kick, putt, bowl, steal). It
+// shows only where it can be used (the ball in your hands or at your feet, behind the line, beside whoever has the
+// ball); until then a soft ring on the floor shows where to go. Press it and the ball's whole flight is drawn on the
+// court; drag (anywhere, from the button) and the arc follows your finger; it turns gold when it goes in; let go and
+// it flies that way. It is the only button: a power that is ready goes with the next press that it helps (the gold
+// ring round the button fills as it comes back). The first time at each sport, you are walked to the ball and shown
+// one shot, without a word, then it's yours.
+//
+// MOVES. Shoot, dribble, steal, kick, putt, bowl and the stance held while aiming were keyframed in Blender
+// (tools/moves.py) and play on every figure out here, yours and everyone's (moves.js).
 //
 // POWERS. Everyone is the best in the party at something: the figure of theirs (from their made-up year, and their
 // year's stops) that is highest of everyone's here, or the nearest they come to it. That is their power, and what it
@@ -33,6 +40,8 @@ import { RAILKIT } from './rails.js';
 import { vary, headlines } from './duo.js';
 import { INKS, inkCss } from './together.js';
 import { TYPES } from './data.js';
+import { Moves, moveAt } from './moves.js';
+import { coach, coached } from './coach.js';
 
 const { WALK, RUN, STRIDE, FLOOR, SIDE, FRONT } = PACE;
 const BACK = -3.25;                            // the far edge of what is walked on (a page's back row stands behind it)
@@ -40,10 +49,16 @@ const G = 3.2;                                 // gravity, in a page's units (a 
 export const SPORTS = ['hoops', 'soccer', 'golf', 'bowling'];
 export const SPORT = { hoops: 'Hoops', soccer: 'Soccer', golf: 'Mini golf', bowling: 'Bowling' };
 const VERB = { hoops: 'Shoot', soccer: 'Kick', golf: 'Putt', bowling: 'Bowl' };
+// The stance held while aiming, the move that lets go, and a stance's code on the wire (fg k).
+const STANCE = { hoops: 'set', soccer: 'set-kick', golf: 'address', bowling: 'set-bowl' };
+const MOVE = { hoops: 'shoot', soccer: 'kick', golf: 'putt', bowling: 'bowl' };
+const KCODE = { set: 1, 'set-kick': 2, address: 3, 'set-bowl': 4 };
+const KNAME = Object.fromEntries(Object.entries(KCODE).map(([k, v]) => [v, k]));
+const DRIB = 6.5;                              // bounces a second (the dribble move is one bounce long)
 /** The sport played at stop i (every phone the same). */
 export const sportAt = (i) => SPORTS[((i % SPORTS.length) + SPORTS.length) % SPORTS.length];
 
-const SWEET = 0.78;                            // the charge a perfect shot is let go at
+const HALF = Math.PI / 2;
 const COOL = 20;                               // seconds a power takes to come back
 const BEAT = 1 / 6, KEEP = 0.2;                // your figure, and the ball, to the others
 const STALE = 2.5;                             // someone not heard from for this long has gone back in
@@ -97,11 +112,13 @@ export class Court {
     this.k = 0;                          // golf: which hole
     this.sank = [];                      // golf: who has sunk this hole, in order
     this.now = 0; this.beatT = 0; this.keepT = 0; this.grabT = 0; this.dribT = 0; this.resetT = 0; this.pinT = 0;
-    this.charge = 0; this.charging = false; this.chargeT = 0;
     this.power = { kind: '', ready: 0, armed: false, until: 0 };
     this.me = null;
     this.lastOut = -99; this.heardAt = -1; this.heardT = -99; this.act = 0;                      // { id, name, ink, type }
     this.V = new THREE.Vector3(); this.PJ = {};
+    this.aim = null;                     // while the button is held: { T0, off, dx, dy, gain, … } (see `aimAt`)
+    this.mv = new Moves();               // your figure's moves (the others have their own: A.M)
+    this.demo = null;                    // the first time at a sport: walked to the ball and shown a shot
     this.P = new Float32Array(NP);
     if (this.T) this.T.listen('ride', (m, from) => this.hear(m, from));
     this.hud();
@@ -120,17 +137,18 @@ export class Court {
       <p class="ct-toast"></p>
       <div class="ct-pads">
         <button type="button" class="ct-pw" aria-label="Use your power"><svg viewBox="0 0 40 40" aria-hidden="true"><circle class="bg" cx="20" cy="20" r="18"/><circle class="fill" cx="20" cy="20" r="18"/></svg><i>⚡</i><span class="ct-pw-t"><b></b><small></small></span></button>
-        <button type="button" class="ct-go lg" aria-label="Shoot"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="bg" cx="40" cy="40" r="34"/><circle class="pwr" cx="40" cy="40" r="38.5"/><circle class="sweet" cx="40" cy="40" r="34"/><circle class="fill" cx="40" cy="40" r="34"/></svg><b>Shoot</b></button>
+        <button type="button" class="ct-go lg" aria-label="Shoot"><svg viewBox="0 0 80 80" aria-hidden="true"><circle class="bg" cx="40" cy="40" r="34"/><circle class="pwr" cx="40" cy="40" r="38.5"/><circle class="sweet" cx="40" cy="40" r="34"/><circle class="fill" cx="40" cy="40" r="34"/></svg><i class="ct-knob"></i><b>Shoot</b></button>
       </div>`;
     document.body.appendChild(H);
     const $ = (s) => H.querySelector(s);
-    this.$ = { sport: $('.ct-sport'), score: $('.ct-score'), toast: $('.ct-toast'), go: $('.ct-go'), goT: $('.ct-go b'), fill: $('.ct-go .fill'), sweet: $('.ct-go .sweet'), pwr: $('.ct-go .pwr'), pw: $('.ct-pw'), pwFill: $('.ct-pw .fill'), pwName: $('.ct-pw-t b'), pwDoes: $('.ct-pw-t small') };
+    this.$ = { sport: $('.ct-sport'), score: $('.ct-score'), toast: $('.ct-toast'), go: $('.ct-go'), goT: $('.ct-go b'), knob: $('.ct-knob'), fill: $('.ct-go .fill'), sweet: $('.ct-go .sweet'), pwr: $('.ct-go .pwr'), pw: $('.ct-pw'), pwFill: $('.ct-pw .fill'), pwName: $('.ct-pw-t b'), pwDoes: $('.ct-pw-t small') };
     const B = this.$.go;
     const stop = (e) => { e.stopPropagation(); };
     for (const ev of ['pointerdown', 'pointerup', 'pointercancel', 'click', 'touchstart']) { B.addEventListener(ev, stop); this.$.pw.addEventListener(ev, stop); }
-    B.addEventListener('pointerdown', (e) => { e.preventDefault(); try { B.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } this.press(true); });
-    B.addEventListener('pointerup', (e) => { e.preventDefault(); this.press(false); });
-    B.addEventListener('pointercancel', () => { this.charging = false; this.holding = false; this.waitHold = false; });
+    B.addEventListener('pointerdown', (e) => { e.preventDefault(); try { B.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } this.press(true, e); });
+    B.addEventListener('pointermove', (e) => this.drag(e));
+    B.addEventListener('pointerup', (e) => { e.preventDefault(); this.press(false, e); });
+    B.addEventListener('pointercancel', () => { this.unaim(); this.holding = false; this.waitHold = false; });
     B.addEventListener('contextmenu', (e) => e.preventDefault());
     this.$.pw.addEventListener('click', () => this.usePower());
   }
@@ -271,6 +289,7 @@ export class Court {
       }
       this.setPins();
     }
+    this.guides(g, mat, geo);
     this.findPower();
     this.$.sport.textContent = SPORT[this.sport];
     this.$.goT.textContent = VERB[this.sport];
@@ -374,8 +393,10 @@ export class Court {
     if (this.g && this.g.parent) this.g.parent.remove(this.g);
     for (const o of this.owned || []) try { o.dispose(); } catch (_) { /* fine */ }
     this.owned = [];
+    this.blink = null;
     this.g = null; this.holeG = null; this.i = -1; this.sport = '';
     this.balls.clear(); this.pins = [];
+    this.arc = null; this.halo = null; this.aim = null; this.demo = null;
     for (const id of [...this.them.keys()]) this.drop(id);
   }
 
@@ -399,8 +420,10 @@ export class Court {
     tag.className = 'ct-tag';
     tag.style.setProperty('--c', inkCss(p.ink));
     tag.textContent = first(p.name);
+    tag.style.opacity = '0';
+    tag.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.meet(id); });   // (a tap on a name: to them)
     this.el.parentNode.appendChild(tag);
-    A = { id, F, root, ring, tag, x: 0, z: -1.5, a: 0, tx: 0, tz: -1.5, ta: 0, v: 0, amt: 0, runK: 0, phase: 0, act: 0, seen: this.now, P: new Float32Array(NP), fresh: true, inner: st.site[this.i].inner };
+    A = { id, F, root, ring, tag, x: 0, z: -1.5, a: 0, tx: 0, tz: -1.5, ta: 0, v: 0, amt: 0, runK: 0, phase: 0, act: 0, seen: this.now, P: new Float32Array(NP), fresh: true, inner: st.site[this.i].inner, M: new Moves(), k: 0 };
     this.them.set(id, A);
     return A;
   }
@@ -441,6 +464,7 @@ export class Court {
       if (!A) return;
       const rk = typeof m.r === 'string' && /^[a-z]{3,10}$/.test(m.r) ? m.r : '';     // riding (vehicles.js)
       A.tx = rk ? num(m.x, -4.6, 4.6) : num(m.x, -SIDE, SIDE); A.tz = rk ? num(m.z, -4.7, 1.2) : num(m.z, BACK - 0.5, FRONT + 0.4); A.ta = num(m.a, -10, 10); A.v = num(m.v, 0, 3); A.act = m.j ? 1 : A.act; A.seen = this.now;
+      A.k = rk ? 0 : num(m.k, 0, 4) | 0;
       A.rk = rk; A.ty = rk ? num(m.y, -0.2, 3) : 0; A.tb = rk ? num(m.b, -7, 7) : 0; A.tp = rk ? num(m.p, -2, 2) : 0; A.burn = rk && m.u ? 1 : 0;
       if (A.fresh) { A.x = A.tx; A.z = A.tz; A.a = A.ta; A.fresh = false; }
       return;
@@ -457,7 +481,8 @@ export class Court {
       b.p = p; b.v = v; b.h = ''; b.by = from; b.x2 = !!m.x2; b.scored = false; b.rest = 0;
       if (key && b.mesh) b.mesh.visible = true;
       if (key && S === 'golf') b.strokes = (b.strokes || 0) + 1;
-      const A = this.them.get(from); if (A) A.act = 1;
+      const A = this.them.get(from);
+      if (A && !m.d) A.M.play(MOVE[S], Math.max(0, moveAt(MOVE[S])));
       return;
     }
     if (m.t === 'cb') {
@@ -470,6 +495,7 @@ export class Court {
           if (far > 0.25 || h !== b.h) { b.p = p; b.v = v; }
           else { for (let k = 0; k < 3; k++) { b.p[k] += (p[k] - b.p[k]) * 0.35; b.v[k] += (v[k] - b.v[k]) * 0.5; } }
         }
+        this.handOff(b.h, h);
         b.h = h;
       }
       if (S === 'golf' && Number.isFinite(Number(m.k)) && (m.k | 0) !== this.k) { this.k = m.k | 0; this.hole(this.k); }
@@ -477,7 +503,7 @@ export class Court {
       this.drawScore();
       return;
     }
-    if (m.t === 'cg') { if (this.keeps()) this.grant(from); return; }
+    if (m.t === 'cg') { if (this.keeps()) { if (m.s) this.robbery(from); else this.grant(from); } return; }
     if (m.t === 'cp') {
       const by = typeof m.by === 'string' && T.person(m.by) ? m.by : from;
       const n = num(m.n, 0, 50) | 0;
@@ -493,31 +519,254 @@ export class Court {
   grant(id) {
     const b = this.balls.get('');
     if (!b || b.h || b.p[1] > 0.3) return;
+    this.handOff('', id);
     b.h = id; b.v = [0, 0, 0];
     this.keepT = 0;
   }
 
   // ---------------------------------------------------------------- your hand on it
 
-  press(down) {
+  press(down, e = null) {
     if (!this.live || !this.J.out) return;
-    if (this.st && this.st.fig && this.st.fig.ride) { this.charging = false; return; }          // riding: hands full
+    if (this.st && this.st.fig && this.st.fig.ride) { this.unaim(); return; }          // riding: hands full
+    if (e && this.demo) this.stopDemo();
     this.holding = down;
     if (down) {
       // One button: a power that is ready goes with this press, without a button of its own.
       const need = this.need();
-      if (this.autoPower(need)) { this.waitHold = !!this.need(); this.charging = false; return; }
-      // Not near what you play: off to it first (the ball, your ball, behind the line), and the charge starts once
-      // you are there, if the button is still held.
-      if (need) { this.goTo(need); this.charging = false; this.waitHold = true; return; }
-      this.charging = true; this.chargeT = 0;
-      if (this.rapid()) { this.charge = SWEET; this.fire(); this.charging = false; }
+      if (this.autoPower(need)) { this.waitHold = !!this.need(); return; }
+      if (this.stealable()) { this.steal(); return; }
+      // Not near what you play (the keys, or a press as it goes away): off to it first, and the aim starts once you
+      // are there, if it is still held.
+      if (need) { this.goTo(need); this.waitHold = true; return; }
+      if (this.rapid()) { this.release(this.aimAt(this.goalPoint())); return; }
+      this.startAim(e);
       return;
     }
     this.waitHold = false;
-    if (!this.charging) return;
-    this.charging = false;
-    this.fire();
+    if (!this.aim) return;
+    const T = this.target();
+    this.unaim(false);
+    this.release(T);
+  }
+
+  /** Where it should go: the rim, the goal's middle, the cup, the head pin. */
+  goalPoint() {
+    const S = this.sport, me = this.who().id;
+    if (S === 'hoops') return { x: HOOP.x, y: HOOP.y, z: HOOP.z };
+    if (S === 'soccer') { const side = this.together() && this.team(me) === 1 ? -1 : 1; return { x: side * (GOALS.x + 0.05), y: 0, z: (GOALS.z0 + GOALS.z1) / 2 }; }
+    if (S === 'golf') return { x: this.cup.x, y: 0, z: this.cup.z };
+    return { x: PINS[0][0], y: 0, z: PINS[0][1] };
+  }
+
+  /** Where the ball leaves from: your hands (hoops, bowling), or where it lies (soccer, golf). */
+  origin() {
+    const F = this.st.fig, S = this.sport, me = this.who();
+    if (S === 'hoops') { const h = this.handAt(F.fig, F.x, F.z, F.yaw); return h || [F.x + Math.cos(F.yaw) * 0.04, 0.34, F.z - Math.sin(F.yaw) * 0.04]; }
+    if (S === 'soccer') { const b = this.balls.get(''); return b ? b.p.slice() : [F.x, FLOOR + 0.036, F.z]; }
+    if (S === 'golf') return this.own(me.id, me.ink).p.slice();
+    return [F.x + 0.06, FLOOR + 0.036, F.z];
+  }
+
+  /**
+   * Press: aiming starts at where it should go, put off by a little (more from further away, none with a power that
+   * can't miss): what your finger does from here is the shot. `e` is the press (none: the keys, or the walk-through).
+   */
+  startAim(e) {
+    const P = this.power, S = this.sport, R = Math.random;
+    const sure = this.rapid() || (P.armed && (P.kind === 'aim' || P.kind === 'range'));
+    const T0 = this.goalPoint(), o = this.origin(), d = Math.hypot(T0.x - o[0], T0.z - o[2]);
+    const wide = 1 - ((this.perk && this.perk.wide) || 0);
+    const r = sure ? 0 : (S === 'golf' ? 0.05 + 0.05 * d : S === 'bowling' ? 0.06 : 0.05 + 0.045 * d) * wide * (0.65 + 0.35 * R());
+    const a = S === 'bowling' ? (R() < 0.5 ? HALF : -HALF) : R() * Math.PI * 2;
+    this.aim = { T0, off: { x: Math.cos(a) * r, z: Math.sin(a) * r }, sx: e ? e.clientX : 0, sy: e ? e.clientY : 0, dx: 0, dy: 0, gain: this.pxGain(T0), show: null, on: false, t: 0 };
+    this.mv.hold(STANCE[S]);
+    this.$.go.classList.add('aiming');
+  }
+
+  /** World units a pixel of drag moves the aim, near where it should go (half the finger's speed: fine control). */
+  pxGain(T) {
+    const S = this.cb.stage ? this.cb.stage() : null, X = this.i * RAILKIT.GAP;
+    if (!S || !S.project) return 0.004;
+    const a = {}, b = {};
+    S.project(X + T.x - 0.25, T.y || FLOOR, T.z, a); S.project(X + T.x + 0.25, T.y || FLOOR, T.z, b);
+    const px = Math.hypot(b.x - a.x, b.y - a.y);
+    return px > 8 && Number.isFinite(px) ? clamp((0.5 / px) * 0.55, 0.0008, 0.02) : 0.004;
+  }
+
+  drag(e) {
+    const A = this.aim;
+    if (!A || !e || A.demo) return;
+    A.dx = e.clientX - A.sx; A.dy = e.clientY - A.sy;
+  }
+
+  /** Where the ball is aimed now: where it should go, put off, moved by your finger (right is right, up is away). */
+  target() {
+    const A = this.aim;
+    if (!A) return this.goalPoint();
+    return { x: A.T0.x + A.off.x + A.dx * A.gain, y: A.T0.y, z: A.T0.z + A.off.z + A.dy * A.gain };
+  }
+  aimAt(T) { return { x: T.x, y: T.y, z: T.z }; }
+
+  unaim(fade = true) {
+    this.aim = null;
+    this.$.go.classList.remove('aiming', 'on');
+    this.$.knob.style.transform = '';
+    if (fade || !this.mv.busy()) this.mv.hold(this.sport === 'hoops' && this.mine() ? 'dribble' : null);
+    if (this.arc) this.arc.g.visible = false;
+  }
+
+  mine() { const b = this.balls.get(''); return !!b && b.h === this.who().id; }
+
+  /** How fast the ball goes from `p` to land at `T` (hoops: through the rim's height on a high arc). */
+  velOf(p, T) {
+    const S = this.sport, d = Math.hypot(T.x - p[0], T.z - p[2]), a = Math.atan2(T.z - p[2], T.x - p[0]);
+    if (S === 'hoops') {
+      const to = [T.x + 0.006, HOOP.y + 0.006, T.z], t = 0.62 + 0.27 * d;     // (a high arc: it drops in, clear of the front of the rim)
+      return [(to[0] - p[0]) / t, (to[1] - p[1]) / t + 0.5 * G * t, (to[2] - p[2]) / t];
+    }
+    if (S === 'soccer') { const sp = Math.min(5.2, 1.5 + 1.05 * d), up = Math.min(1.3, 0.25 + 0.2 * d); return [Math.cos(a) * sp, up, Math.sin(a) * sp]; }
+    if (S === 'golf') { const sp = Math.sqrt(2 * 1.4 * Math.max(0.02, d)); return [Math.cos(a) * sp, 0, Math.sin(a) * sp]; }
+    const sp = 3.3; return [Math.cos(a) * sp, 0, Math.sin(a) * sp];
+  }
+
+  /**
+   * The ball's flight from `p` at `v`, as it will go (the same rules as `step`, without anyone in the way): points
+   * along it for the arc, and whether it goes in.
+   */
+  predict(p, v, out) {
+    const S = this.sport, r = S === 'hoops' ? 0.032 : S === 'golf' ? 0.017 : 0.036, dt = 1 / 60;
+    const bounce = S === 'hoops' ? 0.66 : S === 'soccer' ? 0.55 : S === 'golf' ? 0.3 : 0.2, roll = S === 'soccer' ? 1.0 : S === 'golf' ? 1.5 : S === 'hoops' ? 1.2 : 0.25;
+    const q = p.slice(), u = v.slice(), pts = out.pts;
+    let n = 0, on = false, end = 0, bounces = 0;
+    const me = this.who().id, side = this.together() && this.team(me) === 1 ? -1 : 1;
+    for (let k = 0; k < 150; k++) {
+      const y0 = q[1];
+      u[1] -= G * dt;
+      q[0] += u[0] * dt; q[1] += u[1] * dt; q[2] += u[2] * dt;
+      if (q[1] < FLOOR + r) { q[1] = FLOOR + r; if (u[1] < -0.15) { u[1] = -u[1] * bounce; bounces++; } else u[1] = 0; }
+      if (q[1] <= FLOOR + r + 0.002) { const sp = Math.hypot(u[0], u[2]); if (sp > 0) { const dec = S === 'golf' ? 1.4 * dt : sp * roll * dt; const f = Math.max(0, sp - dec) / sp; u[0] *= f; u[2] *= f; } }
+      if (S === 'golf') for (const B of this.blocks || []) if (q[0] > B.x0 - r && q[0] < B.x1 + r && q[2] > B.z0 - r && q[2] < B.z1 + r) { const ox = Math.min(q[0] - (B.x0 - r), B.x1 + r - q[0]), oz = Math.min(q[2] - (B.z0 - r), B.z1 + r - q[2]); if (ox < oz) { u[0] = -u[0] * 0.8; q[0] = q[0] < (B.x0 + B.x1) / 2 ? B.x0 - r : B.x1 + r; } else { u[2] = -u[2] * 0.8; q[2] = q[2] < (B.z0 + B.z1) / 2 ? B.z0 - r : B.z1 + r; } }
+      if (Math.abs(q[0]) > SIDE - r && S !== 'soccer') { q[0] = Math.sign(q[0]) * (SIDE - r); u[0] = -u[0] * 0.6; }
+      if (q[2] < BACK + r) { q[2] = BACK + r; u[2] = Math.abs(u[2]) * 0.6; }
+      if (k % 3 === 0 && n < pts.length / 3) { pts[n * 3] = q[0]; pts[n * 3 + 1] = q[1]; pts[n * 3 + 2] = q[2]; n++; }
+      end = k;
+      if (S === 'hoops') {
+        if (u[1] < 0 && y0 >= HOOP.y && q[1] < HOOP.y && Math.hypot(q[0] - HOOP.x, q[2] - HOOP.z) < HOOP.r - r * 0.4) { on = true; }
+        if (u[1] < 0 && q[1] < HOOP.y - 0.12 || bounces) break;
+      } else if (S === 'soccer') {
+        if (side * q[0] > GOALS.x && q[2] > GOALS.z0 && q[2] < GOALS.z1 && q[1] < GOALS.h) { on = true; break; }
+        if (Math.abs(q[0]) > SIDE - r) break;
+        if (Math.hypot(u[0], u[2]) < 0.05 && q[1] < FLOOR + r + 0.01) break;
+      } else if (S === 'golf') {
+        if (Math.hypot(q[0] - this.cup.x, q[2] - this.cup.z) < this.cup.r && Math.hypot(u[0], u[2]) < 1.3) { on = true; break; }
+        if (Math.hypot(u[0], u[2]) < 0.02) break;
+      } else {
+        if (q[0] >= PINS[0][0]) { on = Math.abs(q[2] - PINS[0][1]) < 0.05; break; }
+        if (Math.hypot(u[0], u[2]) < 0.05) break;
+      }
+    }
+    if (n < pts.length / 3) { pts[n * 3] = q[0]; pts[n * 3 + 1] = q[1]; pts[n * 3 + 2] = q[2]; n++; }
+    out.n = n; out.on = on; out.t = end * dt; out.end = q;
+    return out;
+  }
+
+  /** Let go: the move plays, and the ball goes at its moment, at `T` (from where the hands are then). */
+  release(T) {
+    const S = this.sport, me = this.who().id;
+    if (S === 'hoops' && !this.mine()) return;
+    const go = () => { if (S === 'hoops' && !this.mine()) return; this.fire(T); };
+    this.mv.hold(null);
+    this.mv.play(MOVE[S], 0, go);
+    this.shotPend = this.now;
+    this.act = 1;
+    void me;
+  }
+
+  /** The sport's one thing, at once, toward `T` (where it should go if none is given). */
+  fire(T = null) {
+    const F = this.st && this.st.fig, me = this.who(), S = this.sport;
+    if (!F) return;
+    const P = this.power, armed = P.armed;
+    if (!T || this.rapid() || (armed && P.kind === 'aim')) T = this.goalPoint();       // (Money shot, Overtime: it can't miss)
+    const x2 = armed && P.kind === 'big';
+    if (armed) { P.armed = false; P.ready = this.now + COOL * ((this.perk && this.perk.cool) || 1); this.drawPower(); }
+    const home = armed && P.kind === 'range';
+    if (S === 'hoops') {
+      const b = this.balls.get('');
+      if (!b || b.h !== me.id) return;
+      const from = this.origin(), v = this.velOf(from, T);
+      b.three = Math.hypot(HOOP.x - F.x, HOOP.z - F.z) > 1.6;
+      this.shoot('', b, from, v, x2, home);
+    } else if (S === 'soccer') {
+      const b = this.balls.get('');
+      if (!b) return;
+      if (!home && Math.hypot(b.p[0] - F.x, b.p[2] - F.z) > 0.26) return;
+      this.shoot('', b, b.p.slice(), this.velOf(b.p, T), x2, home);
+    } else if (S === 'golf') {
+      const b = this.own(me.id, me.ink);
+      if (b.sunk) return;
+      b.strokes = (b.strokes || 0) + 1;
+      this.shoot(me.id, b, b.p.slice(), this.velOf(b.p, home ? this.goalPoint() : T), x2, home);
+    } else {
+      const b = this.own(me.id, me.ink);
+      if (F.x > LANE) return;
+      const from = this.origin();
+      b.mesh.visible = true;
+      this.shoot(me.id, b, from, this.velOf(from, T), x2, home);
+    }
+    if (this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('tap'); } catch (_) { /* quiet */ }
+  }
+
+  // ---------------------------------------------------------------- stealing (hoops)
+
+  /** Beside whoever has the ball, and not just after it changed hands: a press takes it. */
+  stealable() {
+    if (this.sport !== 'hoops') return false;
+    const b = this.balls.get(''), F = this.st && this.st.fig, me = this.who().id;
+    if (!b || !b.h || b.h === me || !F || F.ride) return false;
+    if (this.now - (this.stoleT || -9) < 1.2) return false;
+    return Math.hypot(b.p[0] - F.x, b.p[2] - F.z) < 0.2 * ((this.perk && this.perk.reach) || 1);
+  }
+
+  steal() {
+    this.stoleT = this.now;
+    this.mv.play('steal');
+    this.act = 1;
+    if (this.keeps()) this.robbery(this.who().id);
+    else this.send({ t: 'cg', i: this.i, s: 1 });
+  }
+
+  /** Keeper: `id` reached in for the ball. It is theirs if they are beside it and it hasn't only just changed hands. */
+  robbery(id) {
+    const b = this.balls.get('');
+    if (!b || !b.h || b.h === id) { if (b && !b.h) this.grant(id); return; }
+    if (this.now - (b.handT || -9) < 0.8) return;
+    const me = this.who().id, F = this.st && this.st.fig;
+    const A = id === me ? null : this.them.get(id);
+    const at = id === me ? (F ? { x: F.x, z: F.z } : null) : A ? { x: A.tx, z: A.tz } : null;   // (where they last said they are, not the eased figure)
+    if (!at || Math.hypot(b.p[0] - at.x, b.p[2] - at.z) > 0.26) return;
+    this.handOff(b.h, id);
+    b.h = id;
+    this.keepT = 0;
+  }
+
+  /** The ball changed hands (heard from the keeper, or the keeper's own call): the moves that go with it. */
+  handOff(from, to) {
+    if (from === to) return;
+    const b = this.balls.get('');
+    if (b) b.handT = this.now;
+    const me = this.who().id;
+    const fig = (id) => (id === me ? this.mv : (this.them.get(id) || {}).M);
+    if (from && to) {
+      const s = fig(to), r = fig(from);
+      if (s && to !== me) s.play('steal', 0.12);
+      if (r) r.play('robbed');
+      if (from === me) this.unaim();
+    } else if (to && !from) {
+      const s = fig(to);
+      if (s && !(to === me && this.aim)) s.play('grab', 0.05);
+    }
   }
 
   /** The power, used by the one button when it is ready and would help now. Says whether this press was spent on it. */
@@ -547,6 +796,36 @@ export class Court {
     return F.x > LANE ? { x: LANE - 0.4, z: -1.75 } : null;
   }
 
+  /**
+   * To someone out here (their name tapped, or the party's `near`): a quick glide to just beside them, turning to face
+   * them as it lands. False: they are not out here (or you are not).
+   */
+  meet(id) {
+    const F = this.st && this.st.fig, A = this.them.get(id);
+    if (!F || F.mode !== 'out' || F.ride || !this.J.out || !A || A.rk || this.now - A.seen > STALE) return false;
+    if (this.demo) this.stopDemo();
+    if (this.aim) this.unaim();
+    let dx = F.x - A.x, dz = F.z - A.z, d = Math.hypot(dx, dz);
+    if (d < 1e-3) { dx = -1; dz = 0; d = 1; }
+    const x = clamp(A.x + (dx / d) * 0.24, -SIDE + 0.08, SIDE - 0.08), z = clamp(A.z + (dz / d) * 0.24, BACK + 0.1, FRONT - 0.04);
+    try { F.cancel(); } catch (_) { /* nothing to cancel */ }
+    this.blink = { x0: F.x, z0: F.z, x, z, y0: F.yaw, yaw: Math.atan2(-(A.z - z), A.x - x), t: 0, dur: clamp(0.28 + Math.hypot(x - F.x, z - F.z) * 0.06, 0.3, 0.55) };
+    return true;
+  }
+
+  /** The glide `meet` started, a frame of it (eased in and out, the figure turning toward them as it goes). */
+  blinkTick(dt, F) {
+    const B = this.blink;
+    if (!B) return;
+    if (!F || F.mode !== 'out' || F.ride) { this.blink = null; return; }
+    B.t = Math.min(1, B.t + dt / B.dur);
+    const e = B.t * B.t * B.t * (B.t * (B.t * 6 - 15) + 10);
+    F.x = B.x0 + (B.x - B.x0) * e; F.z = B.z0 + (B.z - B.z0) * e;
+    F.yaw = B.y0 + wrap(B.yaw - B.y0) * Math.min(1, e * 1.4);
+    F.vx = F.vz = 0;
+    if (B.t >= 1) this.blink = null;
+  }
+
   goTo(at) {
     const F = this.st && this.st.fig;
     if (!F || F.mode !== 'out') return;
@@ -560,64 +839,10 @@ export class Court {
     else if (this.now - this.grabT > 0.3) { this.grabT = this.now; this.send({ t: 'cg', i: this.i }); }
   }
 
-  /** Let it go: the sport's one thing, at the charge the ring stood at. */
-  fire() {
-    const F = this.st && this.st.fig, me = this.who(), S = this.sport;
-    if (!F) return;
-    const c = this.rapid() ? SWEET : this.charge;
-    const wide = 1 - ((this.perk && this.perk.wide) || 0);
-    let err = clamp(Math.abs(c - SWEET) * 2.4) * wide;
-    const P = this.power, armed = P.armed;
-    if (armed && (P.kind === 'aim' || P.kind === 'range')) err = 0;
-    const x2 = armed && P.kind === 'big';
-    if (armed) { P.armed = false; P.ready = this.now + COOL * ((this.perk && this.perk.cool) || 1); this.drawPower(); }
-    const home = armed && P.kind === 'range';
-    const rnd = Math.random;
-    if (S === 'hoops') {
-      const b = this.balls.get('');
-      if (!b || b.h !== me.id) return;
-      const from = [F.x + Math.cos(F.yaw) * 0.04, 0.34, F.z - Math.sin(F.yaw) * 0.04];
-      const miss = err * (0.12 + 0.05 * Math.hypot(HOOP.x - F.x, HOOP.z - F.z)), ang = rnd() * Math.PI * 2;
-      const to = [HOOP.x + Math.cos(ang) * miss + 0.006, HOOP.y + 0.006, HOOP.z + Math.sin(ang) * miss];
-      const d = Math.hypot(to[0] - from[0], to[2] - from[2]), t = 0.62 + 0.27 * d;     // (a high arc: it drops in, clear of the front of the rim)
-      const v = [(to[0] - from[0]) / t, (to[1] - from[1]) / t + 0.5 * G * t, (to[2] - from[2]) / t];
-      b.three = d > 1.6;
-      this.shoot('', b, from, v, x2, home);
-      try { F.jump((this.perk && this.perk.hop) || 1); } catch (_) { /* in the air already */ }
-    } else if (S === 'soccer') {
-      const b = this.balls.get('');
-      if (!b) return;
-      const side = this.together() && this.team(me.id) === 1 ? -1 : 1;
-      const gx = side * (GOALS.x + 0.05), gz = (GOALS.z0 + GOALS.z1) / 2 + (rnd() - 0.5) * 0.3;
-      let a = Math.atan2(gz - b.p[2], gx - b.p[0]) + (rnd() - 0.5) * err * 0.9;
-      if (!home && Math.hypot(b.p[0] - F.x, b.p[2] - F.z) > 0.24) return;
-      const sp = 1.4 + 3.2 * c;
-      this.shoot('', b, b.p.slice(), [Math.cos(a) * sp, 0.4 + 1.1 * c * (0.5 + rnd() * 0.5), Math.sin(a) * sp], x2, home);
-    } else if (S === 'golf') {
-      const b = this.own(me.id, me.ink);
-      if (b.sunk) { this.toast('In! Wait for the next hole'); return; }
-      const d = Math.hypot(this.cup.x - b.p[0], this.cup.z - b.p[2]);
-      const a = Math.atan2(this.cup.z - b.p[2], this.cup.x - b.p[0]) + (rnd() - 0.5) * err * 0.55;
-      // (the charge is how far: a full ring rolls it past; the sweet spot is just about right)
-      const want = home ? d : d * (0.35 + c * 0.83) * (1 + (rnd() - 0.5) * err * 0.3), sp = Math.sqrt(2 * 1.4 * Math.max(0.02, want)) * 1.04;
-      b.strokes = (b.strokes || 0) + 1;
-      this.shoot(me.id, b, b.p.slice(), [Math.cos(a) * sp, 0, Math.sin(a) * sp], x2, home);
-    } else {
-      const b = this.own(me.id, me.ink);
-      if (F.x > LANE) return;
-      const from = [F.x + 0.06, FLOOR + b.r, F.z];
-      const a = Math.atan2(-1.75 - from[2] + (rnd() - 0.5) * 0.1, PINS[0][0] - from[0]) + (rnd() - 0.5) * err * 0.35;
-      const sp = 1.6 + 2.4 * c;
-      b.mesh.visible = true;
-      this.shoot(me.id, b, from, [Math.cos(a) * sp, 0, Math.sin(a) * sp], x2, home);
-    }
-    if (this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('tap'); } catch (_) { /* quiet */ }
-  }
-
-  shoot(key, b, p, v, x2, home) {
+  shoot(key, b, p, v, x2, home, drib = false) {
     const me = this.who().id;
     b.p = p.map(r3); b.v = v.map(r3); b.h = ''; b.by = me; b.shotT = this.now; b.x2 = x2; b.home = home; b.scored = false; b.rest = 0; b.knocked = 0;
-    this.send({ t: 'cs', i: this.i, b: key, p: b.p, v: b.v, x2: x2 ? 1 : undefined });
+    this.send({ t: 'cs', i: this.i, b: key, p: b.p, v: b.v, x2: x2 ? 1 : undefined, d: drib ? 1 : undefined });
     this.act = 1;
   }
 
@@ -635,7 +860,7 @@ export class Court {
         const F = this.st.fig;
         const v = [(F.x - b.p[0]) / 0.7, 0.5 * G * 0.7 + (0.1 - b.p[1]) / 0.7, (F.z - b.p[2]) / 0.7];
         b.h = '';
-        this.shoot('', b, b.p.slice(), v, false, false);
+        this.shoot('', b, b.p.slice(), v, false, false, true);
         if (this.sport === 'hoops') setTimeout(() => { if (this.keeps()) this.grant(me); else this.send({ t: 'cg', i: this.i }); }, 650);
       } else if (this.sport === 'golf') {
         const g2 = this.own(me, this.who().ink);
@@ -707,7 +932,7 @@ export class Court {
       if (b && F && F.v > 0.08 && b.p[1] < 0.07 && F.y < 0.2 && Math.hypot(b.p[0] - F.x, b.p[2] - F.z) < (F.ride ? 0.13 : 0.075) && this.now - this.dribT > 0.22) {
         this.dribT = this.now;
         const a = -(F.ride ? F.ride.a : F.yaw), sp = F.v * 1.5 + 0.2;
-        this.shoot('', b, b.p.slice(), [Math.cos(a) * sp, 0.05, Math.sin(a) * sp], false, false);
+        this.shoot('', b, b.p.slice(), [Math.cos(a) * sp, 0.05, Math.sin(a) * sp], false, false, true);
       }
     }
     // Hoops: a free ball that rolls to your feet is yours.
@@ -740,14 +965,30 @@ export class Court {
 
   /** A held ball: bounced as its holder dribbles, in front of them. */
   held(b, dt) {
-    const me = this.who().id, t = this.now;
-    let x = 0, z = 0, a = 0;
-    if (b.h === me) { const F = this.st.fig; x = F.x; z = F.z; a = F.yaw; }
-    else { const A = this.them.get(b.h); if (!A) { if (this.keeps()) { b.h = ''; } return; } x = A.x; z = A.z; a = A.a; }
-    b.p[0] = x + Math.cos(a) * 0.065; b.p[2] = z - Math.sin(a) * 0.065;
-    b.p[1] = FLOOR + b.r + 0.13 * Math.abs(Math.sin(t * 6.5));
+    const me = this.who().id;
+    let x = 0, z = 0, a = 0, M = null, fig = null;
+    if (b.h === me) { const F = this.st.fig; x = F.x; z = F.z; a = F.yaw; M = this.mv; fig = F.fig; }
+    else { const A = this.them.get(b.h); if (!A) { if (this.keeps()) { b.h = ''; } return; } x = A.x; z = A.z; a = A.a; M = A.M; fig = A.F; }
+    // Up in the hands while aiming and shooting (until it goes); otherwise bounced in time with the dribble move.
+    const up = M && (M.want === 'set' || (M.busy() === 'shoot' && !M.fired) || M.busy() === 'grab' || M.busy() === 'steal');
+    const h = up ? this.handAt(fig, x, z, a) : null;
+    if (h) { b.p[0] += (h[0] - b.p[0]) * damp(40, dt); b.p[1] += (h[1] - b.p[1]) * damp(40, dt); b.p[2] += (h[2] - b.p[2]) * damp(40, dt); }
+    else {
+      const t = M && M.held && M.held.name === 'dribble' ? M.heldT : this.now;
+      b.p[0] = x + Math.cos(a) * 0.065; b.p[2] = z - Math.sin(a) * 0.065;
+      b.p[1] = FLOOR + b.r + 0.13 * Math.abs(Math.sin(t * DRIB));
+    }
     b.v = [0, 0, 0];
-    void dt;
+  }
+
+  /** Just above a figure's right hand, in the court's own terms (none for a figure without hands). */
+  handAt(fig, x, z, a) {
+    const hand = fig && fig.arms && fig.arms[0] && fig.arms[0].hand;
+    if (!hand || !this.g) return null;
+    hand.getWorldPosition(this.V);
+    this.g.worldToLocal(this.V);
+    if (!Number.isFinite(this.V.x) || Math.hypot(this.V.x - x, this.V.z - z) > 0.3) return null;
+    return [this.V.x + Math.cos(a) * 0.012, this.V.y + 0.028, this.V.z - Math.sin(a) * 0.012];
   }
 
   hoop(b) {
@@ -907,17 +1148,22 @@ export class Court {
     this.step(dt);
     this.others(dt, S);
     this.keep(dt);
-    // The ring: it fills and empties while held (slower for a SaaS business), and the sweet spot is marked on it.
-    if (this.charging) { this.chargeT += dt / (1.35 * ((this.perk && this.perk.slow) || 1)); this.charge = 1 - Math.abs(1 - (this.chargeT % 2)); }
-    else this.charge += (0 - this.charge) * damp(10, dt);
-    this.$.fill.style.strokeDashoffset = String(214 * (1 - this.charge));
-    this.$.go.classList.toggle('hot', this.charging && Math.abs(this.charge - SWEET) < 0.07);
+    // Your moves: they play on your figure (walker.js calls `over` as it poses), and are timed here.
+    const F = st.fig;
+    if (F && F.over !== this.overFn) F.over = this.overFn || (this.overFn = (P) => this.mv.apply(P));
+    this.mv.tick(dt);
+    if (this.sport === 'hoops' && J.out && !this.aim && !this.mv.busy()) this.mv.hold(this.mine() ? 'dribble' : null);
+    if (this.demo) this.demoTick(dt);
+    this.blinkTick(dt, F);
     const need = J.out ? this.need() : null;
-    // Still holding from a press that walked you over: there now, so the charge starts.
-    if (this.waitHold && this.holding && !need && !this.charging && !(this.st.fig && this.st.fig.ride)) { this.waitHold = false; this.press(true); }
-    const label = VERB[this.sport];
-    if (this.$.goT.textContent !== label) this.$.goT.textContent = label;
-    this.$.go.classList.toggle('go', !!need);
+    // Still holding from a press that walked you over: there now, so the aim starts.
+    if (this.waitHold && this.holding && !need && !this.aim && !(F && F.ride)) { this.waitHold = false; this.press(true); }
+    const ctx = J.out ? this.context() : '';
+    const label = ctx === 'steal' ? 'Steal' : VERB[this.sport];
+    if (this.$.goT.textContent !== label) { this.$.goT.textContent = label; this.$.go.setAttribute('aria-label', label); }
+    this.$.go.classList.toggle('away', !ctx && !this.aim && !this.waitHold);
+    this.drawAim(dt);
+    this.drawHalo(dt, ctx);
     this.drawPower();
     this.show(J.out);
     if (this.net) this.net.scale.y += (1 - this.net.scale.y) * damp(6, dt);
@@ -925,11 +1171,161 @@ export class Court {
     if (this.act > 0) this.act = Math.max(0, this.act - dt * 2);
   }
 
+  /** What the one button does here and now ('' where there is nothing to do: it steps aside). */
+  context() {
+    const F = this.st && this.st.fig, S = this.sport, me = this.who();
+    if (!F || F.ride || this.mv.busy() === MOVE[S]) return this.aim ? MOVE[S] : '';
+    if (S === 'hoops') { if (this.mine()) return 'shoot'; return this.stealable() ? 'steal' : ''; }
+    if (S === 'soccer') { const b = this.balls.get(''); return b && Math.hypot(b.p[0] - F.x, b.p[2] - F.z) < 0.24 && b.p[1] < 0.12 ? 'kick' : ''; }
+    if (S === 'golf') { const b = this.balls.get(me.id); if (!b) return this.need() ? '' : 'putt'; return !b.sunk && Math.hypot(b.p[0] - F.x, b.p[2] - F.z) < 0.3 && Math.hypot(b.v[0], b.v[2]) < 0.05 ? 'putt' : ''; }
+    return F.x <= LANE ? 'bowl' : '';
+  }
+
+  /** Where to go to play (the floor's ring shows it while the button is away). */
+  spot() {
+    const S = this.sport, me = this.who();
+    if (S === 'hoops' || S === 'soccer') { const b = this.balls.get(''); return b ? { x: b.p[0], z: b.p[2] } : null; }
+    if (S === 'golf') { const b = this.balls.get(me.id); return b && !b.sunk ? { x: b.p[0], z: b.p[2] } : this.tee ? { x: this.tee.x, z: this.tee.z } : null; }
+    return { x: LANE - 0.3, z: -1.75 };
+  }
+
+  /** The arc (dots along the ball's whole flight) and where it lands; and the floor's ring. Made with the court. */
+  guides(g, mat, geo) {
+    const N = 34;
+    const dotM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, depthWrite: false });
+    const ringM = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+    const haloM = new THREE.MeshBasicMaterial({ color: 0xe9c46a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    this.owned.push(dotM, ringM, haloM);
+    const dots = new THREE.InstancedMesh(geo(new THREE.SphereGeometry(0.0085, 8, 6)), dotM, N);
+    dots.frustumCulled = false; dots.renderOrder = 3;
+    const mark = new THREE.Mesh(geo(new THREE.RingGeometry(0.05, 0.062, 40)), ringM);
+    mark.rotation.x = -Math.PI / 2; mark.renderOrder = 3;
+    const AG = new THREE.Group();
+    AG.add(dots, mark); AG.visible = false;
+    g.add(AG);
+    this.arc = { g: AG, dots, mark, dotM, ringM, N, pts: new Float32Array(160 * 3), out: { pts: null, n: 0 }, M: new THREE.Matrix4(), show: null, gold: 0 };
+    this.arc.out.pts = this.arc.pts;
+    const halo = new THREE.Mesh(geo(new THREE.RingGeometry(0.07, 0.09, 44)), haloM);
+    halo.rotation.x = -Math.PI / 2; halo.renderOrder = 2; halo.position.y = FLOOR + 0.006;
+    g.add(halo);
+    this.halo = { o: halo, m: haloM, k: 0 };
+    void mat;
+  }
+
+  /** While aiming: the ball's flight, drawn as it will go; gold when it goes in. Eased, so it glides. */
+  drawAim(dt) {
+    const A = this.aim, R = this.arc;
+    if (!R) return;
+    if (!A) { R.g.visible = false; R.show = null; return; }
+    A.t += dt;
+    const T = this.target();
+    if (!R.show) R.show = { x: T.x, z: T.z };
+    const k = damp(22, dt);
+    R.show.x += (T.x - R.show.x) * k; R.show.z += (T.z - R.show.z) * k;
+    const o = this.origin(), v = this.velOf(o, { x: R.show.x, y: T.y, z: R.show.z });
+    const P = this.predict(o, v, R.out);
+    A.on = P.on;
+    R.gold += ((P.on ? 1 : 0) - R.gold) * damp(14, dt);
+    const c = R.dotM.color; c.setRGB(1, 1 - 0.2 * R.gold, 1 - 0.58 * R.gold); R.ringM.color.copy(c);
+    // Dots spread along the flight by time, drifting forward (the ball's way), smaller toward the end.
+    const n = Math.max(2, P.n), N = R.N, flow = (this.now * 1.2) % 1, grow = clamp(A.t / 0.18);
+    for (let j = 0; j < N; j++) {
+      const f = (j + flow) / N, x = f * (n - 1), q = Math.min(n - 2, Math.floor(x)), u = x - q;
+      const px = R.pts[q * 3] + (R.pts[q * 3 + 3] - R.pts[q * 3]) * u, py = R.pts[q * 3 + 1] + (R.pts[q * 3 + 4] - R.pts[q * 3 + 1]) * u, pz = R.pts[q * 3 + 2] + (R.pts[q * 3 + 5] - R.pts[q * 3 + 2]) * u;
+      const s = (f < grow ? 1 : 0) * (1 - 0.55 * f) * (1 + 0.25 * R.gold);
+      R.M.makeScale(s, s, s).setPosition(px, py, pz);
+      R.dots.setMatrixAt(j, R.M);
+    }
+    R.dots.instanceMatrix.needsUpdate = true;
+    const S = this.sport, e = P.end;
+    if (S === 'hoops') R.mark.position.set(R.show.x, HOOP.y + 0.002, R.show.z);
+    else R.mark.position.set(e[0], FLOOR + 0.006, e[2]);
+    R.mark.scale.setScalar(grow * (1 + 0.12 * Math.sin(this.now * 7) * R.gold));
+    R.g.visible = true;
+    // The button: its ring full and gold when it goes in; the knob under your finger (as far as the rim).
+    this.$.go.classList.toggle('on', P.on);
+    this.$.fill.style.strokeDashoffset = String(214 * (1 - (0.35 + 0.65 * R.gold)));
+    const kx = A.dx, ky = A.dy, kl = Math.hypot(kx, ky), lim = 26, m = kl > lim ? lim / kl : 1;
+    this.$.knob.style.transform = `translate3d(${(kx * m).toFixed(1)}px, ${(ky * m).toFixed(1)}px, 0)`;
+  }
+
+  /** The floor's ring: where to go, while there is nothing for the button to do where you are. */
+  drawHalo(dt, ctx) {
+    const H = this.halo;
+    if (!H) return;
+    const at = this.J.out && !ctx && !this.aim ? this.spot() : null;
+    H.k += ((at ? 1 : 0) - H.k) * damp(at ? 3 : 8, dt);
+    H.o.visible = H.k > 0.01;
+    if (!H.o.visible) return;
+    if (at) H.o.position.set(at.x, FLOOR + 0.006, at.z);
+    const p = (this.now * 0.9) % 1;
+    H.o.scale.setScalar(0.8 + 0.9 * p);
+    H.m.opacity = H.k * 0.75 * (1 - p);
+  }
+
+  // ---------------------------------------------------------------- the first time: shown, not told
+
+  /** Walked to the ball and shown one shot (the arc swings onto the rim, goes gold, it flies), then it's yours. */
+  startDemo() {
+    const key = `court-${this.sport}`;
+    if (this.demo || coached(key) || !this.st || !this.st.fig) return;
+    coach(document.createElement('i'), key, 1);                 // (seen: once per sport on this device)
+    this.demo = { stage: 'walk', t: 0, goT: -9, sport: this.sport };
+    this.$.go.classList.add('demo');
+    this.demoOff = (e) => { if (e && e.target && e.target.closest && e.target.closest('.ct-go') && this.demo && this.demo.stage === 'done') return; this.stopDemo(); };
+    addEventListener('pointerdown', this.demoOff, true);
+    addEventListener('keydown', this.demoOff, true);
+  }
+
+  stopDemo() {
+    if (!this.demo) return;
+    const was = this.demo.stage;
+    this.demo = null;
+    this.$.go.classList.remove('demo');
+    if (was === 'aim' && this.aim) this.unaim();
+    removeEventListener('pointerdown', this.demoOff, true);
+    removeEventListener('keydown', this.demoOff, true);
+  }
+
+  demoTick(dt) {
+    const D = this.demo, F = this.st && this.st.fig;
+    if (!F || D.sport !== this.sport || !this.J.out || F.ride) { this.stopDemo(); return; }
+    D.t += dt;
+    if (D.stage === 'walk') {
+      if (this.stealable()) { this.steal(); D.stage = 'after'; D.t = 0; return; }
+      const n = this.need();
+      if (n) { if (D.t - D.goT > 0.9) { D.goT = D.t; this.goTo(n); } if (D.t > 9) this.stopDemo(); return; }
+      if (F.path) return;
+      if (D.t < 0.5) return;
+      D.stage = 'aim'; D.t = 0;
+      this.startAim(null);
+      this.aim.demo = true;
+      // (a shot that would miss as it stands, so that the drag onto it shows)
+      if (Math.hypot(this.aim.off.x, this.aim.off.z) < 0.08) { const a = Math.random() * Math.PI * 2; this.aim.off = { x: Math.cos(a) * 0.1, z: Math.sin(a) * 0.1 }; }
+      return;
+    }
+    if (D.stage === 'aim') {
+      const A = this.aim;
+      if (!A) { this.stopDemo(); return; }
+      // The finger that isn't there: a beat at the start, then a slow drag onto it, a beat held gold, and go.
+      const e = clamp((D.t - 0.45) / 1.1), s = e * e * (3 - 2 * e);
+      A.dx = (-A.off.x / A.gain) * s; A.dy = (-A.off.z / A.gain) * s;
+      if (D.t > 2.1) { const T = this.target(); this.unaim(false); this.release(T); D.stage = 'after'; D.t = 0; }
+      return;
+    }
+    if (D.stage === 'after' && D.t > 1.3) {
+      D.stage = 'done';
+      this.$.go.classList.remove('demo');
+      coach(this.$.go, `court-go-${this.sport}`, 6000);
+      this.stopDemo();
+    }
+  }
+
   show(on) {
     if (this.el.hidden === !on) return;
     this.el.hidden = !on;
     document.documentElement.classList.toggle('in-court', on);
-    if (on && !this.told) { this.told = true; this.toast(`${SPORT[this.sport]} · tap to move, hold the button to ${VERB[this.sport].toLowerCase()}`, 4); }
+    if (on) this.startDemo();
   }
 
   off() {
@@ -947,7 +1343,7 @@ export class Court {
     if (!this.J.out || F.mode !== 'out') { if (this.wasOut) { this.wasOut = false; this.send({ t: 'fg', i: -1 }); } return; }
     this.wasOut = true;
     const R = F.ride && F.ride.wire ? F.ride.wire() : null;                     // riding something (vehicles.js)
-    this.send(R ? { t: 'fg', i: F.i >= 0 ? F.i : i, ...R } : { t: 'fg', i: F.i >= 0 ? F.i : i, x: r3(F.x), z: r3(F.z), a: Math.round(F.yaw * 100) / 100, v: Math.round((F.v || 0) * 100) / 100, j: this.act > 0.5 ? 1 : undefined });
+    this.send(R ? { t: 'fg', i: F.i >= 0 ? F.i : i, ...R } : { t: 'fg', i: F.i >= 0 ? F.i : i, x: r3(F.x), z: r3(F.z), a: Math.round(F.yaw * 100) / 100, v: Math.round((F.v || 0) * 100) / 100, j: this.act > 0.5 ? 1 : undefined, k: this.aim ? KCODE[STANCE[this.sport]] : undefined });
   }
 
   /** The keeper: the shared ball and the score, five times a second, while there are others in the game. */
@@ -976,7 +1372,12 @@ export class Court {
       A.root.position.set(X + A.x, A.rk ? A.ty : FLOOR, A.z);
       A.root.rotation.set(0, A.a, 0);
       A.ring.position.set(X + A.x, FLOOR + 0.003, A.z);
-      if (A.F) { strideOf(A.P, t, A.amt, A.runK, A.phase, A.act); try { posed(A.F, A.P, t); } catch (_) { /* a figure without some joint */ } }
+      // Their moves: the stance they hold while aiming (they say which), a dribble while the ball is theirs, and
+      // whatever move they made (heard with their shot, or seen as the ball changed hands).
+      const bb = this.balls.get('');
+      A.M.hold(A.k ? KNAME[A.k] : bb && bb.h === id && !A.rk ? 'dribble' : null);
+      A.M.tick(dt);
+      if (A.F) { strideOf(A.P, t, A.amt, A.runK, A.phase, A.M.busy() || A.k ? 0 : A.act); A.M.apply(A.P); try { posed(A.F, A.P, t); } catch (_) { /* a figure without some joint */ } }
       // the name over its head
       A.root.getWorldPosition(this.V);
       S.project(this.V.x, this.V.y + 0.44, this.V.z, this.PJ);

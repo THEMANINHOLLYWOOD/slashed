@@ -1422,6 +1422,9 @@ export class Flight {
       // A name over one of the agents: that one talks (and nothing fires or steers).                    (ghosts)
       const q = this.tagAt(e.clientX, e.clientY);
       if (q) { e.preventDefault(); this.talk(q.agent, { x: q.x, y: q.y }); return; }
+      // A name over someone in the party: over to them (skyparty.js `near`).                       (sky party)
+      const P = this.hud.party, pq = P && P.on && P.tagAt(e.clientX, e.clientY);
+      if (pq) { e.preventDefault(); P.near(pq); return; }
       if (e.pointerType === 'mouse') { if (e.button === 0) { this.input.fire = true; this.mouse.grab = true; } this.aim(e); return; }
       if (this.steer) {
         if (this.trig || e.pointerId === this.steer.id) return;
@@ -1440,7 +1443,8 @@ export class Flight {
       if (!this.on) return;
       if (e.pointerType === 'mouse') {
         this.aim(e);
-        const over = !!this.tagAt(e.clientX, e.clientY);                // (ghosts: a name can be clicked)
+        const PP = this.hud.party;
+        const over = !!this.tagAt(e.clientX, e.clientY) || !!(PP && PP.on && PP.tagAt(e.clientX, e.clientY));   // (ghosts, sky party: a name can be clicked)
         if (over !== this.overTag) { this.overTag = over; el.style.cursor = over ? 'pointer' : ''; }
         return;
       }

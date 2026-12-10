@@ -115,7 +115,7 @@ export class Crew {
         else if (T.asked(p.id)) f = `<button type="button" class="cr-q gold" data-a="friend" data-id="${esc(p.id)}">Say yes</button>`;
         else if (!T.pending(p.id)) f = `<button type="button" class="cr-q" data-a="friend" data-id="${esc(p.id)}" aria-label="Add ${esc(p.name)} as a friend">Add friend</button>`;
       }
-      const go = other && p.w && p.w !== T.w;
+      const go = other && !!p.w;
       return `<li style="--c:${inkCss(p.ink)};--i:${i}"><button type="button" class="cr-row"${go ? ` data-a="to" data-id="${esc(p.id)}"` : ' disabled'}><i class="mn-pp-d"></i><span class="cr-who"><b>${esc(you ? 'You' : p.name)}</b><small>${esc(where + at)}${p.bot ? ' · bot' : ''}</small></span></button>${f}</li>`;
     };
     const ppl = S.people.slice().sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.n - b.n));
