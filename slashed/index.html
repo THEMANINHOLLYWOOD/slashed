@@ -42,6 +42,20 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400..800&family=La+Belle+Aurore&display=swap">
+  <!-- The import map has to come before every module and modulepreload below: a browser that meets a module load first
+       (Chrome before 133, Samsung Internet, older Android web views) ignores a map that comes after it, and then cannot
+       find "three", so the whole stage falls back to 2D. -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+        "mp4-muxer": "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.mjs"
+      },
+      "integrity": {
+        "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.mjs": "sha384-facaCk61vrPnP06GugWzp+qxQd54szc/tY0CmOuHnyVlgJbZsvP03XsJ4UjHQtGk"
+      }
+    }
+  </script>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js" crossorigin>
   <!-- There is no build step, so the browser finds each module only after reading the one that imports it: four
@@ -95,17 +109,6 @@
   <link rel="preload" as="image" href="assets/card/color.png" crossorigin>
   <link rel="preload" as="image" href="assets/card/normal.png" crossorigin>
   <link rel="preload" as="image" href="assets/card/orm.png" crossorigin>
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
-        "mp4-muxer": "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.mjs"
-      },
-      "integrity": {
-        "https://cdn.jsdelivr.net/npm/mp4-muxer@5.2.2/build/mp4-muxer.mjs": "sha384-facaCk61vrPnP06GugWzp+qxQd54szc/tY0CmOuHnyVlgJbZsvP03XsJ4UjHQtGk"
-      }
-    }
-  </script>
   <!-- The loader (#loader below): drawn from this page alone, so it is up at the first paint, before any other file
        has arrived. main.js moves it on as the visit's files land and its scenes are made, and takes it away. -->
   <style>
