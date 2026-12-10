@@ -185,8 +185,10 @@ html.veiled .cr-pill, body.intro .cr-pill, body[data-view="intro"] .cr-pill { di
 @media (prefers-reduced-motion: reduce) { .cu-r { animation-duration: .01s; } }
 
 /* Your slash's colour (the menu's Party section): a row of small slashes, yours lit. */
-.mn-inks { display: flex; flex-wrap: wrap; gap: 2px; margin: 2px 0 4px; }
-.mn-ink { width: 30px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
+/* Every colour on one row, never a slash left over on a line of its own: the row shares out its width (like the
+   vendors' row), each slash still a full-height target. */
+.mn-inks { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 0; margin: 2px -4px 4px; }
+.mn-ink { flex: 1 1 0; min-width: 0; max-width: 34px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; background: none; cursor: pointer; }
 .mn-ink i { width: 3.5px; height: 18px; border-radius: 3px; background: rgb(var(--c)); transform: rotate(24deg); opacity: .55; transition: opacity .25s, height .35s var(--spring), box-shadow .25s; }
 .mn-ink.on i { opacity: 1; height: 24px; box-shadow: 0 0 12px rgba(var(--c), .75); }
 @media (hover: hover) { .mn-ink:hover i { opacity: .9; } }

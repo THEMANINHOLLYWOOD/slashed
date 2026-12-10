@@ -352,9 +352,12 @@ body.no-3d .shelf { display: none; }
 .seg { display: flex; justify-content: center; gap: 26px; }
 .seg button { flex: none; padding: 8px 0; font: 500 12px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); transition: color .2s; }
 .seg button.on { color: var(--gold); }
+/* In the share sheet the words sit where they did, and each is a finger's size to press: 44px tall, padded sideways. */
+.sheet > .seg { gap: 6px; margin: -6px 0; }
+.sheet > .seg button { min-height: 44px; padding: 0 10px; }
 .sheet-actions { display: flex; align-items: baseline; justify-content: center; gap: 34px; margin-top: 16px; }
-.sheet-social { display: flex; justify-content: center; gap: 30px; margin-top: 12px; }
-.sheet-social .link { padding: 8px 0; }
+.sheet-social { display: flex; justify-content: center; gap: 10px; margin-top: 4px; }
+.sheet-social .link { min-height: 44px; padding: 0 10px; }
 .sheet-note a { color: var(--silver); text-decoration: underline; text-underline-offset: 3px; }
 .sheet-note { min-height: 16px; margin-top: 12px; text-align: center; font: 400 12.5px/1.3 var(--sans); color: var(--ink-2); }
 
