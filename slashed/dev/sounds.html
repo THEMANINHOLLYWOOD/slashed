@@ -5,219 +5,451 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
   <meta name="theme-color" content="#070402">
+  <meta name="color-scheme" content="dark">
   <title>Slashed · Sounds</title>
   <link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Instrument+Serif&family=Inter:wght@400..600&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@400..600&display=swap">
   <!--
-    Every sound of Slashed, to be judged by ear: what it is for, the brief it was made from (api/sfx.py), and
-    the file itself, played the way the app plays it (src/sfx.js: from where it really starts, the notes brought
-    into the key, the loops going round). One that has not been made yet says so.
+    Every sound of Slashed, to be judged by ear, in the order a visit hears them. Each line plays the new sound
+    (New) and, where there was one, the sound it replaces (Old: the files kept in assets/sfx/old/ for this page).
+    Both are played the way the app plays them: through its room, at the level it gives them. Then the music, as
+    short scenes played by the app's own sound engine (src/sound.js), and last the sounds that were cut, with why.
 
-    Nothing here is part of the app. Open /dev/sounds.html.
+    Nothing plays until a line is tapped, and a second tap stops it. Nothing here is part of the app.
+    Open /dev/sounds.html.
+
+    For checking it without speakers, in the console: await audition.render('cut', 'new') plays a line into an
+    offline context and returns its levels; await audition.all() does every line, both ways.
   -->
   <style>
     :root {
       --bg: #070402; --ink: #f5efe2; --ink-2: rgba(245, 239, 226, .62); --ink-3: rgba(245, 239, 226, .36);
-      --silver: #d3d8e0; --hair: rgba(245, 239, 226, .1);
+      --gold: #e2ad55; --silver: #d3d8e0; --hair: rgba(245, 239, 226, .1);
       --display: "ivypresto-display", "Instrument Serif", ui-serif, "New York", Georgia, serif;
       --sans: "Inter", -apple-system, BlinkMacSystemFont, "Helvetica Neue", system-ui, sans-serif;
-      --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
       --ease: cubic-bezier(.16, .84, .24, 1);
     }
     *, *::before, *::after { box-sizing: border-box; }
     html { background: var(--bg); color: var(--ink); font-family: var(--sans); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
     body { margin: 0; padding: calc(env(safe-area-inset-top, 0px) + 56px) 24px calc(env(safe-area-inset-bottom, 0px) + 96px); }
-    main { max-width: 760px; margin: 0 auto; }
-    h1, h2, p, ol { margin: 0; padding: 0; font-weight: inherit; }
+    main { max-width: 780px; margin: 0 auto; }
+    h1, h2, p, ol, li { margin: 0; padding: 0; font-weight: inherit; }
     ol { list-style: none; }
-    .eyebrow { font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); }
-    h1 { font: 400 clamp(40px, 9vw, 68px)/1 var(--display); letter-spacing: -.01em; margin-top: 18px; }
-    .count { margin-top: 18px; font: 400 15px/1.5 var(--sans); color: var(--ink-2); max-width: 44ch; }
-    .count b { font-weight: 500; color: var(--silver); }
-    .count code { font: 400 13px/1 var(--mono); color: var(--ink); }
-    h2 { font: 500 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-3); margin: 56px 0 6px; }
-    li { border-bottom: 1px solid var(--hair); }
-    .row {
-      display: grid; grid-template-columns: 22px minmax(0, 1fr) 132px; column-gap: 14px; align-items: start;
-      width: 100%; padding: 18px 0; text-align: left;
-      font: inherit; color: inherit; background: none; border: 0; cursor: pointer;
-      -webkit-tap-highlight-color: transparent;
+    .eyebrow { font: 500 12.5px/1.2 var(--sans); color: var(--silver); }
+    h1 { font: 400 clamp(38px, 8.4vw, 64px)/1.02 var(--display); letter-spacing: -.012em; margin-top: 16px; }
+    .lede { margin-top: 18px; font: 400 15px/1.55 var(--sans); color: var(--ink-2); max-width: 58ch; }
+    .lede b { font-weight: 500; color: var(--ink); }
+    h2 { font: 500 12.5px/1.2 var(--sans); color: var(--silver); margin: 60px 0 2px; }
+    .note { font: 400 13px/1.5 var(--sans); color: var(--ink-3); max-width: 62ch; margin: 6px 0 4px; }
+    li { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 28px; align-items: start; padding: 18px 0 17px; border-bottom: 1px solid var(--hair); }
+    .name { display: block; font: 500 17px/1.25 var(--sans); letter-spacing: -.008em; color: var(--ink); transition: color .3s var(--ease); }
+    li.on .name { color: var(--gold); }
+    .for { display: block; margin-top: 4px; font: 400 14px/1.45 var(--sans); color: var(--ink-2); max-width: 54ch; }
+    .made { display: block; margin-top: 5px; font: 400 12.5px/1.5 var(--sans); color: var(--ink-3); max-width: 62ch; }
+    .plays { display: flex; gap: 6px; padding-top: 1px; }
+    button {
+      display: inline-flex; align-items: center; gap: 8px; min-width: 76px; height: 44px; padding: 0 10px; margin: -11px 0;
+      font: 500 13.5px/1 var(--sans); color: var(--ink-2); background: none; border: 0; border-radius: 8px; cursor: pointer;
+      -webkit-tap-highlight-color: transparent; transition: color .25s var(--ease);
     }
-    .row:disabled { cursor: default; }
-    .row:focus-visible { outline: 1px solid var(--silver); outline-offset: 4px; border-radius: 4px; }
-    .glyph { width: 14px; height: 14px; margin-top: 8px; fill: var(--silver); transition: opacity .3s var(--ease), transform .3s var(--ease); }
-    .glyph .stop { opacity: 0; }
-    .row.on .glyph .go { opacity: 0; }
-    .row.on .glyph .stop { opacity: 1; }
-    .row:disabled .glyph { opacity: .18; }
-    .row:not(:disabled):active .glyph { transform: scale(.86); }
-    .name, .for, .brief { display: block; }
-    .name { font: 400 26px/1.1 var(--display); transition: color .3s var(--ease); }
-    .row:disabled .name { color: var(--ink-3); }
-    .row.on .name { color: #fff; }
-    .for { margin-top: 5px; font: 400 14px/1.35 var(--sans); color: var(--ink-2); }
-    .row:disabled .for { color: var(--ink-3); }
-    .brief { margin-top: 6px; font: 400 12.5px/1.45 var(--sans); color: var(--ink-3); max-width: 60ch; }
-    .side { display: grid; justify-items: end; row-gap: 8px; padding-top: 2px; }
-    canvas { width: 132px; height: 30px; display: block; }
-    .fact { font: 400 11px/1 var(--mono); letter-spacing: .04em; color: var(--ink-3); white-space: nowrap; }
-    @media (max-width: 520px) {
-      .row { grid-template-columns: 20px minmax(0, 1fr); row-gap: 12px; }
-      .side { grid-column: 2; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 0; }
-      canvas { flex: 0 1 132px; min-width: 0; width: auto; }
-      .name { font-size: 24px; }
+    button:hover { color: var(--ink); }
+    button:focus-visible { outline: 1px solid var(--silver); outline-offset: -4px; }
+    button.on { color: var(--gold); }
+    button svg { width: 11px; height: 11px; fill: currentColor; flex: none; transition: transform .25s var(--ease); }
+    button:active svg { transform: scale(.82); }
+    button .stop { display: none; }
+    button.on .go { display: none; }
+    button.on .stop { display: block; }
+    button:disabled { color: var(--ink-3); opacity: .45; cursor: default; }
+    @media (max-width: 560px) {
+      li { grid-template-columns: minmax(0, 1fr); row-gap: 14px; }
+      .plays { margin-left: -10px; }
+      button { margin: -8px 0; }
     }
   </style>
 </head>
 <body>
   <main>
     <p class="eyebrow">Slashed · Sounds</p>
-    <h1>Every sound, made to order.</h1>
-    <p class="count" id="count">&nbsp;</p>
+    <h1>Every sound, old and new.</h1>
+    <p class="lede" id="lede">One palette, in D: <b>felt</b> (a quiet upright piano, a soft drum), <b>wood</b> (one small woodblock), <b>metal</b> (a vibraphone, struck and bowed) and <b>air</b>. Each line below is in the order a visit hears it. Tap <b>New</b> or <b>Old</b>; tap again to stop. Nothing plays until you do.</p>
     <div id="list"></div>
   </main>
 
   <script type="module">
-    import { Samples, NOTES, tuning } from '../src/sfx.js';
+    import { kit as files, Samples } from '../src/sfx.js';
+    import { Sound, LEVELS } from '../src/sound.js';
+    import { rig, renderScore, piano as synthPiano, hold as synthHold, BEAT } from '../src/score.js';
 
-    // The order of the list is the order of the briefs; these only say where each part begins.
-    const PARTS = { tick: 'The opening', whoosh: 'The reel', tap: 'The controls', round: 'The party', whistle: 'The story', wind: 'The room' };
-    const NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
-    const title = (id) => id[0].toUpperCase() + id.slice(1);
-    const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const BASE = new URL('../assets/sfx/', import.meta.url);
+    const kit = files();
+    // The bus the app plays each sound through, where it is not the usual one (0.8).
+    const BUS = { blade: 0.68, hit: 0.68, tear: 0.68, tick: 0.9, tock: 0.9, train: 1, wind: 0.42, pad: 0.42 };
+    const via = (id) => (BUS[id] || 0.8) / 0.8;
 
-    const kit = new Samples();
-    const rows = new Map();          // id → { btn, canvas, fact, bars, voice, until, from }
-    let ctx = null, bus = null, all = {}, have = [];
+    // ------------------------------------------------------------ the old set, played as the app played it
+    // What src/sfx.js did to a generated file before this set: find where it starts, ask for it by its peak, bring
+    // the ones that are notes to the nearest D or A, and fold a loop over itself so it comes round.
+    const OLD_LVL = { blade: 0.3, tear: 0.15, hit: 0.9, named: 0.14, tick: 0.065, tock: 0.045, whoosh: 0.1, count: 0.13, land: 0.14, riffle: 0.18,
+      ping: 0.12, rise: 0.12, reveal: 0.25, bloom: 0.1, coins: 0.15, tap: 0.07, open: 0.09, close: 0.08, invite: 0.12, round: 0.2, right: 0.16,
+      wrong: 0.14, win: 0.2, whistle: 0.12, brake: 0.16, train: 0.022, wind: 0.03 };
+    const OLD_NOTES = ['named', 'ping', 'reveal', 'bloom', 'right', 'invite', 'win', 'whistle'];
+    const OLD_LOOPS = ['train', 'wind'];
+    const old = new Map();
 
-    const $count = document.getElementById('count'), $list = document.getElementById('list');
-
-    function build() {
-      let html = '', open = false;
-      for (const [id, s] of Object.entries(all)) {
-        if (PARTS[id]) { html += `${open ? '</ol>' : ''}<h2>${PARTS[id]}</h2><ol>`; open = true; }
-        html += `<li><button class="row" data-id="${id}" disabled aria-label="${title(id)}: ${esc(s.for)}. Not made yet.">
-          <svg class="glyph" viewBox="0 0 14 14" aria-hidden="true"><path class="go" d="M2.5 1.2v11.6L12.5 7z"/><path class="stop" d="M2.5 2.5h9v9h-9z"/></svg>
-          <span><span class="name">${title(id)}</span><span class="for">${esc(s.for)}</span><span class="brief">${esc(s.text)}</span></span>
-          <span class="side"><canvas width="264" height="60" aria-hidden="true"></canvas><span class="fact">not made yet</span></span>
-        </button></li>`;
+    function fft(re, im) {
+      const n = re.length;
+      for (let i = 1, j = 0; i < n; i++) {
+        let bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
       }
-      $list.innerHTML = html + (open ? '</ol>' : '');
-      for (const btn of $list.querySelectorAll('.row')) {
-        rows.set(btn.dataset.id, { btn, canvas: btn.querySelector('canvas'), fact: btn.querySelector('.fact'), bars: null, voice: null });
-        btn.addEventListener('click', () => toggle(btn.dataset.id));
-      }
-      for (const id of rows.keys()) draw(id, 0);
-      say();
-    }
-
-    function say() {
-      const n = [...rows.keys()].filter((id) => kit.has(id)).length, of = rows.size;
-      $count.innerHTML = have.length
-        ? `<b>${n} of ${of}</b> made${n < have.length ? ', loading' : ''}. Each plays the way the app plays it.`
-        : `<b>None of the ${of}</b> has been made yet. With the key in place, <code>python3 tools/sfx.py</code> makes them all.`;
-    }
-
-    // A sound as a row of bars: how loud it is, moment by moment, from where it starts to where it ends.
-    function shape(m, n = 44) {
-      const { buffer } = m, sr = buffer.sampleRate, a = Math.round(m.start * sr), b = Math.round(m.end * sr), per = (b - a) / n;
-      const out = new Float32Array(n);
-      for (let c = 0; c < buffer.numberOfChannels; c++) {
-        const d = buffer.getChannelData(c);
-        for (let k = 0; k < n; k++) {
-          let pk = 0;
-          for (let i = Math.floor(a + k * per), e = Math.floor(a + (k + 1) * per); i < e; i += 3) { const v = Math.abs(d[i]); if (v > pk) pk = v; }
-          if (pk > out[k]) out[k] = pk;
+      for (let len = 2; len <= n; len <<= 1) {
+        const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+        for (let i = 0; i < n; i += len) {
+          let cr = 1, ci = 0;
+          for (let k = 0, h = len >> 1; k < h; k++) {
+            const xr = re[i + k + h] * cr - im[i + k + h] * ci, xi = re[i + k + h] * ci + im[i + k + h] * cr;
+            re[i + k + h] = re[i + k] - xr; im[i + k + h] = im[i + k] - xi;
+            re[i + k] += xr; im[i + k] += xi;
+            const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+          }
         }
       }
-      return out.map((v) => Math.pow(v / m.peak, 0.6));
     }
-
-    function draw(id, p) {
-      const r = rows.get(id), g = r.canvas.getContext('2d'), W = r.canvas.width, H = r.canvas.height, n = 44, step = W / n;
-      g.clearRect(0, 0, W, H);
-      for (let k = 0; k < n; k++) {
-        const v = r.bars ? r.bars[k] : 0, h = Math.max(2, v * (H - 4));
-        g.fillStyle = !r.bars ? 'rgba(245, 239, 226, .1)' : k / n < p ? '#ffffff' : 'rgba(211, 216, 224, .5)';
-        g.fillRect(Math.round(k * step) + 1, Math.round((H - h) / 2), 2, Math.round(h));
+    function tuned(m) {
+      const { buffer } = m, sr = buffer.sampleRate, N = 32768;
+      const from = Math.round(m.start * sr), len = Math.min(N, Math.round(m.end * sr) - from);
+      if (len < 2048) return 1;
+      const re = new Float64Array(N), im = new Float64Array(N);
+      for (let c = 0; c < buffer.numberOfChannels; c++) {
+        const d = buffer.getChannelData(c);
+        for (let i = 0; i < len; i++) re[i] += d[from + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (len - 1)));
       }
+      fft(re, im);
+      const lo = Math.ceil((160 * N) / sr), hi = Math.floor((4200 * N) / sr);
+      let best = lo, top = 0, total = 0;
+      const mag = new Float64Array(hi + 2);
+      for (let k = lo - 1; k <= hi + 1; k++) mag[k] = Math.hypot(re[k], im[k]);
+      for (let k = lo; k <= hi; k++) { total += mag[k]; if (mag[k] > top) { top = mag[k]; best = k; } }
+      if (top < 12 * (total / (hi - lo + 1))) return 1;
+      const y0 = mag[best - 1], y1 = mag[best], y2 = mag[best + 1], den = y0 - 2 * y1 + y2;
+      const f = ((best + (den ? (0.5 * (y0 - y2)) / den : 0)) * sr) / N;
+      const pc = (((69 + 12 * Math.log2(f / 440)) % 12) + 12) % 12;
+      let d = 99;
+      for (const want of [2, 9]) { let x = want - pc; if (x > 6) x -= 12; if (x < -6) x += 12; if (Math.abs(x) < Math.abs(d)) d = x; }
+      return Math.pow(2, d / 12);
     }
-
-    function ready(id) {
-      const r = rows.get(id), m = kit.got.get(id);
-      if (!r || !m) return;
-      r.bars = shape(m);
-      const bits = [`${(m.end - m.start).toFixed(1)} s`];
-      if (all[id].loop) bits.push('loop');
-      if (NOTES.includes(id)) {
-        const t = m.tune || (m.tune = tuning(m));
-        if (t.hz) { const n = Math.round(69 + 12 * Math.log2((t.hz * t.rate) / 440)); bits.push(`in ${NOTE[((n % 12) + 12) % 12]}`); }
+    function measured(buffer, id, dec) {
+      let peak = 0;
+      const chans = [];
+      for (let c = 0; c < buffer.numberOfChannels; c++) { const d = buffer.getChannelData(c); chans.push(d); for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; } }
+      if (peak < 1e-4) return null;
+      const floor = Math.max(0.002, peak * 0.015), n = buffer.length, sr = buffer.sampleRate;
+      let a = n, b = 0;
+      for (const d of chans) {
+        for (let i = 0; i < a; i++) { if (Math.abs(d[i]) > floor) { a = i; break; } }
+        for (let i = n - 1; i > b; i--) { if (Math.abs(d[i]) > floor) { b = i; break; } }
       }
-      r.fact.textContent = bits.join(' · ');
-      r.btn.disabled = false;
-      r.btn.setAttribute('aria-label', `Play ${title(id)}: ${all[id].for}`);
-      draw(id, 0);
-      say();
-    }
-
-    function stop(id) {
-      const r = rows.get(id);
-      if (!r || !r.btn.classList.contains('on')) return;
-      r.btn.classList.remove('on');
-      if (all[id].loop) kit.loop(ctx, bus, id, 0, 0.08);
-      else if (r.voice) kit.drop(r.voice, ctx.currentTime);
-      r.voice = null;
-      draw(id, 0);
-    }
-
-    function toggle(id) {
-      if (!kit.has(id)) return;
-      if (!ctx) {
-        ctx = new (window.AudioContext || window.webkitAudioContext)();
-        const out = ctx.createGain(); out.connect(ctx.destination);
-        bus = { out, send: ctx.createGain() };                       // no room here: the sound as it is
+      if (b <= a) return null;
+      let sum = 0;
+      for (const d of chans) { for (let i = a; i <= b; i++) sum += d[i] * d[i]; }
+      let m = { buffer, start: Math.max(0, a / sr - 0.003), end: Math.min(n, b + 1) / sr, peak, rms: Math.sqrt(sum / ((b - a + 1) * chans.length)) };
+      if (OLD_LOOPS.includes(id)) {
+        // Over the first twentieth of a second the end of the file (leaving) is laid under its beginning (arriving).
+        const x = Math.round(0.05 * sr), len = (b - a) - x, out = dec.createBuffer(buffer.numberOfChannels, len, sr);
+        for (let c = 0; c < buffer.numberOfChannels; c++) {
+          const s = chans[c], d = out.getChannelData(c);
+          d.set(s.subarray(a, a + len));
+          for (let i = 0; i < x; i++) { const k = (i / x) * Math.PI / 2; d[i] = s[a + i] * Math.sin(k) + s[b - x + i] * Math.cos(k); }
+        }
+        m = { ...m, buffer: out, start: 0, end: len / sr };
       }
-      if (ctx.state === 'suspended') ctx.resume();
-      const r = rows.get(id), m = kit.got.get(id);
-      if (r.btn.classList.contains('on')) return stop(id);
-      for (const other of rows.keys()) stop(other);                  // one at a time
-      r.btn.classList.add('on');
-      if (all[id].loop) { kit.loop(ctx, bus, id, 0.09, 0.1); r.from = ctx.currentTime; r.len = m.end - m.start; r.until = Infinity; }
-      else {
-        r.voice = kit.play(ctx, bus, id, { level: 0.6 });
-        r.len = (m.end - m.start) / (NOTES.includes(id) && m.tune ? m.tune.rate : 1);
-        r.from = ctx.currentTime; r.until = r.from + r.len;
-      }
-      tick();
+      m.rate = OLD_NOTES.includes(id) ? tuned(m) : 1;
+      return m;
+    }
+    let oldLoading = null;
+    function loadOld(index) {
+      return oldLoading || (oldLoading = (async () => {
+        const dec = new OfflineAudioContext(2, 128, 44100);
+        await Promise.all(Object.entries(index.old || {}).map(async ([id, file]) => {
+          try {
+            const r = await fetch(new URL(file, BASE));
+            if (!r.ok) return;
+            const m = measured(await dec.decodeAudioData(await r.arrayBuffer()), id, dec);
+            if (m) old.set(id, m);
+          } catch { /* that one cannot be compared */ }
+        }));
+      })());
     }
 
-    let raf = 0;
-    function tick() {
-      cancelAnimationFrame(raf);
-      let any = false;
-      for (const [id, r] of rows) {
-        if (!r.btn.classList.contains('on')) continue;
+    // ------------------------------------------------------------ playing a line
+
+    /** A view of the files with loops of its own, so one line's wind is not another's. */
+    function view() { const k = new Samples(); k.got = kit.got; k.all = kit.all; k.loading = Promise.resolve(); return k; }
+
+    /**
+     * Somewhere to play one line: the app's room, a bus into it, and a way to do things later. `offline` plays
+     * into a context nobody hears and does its "later" by stopping the render at that moment.
+     */
+    function session(ctx, offline = false) {
+      const master = ctx.createGain(); master.gain.value = LEVELS.out; master.connect(ctx.destination);
+      const A = rig(ctx, master);
+      const out = ctx.createGain(), send = ctx.createGain();
+      out.gain.value = 0.8; send.gain.value = 0.8;
+      out.connect(A.out); send.connect(A.send);
+      const S = { ctx, master, bus: { ...A, out, send }, k: view(), t0: ctx.currentTime + 0.06, timers: [], plan: [], ends: [], offline };
+      S.after = (dt, fn) => { if (offline) S.plan.push([dt, fn]); else S.timers.push(setTimeout(fn, dt * 1000)); };
+      S.every = (period, fn, until) => { if (offline) { for (let t = period; t < until; t += period) S.plan.push([t, fn]); } else S.timers.push(setInterval(fn, period * 1000)); };
+      S.sub = (f) => { const o = ctx.createGain(), s = ctx.createGain(); o.gain.value = f; s.gain.value = f; o.connect(out); s.connect(send); return { ...A, out: o, send: s }; };
+      S.stop = () => {
+        S.timers.forEach((id) => { clearTimeout(id); clearInterval(id); });
         const t = ctx.currentTime;
-        if (t >= r.until + 0.05) { stop(id); continue; }
-        draw(id, ((t - r.from) % r.len) / r.len);
-        any = true;
-      }
-      if (any) raf = requestAnimationFrame(tick);
+        master.gain.cancelScheduledValues(t); master.gain.setTargetAtTime(0, t, 0.03);
+        S.ends.forEach((fn) => { try { fn(); } catch { /* it had gone */ } });
+        setTimeout(() => { try { master.disconnect(); } catch { /* gone */ } for (const L of S.k.loops.values()) { try { L.src.stop(); } catch { /* gone */ } } }, 250);
+      };
+      return S;
     }
 
-    const list = await fetch(new URL('../assets/sfx/index.json', import.meta.url), { cache: 'no-cache' }).then((r) => r.json()).catch(() => null);
-    if (!list) $count.textContent = 'The list of sounds is missing: python3 tools/sfx.py --list writes it.';
-    else {
-      all = list.all || {}; have = list.have || [];
-      build();
-      kit.onReady = ready;
-      await kit.load();
-      say();
+    /** What a line's recipe is written with. Times are seconds after the tap. */
+    function player(S) {
+      const { ctx, bus, k } = S;
+      const wire = (node, pan, send) => {
+        let last = node;
+        if (pan && ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = pan; node.connect(p); last = p; }
+        last.connect(bus.out);
+        if (send) { const s = ctx.createGain(); s.gain.value = send; last.connect(s); s.connect(bus.send); }
+      };
+      const p = {
+        // A new file, at the level the app plays it.
+        fresh: (id, dt = 0, { gain = 1, rate = 1, pan = 0, send = 0.2 } = {}) => k.play(ctx, bus, id, { t: S.t0 + dt, level: LEVELS[id] * via(id) * gain, rate, pan, send }),
+        // An old file, the way the app played it.
+        old: (id, dt = 0, { gain = 1, rate = 1, pan = 0, send = 0.2 } = {}) => {
+          const m = old.get(id);
+          if (!m) return;
+          const at = S.t0 + dt, src = ctx.createBufferSource(), g = ctx.createGain();
+          src.buffer = m.buffer; src.playbackRate.value = rate * m.rate;
+          g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime((OLD_LVL[id] * via(id) * gain) / m.peak, at + 0.004);
+          src.connect(g); wire(g, pan, send); src.start(at, m.start);
+        },
+        loop: (id, o = {}) => k.loop(ctx, bus, id, LEVELS[id] * via(id), 0.25, o),
+        oldLoop: (id) => {
+          const m = old.get(id);
+          if (!m) return;
+          const src = ctx.createBufferSource(), g = ctx.createGain();
+          src.buffer = m.buffer; src.loop = true; src.loopStart = m.start; src.loopEnd = m.end;
+          g.gain.setValueAtTime(0, S.t0); g.gain.setTargetAtTime((OLD_LVL[id] * via(id)) / m.rms, S.t0, 0.25);
+          src.connect(g); g.connect(bus.out); src.start(S.t0, m.start);
+          S.ends.push(() => src.stop(ctx.currentTime + 0.3));
+        },
+        note: (midi, dt = 0, level = 0.13, pan = 0.1) => k.note(ctx, bus, midi, { t: S.t0 + dt, level: level * LEVELS.keys, pan, send: 0.4, echo: 0.5 }),
+        oldNote: (midi, dt = 0, level = 0.13, pan = 0.1) => synthPiano(ctx, bus, S.t0 + dt, midi, level, pan),
+        chord: (notes, seconds) => {
+          const g = ctx.createGain(), b = S.sub(via('pad'));
+          g.connect(b.out); const s = ctx.createGain(); s.gain.value = 0.45; g.connect(s); s.connect(b.send);
+          notes.forEach((m, i) => { const v = k.hold(ctx, g, m, { t: S.t0, level: 0.05 * LEVELS.pad * (i ? 1 : 0.8), rise: 1.2, pan: [-0.45, 0.35, -0.15, 0.5][i % 4] }); if (v) k.drop(v, S.t0 + seconds, 0.55); });
+        },
+        oldChord: (notes, seconds) => { const b = S.sub(via('pad')); notes.forEach((m, i) => synthHold(ctx, b, S.t0, seconds, m, 0.05 * (i ? 1 : 0.8), [-0.45, 0.35, -0.15, 0.5][i % 4], 1150)); },
+        // The app's own engine, told what a visit would tell it. `made` false is the synthesiser the music was before.
+        scene: (made, { start, events }, seconds) => {
+          const s = new Sound({ ctx, store: false, kit: made ? k : null });
+          if (start) start(s);
+          s.set(true);
+          S.every(0.11, () => s.pump(), seconds);
+          for (const [t, fn] of events) S.after(t, () => fn(s));
+          S.ends.push(() => { s.set(false); setTimeout(() => { try { s.master.disconnect(); } catch { /* gone */ } }, 250); });
+        },
+        score: async (made) => {
+          const buf = await (scores[made] || (scores[made] = renderScore({ made })));
+          const src = ctx.createBufferSource(), g = ctx.createGain();
+          src.buffer = buf; g.gain.value = 0.7;
+          src.connect(g); g.connect(ctx.destination);
+          src.start(Math.max(S.t0, ctx.currentTime + 0.02));
+          S.ends.push(() => { g.gain.setTargetAtTime(0, ctx.currentTime, 0.03); src.stop(ctx.currentTime + 0.25); });
+        },
+      };
+      return p;
     }
-    // For checks from the console.
-    window.__sounds = { kit, rows, toggle };
+    const scores = {};
+
+    // ------------------------------------------------------------ the lines
+
+    // A count the way the page does one: eighteen steps over two seconds, quick at first, never faster than the clock allows.
+    const STEPS = (() => {
+      const out = []; let k = 0, last = -1;
+      for (let f = 0; f <= 120; f++) {
+        const q = f >= 120 ? 1 : 1 - Math.pow(2, -10 * f / 120), n = Math.floor(q * 18), t = f / 60;
+        if (n > k) { k = n; if (q < 1 && t - last >= 0.052) { last = t; out.push([t, q]); } }
+      }
+      return out;
+    })();
+    const D3 = 50, A3 = 57, F4 = 65, A4 = 69, D5 = 74, F5 = 77, Fs5 = 78, A5 = 81;
+    const one = (id, o) => ({ fresh: (p) => p.fresh(id, 0, o), old: (p) => p.old(id, 0, o) });
+    const reel = (s) => { s.where = 'story'; s.cutDone = true; };
+
+    const LINES = [
+      'The opening',
+      { id: 'clock', name: 'The clock', uses: ['tick', 'tock'], seconds: 3, for: 'While the pack waits to be cut: a tick and its answer.',
+        fresh: (p) => { for (let i = 0; i < 8; i++) p.fresh(i % 2 ? 'tock' : 'tick', i * BEAT / 2, { pan: i % 2 ? -0.18 : 0.18 }); },
+        old: (p) => { for (let i = 0; i < 8; i++) p.old(i % 2 ? 'tock' : 'tick', i * BEAT / 2, { pan: i % 2 ? -0.18 : 0.18 }); } },
+      { id: 'cut', name: 'The cut', uses: ['blade', 'hit'], seconds: 3.6, for: 'The stroke lands, and a tenth of a second later the pack lets go. The old one had a third sound between them (film tearing).',
+        fresh: (p) => { p.fresh('blade', 0, { send: 0.3 }); p.fresh('hit', 0.11, { send: 0.15 }); },
+        old: (p) => { p.old('blade', 0, { send: 0.3 }); p.old('tear', 0.02, { pan: 0.15, send: 0 }); p.old('hit', 0.11, { send: 0.15 }); } },
+      { id: 'named', name: 'The name', uses: ['named'], seconds: 2.4, for: 'The card turns to face them and their name is on it.', ...one('named', { send: 0.4 }) },
+
+      'The reel',
+      { id: 'whoosh', name: 'A chapter turns', uses: ['whoosh'], seconds: 1.4, for: 'One chapter gives way to the next.', ...one('whoosh', { send: 0.3 }) },
+      { id: 'count', name: 'Counting', uses: ['count', 'piano-d5'], seconds: 4.8, for: 'A number climbs for two seconds and lands. New: it lands on a piano note and nothing else. Old: a thud under a synthesised note.',
+        fresh: (p) => { STEPS.forEach(([t, q], i) => p.fresh('count', t, { gain: 0.6 + 0.4 * q, rate: Math.pow(1.5, q), pan: i % 2 ? 0.18 : -0.18, send: 0.15 })); p.note(D5, 2.02); },
+        old: (p) => { STEPS.forEach(([t, q], i) => p.old('count', t, { gain: 0.6 + 0.4 * q, rate: 0.86 + 0.46 * q + (i % 2 ? 0.05 : 0), pan: i % 2 ? 0.18 : -0.18, send: 0.15 })); p.old('land', 2.02, { send: 0.2 }); p.oldNote(D5, 2.02, 0.11); } },
+      { id: 'riffle', name: 'Cards issued', uses: ['riffle'], seconds: 1.4, for: 'The stack builds.', ...one('riffle', { pan: -0.1, send: 0.2 }) },
+      { id: 'ping', name: 'A payment lands', uses: ['ping'], seconds: 3.8, for: 'The globe: one lands, and another further off.',
+        fresh: (p) => { p.fresh('ping', 0, { pan: -0.25, send: 0.5 }); p.fresh('ping', 1.6, { gain: 0.5, pan: 0.3, send: 0.6 }); },
+        old: (p) => { p.old('ping', 0, { pan: -0.25, send: 0.5 }); p.old('ping', 1.6, { gain: 0.5, pan: 0.3, send: 0.6 }); } },
+      { id: 'rise', name: 'Before the type', uses: ['rise'], seconds: 2.8, for: 'The breath in, through the type’s opening line. It stops dead.', ...one('rise', { send: 0.4 }) },
+      { id: 'reveal', name: 'The type', uses: ['reveal', 'piano-d5', 'piano-f5', 'piano-a5'], seconds: 5, for: 'Their type is revealed. New: the soft drum and D major on the piano. Old: a hit, a shimmer over it, and synthesised notes.',
+        fresh: (p) => { p.fresh('reveal', 0, { send: 0.35 }); p.note(D5, 0.02, 0.13, -0.1); p.note(Fs5, BEAT * 0.75, 0.13, 0.12); p.note(A5, BEAT * 1.5, 0.12, 0.2); },
+        old: (p) => { p.old('reveal', 0, { send: 0.35 }); p.old('bloom', 0.04, { pan: 0.08, send: 0.5 }); p.oldNote(D5, 0.02, 0.13, -0.1); p.oldNote(Fs5, BEAT * 0.75, 0.13, 0.12); p.oldNote(A5, BEAT * 1.5, 0.12, 0.2); } },
+
+      'The controls',
+      { id: 'tap', name: 'Any button', uses: ['tap'], seconds: 0.8, for: 'The sound heard most, so the smallest.', ...one('tap', { send: 0.08 }) },
+      { id: 'open', name: 'The menu opens', uses: ['open'], seconds: 1, for: 'Also getting out of the train.', ...one('open', { send: 0.08 }) },
+      { id: 'close', name: 'The menu closes', uses: ['close'], seconds: 1, for: 'Also getting back in.', ...one('close', { send: 0.08 }) },
+      { id: 'invite', name: 'An invitation', uses: ['invite'], seconds: 2.2, for: 'Someone asks you into a party.', ...one('invite', { send: 0.35 }) },
+
+      'The party',
+      { id: 'right', name: 'You called it', uses: ['right'], seconds: 2, for: '', ...one('right', { send: 0.3 }) },
+      { id: 'wrong', name: 'You did not', uses: ['wrong'], seconds: 1.2, for: '', fresh: (p) => p.fresh('wrong', 0, { send: 0.1 }), old: (p) => p.old('wrong', 0, { send: 0 }) },
+      { id: 'win', name: 'The winner', uses: ['win'], seconds: 3, for: 'The final.', ...one('win', { send: 0.35 }) },
+
+      'The ride',
+      { id: 'page', name: 'A page goes over', uses: ['page'], seconds: 1.2, for: 'A stop’s pop-up book. The old one was the card riffle again.', fresh: (p) => p.fresh('page', 0, { send: 0.08 }), old: (p) => p.old('riffle', 0, { send: 0.08 }) },
+      { id: 'train', name: 'The rails', uses: ['train'], seconds: 0, for: 'The train between stops. It goes round until it is tapped again.', fresh: (p) => p.loop('train'), old: (p) => p.oldLoop('train') },
+
+      'Under everything',
+      { id: 'wind', name: 'Wind', uses: ['wind'], seconds: 0, for: 'The dunes at night, under the whole visit. It goes round until it is tapped again.',
+        fresh: (p) => { p.loop('wind', { pan: -0.6, key: 'wind' }); p.loop('wind', { pan: 0.6, turn: 0.5, key: 'wind, again' }); }, old: (p) => p.oldLoop('wind') },
+
+      ['The music', 'Old, in this part, is the synthesiser the music was played on before: a sine piano, sawtooth pads, noise for the clock. The scenes are played by the app’s own engine, so they sound as a visit does.'],
+      { id: 'piano', name: 'The piano', uses: ['piano-a4', 'piano-d5', 'piano-f5', 'piano-a5'], seconds: 6.5, for: 'One note as a chapter arrives, one as a number lands. Here: A, D, F, A.',
+        made: 'A Knight upright at its quietest, its top rounded off. Four notes are files; the others are the nearest one played a little faster or slower.',
+        fresh: (p) => [A4, D5, F5, A5].forEach((m, i) => p.note(m, i * BEAT * 1.5, 0.13, i % 2 ? 0.12 : -0.1)), old: (p) => [A4, D5, F5, A5].forEach((m, i) => p.oldNote(m, i * BEAT * 1.5, 0.13, i % 2 ? 0.12 : -0.1)) },
+      { id: 'pad', name: 'The pad', uses: ['pad-d4', 'pad-a4'], seconds: 8, for: 'One held chord under each chapter. Here: D minor.',
+        made: 'A vibraphone bar, bowed: the stretch where the bow holds it steady, an octave down, joined to itself. Two notes are files (D and A).',
+        fresh: (p) => p.chord([D3, A3, F4, A4], 5), old: (p) => p.oldChord([D3, A3, F4, A4], 5) },
+      { id: 'pack', name: 'The pack, waiting', scene: { events: [] }, seconds: 7, for: 'Wind, the low D, and the clock coming up from nothing.' },
+      { id: 'opening', name: 'The cut, then the name', scene: { events: [[2.5, (s) => s.cut(0.11)], [4.7, (s) => s.named()]] }, seconds: 9.5, for: 'The clock stops, the cut, home (D minor) comes up under it, and the name.' },
+      { id: 'chapter', name: 'A chapter arrives and counts', seconds: 8.5, for: 'B flat over the D: the piano says the top note, the number climbs, and it lands on the chord.',
+        scene: { start: reel, events: [[0.05, (s) => s.chapter({ i: 1, id: 'day' })], ...STEPS.map(([t, q]) => [1 + t, (s) => s.step(q)]), [3.02, (s) => s.land()]] } },
+      { id: 'question', name: 'A chapter that opens on a line', seconds: 8.5, for: 'A question first (a chord with no third), and its answer when the figure arrives.',
+        scene: { start: reel, events: [[0.05, (s) => s.chapter({ i: 2, id: 'cards', lead: 2.5 })]] } },
+      { id: 'type', name: 'The type, in the reel', seconds: 12, for: 'A chapter in the minor, then the one chapter in D major: the breath in, the drum, the third on the piano.',
+        scene: { start: reel, events: [[0.05, (s) => s.chapter({ i: 0, id: 'volume' })], [3.2, (s) => s.chapter({ i: 9, id: 'standing', lead: 2.5 })]] } },
+      { id: 'ride', name: 'The ride', seconds: 9.5, for: 'The rails rolling, a stop (its chord and its note), a page.',
+        scene: { start: (s) => { s.where = 'journey'; s.cutDone = true; }, events: [[0.6, (s) => s.ride(true)], [4.2, (s) => { s.ride(false); s.chapter({ i: 1, id: 'journey' }); }], [6.2, (s) => s.ui('riffle')]] } },
+      { id: 'score', name: 'The share loop', seconds: 10.4, for: 'The ten seconds under a shared video, once through.',
+        made: 'The same files: the clock, a chord to the bar, two piano notes over each, the bow, the blade and the drum.',
+        fresh: (p) => p.score(true), old: (p) => p.score(false) },
+
+      ['Cut', 'Seven sounds the old set had and this one does not. Each said something the picture, a chord or one piano note already says.'],
+      ...['tear', 'land', 'coins', 'bloom', 'round', 'whistle', 'brake'].map((id) => ({ id: `cut-${id}`, was: id, name: id[0].toUpperCase() + id.slice(1), seconds: 4.2, old: (p) => p.old(id, 0, { send: 0.25 }) })),
+    ];
+    for (const l of LINES) { if (l.scene) { l.fresh = (p) => p.scene(true, l.scene, l.seconds); l.old = (p) => p.scene(false, l.scene, l.seconds); } }
+
+    // ------------------------------------------------------------ the page
+
+    const GLYPH = '<svg viewBox="0 0 12 12" aria-hidden="true"><path class="go" d="M2 .9v10.2a.6.6 0 0 0 .92.5l8-5.1a.6.6 0 0 0 0-1L2.92.4A.6.6 0 0 0 2 .9z"/><rect class="stop" x="1.5" y="1.5" width="9" height="9" rx="1.4"/></svg>';
+    let live = null, playing = null;
+
+    function stop() {
+      if (!playing) return;
+      clearTimeout(playing.done);
+      playing.S.stop();
+      playing.btn.classList.remove('on');
+      playing.btn.closest('li').classList.remove('on');
+      playing = null;
+    }
+
+    async function play(line, which, btn) {
+      const again = playing && playing.btn === btn;
+      stop();
+      if (again) return;
+      if (!live) live = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
+      if (live.state === 'suspended') await live.resume();
+      await Promise.all([kit.load(), oldLoading]);
+      if (playing || live.state !== 'running') return;                      // something else was tapped while the files came in
+      const S = session(live);
+      const mine = (playing = { S, btn, done: 0 });
+      btn.classList.add('on'); btn.closest('li').classList.add('on');
+      await line[which === 'old' ? 'old' : 'fresh'](player(S));
+      if (playing === mine && line.seconds) mine.done = setTimeout(() => { if (playing === mine) stop(); }, line.seconds * 1000 + 400);
+    }
+
+    function draw(index) {
+      const all = { ...(index.sounds || {}), ...(index.music || {}) };
+      const root = document.getElementById('list');
+      let ol = null;
+      for (const l of LINES) {
+        if (typeof l === 'string' || Array.isArray(l)) {
+          const [title, note] = Array.isArray(l) ? l : [l];
+          const h = document.createElement('h2'); h.textContent = title; root.append(h);
+          if (note) { const n = document.createElement('p'); n.className = 'note'; n.textContent = note; root.append(n); }
+          ol = document.createElement('ol'); root.append(ol);
+          continue;
+        }
+        const li = document.createElement('li');
+        const what = document.createElement('div');
+        const add = (cls, text) => { if (!text) return; const s = document.createElement('span'); s.className = cls; s.textContent = text; what.append(s); };
+        add('name', l.name);
+        add('for', l.was ? (index.cut || {})[l.was] : l.for);
+        add('made', l.was ? '' : l.made || (l.uses || []).filter((id) => !id.startsWith('piano-')).map((id) => (all[id] || {}).made).filter(Boolean).join(' '));
+        const plays = document.createElement('div'); plays.className = 'plays';
+        for (const which of ['new', 'old']) {
+          if (!l[which === 'old' ? 'old' : 'fresh']) continue;
+          const b = document.createElement('button');
+          b.type = 'button'; b.innerHTML = GLYPH + `<span>${which === 'new' ? 'New' : 'Old'}</span>`;
+          b.setAttribute('aria-label', `${l.name}: play the ${which} one`);
+          b.addEventListener('click', () => play(l, which, b));
+          plays.append(b);
+        }
+        li.append(what, plays); ol.append(li);
+      }
+    }
+
+    // ------------------------------------------------------------ checking it without speakers
+
+    const db = (x) => (x > 0 ? +(20 * Math.log10(x)).toFixed(1) : -Infinity);
+    window.audition = {
+      lines: () => LINES.filter((l) => l.id).map((l) => l.id),
+      /** Play one line, 'new' or 'old', into an offline context: how long it took, how loud it was, whether it clipped. */
+      async render(id, which = 'new') {
+        const line = LINES.find((l) => l.id === id), fn = line && line[which === 'old' ? 'old' : 'fresh'];
+        if (!fn) return null;
+        await Promise.all([kit.load(), oldLoading]);
+        const seconds = line.seconds || 6, sr = 48000;
+        const ctx = new OfflineAudioContext(2, Math.round(sr * seconds), sr);
+        const S = session(ctx, true);
+        await fn(player(S));
+        const byTime = new Map();
+        for (const [t, f] of S.plan) { const q = Math.max(128, Math.round(t * sr / 128) * 128) / sr; if (q < seconds) { if (!byTime.has(q)) byTime.set(q, []); byTime.get(q).push(f); } }
+        for (const [t, fs] of byTime) ctx.suspend(t).then(() => { fs.forEach((f) => f()); ctx.resume(); });
+        const buf = await ctx.startRendering();
+        const L = buf.getChannelData(0), R = buf.getChannelData(1);
+        let sum = 0, peak = 0, first = -1;
+        for (let i = 0; i < L.length; i++) { const m = (L[i] + R[i]) / 2; sum += m * m; const a = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (a > peak) peak = a; if (first < 0 && a > 0.002) first = i; }
+        return { id, which, seconds, starts: first < 0 ? null : +(first / sr).toFixed(3), rms: db(Math.sqrt(sum / L.length)), peak: db(peak) };
+      },
+      async all() { const out = []; for (const id of this.lines()) for (const which of ['new', 'old']) { const r = await this.render(id, which); if (r) out.push(r); } return out; },
+    };
+
+    const index = await fetch(new URL('index.json', BASE), { cache: 'no-cache' }).then((r) => r.json()).catch(() => ({}));
+    draw(index);
+    kit.load();
+    loadOld(index);
   </script>
 </body>
 </html>

@@ -1,196 +1,194 @@
 {
- "v": 1796626914,
- "have": [
-  "blade",
-  "bloom",
-  "brake",
-  "close",
-  "coins",
-  "count",
-  "hit",
-  "invite",
-  "land",
-  "named",
-  "open",
-  "ping",
-  "reveal",
-  "riffle",
-  "right",
-  "rise",
-  "round",
-  "tap",
-  "tear",
-  "tick",
-  "tock",
-  "train",
-  "whistle",
-  "whoosh",
-  "win",
-  "wind",
-  "wrong"
- ],
- "all": {
+ "v": 1796867026,
+ "sounds": {
   "tick": {
-   "text": "Single soft mechanical clock tick, one-shot, close and dry",
-   "seconds": 0.5,
-   "loop": false,
-   "for": "The clock while the pack waits to be cut"
+   "file": "tick.wav",
+   "for": "The clock while the pack waits to be cut",
+   "made": "Woodblock at its softest, moved up to ring on A, stopped after 75 ms."
   },
   "tock": {
-   "text": "Single soft clock tock, lower and rounder than a tick, a small wooden click, one-shot, close and dry",
-   "seconds": 0.5,
-   "loop": false,
-   "for": "…and its answer"
+   "file": "tock.wav",
+   "for": "…and its answer",
+   "made": "The same block a fifth lower, on D, with a quarter as much slit drum under it."
   },
   "blade": {
-   "text": "Fast thin sword slash through the air, sharp metallic shing, short airy tail",
-   "seconds": 1.0,
-   "loop": false,
-   "for": "The stroke that cuts the pack"
-  },
-  "tear": {
-   "text": "Clear plastic cellophane wrapper torn open in one quick pull, crisp crackling rip, close",
-   "seconds": 0.9,
-   "loop": false,
-   "for": "The film of the pack giving way under the blade"
+   "file": "blade.m4a",
+   "for": "The stroke that cuts the pack",
+   "made": "Shaped noise rising through 1.3 to 3.8 kHz for a sixth of a second (synthesised), and one glockenspiel note moved to A under it."
   },
   "hit": {
-   "text": "A big cinematic impact, one-shot: a sharp crack on the attack, a punchy low drum hit and a short boomy tail",
-   "seconds": 2.5,
-   "loop": false,
-   "for": "The pack lets go"
+   "file": "hit.m4a",
+   "for": "The pack lets go",
+   "made": "A soft beater on a bass drum, a muted frame drum tuned to D over it, and the piano's low D in two octaves struck with them; a little saturation so a phone has overtones to play."
   },
   "named": {
-   "text": "High-quality interface sound: a soft magical glass chime sparkle, gentle and bright",
-   "seconds": 1.2,
-   "loop": false,
-   "for": "The card turns and their name is on it"
+   "file": "named.m4a",
+   "for": "The card turns and their name is on it",
+   "made": "Vibraphone, soft mallets: A then D, a sixth of a second apart, each shortened. The figure the other chimes are made from."
   },
   "whoosh": {
-   "text": "Bright airy swoosh passing by, a quick silky breath of air, high and light, one-shot",
-   "seconds": 1.2,
-   "loop": false,
-   "for": "One chapter gives way to the next"
+   "file": "whoosh.m4a",
+   "for": "One chapter gives way to the next",
+   "made": "Shaped pink noise only (synthesised): a band that rises and falls back between 500 Hz and 2 kHz in half a second."
   },
   "count": {
-   "text": "Short dry tick of a fingernail tapping a drinking glass once, bright and clear, close microphone",
-   "seconds": 0.5,
-   "loop": false,
-   "for": "A number climbing a step (played higher as it goes)"
-  },
-  "land": {
-   "text": "Soft weighty thump of a metal plate landing on a padded surface, short, close microphone",
-   "seconds": 1.2,
-   "loop": false,
-   "for": "A number lands"
+   "file": "count.wav",
+   "for": "A number climbing a step (played higher as it goes)",
+   "made": "The woodblock again, 45 ms of it; the app plays it higher at each step."
   },
   "riffle": {
-   "text": "A deck of thin metal cards riffled quickly, crisp fluttering flicks ending in one neat tap, close and dry",
-   "seconds": 1.5,
-   "loop": false,
-   "for": "Cards issued: the stack builds"
+   "file": "riffle.m4a",
+   "for": "Cards issued: the stack builds",
+   "made": "Nine flicks of a real playing card, cut from one recording and set closer and closer together."
   },
   "ping": {
-   "text": "A single soft sonar ping, one clean round tone with a short watery echo, calm",
-   "seconds": 1.5,
-   "loop": false,
-   "for": "The globe: a payment reaches a country"
+   "file": "ping.m4a",
+   "for": "The globe: a payment reaches a country",
+   "made": "Vibraphone A with the softest mallet, and two echoes of itself, each darker."
   },
   "rise": {
-   "text": "High-quality trailer sound effect: a soft white-noise riser swelling upward and ending suddenly",
-   "seconds": 2.0,
-   "loop": false,
-   "for": "The breath before their type is revealed"
+   "file": "rise.m4a",
+   "for": "The breath before their type is revealed",
+   "made": "A bow drawn across a vibraphone bar: the second and a half in which the note gathers, played a fourth lower so it is an A, the same swell an octave under it, and a piano A played backwards. It stops dead."
   },
   "reveal": {
-   "text": "A soft deep drum hit and a bright silver bell chord struck together, the bells ring out and fade slowly, cinematic",
-   "seconds": 3.0,
-   "loop": false,
-   "for": "Their type is revealed: the low hit"
-  },
-  "bloom": {
-   "text": "A shimmering silver bell swell that blooms and fades out slowly, bright and magical, one-shot",
-   "seconds": 3.0,
-   "loop": false,
-   "for": "…and the chime that opens above it"
-  },
-  "coins": {
-   "text": "A handful of coins cascading into a metal dish, bright jingling, settling at the end",
-   "seconds": 3.0,
-   "loop": false,
-   "for": "The finale: cashback comes back"
+   "file": "reveal.m4a",
+   "for": "Their type is revealed",
+   "made": "The softer bass-drum stroke with the frame drum, and the piano's low D and A. The third is left to the score."
   },
   "tap": {
-   "text": "Single soft wooden button click, short and round, interface sound, one-shot",
-   "seconds": 0.5,
-   "loop": false,
-   "for": "Any button"
+   "file": "tap.wav",
+   "for": "Any button",
+   "made": "The woodblock an octave down, 60 ms, its top taken off, a little slit drum under it."
   },
   "open": {
-   "text": "A soft airy swish rising in pitch, a sheet of frosted glass sliding open, short and smooth",
-   "seconds": 0.7,
-   "loop": false,
-   "for": "The menu opens"
+   "file": "open.m4a",
+   "for": "The menu opens (and getting out of the train)",
+   "made": "The block, and a fifth of a second of shaped noise rising away from it (synthesised)."
   },
   "close": {
-   "text": "A soft airy swish falling in pitch, a sheet of frosted glass sliding shut, short and smooth",
-   "seconds": 0.6,
-   "loop": false,
-   "for": "The menu closes"
+   "file": "close.m4a",
+   "for": "The menu closes (and getting back in)",
+   "made": "Shaped noise falling (synthesised), ended by the block a fifth lower."
   },
   "invite": {
-   "text": "A gentle notification chime, two soft bright glass taps close together, friendly",
-   "seconds": 1.0,
-   "loop": false,
-   "for": "Someone on Slash asks you into a party"
-  },
-  "round": {
-   "text": "Short modern game-show sting: one tight soft drum hit with a bright metallic shimmer, minimal",
-   "seconds": 1.2,
-   "loop": false,
-   "for": "A round of the party begins"
+   "file": "invite.m4a",
+   "for": "Someone on Slash asks you into a party",
+   "made": "The name's two notes the other way up: vibraphone D then A."
   },
   "right": {
-   "text": "A bright success chime, two quick rising glass bell notes, clean and short",
-   "seconds": 1.0,
-   "loop": false,
-   "for": "You called it"
+   "file": "right.m4a",
+   "for": "The party: you called it",
+   "made": "The name's two notes an octave up and quicker: vibraphone A then D."
   },
   "wrong": {
-   "text": "One soft muted knock on a hollow wooden box, low-mid pitched, short and dull, one-shot",
-   "seconds": 0.6,
-   "loop": false,
-   "for": "You did not"
+   "file": "wrong.m4a",
+   "for": "…and you did not",
+   "made": "One soft marimba note moved down to D and stopped after a quarter of a second, the block on its attack."
   },
   "win": {
-   "text": "An elegant win flourish: shimmering rising chimes ending in a soft warm boom, cinematic",
-   "seconds": 3.0,
-   "loop": false,
-   "for": "The final: the winner is named"
+   "file": "win.m4a",
+   "for": "The party's final: the winner is named",
+   "made": "Vibraphone D, A, D rising and left to ring, the piano's low D under the first."
   },
-  "whistle": {
-   "text": "Far-off steam locomotive whistle, a single soft sustained toot echoing across a valley",
-   "seconds": 2.5,
-   "loop": false,
-   "for": "The train leaves the station"
-  },
-  "brake": {
-   "text": "A small train easing to a stop: a soft brake hiss, then one gentle metal clunk, close and calm",
-   "seconds": 1.8,
-   "loop": false,
-   "for": "The train comes to a stop"
+  "page": {
+   "file": "page.m4a",
+   "for": "Story: a stop's page goes over",
+   "made": "A real page being turned, trimmed and thinned."
   },
   "train": {
-   "text": "Steam train wheels clattering over rail joints, clear rhythmic clickety-clack at a steady tempo, mid-range, close",
-   "seconds": 8.0,
-   "loop": true,
-   "for": "The train rolling, under the story"
+   "file": "train.m4a",
+   "for": "Story: the train rolling",
+   "made": "Low shaped noise (synthesised) with the slit drum and the woodblock struck in pairs: wooden wheels over joints. Five seconds, made to come round.",
+   "loop": 5.0,
+   "lead": 0.2
   },
   "wind": {
-   "text": "Soft night wind moving over desert dunes, airy and calm, a faint hiss of fine sand, constant and steady",
-   "seconds": 10.0,
-   "loop": true,
-   "for": "The dunes at night, under everything"
+   "file": "wind.m4a",
+   "for": "The dunes at night, under everything",
+   "made": "Shaped pink noise with a slow swell (synthesised) and an ocean drum, thinned to a hiss, for the sand. Nine seconds, made to come round.",
+   "loop": 9.0,
+   "lead": 0.2
   }
+ },
+ "music": {
+  "piano-a4": {
+   "file": "../music/piano-a4.m4a",
+   "for": "The piano: G, A and B flat above middle C",
+   "made": "Knight upright, its quietest layer, the A at 440: top rounded off, three seconds kept.",
+   "midi": 69
+  },
+  "piano-d5": {
+   "file": "../music/piano-d5.m4a",
+   "for": "The piano: C and D",
+   "made": "The same piano's E flat, played a semitone slower to make D.",
+   "midi": 74
+  },
+  "piano-f5": {
+   "file": "../music/piano-f5.m4a",
+   "for": "The piano: F and F sharp",
+   "made": "The same piano's F.",
+   "midi": 77
+  },
+  "piano-a5": {
+   "file": "../music/piano-a5.m4a",
+   "for": "The piano: the A above",
+   "made": "The same piano's high A.",
+   "midi": 81
+  },
+  "pad-d4": {
+   "file": "../music/pad-d4.m4a",
+   "for": "The pad and the pedal: a held D",
+   "made": "A vibraphone bar bowed: the two and a half seconds where the bow holds it steady, played an octave lower, joined to itself in phase. Five seconds, made to come round.",
+   "loop": 5.0,
+   "lead": 0.2,
+   "midi": 62
+  },
+  "pad-a4": {
+   "file": "../music/pad-a4.m4a",
+   "for": "The pad: a held A",
+   "made": "The bowed A, the same way. Four seconds, made to come round.",
+   "loop": 4.0,
+   "lead": 0.2,
+   "midi": 69
+  }
+ },
+ "old": {
+  "blade": "old/blade.mp3",
+  "bloom": "old/bloom.mp3",
+  "brake": "old/brake.mp3",
+  "close": "old/close.mp3",
+  "coins": "old/coins.mp3",
+  "count": "old/count.mp3",
+  "hit": "old/hit.mp3",
+  "invite": "old/invite.mp3",
+  "land": "old/land.mp3",
+  "named": "old/named.mp3",
+  "open": "old/open.mp3",
+  "ping": "old/ping.mp3",
+  "reveal": "old/reveal.mp3",
+  "riffle": "old/riffle.mp3",
+  "right": "old/right.mp3",
+  "rise": "old/rise.mp3",
+  "round": "old/round.mp3",
+  "tap": "old/tap.mp3",
+  "tear": "old/tear.mp3",
+  "tick": "old/tick.mp3",
+  "tock": "old/tock.mp3",
+  "train": "old/train.mp3",
+  "whistle": "old/whistle.mp3",
+  "whoosh": "old/whoosh.mp3",
+  "win": "old/win.mp3",
+  "wind": "old/wind.mp3",
+  "wrong": "old/wrong.mp3"
+ },
+ "cut": {
+  "tear": "Cut. Cellophane tearing under the blade and the hit: three sounds on one moment. The blade and the hit say it.",
+  "land": "Cut as a file. A number lands on a piano note of the chord it is in; the thud under it was weight nobody asked for.",
+  "coins": "Cut. Coins jingling into a dish is a slot machine. The last chapter gets its chord and its note like the others.",
+  "bloom": "Cut. The shimmer over the reveal; the score's three piano notes are the bloom now.",
+  "round": "Cut. A game-show sting on every round. A round begins on its chord and one piano note.",
+  "whistle": "Cut. A steam whistle across a valley is a novelty. The ride starts on the rails, a chord and a note.",
+  "brake": "Cut. Brake hiss and clunk at every stop; the rails easing off says the train has stopped."
  }
 }

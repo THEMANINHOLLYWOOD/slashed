@@ -4,31 +4,43 @@
 // There is no switch on screen. M mutes it and brings it back, and that is
 // remembered.
 //
-// It plays the instruments of the share loop's score (src/score.js), live:
+// One palette, in D: felt (an upright piano played very quietly, a soft drum),
+// wood (one small woodblock), metal (a vibraphone, struck and bowed) and air.
+// Every sound is a file cut from a recording of one of those (src/sfx.js plays
+// them; tools/sfx.py makes them; assets/sfx/SOURCES.md says what each is).
+// The notes are D and A, so any of them sits over any chord the bed is on.
 //
-//   the bed    a low D that never stops and one slow chord over it. The chord
-//              changes with the chapter, so the bed follows the story. A chapter
-//              that opens on a line of its own gets a question first (a chord
-//              with no third) and its answer when the figure arrives.
-//   the clock  a tick and a tock while the pack waits to be cut
-//   the cut    the blade as the stroke lands, the hit as the pack lets go
-//   counting   a tick each time a number climbs a step, higher as it goes, and
-//              a piano note when it lands
-//   the type   the one chapter in D major: a rise through its opening line, a
-//              soft hit, and the third arriving on the piano
+//   the bed    wind, a low D that never stops and one slow chord over it, held
+//              on bowed bars. The chord changes with the chapter, so the bed
+//              follows the story. A chapter that opens on a line of its own gets
+//              a question first (a chord with no third) and its answer when the
+//              figure arrives.
+//   the piano  one note as a chapter arrives, one when a number lands. Nothing else,
+//              but for the type, which gets its chord a note at a time.
+//   the clock  the woodblock and its answer while the pack waits to be cut
+//   the cut    a stroke of air as the blade lands, the drum as the pack lets go
+//   counting   the woodblock each time a number climbs a step, rising from D to
+//              the A above as it goes
+//   the type   the one chapter in D major: a bow gathering through its opening
+//              line, the soft drum, and the third arriving on the piano
+//   chimes     the vibraphone, two notes at a time: A then D is a name, D then A
+//              an invitation, the name's two higher and quicker is being right.
+//              One A and its echo is a payment landing a long way off.
+//   controls   the woodblock again, lower and softer; with a breath of air, the menu
 //
 // Everything here is a cue from somewhere else. This file knows nothing about
 // the page; main.js tells it where the story is.
 //
-// The music (the bed, the piano) is always played here. Every other sound has a brief and may have been made
-// to order from it (api/sfx.py; the files are played by src/sfx.js). At each cue the made one plays if it has
-// arrived, and the synthesised voice above if it has not, so the app sounds whole either way. The made sounds
-// add what the synthesiser never had: the film tearing, a whoosh between chapters, the cards riffling, coins,
-// the controls, the party's verdicts, the train, and wind over the dunes under all of it.
-// `?sfx=0` in the address plays a visit on the synthesiser alone, to compare the two by ear.
+// A chapter says itself with its chord and one piano note. Three have a sound of
+// their own because the picture is of that thing: cards being dealt (a real card),
+// payments landing on the globe (one note and its echo), the type (the drum).
+//
+// `?sfx=0` in the address plays a visit on the synthesiser in score.js instead
+// (what plays, too, if the files cannot be fetched). `?mute=1` is a visit with no
+// sound at all, whatever is pressed: for a browser driven by a script.
 
 import { rig, place, tick, piano, rise, blade, hit, hz, BEAT } from './score.js';
-import { Samples } from './sfx.js';
+import { kit as files } from './sfx.js';
 import { asPlayback } from './util.js';
 
 const KEY = 'slashed.sound';
@@ -51,19 +63,28 @@ const ROUND = ['home', 'flat', 'seven', 'four'];
 const PAN = [-0.45, 0.35, -0.15, 0.5, 0];
 // How loud the bed is in each part of the app. The overview is silent: it has no film playing, and no switch on show.
 const BED = { intro: 0.34, story: 0.42, party: 0.36, journey: 0.36, hub: 0 };
-// The score's compressors add about ten decibels of their own to anything quiet. The loop is levelled after
-// the fact; this cannot be, so it is turned down here instead. Measured with dev/sound-check.js.
+// The room's compressors add about ten decibels of their own to anything quiet, so the whole of it is turned
+// down here. Measured with dev/sound-check.js.
 const OUT = 0.55;
 const TOCK = 0.9, TURN = 0.8;
-// How loud each made-to-order sound is asked for: its peak, before its bus (the two loops: their average).
-// Set to sit where the synthesised voice it stands in for sat; measured with dev/sound-check.js, not by ear.
+// How loud each file is played: a gain, before its bus. The files are all made to one loudness (tools/sfx.py),
+// so this table is the mix, and it is a ladder: the cut and the type at the top, once each; what a chapter says;
+// a verdict; and at the bottom the things heard most, the clock and the controls. Measured with
+// dev/sound-check.js against the levels the app has always had, not set by ear.
 const LVL = {
-  blade: 0.3, tear: 0.15, hit: 0.9, named: 0.14, tick: 0.065, tock: 0.045,
-  whoosh: 0.1, count: 0.13, land: 0.14, riffle: 0.18, ping: 0.12, rise: 0.12, reveal: 0.25, bloom: 0.1, coins: 0.15,
-  tap: 0.07, open: 0.09, close: 0.08, invite: 0.12,
-  round: 0.2, right: 0.16, wrong: 0.14, win: 0.2,
-  whistle: 0.12, brake: 0.16, train: 0.022, wind: 0.03,
+  blade: 0.8, hit: 1.0, reveal: 0.6, rise: 0.5,
+  named: 0.5, ping: 0.75, riffle: 0.4, whoosh: 0.38,
+  right: 0.75, wrong: 0.28, win: 0.8, invite: 0.55,
+  count: 0.45, tick: 0.24, tock: 0.18,
+  tap: 0.2, open: 0.3, close: 0.2, page: 0.36,
+  train: 0.4, wind: 0.42, pedal: 4,
 };
+// The same piano note and the same chord, asked of a file instead of an oscillator: what one level is in the other.
+const KEYS = 5.8, PAD = 8.5;
+// A control by another name: the views ask for a 'riffle' when a page of the ride's story goes over.
+const UI = { riffle: 'page' };
+// The mix, for the page that plays every sound on its own (dev/sounds.html).
+export const LEVELS = { ...LVL, keys: KEYS, pad: PAD, out: OUT };
 
 export class Sound {
   /**
@@ -74,9 +95,10 @@ export class Sound {
     this.ctx = ctx;
     this.fixed = !!ctx;
     this.store = store;
-    // The made-to-order sounds. A test hands in its own (already loaded) or none.
-    this.kit = kit !== undefined ? kit : this.fixed || /[?&]sfx=0\b/.test(location.search) ? null : new Samples();
-    this.said = [];                   // the made sounds a chapter set going, let go when it is
+    // The files. A test hands in its own (already loaded) or none; `?sfx=0` is none.
+    this.kit = kit !== undefined ? kit : this.fixed || /[?&]sfx=0\b/.test(location.search) ? null : files();
+    this.mute = !this.fixed && /[?&]mute=1\b/.test(location.search);
+    this.said = [];                   // the sounds a chapter set going, let go when it is
     this.rolling = false;             // the train is between stops
     this.lastTap = -1;
     this.want = true;                 // on, unless M has muted it
@@ -84,6 +106,7 @@ export class Sound {
     this.where = 'intro';
     this.at = null;                   // the chapter the story is on
     this.pads = [];
+    this.bare = false;                // a chord was asked for before the pad's files were in
     this.clock = null;
     this.lastTick = -1; this.lastLand = -1; this.ticks = 0;
     this.late = null;
@@ -91,6 +114,7 @@ export class Sound {
     this.cutDone = false;             // the pack is open: no more clock
     this.ducked = false;
     if (store) { try { this.want = localStorage.getItem(KEY) !== '0'; } catch { /* private mode: nothing kept */ } }
+    if (this.mute) this.want = false;
     if (!this.fixed) {
       // The files come in behind the first paint, so the first tap has them. Muted, they are not fetched at all.
       if (this.kit && this.want) setTimeout(() => this.kit.load(), 700);
@@ -113,10 +137,14 @@ export class Sound {
 
   get on() { return this.want; }
 
+  /** The files, when they are what plays. Null sends every cue to the synthesiser. */
+  get made() { return this.kit && !this.kit.dead ? this.kit : null; }
+
   toggle() { return this.set(!this.want); }
 
   /** Turn the sound on or off. Turning it on only works from inside a tap or a key press. */
   set(on, { quiet = false } = {}) {
+    if (this.mute) return false;                                // this visit makes no sound, and remembers nothing
     on = !!on;
     this.want = on;
     if (this.store) { try { localStorage.setItem(KEY, on ? '1' : '0'); } catch { /* nothing kept */ } }
@@ -135,7 +163,7 @@ export class Sound {
         this.apply(true);
         // A stroke that landed a moment before the sound woke still gets its hit.
         if (this.late && performance.now() - this.late < 260) this.boom(t + 0.02);
-        else if (!quiet) piano(ctx, this.turn, t + 0.04, D5, 0.11, 0);      // the tap is answered at once
+        else if (!quiet) this.note(this.turn, t + 0.04, D5, 0.11, 0);       // the key is answered at once
         this.late = null;
       }
     } else if (this.A) {
@@ -166,59 +194,93 @@ export class Sound {
     this.master.gain.value = 0;
     this.master.connect(ctx.destination);
     this.A = rig(ctx, this.master);
-    this.bed = this.bus(0);           // the pedal and the chords
+    this.bed = this.bus(0);           // the wind, the pedal and the chords
     this.tock = this.bus(TOCK);       // the clock of the opening
     this.turn = this.bus(TURN);       // what a chapter says as it arrives
     this.cue = this.bus(0.8);         // counting
     this.loud = this.bus(0.68);       // the cut
-    this.soft = this.bus(0.15);       // the same hit, for the type
-    this.air = this.bus(0.22);        // and the rise before it
+    this.soft = this.bus(0.15);       // the synthesiser's hit, for the type
+    this.air = this.bus(0.22);        // and its rise before it
     this.fx = this.bus(0.8);          // the controls, and the party's verdicts
     this.rail = this.bus(0);          // the train, on the ride
 
-    // The pedal. Unlike the loop's, it has nowhere to be at any given second, so it need not be tuned to one.
+    // The pedal: a low D under everything. It breathes: a sixth of its level, every eleven seconds or so.
     const g = ctx.createGain(); g.gain.value = 0.105;
     const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 430; lp.Q.value = 0.7;
-    [['sine', hz(D1), 0.36], ['sine', hz(D2), 0.42], ['sawtooth', hz(D2) + 0.21, 0.24], ['sawtooth', hz(D3) - 0.29, 0.17]].forEach(([type, f, lvl]) => {
-      const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
-      const og = ctx.createGain(); og.gain.value = lvl;
-      o.connect(og); og.connect(lp); o.start();
-    });
     lp.connect(g); place(ctx, this.bed, g, 0, 0.12);
-    // It breathes: a sixth of its level, every eleven seconds or so.
     const lfo = ctx.createOscillator(); lfo.frequency.value = 0.09;
     const depth = ctx.createGain(); depth.gain.value = 0.017;
     lfo.connect(depth); depth.connect(g.gain); lfo.start();
+    if (this.kit) {
+      // Played on the pad's own held D, two and one octaves down (`rooms`). If the files never come, the oscillators below.
+      this.low = { out: lp };
+      lp.frequency.value = 620;
+      this.kit.onReady = () => this.rooms();
+      this.rooms();
+      const coming = this.kit.loading || (this.fixed ? null : this.kit.load());
+      if (coming) coming.then(() => { if (this.kit.dead && !this.drone) this.hum(lp); });
+    } else this.hum(lp);
+  }
 
-    if (this.kit) { this.kit.onReady = (id) => { if (id === 'wind' || id === 'train') this.rooms(); }; this.rooms(); }
+  /** The synthesiser's pedal. Unlike the loop's, it has nowhere to be at any given second, so it need not be tuned to one. */
+  hum(into) {
+    const { ctx } = this;
+    this.drone = true;
+    into.frequency.value = 430;
+    [['sine', hz(D1), 0.36], ['sine', hz(D2), 0.42], ['sawtooth', hz(D2) + 0.21, 0.24], ['sawtooth', hz(D3) - 0.29, 0.17]].forEach(([type, f, lvl]) => {
+      const o = ctx.createOscillator(); o.type = type; o.frequency.value = f;
+      const og = ctx.createGain(); og.gain.value = lvl;
+      o.connect(og); og.connect(into); o.start();
+    });
   }
 
   /**
-   * The two made sounds that never stop: wind over the dunes, which lives in the bed and so comes and goes with
-   * it (none in the overview), and the train's rails, which have a bus of their own (`apply`, `ride`).
+   * The things that never stop, started as their files arrive: wind over the dunes and the pedal, which live in
+   * the bed and so come and go with it (none in the overview), and the train's rails, which have a bus of their
+   * own (`apply`, `ride`). The wind is one file played twice, half a turn apart, one to each side.
    */
   rooms() {
-    const { kit, ctx } = this;
-    if (!kit || !this.A) return;
-    kit.loop(ctx, this.bed, 'wind', LVL.wind);
-    kit.loop(ctx, this.rail, 'train', LVL.train);
+    const { ctx } = this, k = this.made;
+    if (!k || !this.A) return;
+    k.loop(ctx, this.bed, 'wind', LVL.wind, 0.6, { pan: -0.6, key: 'wind' });
+    k.loop(ctx, this.bed, 'wind', LVL.wind, 0.6, { pan: 0.6, turn: 0.5, key: 'wind, again' });
+    k.loop(ctx, this.rail, 'train', LVL.train);
+    k.loop(ctx, this.low, 'pad-d4', LVL.pedal, 1.5, { rate: 0.25, key: 'pedal' });
+    k.loop(ctx, this.low, 'pad-d4', LVL.pedal * 0.45, 1.5, { rate: 0.5, turn: 0.37, key: 'pedal, above' });
+    // A chord asked for before the pad had arrived is given now.
+    if (this.bare && this.live && k.has('pad-d4') && k.has('pad-a4')) {
+      const { name, o } = this.bare;
+      this.bare = false;
+      this.chord(name, ctx.currentTime + 0.05, { ...o, rise: 2 });
+    }
   }
 
-  /** One of the made sounds, if it has been made and has arrived. Null sends the cue to the synthesiser. */
-  play(bus, id, o = {}) {
-    return this.kit && this.live ? this.kit.play(this.ctx, bus, id, { level: LVL[id], ...o }) : null;
+  /** A cue: its file where there are files, and the synthesiser's voice for it (if it has one) where there are none. */
+  play(bus, id, o = {}, voice = null) {
+    if (!this.live) return null;
+    const k = this.made;
+    if (k) return k.play(this.ctx, bus, id, { level: LVL[id], ...o });
+    if (voice) voice();
+    return null;
   }
 
   /** The same, for a sound that belongs to a chapter: it is let go when the chapter is. */
-  tell(id, o) {
-    const v = this.play(this.turn, id, o);
+  tell(id, o, voice) {
+    const v = this.play(this.turn, id, o, voice);
     if (v) this.said.push(v);
     return v;
   }
 
+  /** One note of the piano. */
+  note(bus, t, m, level, pan = 0.1) {
+    const k = this.made;
+    if (k) k.note(this.ctx, bus, m, { t, level: level * KEYS, pan, send: 0.4, echo: 0.5 });
+    else piano(this.ctx, bus, t, m, level, pan);
+  }
+
   /** The pack lets go. */
   boom(t) {
-    if (!this.play(this.loud, 'hit', { t, send: 0.15 })) hit(this.ctx, this.loud, t);
+    this.play(this.loud, 'hit', { t, send: 0.15 }, () => hit(this.ctx, this.loud, t));
   }
 
   /** A pair of gains in front of the dry bus and the room, moved together. */
@@ -235,27 +297,42 @@ export class Sound {
     for (const g of [bus.out.gain, bus.send.gain]) { g.cancelScheduledValues(t); g.setTargetAtTime(to, t, tc); }
   }
 
-  /** One chord of the pad: two saws a note, a few cents apart, coming up slowly from nothing at `t`. */
+  /**
+   * One chord of the pad, coming up slowly from nothing at `t`: four held notes of the bowed bars, spread left
+   * to right (on the synthesiser, two saws a note, a few cents apart).
+   */
   chord(name, t, { level = 0.05, bright = 1150, rise: up = 1.2 } = {}) {
-    const { ctx } = this;
+    const { ctx } = this, k = this.made;
+    if (name !== 'ask') this.now = name;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, ctx.currentTime);
     g.gain.setTargetAtTime(1, t, up / 3);
-    const oscs = [];
-    CHORDS[name].notes.forEach((m, i) => {
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.6;
-      lp.frequency.setValueAtTime(bright * 0.6, ctx.currentTime);
-      lp.frequency.setTargetAtTime(bright, t, 1.4);                     // it opens as it arrives
-      for (const det of [-8, 7]) {
-        const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = det;
-        o.connect(lp); o.start(t); oscs.push(o);
-      }
-      const ng = ctx.createGain(); ng.gain.value = level * (i === 0 ? 0.8 : 1);
-      lp.connect(ng);
-      if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = PAN[i % PAN.length]; ng.connect(p); p.connect(g); } else ng.connect(g);
-    });
+    const pad = { name, g, oscs: [], voices: [] };
+    if (k) {
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5;
+      lp.frequency.setValueAtTime(bright * 1.4, ctx.currentTime);
+      lp.frequency.setTargetAtTime(bright * 2.4, t, 1.4);                 // it opens as it arrives
+      lp.connect(g);
+      CHORDS[name].notes.forEach((m, i) => {
+        const v = k.hold(ctx, lp, m, { t, level: level * PAD * (i === 0 ? 0.8 : 1), rise: 0.03, pan: PAN[i % PAN.length] });
+        if (v) pad.voices.push(v);
+      });
+      if (!pad.voices.length && name !== 'ask') this.bare = { name, o: { level, bright } };
+    } else {
+      CHORDS[name].notes.forEach((m, i) => {
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.6;
+        lp.frequency.setValueAtTime(bright * 0.6, ctx.currentTime);
+        lp.frequency.setTargetAtTime(bright, t, 1.4);
+        for (const det of [-8, 7]) {
+          const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = hz(m); o.detune.value = det;
+          o.connect(lp); o.start(t); pad.oscs.push(o);
+        }
+        const ng = ctx.createGain(); ng.gain.value = level * (i === 0 ? 0.8 : 1);
+        lp.connect(ng);
+        if (ctx.createStereoPanner) { const p = ctx.createStereoPanner(); p.pan.value = PAN[i % PAN.length]; ng.connect(p); p.connect(g); } else ng.connect(g);
+      });
+    }
     place(ctx, this.bed, g, 0, 0.45);
-    const pad = { name, g, oscs };
     this.pads.push(pad);
     return pad;
   }
@@ -265,6 +342,7 @@ export class Sound {
     pad.g.gain.cancelScheduledValues(t);
     pad.g.gain.setTargetAtTime(0, t, fall);
     for (const o of pad.oscs) { try { o.stop(t + fall * 7); } catch { /* already gone */ } }
+    for (const v of pad.voices) { try { v.src.stop(t + fall * 7); } catch { /* already gone */ } }
     pad.gone = t;
   }
 
@@ -272,6 +350,7 @@ export class Sound {
   hush(t, fall = 0.55) {
     for (const p of this.pads) this.release(p, t, fall);
     this.pads = [];
+    this.bare = false;
     for (const v of this.said) this.kit.drop(v, t);
     this.said = [];
     if (this.pending > t) {
@@ -324,13 +403,14 @@ export class Sound {
     const C = CHORDS[name];
     this.now = name;
     let at = t;
-    const own = !quiet && !waking;                              // the chapter's own made sounds are due
+    const own = !quiet && !waking;                              // the chapter's own sounds are due
     // One chapter gives way to the next.
     if (own && this.where === 'story' && id !== 'index') this.tell('whoosh', { t, send: 0.3 });
     if (lead > 0.6) {
       const ask = this.chord('ask', t, { level: 0.04, bright: 850, rise: 0.9 });
       this.release(ask, t + lead - 0.3, 0.3);
-      if (type && !this.tell('rise', { endAt: t + lead - 0.05, send: 0.4 })) rise(ctx, this.air, t + Math.max(0.2, lead - 1.9), t + lead - 0.05);
+      // The type's opening line is a breath in: it stops dead where the figure arrives.
+      if (type) this.tell('rise', { endAt: t + lead - 0.05, send: 0.4 }, () => rise(ctx, this.air, t + Math.max(0.2, lead - 1.9), t + lead - 0.05));
       at = t + lead;
       this.pending = at + 1.2;
     }
@@ -340,19 +420,16 @@ export class Sound {
       else if (id === 'map') {                                                                               // a payment lands, and another, further off
         this.tell('ping', { t: at + 0.5, pan: -0.25, send: 0.5 });
         this.tell('ping', { t: at + 2.1, level: LVL.ping * 0.5, pan: 0.3, send: 0.6 });
-      } else if (id === 'returned') this.tell('coins', { t: at + 0.35, send: 0.25 });                        // cashback comes back
-      else if (id === 'party') this.tell('round', { t, send: 0.3 });
-      else if (id === 'journey') this.tell(i === 0 ? 'whistle' : 'brake', { t: t + (i === 0 ? 0.25 : 0), pan: i === 0 ? 0.15 : -0.1, send: i === 0 ? 0.55 : 0.25 });
+      }
     }
     if (type) {
-      // Two made sounds at once, because asked for both in one the model gives only one: the low hit, and the chime that opens above it.
-      if (!this.tell('reveal', { t: at, send: 0.35 })) hit(ctx, this.soft, at);
-      this.tell('bloom', { t: at + 0.04, pan: 0.08, send: 0.5 });
-      piano(ctx, this.turn, at + 0.02, D5, 0.13, -0.1);
-      piano(ctx, this.turn, at + BEAT * 0.75, Fs5, 0.13, 0.12);
-      piano(ctx, this.turn, at + BEAT * 1.5, A5, 0.12, 0.2);
+      // The soft drum, and the chord said on the piano from the bottom up: the third is the one note in the app that is major.
+      this.tell('reveal', { t: at, send: 0.35 }, () => hit(ctx, this.soft, at));
+      this.note(this.turn, at + 0.02, D5, 0.13, -0.1);
+      this.note(this.turn, at + BEAT * 0.75, Fs5, 0.13, 0.12);
+      this.note(this.turn, at + BEAT * 1.5, A5, 0.12, 0.2);
     } else if (C.say && !quiet) {
-      piano(ctx, this.turn, at + 0.02, C.say, i === 0 || id === 'index' ? 0.1 : 0.13, i % 2 ? 0.12 : -0.1);
+      this.note(this.turn, at + 0.02, C.say, i === 0 || id === 'index' ? 0.1 : 0.13, i % 2 ? 0.12 : -0.1);
     }
   }
 
@@ -363,10 +440,9 @@ export class Sound {
     const { ctx } = this, t = ctx.currentTime + 0.005;
     this.setClock(false);
     this.fade(this.tock, 0, t, 0.008);
-    if (!this.play(this.loud, 'blade', { t, send: 0.3 })) blade(ctx, this.loud, t);
-    this.play(this.loud, 'tear', { t: t + 0.02, pan: 0.15 });           // the film giving way under it
+    this.play(this.loud, 'blade', { t, send: 0.3 }, () => blade(ctx, this.loud, t));
     this.boom(t + hold);
-    // The room after it: home, coming up under the brass.
+    // The room after it: home, coming up under the drum.
     this.hush(t);
     this.chord('home', t + hold + 0.25, { level: 0.045, rise: 2.4 });
   }
@@ -375,9 +451,10 @@ export class Sound {
   named() {
     if (!this.live) return;
     const { ctx } = this, t = ctx.currentTime + 0.02;
-    if (this.play(this.turn, 'named', { t, send: 0.4 })) return;
-    piano(ctx, this.turn, t, A4, 0.12, -0.1);
-    piano(ctx, this.turn, t + BEAT, D5, 0.1, 0.14);
+    this.play(this.turn, 'named', { t, send: 0.4 }, () => {
+      piano(ctx, this.turn, t, A4, 0.12, -0.1);
+      piano(ctx, this.turn, t + BEAT, D5, 0.1, 0.14);
+    });
   }
 
   /** A number being counted has climbed a step. `p` is how far it has come, 0 to 1. */
@@ -387,39 +464,38 @@ export class Sound {
     if (t - this.lastTick < 0.052) return;                    // a clock, not a buzz
     this.lastTick = t;
     const i = this.ticks++;
-    // Made: the one tick, played higher as the number climbs (a fifth by the top) and a shade higher on the off-beat.
-    if (this.play(this.cue, 'count', { t: t + 0.004, level: LVL.count * (0.6 + 0.4 * p), rate: 0.86 + 0.46 * p + (i % 2 ? 0.05 : 0), pan: i % 2 ? 0.18 : -0.18, send: 0.15 })) return;
-    tick(this.ctx, this.cue, t + 0.004, i % 2 === 1, 0.3 + 0.2 * p, i, 1700 + 1700 * p + (i % 2 ? 240 : 0));
+    // The one woodblock, played higher as the number climbs: it starts on D and is on the A above by the top.
+    this.play(this.cue, 'count', { t: t + 0.004, level: LVL.count * (0.6 + 0.4 * p), rate: Math.pow(1.5, Math.max(0, Math.min(1, p))), pan: i % 2 ? 0.18 : -0.18, send: 0.15 },
+      () => tick(this.ctx, this.cue, t + 0.004, i % 2 === 1, 0.3 + 0.2 * p, i, 1700 + 1700 * p + (i % 2 ? 240 : 0)));
   }
 
-  /** The number has landed. */
+  /** The number has landed: one piano note of the chord it is in. */
   land() {
     if (!this.live) return;
     const t = this.ctx.currentTime;
     if (t - this.lastLand < 0.5) return;
     this.lastLand = t;
-    // The note is the score's, so it always plays; the made thud goes under it.
-    const under = this.play(this.cue, 'land', { t: t + 0.01, send: 0.2 });
-    piano(this.ctx, this.cue, t + 0.01, (CHORDS[this.now] || CHORDS.home).land, under ? 0.11 : 0.13, 0.1);
+    this.note(this.cue, t + 0.01, (CHORDS[this.now] || CHORDS.home).land, 0.13, 0.1);
   }
 
   /**
-   * A control was used: 'tap' (any button), 'open' and 'close' (the menu), 'invite' (someone asks you into a
-   * party), 'win' (the party's final). These have no synthesised voice: until they are made, the controls are silent.
+   * A control was used: 'tap' (any button), 'open' and 'close' (the menu), 'riffle' (a page of the ride's story
+   * goes over), 'invite' (someone asks you into a party), 'win' (the party's final). The synthesiser has no
+   * voice for these: on it, the controls are silent.
    */
   ui(kind) {
     if (!this.live) return;
     const t = this.ctx.currentTime;
     if (kind === 'tap') { if (t - this.lastTap < 0.07) return; this.lastTap = t; }
-    this.play(this.fx, kind, { t: t + 0.003, send: kind === 'invite' || kind === 'win' ? 0.35 : 0.08 });
+    this.play(this.fx, UI[kind] || kind, { t: t + 0.003, send: kind === 'invite' || kind === 'win' ? 0.35 : 0.08 });
   }
 
-  /** The party: you called it (the two notes of a name, until its own sound is made), or you did not. */
+  /** The party: you called it (on the synthesiser, the two notes of a name), or you did not. */
   verdict(called) {
     if (!this.live) return;
     const t = this.ctx.currentTime + 0.02;
-    if (!called) this.play(this.fx, 'wrong', { t });
-    else if (!this.play(this.fx, 'right', { t, send: 0.3 })) this.named();
+    if (!called) this.play(this.fx, 'wrong', { t, send: 0.1 });
+    else this.play(this.fx, 'right', { t, send: 0.3 }, () => this.named());
   }
 
   /** The ride: the train is between stops, or standing at one. Its rails are heard less while it stands. */
@@ -459,14 +535,12 @@ export class Sound {
     if (!k || !this.live) return;
     const now = this.ctx.currentTime;
     if (k.next < now) k.next = now + 0.05;                    // the page was asleep
-    // Made, the clock is a tick and its answer; with only one of the two in, it stays the synthesiser's.
-    const made = !!this.kit && this.kit.has('tick') && this.kit.has('tock');
     while (k.next < now + 0.4) {
-      const i = k.i++;
-      // It comes up from nothing over the first bar.
+      const i = k.i++, at = k.next;
+      // It comes up from nothing over the first bar. The block on A, and its answer a fifth lower.
       const up = Math.min(1, i / 8);
-      if (made) this.play(this.tock, i % 2 ? 'tock' : 'tick', { t: k.next, level: (i % 2 ? LVL.tock : LVL.tick) * up, pan: i % 2 ? -0.18 : 0.18, send: 0.2 });
-      else tick(this.ctx, this.tock, k.next, i % 2 === 1, (i % 2 === 0 ? 0.42 : 0.26) * up, i);
+      if (up > 0) this.play(this.tock, i % 2 ? 'tock' : 'tick', { t: at, level: (i % 2 ? LVL.tock : LVL.tick) * up, pan: i % 2 ? -0.18 : 0.18, send: 0.2 },
+        () => tick(this.ctx, this.tock, at, i % 2 === 1, (i % 2 === 0 ? 0.42 : 0.26) * up, i));
       k.next += BEAT / 2;
     }
   }
