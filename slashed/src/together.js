@@ -1237,7 +1237,7 @@ export class Together {
     const by = this.person(T.by);
     // (on the wall clock, as the ring is: a slow frame rate must not make the move outlast the host's patience)
     this.trip = { id: T.id, to: T.to, end: performance.now() + RING * 1000, mine: T.by === this.id, going: false };
-    this.$.tripT.innerHTML = `${T.tour ? '<b>Tour</b>' : by ? `<b style="--c:${inkCss(by.ink)}">${esc(T.by === this.id ? 'You' : by.name)}</b>` : ''} <i>→</i> ${esc(WORLD[T.to].to)}`;
+    this.$.tripT.innerHTML = `${T.tour ? '<b>Tour</b>' : by ? `<b style="--c:${inkCss(by.ink)}">${esc(T.by === this.id ? 'You' : by.name)}</b>` : ''} <i>${ic('arrow-right', { w: 'regular' })}</i> ${esc(WORLD[T.to].to)}`;
     this.$.stay.textContent = this.trip.mine ? 'Cancel' : 'Stay';
     this.showTrip();
     // On its own clock too, not only the frame loop's: slow frames must not hold the move past the host's patience.

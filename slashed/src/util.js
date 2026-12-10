@@ -104,7 +104,7 @@ export function asPlayback() {
 }
 
 export const icon = {
-  // Phosphor Icons (src/icons.js): light weight, play filled.
+  // Tabler Icons (src/icons.js): the light line, play filled.
   play: ic('play', { w: 'fill' }),
   share: ic('export'),
   back: ic('caret-left'),
@@ -115,6 +115,7 @@ export const icon = {
   space: ic('virtual-reality'),
   arrow: ic('arrow-right'),
   replay: ic('arrow-counter-clockwise'),
+  check: ic('check', { w: 'regular' }),
 };
 
 /**

@@ -1049,8 +1049,8 @@ export class Hub {
       ...(Y.own ? [] : YEARS.map((y) => ({ y, on: y === Y.year }))),
       ...mine,
     ].map((o, i) => o.y != null
-      ? `<button role="option" data-act="year-set" data-y="${o.y}" style="--i:${i}" aria-selected="${o.on}">${o.y}${o.on ? '<i>✓</i>' : ''}</button>`
-      : `<button role="option" data-act="own" data-id="${esc(o.id)}" class="own-opt${o.sep ? ' sep' : ''}" style="--i:${i}" aria-selected="${!!o.on}">${esc(o.label)}${o.on ? '<i>✓</i>' : ''}</button>`).join('');
+      ? `<button role="option" data-act="year-set" data-y="${o.y}" style="--i:${i}" aria-selected="${o.on}">${o.y}${o.on ? `<i>${icon.check}</i>` : ''}</button>`
+      : `<button role="option" data-act="own" data-id="${esc(o.id)}" class="own-opt${o.sep ? ' sep' : ''}" style="--i:${i}" aria-selected="${!!o.on}">${esc(o.label)}${o.on ? `<i>${icon.check}</i>` : ''}</button>`).join('');
 
     this.body.classList.toggle('still', still);
     this.body.classList.toggle('fresh', !still);

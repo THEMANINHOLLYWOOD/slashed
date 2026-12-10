@@ -714,7 +714,7 @@ function emitFrom(Pf, m, k, X, x, y, z, a, v, burn, Q) {
 
 // ---------------------------------------------------------------- the garage: the tray, your ride, everyone else's
 
-// Their icons (Phosphor's light weight, src/icons.js).
+// Their icons (Tabler's, src/icons.js).
 const ICON = { balloon: 'hot-air-balloon', plane: 'airplane-tilt', buggy: 'jeep', scooter: 'scooter', skate: 'skateboard' };
 const svg = (k) => ic(ICON[k]);
 

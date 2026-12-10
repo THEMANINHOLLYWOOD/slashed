@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { clamp, lerp, damp } from './kit.js';
 import { party, INKS } from './together.js';
 import { coach } from './coach.js';
+import { ic } from './icons.js';
 
 const BEAT = 0.1;               // where you are, ten times a second
 const STALE = 2;                // not heard from for this long: they have gone
@@ -97,7 +98,7 @@ export class AloftParty {
     b.type = 'button';
     b.className = 'ap-fire';
     b.setAttribute('aria-label', 'Shoot');
-    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5"/><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5"/></svg>';
+    b.innerHTML = ic('crosshair');
     const down = (e) => { e.preventDefault(); e.stopPropagation(); this.firing = true; this.fireT = 0; try { b.setPointerCapture(e.pointerId); } catch (_) { /* fine */ } };
     const up = (e) => { e.stopPropagation(); this.firing = false; };
     b.addEventListener('pointerdown', down);

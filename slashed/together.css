@@ -45,6 +45,7 @@
 .tg-trip.on { opacity: 1; transform: none; filter: none; }
 .tg-trip b { font: 500 11px/1 var(--sans); letter-spacing: 0; color: rgb(var(--c, 214, 222, 234)); }
 .tg-trip i { font-style: normal; color: var(--ink-3); margin: 0 1px; }
+.tg-trip i svg { width: 13px; height: 13px; vertical-align: -2px; }
 .tg-ring { flex: none; width: 18px; height: 18px; transform: rotate(-90deg); }
 .tg-ring circle { fill: none; stroke: rgba(242, 246, 255, .16); stroke-width: 1.6; }
 .tg-ring circle.run { stroke: var(--gold); stroke-linecap: round; stroke-dasharray: 50.27; stroke-dashoffset: 0; }
