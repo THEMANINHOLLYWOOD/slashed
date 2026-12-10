@@ -11,8 +11,9 @@ your card in that wreath, a score that plays under the whole thing, and Wrapped
 Party: your year against other people's, played as a short game.
 
 The version before the party, the setup sentences and the three newer chapters
-is kept, untouched, in `slashed/classic/` (http://localhost:4173/classic/). The
-overview no longer links to it; the address still works.
+(`classic/`) was retired on Dec 10, 2026. It is in the repository's history at
+commit `3459fe2` (`slashed/classic/`), and `/classic/` on the site now opens the
+current version.
 
 Dark first: the room is black, one light comes from above, and what glows is
 the cards. Mobile first.
@@ -798,7 +799,7 @@ three), `journey.css`.
 | `/t/rocket/` | A shared type: shows that type's picture, then opens the reel at it |
 | `/c/returned/` | A shared chapter: shows that chapter's picture, then opens the reel there |
 | `/?view=story` | Story: the year by train |
-| `/classic/` | The previous version |
+| `/classic/` | Retired: opens the current version |
 | `/?view=space` | Spatial look-around preview |
 | `/?year=2025` | A different year (2024–2026) |
 | `/?fx=0` | Cinematic pass off |
@@ -1300,7 +1301,6 @@ slashed/
   assets/og.jpg     the picture a pasted link shows
   assets/og-*.jpg   the same for a party invite, each type and each chapter; og-*.mp4 are their films
   assets/icon.svg   the tab icon (apple-touch-icon.png is the same, for home screens)
-  classic/          the previous version, kept as it was
   dev/audit.js      sweep for text that runs off screen or is cut off
   dev/loop-check.js   look at any frame of the share loop, and at its loop point
   dev/share-check.js  every chapter's share picture side by side, and frames of its loop

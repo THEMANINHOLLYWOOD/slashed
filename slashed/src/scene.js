@@ -365,7 +365,7 @@ export class CardScene {
       return t;
     };
     // WebP: the same maps at half the bytes (normal and orm lossless, so every cut and lip is exactly as baked;
-    // colour near-lossless). The PNGs stay beside them for classic/ and tools/.
+    // colour near-lossless). The PNGs stay beside them for tools/ (the build leaves them off the site).
     const orm = map('orm.webp', false);
     const face = new THREE.MeshStandardMaterial({
       map: map('color.webp', true),
