@@ -368,6 +368,9 @@ export class Together {
     crowd.quiet = true;
     this.el.classList.add('on');
     document.documentElement.classList.add('in-party');
+    // (Spatial is a mode of its own: into a party, the lens comes home and the plane flies off. Flying together is
+    // chosen from the party's menu: everyone in one plane, or each in their own.)
+    if (this.cb.began) this.cb.began();
   }
 
   /** The invite link. Known at once (the room's name is chosen before it opens), so Invite never waits on the network. */
@@ -757,10 +760,12 @@ export class Together {
     this.dirty();
   }
 
-  /** Anyone (the leader's controls, everyone's for now): everyone watching the reel into Spatial over it, or out. */
-  allSpatial(on) {
+  /** Anyone (the leader's controls, everyone's for now): everyone watching the reel into Spatial over it, or out.
+   *  `one`: all in the one plane, the leader's (the others ride along), not each in their own. */
+  allSpatial(on, one = false) {
     if (!this.on) return;
-    if (this.host) this.allFrom({ k: 'sp', on: !!on }, this.id); else if (this.room) this.room.send({ t: 'all', k: 'sp', on: !!on });
+    const m = { k: 'sp', on: !!on, one: !!(on && one) };
+    if (this.host) this.allFrom(m, this.id); else if (this.room) this.room.send({ t: 'all', ...m });
   }
   /** Host: one of the leader's controls, to everyone in the world it is for. */
   allFrom(m, from) {
@@ -768,8 +773,8 @@ export class Together {
     const by = this.person(from);
     if (!by) return;
     this.s.lead = from;
-    const msg = { t: 'all', k: 'sp', on: !!m.on, by: from };
-    this.note(`${by.name} took everyone ${m.on ? 'into' : 'out of'} Spatial`);
+    const msg = { t: 'all', k: 'sp', on: !!m.on, one: !!(m.on && m.one), by: from };
+    this.note(m.on ? `${by.name} is flying everyone ${msg.one ? 'in one plane' : 'together'}` : `${by.name} took everyone out of Spatial`);
     for (const q of this.s.people) {
       if (q.bot || q.w !== 'reel' || this.group(q.id) !== this.group(from)) continue;   // (the leader's group)
       if (q.id === this.id) this.heardAll(msg); else if (this.room) this.room.to(q.id, msg);
@@ -777,7 +782,10 @@ export class Together {
     this.dirty();
   }
   heardAll(m) {
-    if (m.k === 'sp' && this.w === 'reel' && this.cb.spatial) this.cb.spatial(!!m.on);
+    if (m.k !== 'sp' || this.w !== 'reel' || !this.cb.spatial) return;
+    // (In one plane: everyone but its pilot rides in the leader's, aloftparty.js takes it from here as it comes in.)
+    this.rideWith = m.on && m.one && m.by && m.by !== this.id ? m.by : null;
+    this.cb.spatial(!!m.on);
   }
 
   /** The leader's tap on the reel's set: a point on what was tapped, so it lands on the same thing on every screen. */
@@ -1610,7 +1618,11 @@ export class Together {
     // The leader's controls (everyone's, for now): the reel's crowd into Spatial and out, and everyone to Story.
     if (n > 0 && this.w === 'reel') {
       const sp = !!(this.cb.spatialOn && this.cb.spatialOn());
-      acts.push({ label: sp ? 'Everyone out of Spatial' : 'Everyone into Spatial', fn: () => this.allSpatial(!sp) });
+      if (sp) acts.push({ label: 'Everyone out of Spatial', fn: () => this.allSpatial(false) });
+      else {
+        acts.push({ label: 'Fly together in one plane', fn: () => this.allSpatial(true, true) });
+        acts.push({ label: 'Fly together, a plane each', fn: () => this.allSpatial(true, false) });
+      }
     }
     if (n > 0 && this.w !== 'ride') acts.push({ label: 'Everyone to Story', fn: () => this.together('ride') });
     const mine = this.person(me), inks = { kicker: 'Your slash', items: INKS.map((c, k) => ({ ink: c.join(','), on: !!mine && mine.ink === k, fn: () => this.setInk(k) })) };

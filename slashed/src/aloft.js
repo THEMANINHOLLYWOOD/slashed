@@ -575,18 +575,20 @@ export class Aloft {
     // ---- in a hand: never far from the set, never into it, never into the floor or out of the sky
     const hd = Math.hypot(F.p.x - L.c.x, F.p.z - L.c.z);
     if (!off) {
-      const bound = 2.6 * rr;
+      // (Out past the set there is only the dark: a hand is turned back while the set still fills the picture.)
+      const bound = 1.7 * rr;
       if (hd > bound) {
         const back = Math.atan2(F.p.x - L.c.x, F.p.z - L.c.z);   // (facing the middle: fw = -(out))
-        tx = lerp(tx, clamp(-wrap(back - F.psi) * 1.4, -1, 1), smooth(bound, bound * 1.25, hd));
+        tx = lerp(tx, clamp(-wrap(back - F.psi) * 1.8, -1, 1), smooth(bound, bound * 1.3, hd));
       }
       const inR = L.r + 0.3, top = L.yhi + 0.35;
       if (!this.cardy && hd < inR + 0.9 && F.p.y < top) ty = Math.max(ty, smooth(inR + 0.9, inR, hd) * 0.95);
       const ce = L.yhi + 3.5;
       if (F.p.y > ce - 1) ty = Math.min(ty, -smooth(ce - 1, ce, F.p.y) * 0.95);
     }
-    const fl = Math.max(this.floorY, L.ylo - 0.8) + 0.3;
-    if (F.p.y < fl + 0.6) ty = Math.max(ty, smooth(fl + 0.6, fl, F.p.y) * 0.95);
+    // (Never under the set's ground: where the reel has no floor, the foot of the set is the ground.)
+    const fl = Math.max(this.floorY, L.ylo - 0.35) + 0.3;
+    if (F.p.y < fl + 0.8) ty = Math.max(ty, smooth(fl + 0.8, fl, F.p.y));
     // ---- and round any card in its way, hand or no hand: a set's cards can reach out past the loop (the Volume
     // streams fall across the back of it). It looks a second and a bit ahead, and turns or climbs off the nearest.
     if (!off && !this.cardy) {
@@ -647,6 +649,11 @@ export class Aloft {
       }
     }
     F.p.y = Math.max(F.p.y, fl);
+    // (…and however a hand holds it, never out past where the set is still in the picture.)
+    if (!off) {
+      const far = 2.3 * rr, hx = F.p.x - L.c.x, hz = F.p.z - L.c.z, h3 = Math.hypot(hx, hz);
+      if (h3 > far) { const k = 1 - (1 - far / h3) * damp(3, dt); F.p.x = L.c.x + hx * k; F.p.z = L.c.z + hz * k; }
+    }
   }
 
   /** The plane and its pilot where the flight has them. */
@@ -655,7 +662,7 @@ export class Aloft {
     PL.g.position.copy(F.p);
     // (Out of Spatial it is small and on its way, so it never takes the reel's eye: a third its size by the time the
     // lens is the reel's own again.)
-    PL.g.scale.setScalar(PS * (this.live ? 1 : 0.32 + 0.68 * smoother(this.w)));
+    PL.g.scale.setScalar(PS * (this.live ? 1 : 0.32 + 0.68 * smoother(this.w)) * (this.party ? this.party.big : 1));   // (aloft party: the one plane, bigger)
     PL.g.rotation.set(F.th, F.psi, F.ph, 'YXZ');
     PL.g.updateMatrixWorld(true);
     PL.prop.rotation.z += dt * (38 + F.speed * 6);
@@ -1601,8 +1608,13 @@ export class Aloft {
     const items = VIEWS.map((id) => ({ label: NAMES[id], on: this.view === id, fn: () => this.setView(id) }));
     items.push({ label: this.ringsOn ? 'No rings' : 'Rings', sep: true, to: VIEWS.indexOf(this.view), fn: () => this.setRings(!this.ringsOn) });
     m.chips = { kicker: 'View', open: true, items };
+    // (aloft party: in someone's plane, or into one: everyone in one plane watches the same flight)
+    const AP = this.party && this.live ? this.party : null;
+    const ride = AP ? (AP.ride ? [{ label: 'Fly your own plane', hint: `Out of ${AP.pilot}'s`, fn: () => AP.rideIn(null) }]
+      : AP.pilots().slice(0, 3).map((q) => ({ label: `Ride with ${q.name}`, hint: 'In one plane', fn: () => AP.rideIn(q.id) }))) : [];
     m.actions = [
-      ...(this.onStory ? [{ label: 'Travel to Story', hint: 'Jump and glide down', gold: true, fn: () => this.onStory() }] : []),
+      ...ride,
+      ...(this.onStory ? [{ label: 'Travel to Story', hint: 'Jump and glide down', gold: !ride.length, fn: () => this.onStory() }] : []),
       ...m.actions.map((a) => ({ ...a, gold: false })),
     ];
     const sfx = this.sfx;

@@ -894,6 +894,8 @@ const together = new Together({
   flight: () => flight, stage: () => stage,
   // The leader's controls (together.js): everyone watching the reel into Spatial over it, or out of it, in place.
   spatial: (on) => { if (on) { if (!state.spatial) enterSpace(); } else if (state.spatial) leaveSpace(); },
+  // Into a party (started or joined): out of Spatial, the lens home and the plane flying off. Flying is chosen again.
+  began: () => { if (state.spatial && !xr.session) leaveSpace(); },
   spatialOn: () => !!state.spatial,
   // A world's party code, fetched when a party is in it.
   need: (w) => {

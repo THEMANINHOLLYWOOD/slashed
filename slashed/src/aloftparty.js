@@ -33,6 +33,8 @@ const BRICKS = 72, STUDS = 2;   // bricks in the air at once, and studs on each
 const ENTRY = 3.5;              // after coming into Spatial, this long that nothing can hit you
 const GLIDE = 0.8;              // seconds to someone's tail, their name tapped
 const MOST = 12;
+const RIDE_IN = 2;              // seconds for your plane to slip into the leader's, riding in one plane
+const BIG = 1.6;                // the one plane everyone rides in is this much bigger
 
 const v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3();
 const DUMMY = new THREE.Object3D(), Q = new THREE.Quaternion(), E = new THREE.Euler();
@@ -66,14 +68,44 @@ export class AloftParty {
     this.bricks = [];
     this.root = new THREE.Group();
     this.root.name = 'aloft party';
-    this.msg = { t: 'ap', c: 0, p: [0, 0, 0], a: [0, 0, 0], s: 0, d: 0, h: 0 };
+    this.msg = { t: 'ap', c: 0, p: [0, 0, 0], a: [0, 0, 0], s: 0, d: 0, h: 0, r: 0, b: 0 };
+    // Riding in one plane: whose (`ride`, their id), how far in (`rideK`), and how big yours is shown (`bigK`, eased).
+    this.ride = null; this.rideK = 0; this.rideFrom = null; this.lost = 0; this.bigK = 0;
     this.build();
     this.ui();
     this.heard = false;
   }
 
   /** Into Spatial: a breath in which nothing can hit you (everyone the party sends in comes in at once, side by side). */
-  enter() { this.safe = Math.max(this.safe, ENTRY); this.beatT = 0; }
+  enter() {
+    this.safe = Math.max(this.safe, ENTRY); this.beatT = 0;
+    // (Sent in to ride in the leader's plane: together.js says whose, as it sends you in.)
+    const T = this.T;
+    this.ride = T && T.rideWith ? T.rideWith : null;
+    if (T) T.rideWith = null;
+    this.rideK = 0; this.rideFrom = null; this.lost = 0;
+  }
+
+  /** Into someone's plane (their id), or back into your own (null). */
+  rideIn(id) {
+    if (id === this.ride) return;
+    this.ride = id || null; this.rideK = 0; this.rideFrom = null; this.lost = 0;
+    if (!id) { const F = this.A.F; F.idle = 99; F.auto = 1; }
+    if (this.A.letGo) this.A.letGo();
+  }
+
+  /** Who is flying a plane here that you could ride in: [{ id, name }]. */
+  pilots() {
+    const out = [];
+    for (const P of this.them.values()) if (P.u > 0.5 && !P.rider && !P.down && P.id !== this.ride) out.push({ id: P.id, name: P.name || 'them' });
+    return out;
+  }
+
+  /** The name of whoever's plane you are riding in ('' when it is your own). */
+  get pilot() { const P = this.ride && this.them.get(this.ride); return this.ride ? (P && P.name) || 'them' : ''; }
+
+  /** How much bigger your plane is shown: the one plane everyone is riding in. */
+  get big() { return 1 + (BIG - 1) * ease5(this.bigK); }
 
   get T() { const t = this.Tf(); return t && t.on ? t : null; }
 
@@ -136,6 +168,7 @@ export class AloftParty {
       if (P.down && !d && (P.sawDown || this.now() - P.downAt > DOWN + 0.8)) { P.down = false; P.u = 0; P.show.ok = false; P.safe = SAFE; }
       P.downHeard = P.down || d;
       P.hand = !!m.h;
+      P.rider = !!m.r; P.cap = !!m.b;
       if (!P.name && T.person) { const q = T.person(from); if (q) { P.name = String(q.name || '').split(' ')[0]; P.ink = INKS[q.ink] || INKS[0]; P.tag.textContent = P.name || '·'; P.tag.style.setProperty('--c', P.ink.join(', ')); } }
       at.t = performance.now(); at.ok = true; P.seen = this.now();
       return;
@@ -188,6 +221,7 @@ export class AloftParty {
   hold(dt) {
     if (this.down) return true;
     if (this.glide) return this.glideStep(dt);
+    if (this.ride) return this.rideStep(dt);
     return false;
   }
 
@@ -196,9 +230,14 @@ export class AloftParty {
     if (!this.root.parent) A.K.root.add(this.root);
     if (T && this.listening !== T) { this.listening = T; T.listen('reel', (m, from) => this.hear(m, from)); }
     const live = !!T && A.live;
-    const ch = A.story.i;
+    const ch = A.story.i, now0 = this.now();
     this.safe = Math.max(0, this.safe - dt); this.blinkT = Math.max(0, this.blinkT - dt);
-    if (T) A.lane = this.laneOf(T);
+    if (T) A.lane = this.ride ? 0 : this.laneOf(T);
+    // Carrying anyone (they say they ride, and yours is the plane flying here): yours is the one big plane.
+    let carry = false;
+    for (const P of this.them.values()) if (P.rider && now0 - P.seen < STALE) carry = true;
+    this.carrying = carry && !this.ride;
+    this.bigK = clamp(this.bigK + ((this.ride && this.rideK > 0.5) || this.carrying ? dt / 1.2 : -dt / 1.2));
     // You, in pieces: then a fresh plane, in from far out.
     if (this.down) { this.down.t += dt; if (this.down.t >= DOWN) this.respawn(); }
     // ---- where you are, for the others
@@ -207,6 +246,7 @@ export class AloftParty {
       const M = this.msg;
       M.c = ch; M.p[0] = r3(F.p.x - L.c.x); M.p[1] = r3(F.p.y - L.c.y); M.p[2] = r3(F.p.z - L.c.z);
       M.a[0] = r3(F.psi); M.a[1] = r3(F.th); M.a[2] = r3(F.ph); M.s = r3(F.speed); M.d = this.down ? 1 : 0; M.h = this.flown() ? 1 : 0;
+      M.r = this.ride ? 1 : 0; M.b = this.carrying ? 1 : 0;
       T.send('reel', M);
     }
     // ---- the others: eased after where they last said they were, a little ahead of it
@@ -230,18 +270,20 @@ export class AloftParty {
       S2.p.lerp(v1, k); S2.psi += wrap(A2.psi - S2.psi) * k; S2.th = lerp(S2.th, A2.th, k); S2.ph = lerp(S2.ph, A2.ph, k);
       P.u = clamp(P.u + (here ? dt / 0.5 : -dt / 0.35));
       const g = P.g;
-      g.visible = P.u > 0.01 && (P.safe <= 0 || Math.floor(P.safe * 12) % 2 === 0);
+      // (Riders are inside a plane: theirs is not shown. Nor is the one you ride in, once yours is in it: yours is it.)
+      const inside = P.rider || (this.ride === P.id && this.rideK >= 1);
+      g.visible = !inside && P.u > 0.01 && (P.safe <= 0 || Math.floor(P.safe * 12) % 2 === 0);
       g.position.copy(S2.p);
       g.rotation.set(S2.th, S2.psi, S2.ph, 'YXZ');
-      g.scale.setScalar(A.K.plane.g.scale.x * (0.35 + 0.65 * ease5(P.u)));
+      g.scale.setScalar((A.K.plane.g.scale.x / this.big) * (P.cap || this.ride === P.id ? BIG : 1) * (0.35 + 0.65 * ease5(P.u)));
       const prop = g.getObjectByName && g.getObjectByName('prop');
       if (prop) prop.rotation.z += dt * 50;
       // their name over them
       const p = S.project(S2.p.x, S2.p.y + 0.22, S2.p.z, P.scr || (P.scr = {}));
-      const on = P.u > 0.5 && !p.behind && p.x > -40 && p.x < W + 40 && p.y > 50 && p.y < H - 60;
+      const on = !P.rider && P.u > 0.5 && !p.behind && p.x > -40 && p.x < W + 40 && p.y > 50 && p.y < H - 60;
       if (on !== P.tagOn) { P.tagOn = on; P.tag.classList.toggle('on', on); }
       if (on) P.tag.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
-      if (!here || P.u < 0.9) continue;
+      if (!here || P.u < 0.9 || P.rider || this.ride) continue;
       // in your sights?
       v2.subVectors(S2.p, F.p);
       const d = v2.length();
@@ -255,7 +297,7 @@ export class AloftParty {
     }
     this.target = target;
     // ---- shooting
-    const show = live && !this.down && (!!target || this.firing);
+    const show = live && !this.down && !this.ride && (!!target || this.firing);
     if (show !== this.fireOn) { this.fireOn = show; this.fire.classList.toggle('on', show); if (show) coach(this.fire, 'aloft-fire', 2600); }
     if (this.firing && !this.down && live) {
       this.fireT -= dt;
@@ -284,7 +326,7 @@ export class AloftParty {
     return i < 0 || all.length < 2 ? 0 : (i % 4) - 1.5;
   }
 
-  hittable() { return !this.down && this.safe <= 0 && this.A.live; }
+  hittable() { return !this.down && !this.ride && this.safe <= 0 && this.A.live; }
   canShoot() { return !!this.target || this.firing; }
 
   // ---------------------------------------------------------------- shots
@@ -457,6 +499,38 @@ export class AloftParty {
     return true;
   }
 
+  /** Riding in someone's plane: yours slips into it, then is it, wherever they fly it (the lens on it as on yours). */
+  rideStep(dt) {
+    const P = this.them.get(this.ride), F = this.A.F;
+    const ok = !!P && P.show.ok && !P.down && P.u > 0.5;
+    if (!ok) {
+      // (Not here yet, or gone: your own plane flies on meanwhile; gone a while, it is yours again.)
+      this.lost += dt;
+      if (this.lost > (this.rideK > 0 ? 3 : 8)) this.rideIn(null);
+      this.rideFrom = null;
+      return false;
+    }
+    this.lost = 0;
+    const S2 = P.show;
+    if (this.rideK < 1) {
+      if (!this.rideFrom) this.rideFrom = { p: F.p.clone(), psi: F.psi, th: F.th, ph: F.ph, k: this.rideK };
+      this.rideK = Math.min(1, this.rideK + dt / RIDE_IN);
+      const R = this.rideFrom, e = ease5(clamp((this.rideK - R.k) / Math.max(1e-3, 1 - R.k)));
+      F.p.lerpVectors(R.p, S2.p, e);
+      F.psi = R.psi + wrap(S2.psi - R.psi) * e; F.th = lerp(R.th, S2.th, e); F.ph = lerp(R.ph, S2.ph, e);
+    } else {
+      F.p.copy(S2.p); F.psi = S2.psi; F.th = S2.th; F.ph = S2.ph;
+    }
+    F.phV = 0;
+    F.speed = P.at.s || F.speed;
+    F.fw.copy(fwOf(F.psi, F.th, v2));
+    F.idle = 99; F.auto = 1; F.sx = F.sy = 0;
+    const A = this.A;
+    if (A.A && A.A.mode === 'pass') { A.A.mode = 'loop'; A.A.C = null; }
+    A.stX = clamp(-F.ph / 0.75, -1, 1); A.stY = 0;
+    return true;
+  }
+
   /** Out of Spatial: the others' planes and names go (they come back, from far out, next time). */
   hide() {
     for (const id of [...this.them.keys()]) this.drop(id);
@@ -466,6 +540,7 @@ export class AloftParty {
     if (this.down) this.down = null;
     this.A.K.plane.g.visible = true; this.blinkT = 0; this.A.lane = 0;
     this.glide = null;
+    this.ride = null; this.rideK = 0; this.rideFrom = null; this.bigK = 0; this.carrying = false;
     if (this.root.parent) this.root.parent.remove(this.root);
   }
 }
