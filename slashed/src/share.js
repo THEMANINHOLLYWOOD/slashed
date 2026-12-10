@@ -471,7 +471,9 @@ const getScore = () => (scoreMade = scoreMade || import('./score.js').then((m) =
  */
 export function openShare({ Y, type = null, card = null, loop = null, ring = null, chapter = null, party = null, pic = null, onClose = null, root = document.getElementById('sheet-root') }) {
   const facts = posterFacts(Y, type);
-  const state = { fmt: pic ? 'post' : 'story', blob: null, url: null, file: null };
+  // It opens on the loop wherever there is one (the picture moving, silent until a tap), unless less motion was asked for.
+  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const state = { fmt: pic ? 'post' : (loop || chapter || (ring && ring.stage)) && !party && !calm ? 'loop' : 'story', blob: null, url: null, file: null };
   const ch = chapter ? { spec: chapter.spec, L: null } : null;
   // The year itself, with the stage to hand: the card in its wreath of the year's cards (ringloop.js), as the
   // pictures and the video alike. Without a stage it is the poster (renderPoster) and its card (loop.js).
@@ -502,7 +504,6 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
   };
   // The loop: its player, its clock, and the film once it has been made.
   const live = { L: null, T: 10, scale: 0.5, raf: 0, t0: 0, a0: 0, ac: null, src: null, gain: null, on: false, still: false, busy: false, ctl: null, blob: null, url: null, file: null };
-  const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const wrapEl = document.createElement('div');
   wrapEl.className = 'sheet-backdrop';
@@ -844,6 +845,6 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
     }
   });
 
-  draw();
+  if (isLoop()) showLoop(); else draw();
   return { close, live };
 }
