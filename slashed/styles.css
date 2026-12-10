@@ -855,3 +855,27 @@ html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-s
   100% { box-shadow: 0 0 0 0 rgba(233, 196, 106, 0), inset 0 0 0 1.2px rgba(233, 196, 106, .5); }
 }
 @media (prefers-reduced-motion: reduce) { .coach { animation: none !important; box-shadow: inset 0 0 0 1.2px rgba(233, 196, 106, .9); } }
+/* One line each (story.js oneLine): the words under a figure are set smaller to fit their column, never wrapped or cut. */
+#story .line, #story .note, #story .hint .h-do, #story .yr, #story .eyebrow, #story .chip { white-space: nowrap; }
+#story .line { max-width: none; text-wrap: nowrap; }
+#story .note { max-width: none; }
+
+/* Hold to skip (story.js bind): a small ring just over the finger fills while it is held, and the reel moves on when
+   it is full. A plain tap shows its words alone for a moment. */
+.skip { position: absolute; left: 0; top: 0; z-index: 7; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity .25s var(--ease); }
+.skip svg { position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; transform: rotate(-90deg); overflow: visible; }
+.skip circle { fill: none; stroke-width: 2.2; }
+.skip .sk-bg { stroke: rgba(255, 255, 255, .16); }
+.skip .sk-fg { stroke: var(--gold-hi); stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; filter: drop-shadow(0 0 5px rgba(255, 196, 96, .5)); }
+.skip span { position: absolute; left: 0; top: 24px; transform: translateX(-50%); white-space: nowrap; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); text-shadow: 0 0 10px rgba(0, 0, 0, 1), 0 0 20px rgba(0, 0, 0, .9); }
+.skip.on { opacity: 1; }
+.skip.on .sk-fg { animation: sk-fill 1.65s cubic-bezier(.45, 0, .55, 1) forwards; }
+.skip.go { opacity: 0; transition: opacity .5s var(--ease) .1s; }
+.skip.go .sk-fg { stroke-dashoffset: 0; }
+.skip.go svg { animation: sk-done .5s cubic-bezier(.16, .84, .24, 1) forwards; }
+.skip.tell { opacity: 1; }
+.skip.tell svg { opacity: 0; }
+.skip.tell span { top: -6px; }
+@keyframes sk-fill { to { stroke-dashoffset: 0; } }
+@keyframes sk-done { to { transform: rotate(-90deg) scale(1.35); opacity: 0; } }
+#story.at-index .skip, body.spatial #story .skip { display: none; }

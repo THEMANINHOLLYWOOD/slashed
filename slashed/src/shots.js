@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { CARD, TAU, AX, AY, AZ, rnd, lerp, clamp, smooth, damp, ease, span, canvas2d, glowMat } from './kit.js';
 import { allocate, MONTHS, MONTHS_LONG } from './data.js';
-import { usdShort, hourShort, pct } from './util.js';
+import { usdShort, hourShort, pct, turnOnce, turnStep } from './util.js';
 import { pack } from './pack.js';
 import { globe } from './globe.js';
 import { type } from './types.js';
@@ -937,7 +937,7 @@ const twins = {
   setup(S, p = {}) {
     const st = S.state;
     st.n = S.use(2 + 2 * TW_PILE);                                 // the two cards, then each one's stack
-    st.flip = 0; st.flipV = 0; st.lean = [0, 0];
+    st.flip = 0; st.flipV = 0; st.flipTo = st.flipMid = st.flipMidV = 0; st.lean = [0, 0];
     st.facts = p.h || [];                                          // each fact's two stack heights, yours first (0…1)
     st.at = -1; st.auto = !!p.auto;                                // no fact yet: the cards stand on the ground
     st.h = [0, 0]; st.to = [0, 0];
@@ -964,7 +964,7 @@ const twins = {
     const st = S.state, t = S.time;
     // Told nothing (a share piece plays it on its own): step through the facts.
     if (st.auto && st.facts.length && el > 1.4) { const k = Math.floor((el - 1.4) / TW_EVERY) % st.facts.length; if (k !== st.at) this.fact(S, k); }
-    st.flipV += -st.flip * 26 * dt; st.flipV *= Math.exp(-4 * dt); st.flip += st.flipV * dt;
+    turnStep(st, dt);
     const raw = S.pickCard(), hot = raw < 0 ? -1 : raw < 2 ? raw : Math.floor((raw - 2) / TW_PILE);   // a stack answers for the card on it
     for (let i = 0; i < 2; i++) {
       const side = i ? 1 : -1, x = side * TW_X;
@@ -973,7 +973,7 @@ const twins = {
       st.h[i] += (st.to[i] - st.h[i]) * damp(2.2, dt);              // the two move together, so level stacks stay level
       const k = st.h[i] * TW_PILE;
       // Whatever one does, the other does the other way round.
-      const yaw = side * (0.5 + Math.sin(t * 0.6) * 0.24) * (1 - st.lean[i]) + side * st.flip;
+      const yaw = side * (0.5 + Math.sin(t * 0.3) * 0.05) * (1 - st.lean[i]) + side * st.flip;   // (at rest: barely a drift)
       qa.setFromAxisAngle(AY, yaw);
       qb.setFromAxisAngle(AX, -0.08 + Math.sin(t * 0.5) * 0.04);
       const y = TW_FOOT + k * TW_STEP + TW_CLEAR + 0.5 * TW_S + (1 + Math.sin(t * 0.8)) * 0.02 + st.lean[i] * 0.08;
@@ -991,7 +991,7 @@ const twins = {
   tap(S) {
     const st = S.state;
     if (S.pickCard() < 0) return false;
-    st.flipV += 16;                                               // both turn over, opposite ways…
+    turnOnce(st);                                                 // both turn round once, opposite ways…
     if (st.facts.length) this.fact(S, (st.at + 1) % st.facts.length);   // …and the next fact comes up
     S.emit('focus', { poke: st.at + 1 });
     return true;
@@ -1473,7 +1473,7 @@ const returned = {
     st.coins.visible = true;
     st.u = new Float32Array(COINS.lanes * COINS.per);
     for (let i = 0; i < st.u.length; i++) st.u[i] = -((i / COINS.lanes) | 0) / COINS.per - (i % COINS.lanes) * 0.03 - 0.05;
-    st.flash = 0; st.flip = 0; st.flipV = 0; st.hold = false;
+    st.flash = 0; st.flip = 0; st.flipV = 0; st.flipTo = st.flipMid = st.flipMidV = 0; st.hold = false;
     st.holdAt = p.holdAt ?? 6.4;
     st.still = !!p.still;
     S.heroOn();
@@ -1496,11 +1496,11 @@ const returned = {
     }
     const settle = st.hold ? ease.inOut(span(el, st.holdAt, 1.6)) : 0;
     const g = S.grabStep(dt);
-    st.flipV += -st.flip * 30 * dt; st.flipV *= Math.exp(-4.2 * dt); st.flip += st.flipV * dt;
+    turnStep(st, dt);                                          // (a tap: one smooth turn round, no swing back)
     const sway = 1 - settle;
     qa.setFromEuler(eu.set(
-      (-0.1 + Math.sin(S.time * 0.5) * 0.05) * sway + g.rx + g.hx,
-      (0.3 + Math.sin(S.time * 0.36) * 0.24) * sway + g.ry + g.hy + st.flip,
+      (-0.1 + Math.sin(S.time * 0.3) * 0.02) * sway + g.rx + g.hx,
+      (0.3 + Math.sin(S.time * 0.22) * 0.04) * sway + g.ry + g.hy + st.flip,   // (at rest: barely a drift, no rocking)
       0.03 * sway));
     S.heroRig.quaternion.copy(qa);
     S.heroRig.position.y = HERO_AT[1] + Math.sin(S.time * 0.8) * 0.04 * sway;
@@ -1537,14 +1537,13 @@ const returned = {
   drag(S, dx, dy) { S.grabDrag(dx, dy); },
   tap(S) {
     if (!S.pickHero()) return false;
-    S.state.flipV += 19;                                           // a turn of the wrist
+    turnOnce(S.state);                                             // once round
     S.state.face = ((S.state.face || 0) + 1) % 3;
     S.emit('focus', { face: S.state.face });
     return true;
   },
-  /** Each beat of the reel turns the card over and back (until the camera has come in close). */
-  cue(S) { if (!S.state.hold) S.state.flipV += 15; },
-  spot(S) { return S.state.hold ? null : S.heroRig.position; },
+  /** A beat changes the words; the card stays where it is (calm: only a hand turns it). */
+  cue() {},
   exit(S) { if (S.coins) S.coins.visible = false; if (S.spark) S.spark.intensity = 0; },
 };
 
