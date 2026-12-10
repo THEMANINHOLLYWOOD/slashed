@@ -218,6 +218,7 @@ export class Ask {
       <section class="ask-panel" role="dialog" aria-modal="true" aria-label="Ask about your year">
         <header class="ask-head"><p class="eyebrow ask-k"></p><span class="ask-tools"><button class="ask-clear" type="button" hidden>Clear</button><button class="ask-x" aria-label="Close">${icon.close}</button></span></header>
         <div class="ask-body">
+          <p class="ask-warn">Answers are AI-generated and may not be accurate. Don't take them as fact.</p>
           <div class="ask-log" aria-live="polite"></div>
           <form class="ask-form" autocomplete="off">
             <input class="ask-in" name="q" type="text" maxlength="${MAX_QUESTION}" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Your question">
