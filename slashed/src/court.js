@@ -45,6 +45,7 @@ import { coach, coached } from './coach.js';
 import { measure } from './boxes.js';
 import { GOLD, GOLD_HI, hex } from './gold.js';
 import { canvas2d } from './kit.js';
+import { fx } from './sound.js';
 
 const { WALK, RUN, STRIDE, FLOOR, SIDE, FRONT } = PACE;
 const BACK = -3.25;                            // the far edge of what is walked on (a page's back row stands behind it)
@@ -494,7 +495,7 @@ export class Court {
       this.toast(team ? `Match on · you're ${mine}` : 'Match on · most points wins', 2.8);
       this.drawScore();
       for (const L of this.signs || []) L.pop = 1;
-      if (this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('open'); } catch (_) { /* quiet */ }
+      if (this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('go'); } catch (_) { /* quiet */ }
     } else if (this.match && this.apart > APART) this.match = false;
   }
 
@@ -863,7 +864,7 @@ export class Court {
       b.mesh.visible = true;
       this.shoot(me.id, b, from, this.velOf(from, T), x2, home);
     }
-    if (this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('tap'); } catch (_) { /* quiet */ }
+    if (this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('throw'); } catch (_) { /* quiet */ }
   }
 
   // ---------------------------------------------------------------- stealing (hoops)
@@ -1049,7 +1050,7 @@ export class Court {
       const floor = FLOOR + b.r;
       if (p[1] < floor) {
         p[1] = floor;
-        if (v[1] < -0.15) v[1] = -v[1] * b.bounce; else v[1] = 0;
+        if (v[1] < -0.15) { fx('bounce', { force: Math.min(1, -v[1] / 2.5) }); v[1] = -v[1] * b.bounce; } else v[1] = 0;
       }
       if (p[1] <= floor + 0.002) {
         // rolling: it slows (golf by a fixed amount a second: a putt's length is the speed it is given)
@@ -1149,7 +1150,7 @@ export class Court {
     const qx = p[0] - cx, qy = p[1] - HOOP.y, qz = p[2] - cz, q = Math.hypot(qx, qy, qz);
     if (q < b.r + 0.004 && q > 1e-6) {
       const nx = qx / q, ny = qy / q, nz = qz / q, dot = v[0] * nx + v[1] * ny + v[2] * nz;
-      if (dot < 0) { v[0] -= 1.6 * dot * nx; v[1] -= 1.6 * dot * ny; v[2] -= 1.6 * dot * nz; }
+      if (dot < 0) { v[0] -= 1.6 * dot * nx; v[1] -= 1.6 * dot * ny; v[2] -= 1.6 * dot * nz; if (dot < -0.3) fx('bounce', { force: Math.min(1, -dot / 2) }); }
       p[0] = cx + nx * (b.r + 0.004); p[1] = HOOP.y + ny * (b.r + 0.004); p[2] = cz + nz * (b.r + 0.004);
     }
     // through it, going down: in
@@ -1238,7 +1239,7 @@ export class Court {
       this.send({ t: 'cp', i: this.i, by, n, why });
       if (by && n >= 2 && T) { const p = T.person(by); if (p) T.note(`${p.name}: ${why} (${SPORT[this.sport]}, stop ${this.i + 1})`); }
     }
-    if (this.cb.sfx && this.cb.sfx.ui && mine) try { this.cb.sfx.ui('open'); } catch (_) { /* quiet */ }
+    if (this.cb.sfx && this.cb.sfx.ui && mine) try { this.cb.sfx.ui('coin'); } catch (_) { /* quiet */ }
   }
 
   place(b) { if (b.mesh) { b.mesh.position.set(b.p[0], b.p[1], b.p[2]); b.mesh.rotation.z -= b.v[0] * 0.3; b.mesh.rotation.x += b.v[2] * 0.3; } }

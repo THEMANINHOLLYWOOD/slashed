@@ -916,7 +916,7 @@ export class Garage {
     F.ride = R;
     this.said('auto');
     document.documentElement.classList.add('riding');
-    if (this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('open'); } catch (_) { /* quiet */ }
+    if (this.cb.sfx && this.cb.sfx.ui) try { this.cb.sfx.ui('hop'); } catch (_) { /* quiet */ }
     if (!this.used.has(kind) && this.T && this.T.on) { this.used.add(kind); this.T.note(`${me.name} took the ${R.name} (stop ${this.i + 1})`); }
   }
   getOff() { if (this.ride) { this.ride.end(); this.$.line.textContent = this.ride.air ? 'Coming down' : ''; } }

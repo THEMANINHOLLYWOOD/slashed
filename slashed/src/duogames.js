@@ -46,6 +46,7 @@
 // The old two-rider call (duo.js: me, them, mine, theirs, end(yours, theirs, off)) still works, through `duo`.
 
 import { ic } from './icons.js';
+import { fx as snd } from './sound.js';
 const G = { hoops: 16, dunk: 18, plane: 20, count: 22 };          // seconds, at most
 const SDT = { hoops: 5, dunk: 5, plane: 7.5, count: 5 };         // a go in sudden death, at most
 const SD_MAX = 3;
@@ -777,13 +778,13 @@ class Game {
       this.balls.push({ x: this.home.x, y: this.home.y, vx: v.vx, vy: v.vy, t: 0, mine: true, r: 0.34, scored: false, spin: 0, iron: false, hit: false, told: false, gone: false, sd, p: this.my, tr: this.streak >= 2 ? new Float32Array(20) : null, tn: 0 });
       this.lastShot = this.t;
       if (sd) this.goLeft = 0;
-      if (this.sfx) this.sfx.ui('tap');
+      if (this.sfx) this.sfx.ui('throw');
     } else if (this.kind === 'plane') {
       const v = this.pull(dx, dy, d, 4.2, 17);
       this.throws++;
       if (sd) this.goLeft = 0;
       this.plane = { x: this.home.x, y: this.home.y, vx: Math.max(2, v.vx), vy: v.vy, t: 0, sd };
-      if (this.sfx) this.sfx.ui('tap');
+      if (this.sfx) this.sfx.ui('throw');
     }
   }
 
@@ -842,12 +843,12 @@ class Game {
             const cx = R.x + sx * R.w, cy = R.y, dx = b.x - cx, dy = b.y - cy, d = Math.hypot(dx, dy), m = b.r + 0.06;
             if (d < m && d > 1e-6) {
               const nx = dx / d, ny = dy / d, vn = b.vx * nx + b.vy * ny;
-              if (vn < 0) { b.vx -= 1.55 * vn * nx; b.vy -= 1.55 * vn * ny; b.vx *= 0.92; b.vy *= 0.92; }
+              if (vn < 0) { b.vx -= 1.55 * vn * nx; b.vy -= 1.55 * vn * ny; b.vx *= 0.92; b.vy *= 0.92; if (vn < -1) snd('bounce', { force: Math.min(1, -vn / 14) }); }
               b.x = cx + nx * m; b.y = cy + ny * m; b.iron = true;
             }
           }
           const bx = R.x + R.w + 0.32;
-          if (b.x + b.r > bx && b.x < bx + 0.2 && b.y > R.y - 1.9 && b.y < R.y + 0.3 && b.vx > 0) { b.x = bx - b.r; b.vx *= -0.55; b.iron = true; }
+          if (b.x + b.r > bx && b.x < bx + 0.2 && b.y > R.y - 1.9 && b.y < R.y + 0.3 && b.vx > 0) { b.x = bx - b.r; b.vx *= -0.55; b.iron = true; snd('bounce', { force: 0.5 }); }
           // In: down through the ring, between the irons.
           // (yours counts until it has been said how it went: a shot still rolling round the iron at 2 s is a miss)
           if (!b.scored && !(b.mine && b.told) && py < R.y && b.y >= R.y && b.vy > 0 && Math.abs(b.x - R.x) < R.w - 0.1) this.basket(b);
@@ -930,6 +931,7 @@ class Game {
         S.drop += dt;
         if (!S.splashed && S.drop > 0.42) {
           S.splashed = true;
+          snd('splash');
           if (!this.reduced) for (let i = 0; i < 10 && this.nb < POOL; i++) this.burst(this.X(this.two ? (this.tank.x0 + 1.9) : S.x), this.Y(this.tank.w0), 1, 'rgba(190, 206, 232, .9)');
         }
         if (S.drop > 1.9) S.drop = 0;

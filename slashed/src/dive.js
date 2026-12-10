@@ -13,6 +13,7 @@ import { dock } from './dock.js';
 import { MONTHS_LONG, DAYS_LONG } from './data.js';
 import { usd, usdShort, num, pct, hourShort, esc, icon } from './util.js';
 import { logo } from './logos.js';   // each vendor's mark beside its name: remove this line and the `logo(` call below
+import { fx } from './sound.js';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -549,6 +550,7 @@ export class Dive {
     const was = this.k;
     const off = toggle && was === k;
     this.k = off ? -1 : k;
+    if (toggle) fx(off ? 'back' : 'pick');
     this.$.rows.querySelectorAll('.dive-row').forEach((li, i) => {
       li.classList.toggle('on', i === this.k);
       li.firstElementChild.setAttribute('aria-expanded', String(i === this.k));

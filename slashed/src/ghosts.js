@@ -635,7 +635,7 @@ export function stepGhosts(G, S, F, dt) {
     F.lockH = F.apH = G.holdH;
     G.holdH = null; G.holdP = 0;
     G.speaker = F.lockH; G.sayT = 0; G.lastI = F.lockH.i;
-    if (F.hud) F.hud.sound('tap');
+    if (F.hud) F.hud.sound('lock');
   }
   // (While the hold waits on a wake the ring dims: the draft has the say there.)
   if (G.holdH) { R.H = G.holdH; R.p = G.holdP; R.a = lerp(R.a, smooth(0, 0.12, G.holdP) * (G.holdH.wake > 0.3 ? 0.35 : 1), damp(G.holdH.wake > 0.3 ? 5 : 14, dt)); }

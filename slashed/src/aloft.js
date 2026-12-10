@@ -642,6 +642,7 @@ export class Aloft {
     want += clamp((hd - rr * 1.15) * 0.5, 0, 3.5);
     if (off) want = Math.max(want, 4.5);
     F.speed = lerp(F.speed, want, damp(1.3, dt));
+    if (this.sfx && this.sfx.fly) try { this.sfx.fly(this.live ? F.speed / 12 : 0); } catch (_) { /* quiet */ }
     const fw = F.fw.set(-Math.sin(F.psi) * Math.cos(F.th), Math.sin(F.th), -Math.cos(F.psi) * Math.cos(F.th));
     F.p.addScaledVector(fw, F.speed * dt);
     // (And if a hand has put it against the set anyway, it is held outside: it slides round, never through. So with a
@@ -1307,7 +1308,7 @@ export class Aloft {
     this.K.root.add(g);
     ball.scale.setScalar(0.01);
     this.pops.push({ g, ball, str, dart, m: m >= 0 ? m : null, at, anc: (at || S.P[m]).clone(), t: 0, v: 0, sc: 0.01, fired: false, dp: new THREE.Vector3(), dv: new THREE.Vector3(), ft: 0, burst: null });
-    if (this.sfx && this.sfx.ui) try { this.sfx.ui('tap'); } catch (_) { /* quiet */ }
+    if (this.sfx && this.sfx.ui) try { this.sfx.ui('tick'); } catch (_) { /* quiet */ }
   }
 
   popKit() {
@@ -1367,7 +1368,7 @@ export class Aloft {
         T.dp.copy(F.p).addScaledVector(F.fw, 0.3);
         T.dv.subVectors(bp, T.dp).normalize().lerp(F.fw, 0.35).normalize().multiplyScalar(5.5);
         T.dart.visible = true;
-        if (this.sfx && this.sfx.ui) try { this.sfx.ui('tap'); } catch (_) { /* quiet */ }
+        if (this.sfx && this.sfx.ui) try { this.sfx.ui('throw'); } catch (_) { /* quiet */ }
       }
       if (T.fired) {
         T.ft += dt;
@@ -1408,7 +1409,7 @@ export class Aloft {
       T.g.add(m); shards.push({ m, v, spin: (Math.random() - 0.5) * 14 });
     }
     T.burst = { t: 0, shards, mat, ring, ringM };
-    if (this.sfx && this.sfx.ui) try { this.sfx.ui('open'); } catch (_) { /* quiet */ }
+    if (this.sfx && this.sfx.ui) try { this.sfx.ui('pop'); } catch (_) { /* quiet */ }
   }
 
   endPop(T) {
@@ -1674,7 +1675,7 @@ export class Aloft {
       const side = Math.sign(v2.dot(v1)), near = v2.length() < RING_R * 0.95;
       if (R.side && side !== R.side && near && !R.lit) {
         R.lit = true; this.lit++;
-        if (this.sfx && this.sfx.ui) this.sfx.ui('open');
+        if (this.sfx && this.sfx.ui) this.sfx.ui('ring', { n: this.lit - 1 });
         this.say(this.lit >= RINGS ? `All ${RINGS}` : `${this.lit} of ${RINGS}`, 1.8);
         if (this.lit >= RINGS) this.litT = 3;
       }

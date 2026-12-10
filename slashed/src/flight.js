@@ -457,7 +457,7 @@ function startBail(S, F, K) {
   // The seat going: a thump of sparks where they sat, and a ring of light off it.
   K.fire.burst(B.X.x, B.X.y - 0.2, B.X.z, 26, 4.5, 0.7, 0.14);
   K.fire.shock(B.X.x, B.X.y - 0.2, B.X.z, FLAME.tip, 1.5, 0.45, v4.set(0, 1, 0));
-  F.hud.sound('tap');
+  F.hud.sound('pop');
 }
 
 /**
@@ -497,7 +497,7 @@ function stepBail(S, F, K, dt, t) {
   const rise = tau < 0 ? PACK : lerp(PACK, 1, 1 - Math.pow(1 - clamp(u / 0.42), 3));
   const pv = (rise - PACK) / (1 - PACK);
   if (tau >= 0) {
-    if (!B.snapped) { B.snapped = true; H.sound('ring'); }
+    if (!B.snapped) { B.snapped = true; H.sound('chute'); }
     const x = Math.max(0, (u - 0.2) * 1.25), fill = 1 - Math.exp(-6 * x) * Math.cos(8 * x), br = 0.014 * Math.sin(t * 2.3) * clamp(u - 1);
     W.g.visible = true;
     W.w.position.set(0, WING.SK * rise, 0);
@@ -930,6 +930,7 @@ SHOTS.flight = {
     // (Flying with one of the crew the throttle answers quicker: with the gap fed back that way the plane settles into
     // its place without passing it, eL'' + 4 eL' + 2.4 eL = 0.)
     F.speed = lerp(F.speed, want, damp(lerp(boost ? 2.2 : 1.3, 4, fly), dt));
+    if (F.hud && F.hud.air) F.hud.air((F.speed - 3) / (BOOST - 3));   // the air past the ears, by how fast
     const fw = F.fw.set(-Math.sin(F.psi) * Math.cos(F.th), Math.sin(F.th), -Math.cos(F.psi) * Math.cos(F.th));
     F.p.addScaledVector(fw, F.speed * dt);
     F.p.y = clamp(F.p.y, floorAt(K, F.p.x, F.p.z) + 1.1, CEIL + 2);
@@ -972,6 +973,7 @@ SHOTS.flight = {
       BL.side = -BL.side;
       B.p.set(BL.side * 0.32, -0.06, -0.5).applyMatrix4(PL.g.matrixWorld);
       B.o.copy(B.p); B.d.copy(fw); B.t = 0;
+      F.hud.sound('tick', { p: 0.2, pan: BL.side * 0.35 });
       K.fire.fire(B.p.x, B.p.y, B.p.z, fw.x * 2, fw.y * 2, fw.z * 2, 0.09, 0.13, 1);                  // blaze
     }
     let bi = 0;
@@ -1219,7 +1221,7 @@ function hit(S, F, c, dir) {
   K.fire.shock(c.p.x, c.p.y, c.p.z, FLAME.hot, 2.4, 0.5, dir);
   F.down++;
   F.hud.score(F.lit, F.down);
-  F.hud.sound('tap');
+  F.hud.sound('coin');
   if (F.down === CARDS && !F.done.cards) { F.done.cards = true; F.hud.say('Every card down', 2.6); F.hud.sound('win'); done(F); }
 }
 
@@ -1589,13 +1591,17 @@ export class Flight {
         this.el.classList.add('bailing');
         this.closePanels();
         this.$.msg.classList.remove('on');
-        if (this.sfx) { try { this.sfx.ui('open'); } catch (_) { /* a sound is never worth a frame */ } }
+        if (this.sfx) { try { this.sfx.ui('door'); } catch (_) { /* a sound is never worth a frame */ } }
       },
       bailDone: () => { if (this.bailing && this.on && this.onBail) this.onBail(); },
-      sound: (kind) => {
+      sound: (kind, o) => {
         const s = this.sfx;
         if (!s) return;
-        try { if (kind === 'ring') s.cut(0.11); else s.ui(kind); } catch (_) { /* a sound is never worth a frame */ }
+        try { s.ui(kind, o); } catch (_) { /* a sound is never worth a frame */ }
+      },
+      air: (v) => {
+        const s = this.sfx;
+        if (s && s.fly) try { s.fly(v); } catch (_) { /* nor is the air */ }
       },
     };
   }

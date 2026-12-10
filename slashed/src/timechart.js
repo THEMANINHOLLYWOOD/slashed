@@ -41,6 +41,7 @@
 // Used by the overview's chart (yearchart.js), which the page's ask borrows (lens.js).
 
 import { esc } from './util.js';
+import { fx } from './sound.js';
 
 const DUR = 950, FADE = 320, STAG = 320;
 
@@ -580,13 +581,15 @@ export class TimeChart {
     const was = this.pinned ? this.sel : -1;
     this.pinned = i >= 0;
     this.select(i);
+    // A finger run along the bars feels each one go by; a bar tapped is a thing chosen, and let go, put back.
+    if (i !== was) fx(i < 0 ? 'back' : this.touch && this.touch.scrub ? 'tick' : 'pick', { p: this.main && this.main.st.spans.length > 1 ? i / (this.main.st.spans.length - 1) : 0.5 });
     if (i !== was && this.onPin) this.onPin(i);
   }
   /** A tap on a bar: whoever holds the chart may answer it; if not, the bar is kept read out, or let go. */
   tapped(i, touch) {
     if (i < 0) return;
     if (this.onTap && this.onTap(i)) return;
-    if (this.pinned && this.sel === i) { this.pinned = false; if (touch) this.select(-1); if (this.onPin) this.onPin(-1); } else this.pin(i);
+    if (this.pinned && this.sel === i) { this.pinned = false; fx('back'); if (touch) this.select(-1); if (this.onPin) this.onPin(-1); } else this.pin(i);
   }
 
   /** The words over the bar read out, centred on it and kept on the page. */

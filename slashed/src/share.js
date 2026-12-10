@@ -27,6 +27,7 @@ const INK2 = 'rgba(245,239,226,.6)';
 const INK3 = 'rgba(245,239,226,.38)';
 import { GOLD } from './gold.js';
 import { dock } from './dock.js';
+import { fx } from './sound.js';
 export { GOLD };                    // the highlight: the brand's gold, for the word or figure that matters and for you
 export const SILVER = '#dde2ea'; // the world: labels and the room, the metal the gold stands against
 
@@ -739,6 +740,7 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
     a.href = m.url; a.download = m.file.name;
     document.body.appendChild(a); a.click(); a.remove();
     note.textContent = 'Saved to your downloads.';
+    fx('saved');
   }
 
   async function send() {
@@ -760,6 +762,7 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': state.blob })]);
       note.textContent = 'Image copied. Paste it anywhere.';
+      fx('saved');
     } catch (_) {
       save();
     }
@@ -789,7 +792,7 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
     }
     let how = null;
     if (!isLoop() && where === 'x' && navigator.clipboard && window.ClipboardItem) {
-      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': state.blob })]); how = 'Image copied. Paste it into your post.'; } catch (_) { how = null; }
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': state.blob })]); how = 'Image copied. Paste it into your post.'; fx('saved'); } catch (_) { how = null; }
     }
     if (!how) { save(); how = where === 'x' ? 'Saved. Attach it to your post.' : 'Saved. Add it to a post or a story from your downloads.'; }
     const url = where === 'x' ? `https://x.com/intent/post?text=${encodeURIComponent(`${caption} ${site}`)}` : 'https://www.instagram.com/';

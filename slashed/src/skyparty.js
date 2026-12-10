@@ -637,7 +637,7 @@ export class SkyParty {
       if (fl.$.msg) fl.$.msg.classList.remove('on');
       if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
       fl.el.classList.add('passing');
-      fl.hud.sound('ring');
+      fl.hud.sound('enter');
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
       const pass = (this.pass = P.riftPassage(fl.$.pass, { ink, reduced, onCovered: () => { if (this.pass === pass) { this.w = owner; this.swap = true; } } }));
       pass.done = () => {

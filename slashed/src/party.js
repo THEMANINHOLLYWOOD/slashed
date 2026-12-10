@@ -48,6 +48,7 @@ import { ic } from './icons.js';
 import { coach } from './coach.js';
 import { measure } from './boxes.js';
 import { cleanWear, dealWear, myWear } from './wearlist.js';
+import { fx as snd } from './sound.js';
 
 // `move` is how the cards answer on stage (shot `podium` in shots.js).
 // `tease` is the host's aside under the question.
@@ -1333,6 +1334,7 @@ export class Party {
     while (this.el.feed.childElementCount > 3) this.el.feed.firstElementChild.remove();
     if (this.reduced) setTimeout(() => el.remove(), 6500);
     this.nudge(j);
+    snd(p.you ? 'send' : 'get', p.you ? {} : { level: 0.6 });
     if (note) this.note({ p: j, m: text });
   }
 
@@ -1388,6 +1390,7 @@ export class Party {
     if (this.speaks(p)) this.send({ t: 'emo', id: p.id, e: emoji, keep: note, relay: 1 });
     const chip = this.phase === 'round' && this.root.dataset.phase === 'round' ? this.chip(j) : null;
     const box = this.fx.root.getBoundingClientRect(), L = this.lane();
+    if (!mine) snd('pop', { level: 0.5 });
     if (mine) this.fx.react(emoji, { x: L.x, y: L.y - 26, top: L.top, mine: true });
     else if (chip && chip.offsetParent) {
       const r = chip.querySelector('.pc-a').getBoundingClientRect();
@@ -1405,6 +1408,7 @@ export class Party {
     this.lastSent = t;
     this.sent = (this.sent || []).filter((x) => t - x < 2000);
     btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
+    snd('pop');
     const C = this.streakOf && this.streakOf.e === e && t - this.streakOf.t < 900 ? this.streakOf : { e, n: 0 };
     C.n++; C.t = t; this.streakOf = C;
     if (C.n >= 3) { const L = this.lane(); this.fx.combo(e, C.n, L.right, L.y); }
@@ -1673,7 +1677,8 @@ export class Party {
     }
     const S = this.onStage();
     if (S && on) { if (S.shot.lock) S.shot.lock(S, j); if (S.state.flash) S.state.flash[j] = 1; }
-    if (on) this.cb.onLock && this.cb.onLock(j);
+    if (on) this.cb.onLock && this.cb.onLock(j, !!p.you);
+    else if (p.you) snd('back');
     if (p.you) {
       this.el.stake.querySelectorAll('button').forEach((b) => b.toggleAttribute('aria-pressed', (b.dataset.on === '1') === on));
       this.root.classList.toggle('bet-in', on);
@@ -1773,7 +1778,8 @@ export class Party {
     if (c) { c.classList.remove('in'); void c.offsetWidth; c.classList.add('in'); }
     const S = this.onStage();
     if (S && S.shot.lock) S.shot.lock(S, j);
-    if (first) this.cb.onLock && this.cb.onLock(j);
+    if (first) this.cb.onLock && this.cb.onLock(j, !!p.you);
+    else if (p.you && this.picked !== k) snd('pick');                  // (changed their mind: chosen again, not locked again)
     if (p.you) {
       const again = this.picked === k;
       this.picked = k;

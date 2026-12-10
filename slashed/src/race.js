@@ -481,7 +481,7 @@ class Race {
     if (k <= 3 && k !== this.beat) {
       this.beat = k;
       this.say(String(k), 0.8);
-      this.sound('tap');
+      this.sound('beep');
     }
   }
 
@@ -489,7 +489,7 @@ class Race {
     this.phase = 'race';
     this.clock = t;
     this.beat = 0;
-    if (!t) { this.say('Go', 1); this.sound('ring'); }
+    if (!t) { this.say('Go', 1); this.sound('go'); }
   }
 
   // ------------------------------------------------------------ everyone in the air
@@ -623,7 +623,7 @@ class Race {
     if (miss) p.pen += PEN;
     if (p === this.my) {
       if (!miss) this.RK.light(this.S, this.F, R);
-      else { this.say(`Missed · +${PEN}s`, 1.4); this.sound('tap'); }
+      else { this.say(`Missed · +${PEN}s`, 1.4); this.sound('no'); }
       this.tell({ k: 'ring', n: p.n, miss: miss ? 1 : 0 });
     } else {
       this.flash(p, R, miss);
@@ -646,7 +646,7 @@ class Race {
     this.homeAt(p);
     if (p === this.my) {
       this.say(`${ORD[p.place]} · ${fmtT(p.fin)}`, 2.8);
-      this.sound(p.place === 1 ? 'win' : 'ring');
+      this.sound(p.place === 1 ? 'win' : 'saved');
       this.tell({ k: 'fin', t: p.fin });
     } else this.botSays(p, { k: 'fin', t: p.fin });
   }

@@ -43,6 +43,7 @@
 import { esc } from './util.js';
 import { ic } from './icons.js';
 import { wearHtml, wearPick } from './wearmenu.js';
+import { fx } from './sound.js';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -114,6 +115,7 @@ export class Menu {
       const b = e.target.closest('[data-k]');
       if (!b || !this.model || this.picking || this.pane) return;
       const k = b.dataset.k, i = Number(k.slice(1)), m = this.model;
+      fx('pick');                                                    // a row chosen (src/touch.js)
       if ('qgbxiw'.includes(k[0])) return this.partyPick(b, k[0], i);
       if (k[0] === 'o' || k[0] === 'n') return this.peoplePick(b, k);
       // The ways to look are one quiet line until it is asked for: then the choices unfold in place, and the menu stays.
@@ -236,6 +238,7 @@ export class Menu {
     const fresh = !this.open;
     if (fresh) this.show();
     if (!this.open) return false;
+    if (!fresh) fx('swipe', { dir: 1 });                             // a page of the menu slides in
     if (this.editing) this.renamed(true);
     const was = this.pane;
     this.pane = pane;
@@ -317,6 +320,7 @@ export class Menu {
     const p = this.pane;
     if (!p) return;
     if (p.direct) { this.hide(); return; }
+    fx('back');
     this.pane = null;
     const m = this.provider ? this.provider() : null, P = this.panel;
     clearTimeout(this.sizeT);
@@ -474,7 +478,7 @@ export class Menu {
     if (!this.editing) return;
     const input = this.youEl.querySelector('input');
     this.editing = false;
-    if (save && input && input.value.trim()) this.you.set(input.value);
+    if (save && input && input.value.trim()) { this.you.set(input.value); fx('saved'); }
     this.drawYou();
     this.youEl.classList.remove('saved'); void this.youEl.offsetWidth; if (save) this.youEl.classList.add('saved');
   }

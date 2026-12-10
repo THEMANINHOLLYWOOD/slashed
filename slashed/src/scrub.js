@@ -36,6 +36,8 @@ const BUSY = '.sheet-backdrop, .dive.on, .slash-menu.open, .ask.on';   // someth
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const clock = (s) => `${Math.floor(s / 60)}:${s % 60 < 10 ? '0' : ''}${s % 60}`;
 
+import { fx } from './sound.js';
+
 /**
  * The bar itself: the segments, the knob and the label, and the hand on them. What it is a timeline of is `side`:
  * count() → segments; len(i) → seconds in segment i (0: a stop, not a stretch of time); label(i, s), text(i, s, of) →
@@ -340,6 +342,7 @@ export class Bar {
   drag(x) {
     this.at(x);
     if (this.ti < 0) return;
+    if (this.ti !== this.tiWas) { if (this.tiWas != null) fx('tick', { p: 0.5 }); this.tiWas = this.ti; }   // a chapter goes by under the finger
     this.show(this.ti, this.tf);
     this.dirty = true;
     this.movedAt = performance.now();

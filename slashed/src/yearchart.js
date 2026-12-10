@@ -25,6 +25,7 @@ import { MONTHS, MONTHS_LONG } from './data.js';
 import { usd, usdShort, num, pct, esc, moneySign } from './util.js';
 import { series, SCALES, BY } from './track.js';
 import { TimeChart } from './timechart.js';
+import { fx } from './sound.js';
 
 const sheet = document.createElement('link');
 sheet.rel = 'stylesheet';
@@ -357,6 +358,7 @@ export class YearChart {
     const S = this.S;
     if (!S) return;
     this.capAt = -1;
+    fx('no');
     this.say(`There are no ${scale}-by-${scale} figures for ${S.id === 'country' ? `spend in ${S.name}` : S.title.toLowerCase()}, only ${BY[S.scales[0]]}.`, true);
   }
 

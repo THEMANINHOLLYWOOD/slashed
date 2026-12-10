@@ -18,6 +18,7 @@ import { MONTHS, MONTHS_LONG } from './data.js';
 import { Dive } from './dive.js';   // the deep dive: remove this line and the `new Dive` one below to take it out
 import { reelBar } from './scrub.js';   // the line along the bottom as a timeline to scrub: remove this line and the `reelBar` one below for the plain line
 import { logo } from './logos.js';  // each vendor's mark beside its name: remove this line and the `logo(` calls below
+import { fx, sound } from './sound.js';
 
 // Big type is set on a tight line (the figures at .86 of their size), so its box ends just under the baseline and
 // the tail of a "p", a "y", a comma or a "$" hangs out of it, onto the words below. So the reach of the letters
@@ -767,6 +768,9 @@ const VIEW = {
         el.classList.add('has-clip');
         ctx.holdFor(v.duration + 0.6);                       // stay for the length of the clip
         v.currentTime = 0;
+        // The clip has a voice of its own: it follows the app's sound switch like everything else (src/sound.js).
+        const S = sound();
+        if (S && !S.on) v.muted = true;
         v.play().catch(() => { v.muted = true; v.play().catch(() => {}); });
       };
       v.onerror = () => el.classList.remove('has-clip');
@@ -1093,6 +1097,7 @@ export class Story {
     if (this.stage && this.stage.pending) return;
     const c = this.chapter, el = this.slidesEl.children[this.i];
     if (!c || !el) return;
+    if (!!d !== !!this.pin || (d && !sameThing(d, this.pin))) fx(d ? 'pick' : 'back');   // kept under a tap, or let go
     this.pin = d || null;
     el.classList.toggle('pinned', !!d);
     this.hold = d ? 7 : 0;
@@ -1542,7 +1547,7 @@ export class Story {
   showPick(k) {
     const el = this.slidesEl.lastElementChild, c = this.list[k];
     if (!el || !c) return;
-    if (this.pickAt != null && this.pickAt !== k) el.classList.add('touched');   // they have found the swipe: drop the hint
+    if (this.pickAt != null && this.pickAt !== k) { el.classList.add('touched'); fx('tick', { p: k / Math.max(1, this.list.length - 1) }); }   // they have found the swipe: drop the hint
     this.pickAt = k;
     const rank = c.rank ? c.rank.text : c.chip || '';
     let beat = 0;
@@ -1571,7 +1576,12 @@ export class Story {
     const p = this.probeEl;
     if (!w) { p.classList.remove('on'); return; }
     const html = typeof w === 'string' ? esc(w) : `${esc(w.label)}${w.hint ? `<span>${esc(w.hint)}</span>` : ''}`;
-    if (p._now !== html) { p.innerHTML = html; p._now = html; }
+    if (p._now !== html) {
+      p.innerHTML = html; p._now = html;
+      // A finger run along the picture: a detent for each thing it passes over. (A cursor only passing by is silent.)
+      const ptr = this.stage && this.stage.ptr;
+      if (ptr && (ptr.down || ptr.touch)) fx('tick');
+    }
     p.classList.add('on');
     if (this.stage) this.placeProbe(this.stage.ptr.px, this.stage.ptr.py);
   }
@@ -2137,6 +2147,7 @@ export class Story {
   turnCases(d) {
     const S = this.stage;
     if (!S || S.shotName !== 'cases') return;
+    fx('swipe', { dir: d });
     import('./cases.js').then(({ caseStep }) => { if (this.atIndex && this.stage === S) caseStep(S, d); });
   }
 
@@ -2154,6 +2165,7 @@ export class Story {
     if (!this.active || this.atIndex || this.frozen || this.i >= this.list.length || !this.chapter) return;
     this.hold = 0; this.touch = 0; this.paused = false; this.reading = false;
     this.root.classList.remove('touching', 'held');
+    fx('tap');                                                                      // the tap is answered, whatever it brings
     const len = this.length(), t = this.elapsed, M = [];
     if (this.lead > 0) M.push(this.lead - 0.45);                                   // the setup sentence, read
     let all = this.lead + this.landGuess(this.i) + 0.05;                            // the chapter's own words, in

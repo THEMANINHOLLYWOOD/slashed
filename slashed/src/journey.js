@@ -26,6 +26,7 @@ import { rideBar } from './scrub.js';   // the line along the bottom as a timeli
 import { ic } from './icons.js';
 import { coach, coached } from './coach.js';   // the gondola's walk-through, without words
 import { GOLD_RGB } from './gold.js';
+import { fx as snd } from './sound.js';
 
 const DWELL = 8.6;            // seconds a stop holds before the train moves on: its words, then the lens goes in and its act plays out
 const HOLD = 4;               // …and how long it goes on waiting after a hand has been on the picture
@@ -985,12 +986,14 @@ export class Journey {
     if (this.drive) {
       if (this.drive.v > 0 || !this.standing()) { this.drive.auto = true; return; }      // it draws up at the next stop first
       this.drive = null;
+      snd('off');
       this.dwell = Math.min(this.dwell, (this.pg ? DWELL2 : DWELL) - AFTER);
       return;
     }
     if (this.move) return;
     if (this.gond) this.gondola(false);
     this.drive = { v: 0, press: false, hold: false, stopAt: null, b: 0, halt: -4, idle: 0, auto: false };
+    snd('on');
     this.letGo();
     if (this.out) this.getIn();
     if (!this.toldDrive) { this.toldDrive = true; this.hinted = true; this.tellDrive = true; }
@@ -1053,10 +1056,11 @@ export class Journey {
     const S = this.stage, st = S && S.shotName === 'rails' ? S.state : null, G = st && st.ropeway;
     if (!this.active || !G || st.arrive != null || this.sharing) return;
     // (Already up there: a tap on another cabin hops across to it.)
-    if (this.gond) { if (slot >= 0 && slot !== G.slot) G.board(slot); return; }
+    if (this.gond) { if (slot >= 0 && slot !== G.slot) { G.board(slot); snd('hop'); } return; }
     if (this.out) this.getIn();
     this.drive = null;
     G.board(slot >= 0 ? slot : G.pickFor());
+    snd('door');
     this.gondola(true);
     this.gdT = 0;
     this.gdView(G);
@@ -1083,14 +1087,17 @@ export class Journey {
     // (Inside, a doorway: open it, and once it is open, out of it and down to the stop under a parachute.)
     const d = this.gond && !this.chute ? G.doorTap(S, px, py) : null;
     if (d) {
-      if (d.act === 'jump' && G.jump(this.at, d.side)) { this.chute = { i: this.at }; this.letGo(); }
+      if (d.act === 'jump' && G.jump(this.at, d.side)) { this.chute = { i: this.at }; this.letGo(); snd('hop'); }
+      else if (d.act !== 'jump') snd('door');
       this.gdT = Math.max(this.gdT || 0, 30);
       return true;
     }
     if (this.chute) return true;
     const k = G.pick(S, px, py, this.gond ? G.slot : -1);
     if (k >= 0) { this.takeGondola(k); return true; }
-    return !!(this.gond && G.tap(S, px, py));
+    const t = !!(this.gond && G.tap(S, px, py));
+    if (t) snd('tap');
+    return t;
   }
   /**
    * The gondola on the screen, every frame: a name over each cabin someone in the party rides (a tap gets you in with

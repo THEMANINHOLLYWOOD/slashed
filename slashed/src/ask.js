@@ -35,6 +35,7 @@ import { posterOf, fromShow } from './sharepic.js';
 import { openShare } from './share.js';
 import { answerLocal, CHAPTERS, ANGLES } from './asklocal.js';
 import { ic } from './icons.js';
+import { fx } from './sound.js';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -489,6 +490,7 @@ export class Ask {
     if (!q || this.busy) return;
     this.input.value = '';
     this.busy = true;
+    fx('send');
     this.sendBtn.disabled = true;
     this.form.classList.add('busy');
     const hello = this.log.querySelector('.ask-hello');
@@ -525,7 +527,7 @@ export class Ask {
     const say = (t) => {
       if (!t.trim()) return;
       // The points breathe until the first words arrive.
-      if (a.classList.contains('wait')) { a.classList.remove('wait'); a.textContent = ''; }
+      if (a.classList.contains('wait')) { a.classList.remove('wait'); a.textContent = ''; fx('get'); }
       text = t.trimStart();
       if (!raf) raf = requestAnimationFrame(type);
     };
@@ -579,6 +581,7 @@ export class Ask {
       // A question with no answer is taken back, so the next one still follows an answer.
       if (this.year === year && this.msgs.length && this.msgs[this.msgs.length - 1].role === 'user') this.msgs.pop();
       if (err.name !== 'AbortError') {
+        fx('no');
         a.classList.remove('wait');
         a.classList.add('err');
         a.textContent = err instanceof TypeError ? 'I couldn’t reach the answer just now. Try again.' : err.message;

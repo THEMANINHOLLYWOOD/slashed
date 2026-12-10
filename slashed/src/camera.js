@@ -28,6 +28,7 @@ import { Dunes } from './dunes.js';
 import { wordmark } from './share.js';
 import { ic } from './icons.js';
 import { fontsReady } from './util.js';
+import { fx } from './sound.js';
 
 const REC = 5;            // seconds of move recorded
 const T = 10;             // the loop: out and back
@@ -511,6 +512,10 @@ export class CamMode {
     v = clamp(v, D.min, D.max);
     if (key === 'mm') this.goal.mm = v;
     else this.lens[key] = key === 'look' ? Math.round(v) : v;
+    // A dial has detents: one is felt, and heard, every fortieth of its travel.
+    const u = toU(D, v), notch = Math.round(u * 40);
+    if (this.notch && this.notch.key === key && this.notch.n !== notch) fx('tick', { p: u });
+    this.notch = { key, n: notch };
     if (key === 'iso' || key === 'look') this.grade(true);
     this.readouts();
     if (this.dial === key) this.tapeTo(key);
@@ -703,6 +708,7 @@ export class CamMode {
     if (!this.on || this.busy || this.shot) return;
     if (this.mode === 'video') return this.rec ? this.endRec() : this.startRec();
     this.flash();
+    fx('shutter');
     this.photo();
   }
 
@@ -807,6 +813,7 @@ export class CamMode {
     this.openDial(null);
     this.rec = { t: 0, auto, path: [{ t: 0, p: copy(pose(), this.cur) }] };
     this.el.classList.add('rec');
+    fx('on');
     this.shut.setAttribute('aria-label', 'Stop recording');
     this.shut.style.setProperty('--rec', '0');
   }
@@ -816,6 +823,7 @@ export class CamMode {
     if (!R) return;
     this.rec = null;
     this.el.classList.remove('rec');
+    fx('off');
     if (R.t < 0.6) { this.shut.style.setProperty('--rec', '0'); return; }    // a tap and a tap again: nothing to keep
     if (R.auto) copy(this.goal, R.auto.a);                                 // after the move, back to its first frame
     this.film(R);

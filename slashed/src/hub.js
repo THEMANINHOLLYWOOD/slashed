@@ -26,6 +26,7 @@ import { savedGames, partyCard, partySpec } from './party.js';
 import { CHAPTER_MARK, TYPE_MARK } from './marks.js';
 import { Dunes } from './dunes.js';
 import { YearChart, yearChartHtml, reach } from './yearchart.js';
+import { fx } from './sound.js';
 
 // Games played on this device: on a 3D stage they are a shelf of cased cards like the chapters (every game kept, 12
 // at most: party.js); without one, the latest few stand on the page as cards and the rest come up when asked for.
@@ -478,6 +479,8 @@ export class Hub {
   capShelf(key, k) {
     const d = this.shelf && this.shelf[key], box = this.body.querySelector(`.shelf[data-shelf="${key}"]`);
     if (!d || !box || !d.caps[k]) return;
+    // One case along: a detent, higher the further along the shelf it is.
+    if (d.now != null && d.now !== k) fx('tick', { p: d.caps.length > 1 ? k / (d.caps.length - 1) : 0.5 });
     d.now = k;
     const c = d.caps[k];
     if (d.inspect != null) return;                 // a card is in the hand: its words stand until it is put back
@@ -527,6 +530,7 @@ export class Hub {
     const d = this.shelf && this.shelf[key], box = this.body.querySelector(`.shelf[data-shelf="${key}"]`);
     if (!d || !d.held || !box) return;
     d.inspect = k; d.side = 0;
+    fx('pick');
     const h = d.held[k];
     box.classList.add('inspect');
     const acts = box.querySelector('.shelf-acts'), nav = box.querySelector('.shelf-nav');
@@ -547,6 +551,7 @@ export class Hub {
     const d = this.shelf && this.shelf[key], box = this.body.querySelector(`.shelf[data-shelf="${key}"]`);
     if (!d || d.inspect == null || !box) return;
     d.inspect = null;
+    fx('back');
     box.classList.remove('inspect');
     const acts = box.querySelector('.shelf-acts'), nav = box.querySelector('.shelf-nav');
     if (acts) acts.inert = true;
@@ -563,6 +568,7 @@ export class Hub {
   flipped(key, side) {
     const d = this.shelf && this.shelf[key], box = this.body.querySelector(`.shelf[data-shelf="${key}"]`);
     if (!d || d.inspect == null || !box) return;
+    if (d.side !== side) fx('flip');
     d.side = side;
     const h = d.held[d.inspect], line = side ? h.back : h.line, n = box.querySelector('.shelf-line');
     if (n && n.dataset.now !== line) { n.dataset.now = line; this.swapText(n, line); }
@@ -614,6 +620,7 @@ export class Hub {
   toggleMenu(open) {
     if (open === this.menuOpen) return;
     this.menuOpen = open;
+    fx(open ? 'open' : 'close');
     this.pill.setAttribute('aria-expanded', String(open));
     const m = this.menu;
     if (m._out) { m._out.onfinish = null; m._out.cancel(); m._out = null; }
@@ -642,6 +649,7 @@ export class Hub {
     if (m === H.month) return;
     const was = H.month;
     H.month = m;
+    fx(m === null ? 'back' : 'pick');
     this.mark(key);
     const live = !this.reduced && !!H.el.animate;
     if (!live) {
@@ -909,6 +917,7 @@ export class Hub {
   launch(el, go) {
     if (this.launching) return Promise.resolve();
     this.launching = true;
+    fx('go');
     const r = el.getBoundingClientRect();
     const v = (k, d) => Number(el.style.getPropertyValue(k)) || d;
     const rx = v('--rx', 0), ry = v('--ry', 0), lift = v('--lift', 0);

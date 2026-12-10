@@ -18,6 +18,7 @@ import { chapters } from './chapters.js';
 import { MONTHS } from './data.js';
 import { esc, num } from './util.js';
 import { dock } from './dock.js';
+import { fx } from './sound.js';
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -239,6 +240,7 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = null })
         rebuild();
         st.step = 'summary';
         draw(summaryHtml());
+        fx('land', { force: 0.35 });
       } else {
         const T = got.table;
         if (!T.rows.length) throw new Error('not-summary');
@@ -248,9 +250,11 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = null })
         reread();
         st.step = 'map';
         draw(mapHtml());
+        fx('land', { force: 0.35 });
       }
     } catch (err) {
       console.info('[slashed] could not read that file:', err.message);
+      fx('no');
       draw(pickHtml(WHY[err.message] || 'That file couldn’t be read. A CSV with a date and an amount on each row works best.'));
     } finally {
       st.busy = false;

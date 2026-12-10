@@ -19,6 +19,7 @@ import { TAU, clamp, lerp, smooth, damp, ease, canvas2d } from './kit.js';
 import { CAST, coatOf, printer, spring, BY, LEAN, ROLL, TWIST, SQ, HY, HZ, HIP, SPREAD, KNEE, ANK, SW, OUT, ELB, WIND, FWD, NP } from './cast.js';
 import { WING as WING_SHAPE, WING_SHEETS, buildWing, wingLines } from './wing.js';    // the paraglider's wing (the flight's too: one wing either side of the cut)
 import { SKYLINE, skyRun } from './skyline.js';                                       // the way in from the sky: where the train is met, and when
+import { fx as snd } from './sound.js';
 
 const HALF = Math.PI / 2;
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -874,6 +875,7 @@ class Walker {
     if (!c) return;
     this.wingAway();
     this.chute = { t: 0, k: 0, flare: 0, down: false, f: 0, sway: Math.random() * TAU };
+    snd('chute');
     c.g.visible = true;
     this.leap = null;
   }
@@ -1115,6 +1117,7 @@ class Walker {
   jump(boost = 1) {
     if (this.mode !== 'out' || this.air || this.crouch > 0 || this.duckK > 0.3 || this.roll) return;   // (not under something: its head would go into it)
     this.crouch = 0.075; this.boost = boost * ((this.cast && this.cast.jump) || 1);
+    snd('hop');
     // A ledge just in front of it (a stack, the deck, the train's roof): the jump is sized to go up onto it.
     const top = this.ledge();
     if (top != null) {
@@ -1522,6 +1525,7 @@ class Walker {
         this.landed = { v: s, t: 0 };      // (marbles.js: a landing knocks what lies about)
         this.lands = (this.lands || 0) + 1;   // (court.js: the others see it land, and what it shakes)
         this.thud(s);
+        if (s > 0.25) snd('land', { force: clamp(s / LEAP - 0.15) });
         this.landHard = C && !C.down ? 0 : clamp((s - HARD[0]) / (HARD[1] - HARD[0]));
         this.landK = C && !C.down ? 0.32 : clamp(s / LEAP, 0.4, 1);
         if (C && !C.down) this.chuteDown();
@@ -1680,6 +1684,9 @@ class Walker {
     this.runK += (smooth(WALK * 1.05, RUN * 0.9, sp) - this.runK) * damp(6, dt);
     const S = this.style;
     if (!this.air) this.phase += (sp / (lerp(STRIDE[0], STRIDE[1], this.runK) * S.stride)) * TAU * dt;
+    // A foot comes down twice a stride: heard, left then right, a little harder at a run.
+    const foot = Math.floor(this.phase / Math.PI);
+    if (foot !== this.foot) { this.foot = foot; if (this.amt > 0.4 && !this.air && !this.ride) snd('step', { n: foot, level: 0.7 + 0.5 * this.runK }); }
     rest(P, t);
     // Standing, it is never quite still: its weight goes from foot to foot, its shoulders rise and fall.
     const idle = 1 - this.amt;

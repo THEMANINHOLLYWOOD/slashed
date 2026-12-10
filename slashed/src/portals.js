@@ -332,7 +332,7 @@ export function stepPortals(PT, S, F, dt) {
     if (!passing && F.mine !== false && Math.sign(l.z) !== Math.sign(P.z) && Math.abs(l.z) < 3 && inside) {
       P.flash = 1;
       F.flash = Math.max(F.flash || 0, 0.8);
-      if (Hd && Hd.sound) Hd.sound('ring');
+      if (Hd && Hd.sound) Hd.sound('enter');
       if (P.dest.figure) { if (Hd && Hd.say) Hd.say(P.dest.say, 2.4); }  // (sky party: through a figure, it is said)
       else if (Hd && Hd.portal) Hd.portal(P.dest);
     }

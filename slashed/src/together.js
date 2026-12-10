@@ -61,6 +61,7 @@ import { esc, num } from './util.js';
 import { Fx } from './partyfx.js';
 import { ic } from './icons.js';
 import { cleanWear, sameWear, dealWear, myWear, keepWear } from './wearlist.js';
+import { fx as snd } from './sound.js';
 
 export const PREFIX = 'slashed-party-';
 const OLD = { ride: { prefix: 'slashed-ride-', keep: 'slashed.ride' }, sky: { prefix: 'slashed-sky-', keep: 'slashed.sky' } };
@@ -294,6 +295,7 @@ export class Together {
     if (!el) { el = this.cueEl = document.createElement('div'); el.className = 'tg-cue'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); document.body.appendChild(el); }
     const dots = people.slice(0, 8).map((p, i) => `<i style="--c:${inkCss(p.ink)};--i:${i}"></i>`).join('');
     el.className = `tg-cue ${kind}`;
+    snd(kind === 'in' || kind === 'plus' ? 'join' : 'part');
     el.innerHTML = `<span class="tg-cue-d">${dots || '<i></i>'}</span><span class="tg-cue-t">${esc(text)}</span>`;
     void el.offsetWidth;
     el.classList.add('show');
@@ -1172,10 +1174,12 @@ export class Together {
     const A = this.worlds[this.w];
     if (A && A.said && p.w === this.w) A.said(p, text, mine);       // (the world shows it its own way too: a bubble, a nudge)
     this.line(text, p, { mine });
+    snd(mine ? 'send' : 'get', mine ? {} : { level: 0.7 });
   }
 
   heardEmo(p, e, mine = false) {
     const A = this.worlds[this.w];
+    snd('pop', mine ? {} : { level: 0.5 });
     if (A && A.emo && p.w === this.w && A.emo(p, e, mine)) return;   // the world has a place for it (a disc at the table)
     const x = innerWidth - 40, y = innerHeight - (this.floor || 0) - 90;
     this.fx.react(e, { name: mine ? '' : p.name.split(' ')[0], x, y, top: innerHeight * 0.4, mine });
