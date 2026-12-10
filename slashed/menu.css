@@ -387,7 +387,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 }
 .mn-sub[hidden] { display: none; }
 .slash-menu.open.sub .mn-sub { opacity: 1; transform: none; filter: none; pointer-events: auto; transition: opacity .5s var(--ease) .18s, transform .65s var(--ease) .18s, filter .5s var(--ease) .18s; }
-.mn-sub-h { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 52px; padding: 6px 18px 0 12px; }
+.mn-sub-h { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 52px; padding: 6px 18px 0 12px; }
 .mn-back { display: inline-flex; align-items: center; gap: 7px; height: 40px; padding: 0 10px; font: 500 13px/1 var(--sans); letter-spacing: 0; color: var(--ink-2); transition: color .25s, transform .5s var(--spring); }
 .mn-back svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: butt; stroke-linejoin: miter; transition: transform .5s var(--spring); }
 @media (hover: hover) { .mn-back:hover { color: var(--ink); } .mn-back:hover svg { transform: translateX(-3px); } }
@@ -526,3 +526,8 @@ body.spatial .pline { display: none; }
   .mn-sub, .slash-menu.open.sub .mn-sub, .mn-you, .mn-box, .mn-in, .mn-foot { transition: opacity .2s; transform: none; filter: none; }
   .slash-menu.open .mn { transition: opacity .2s, visibility 0s; }
 }
+
+/* A page in the menu has no back arrow: its own name, after the slash, is the way back (a tap on "/ Party"). */
+.mn-back { justify-self: start; min-width: 0; padding: 0 6px; }
+.mn-back .mn-sub-k { display: block; font-size: 14px; color: var(--ink); }
+.mn-back:active .mn-sub-k { opacity: .6; }

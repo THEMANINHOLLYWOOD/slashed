@@ -99,55 +99,49 @@ export class Crew {
   draw() {
     const T = this.T, el = this.pageEl;
     if (!el) return;
-    if (!T.on || !T.s) { el.innerHTML = '<p class="mn-pg-w">You left the party.</p><div class="cr-acts"><button type="button" class="cr-big" data-a="start">Start a party</button></div>'; this.drawn = 'off'; return; }
+    if (!T.on || !T.s) { el.innerHTML = '<div class="cr-acts"><button type="button" class="cr-big gold" data-a="start">Start a party</button></div>'; this.drawn = 'off'; return; }
+    const first = this.drawn == null || this.drawn === 'off';
     this.drawn = this.sig();
+    el.classList.toggle('cr-first', first);
     const S = T.s, me = T.id, myG = T.group();
-    const row = (p) => {
-      const you = p.id === me, fr = !p.bot && !you;
+    // Everyone in the party: a tap on someone takes you to them. Nothing else on the row but a quiet Add friend.
+    const row = (p, i) => {
+      const you = p.id === me, other = !p.bot && !you;
       const where = p.w ? (WORLD[p.w] ? WORLD[p.w].at : '') : 'On the overview';
       const at = p.w === 'ride' && p.at && p.at.i >= 0 ? ` · stop ${p.at.i + 1}` : '';
       let f = '';
-      if (fr) {
-        if (T.isFriend(p.id)) f = '<em class="cr-f on">Friends</em>';
-        else if (T.asked(p.id)) f = `<button type="button" class="cr-s gold" data-a="friend" data-id="${esc(p.id)}">Say yes</button>`;
-        else if (T.pending(p.id)) f = '<em class="cr-f">Asked</em>';
-        else f = `<button type="button" class="cr-s" data-a="friend" data-id="${esc(p.id)}">Add friend</button>`;
+      if (other) {
+        if (T.isFriend(p.id)) f = '<em class="cr-f on">Friend</em>';
+        else if (T.asked(p.id)) f = `<button type="button" class="cr-q gold" data-a="friend" data-id="${esc(p.id)}">Say yes</button>`;
+        else if (!T.pending(p.id)) f = `<button type="button" class="cr-q" data-a="friend" data-id="${esc(p.id)}" aria-label="Add ${esc(p.name)} as a friend">Add friend</button>`;
       }
-      const go = !you && p.w && p.w !== T.w && !p.bot ? `<button type="button" class="cr-s" data-a="to" data-id="${esc(p.id)}">Go to</button>` : '';
-      return `<li style="--c:${inkCss(p.ink)}"><i class="mn-pp-d"></i><span class="cr-who"><b>${esc(you ? 'You' : p.name)}</b>${p.bot ? '<em>bot</em>' : ''}<small>${esc(where + at)}</small></span>${go}${f}</li>`;
+      const go = other && p.w && p.w !== T.w;
+      return `<li style="--c:${inkCss(p.ink)};--i:${i}"><button type="button" class="cr-row"${go ? ` data-a="to" data-id="${esc(p.id)}"` : ' disabled'}><i class="mn-pp-d"></i><span class="cr-who"><b>${esc(you ? 'You' : p.name)}</b><small>${esc(where + at)}${p.bot ? ' · bot' : ''}</small></span></button>${f}</li>`;
     };
-    const groups = T.groups();
-    const gs = groups.filter((G) => G.people.length || !G.g).map((G) => {
-      const mine = G.g === myG;
-      const act = mine ? (G.g ? '<button type="button" class="cr-s" data-a="ungroup">Leave group</button>' : '<em class="cr-f on">You’re here</em>')
-        : `<button type="button" class="cr-s" data-a="join" data-g="${esc(G.g)}">Join</button>`;
-      return `<div class="cr-g${mine ? ' mine' : ''}"><p class="cr-gh"><b>${esc(T.groupName(G.g))}</b><small>${G.people.length}</small>${act}</p><ul class="cr-list">${G.people.slice().sort((a, b) => a.n - b.n).map(row).join('')}</ul></div>`;
-    }).join('');
-    const see = Object.entries(SEE).map(([k, v]) => `<button type="button" class="cr-seg${T.see === k ? ' on' : ''}" data-a="see" data-v="${k}"${T.see === k ? ' aria-pressed="true"' : ''}>${esc(v)}</button>`).join('');
-    // Friends: who of them is on Slashed now (presence.js), with Join and Bring; the rest, by name.
-    const P = T.presence, live = new Map((P ? P.people : []).map((p) => [seedOfId(p.id), p]));
-    const inParty = new Set(S.people.map((p) => seedOfId(p.id)));
-    const fl = T.friends().slice(0, 30).map((f) => {
-      const on = live.get(f.s), here = inParty.has(f.s);
-      const acts = here ? '<em class="cr-f on">In your party</em>' : on ? `<button type="button" class="cr-s" data-a="pjoin" data-id="${esc(on.id)}">Join</button><button type="button" class="cr-s gold" data-a="bring" data-id="${esc(on.id)}">Bring</button>` : '<em class="cr-f">Not on now</em>';
-      return `<li><i class="mn-pp-d${on ? ' live' : ''}"></i><span class="cr-who"><b>${esc(f.name)}</b><small>${on ? 'On Slashed now' : `Friends since ${esc(ago(f.at))}`}</small></span>${acts}</li>`;
-    }).join('');
-    const H = T.history().slice(0, 6).map((r, k) => {
+    const ppl = S.people.slice().sort((a, b) => (a.id === me ? -1 : b.id === me ? 1 : a.n - b.n));
+    // Everyone else on Slashed now: a tap brings them in, no question asked of them.
+    const P = T.presence, inParty = new Set(S.people.map((p) => p.id));
+    const out = (P ? P.people : []).filter((p) => !inParty.has(p.id)).slice(0, 12);
+    const live = out.map((p, i) => `<li style="--c:${inkCss(p.ink)};--i:${ppl.length + i}"><button type="button" class="cr-row" data-a="bring" data-id="${esc(p.id)}" aria-label="Bring ${esc(p.name)} in"><i class="mn-pp-d live"></i><span class="cr-who"><b>${esc(p.name)}</b><small>On Slashed now</small></span><span class="cr-in">Bring in</span></button></li>`).join('');
+    // Groups only once there is more than one; then each is a quiet line you can join.
+    const groups = T.groups().filter((G) => G.people.length && G.g);
+    const gs = groups.map((G) => `<button type="button" class="cr-line${G.g === myG ? ' on' : ''}" data-a="${G.g === myG ? 'ungroup' : 'join'}" data-g="${esc(G.g)}"><span>${esc(T.groupName(G.g))} · ${G.people.length}</span><em>${G.g === myG ? 'Leave' : 'Join'}</em></button>`).join('');
+    const seeK = Object.keys(SEE), seeNow = SEE[T.see] || SEE[seeK[0]];
+    const H = T.history().slice(0, 6).map((r) => {
       const lines = r.log.slice(-14).reverse().map((e) => `<li><small>${esc(new Date(e.t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}</small> ${esc(e.x)}</li>`).join('');
-      const live2 = r.name === S.name;
-      return `<details class="cr-h"${k === 0 && live2 ? ' open' : ''}><summary><b>${live2 ? 'This party' : esc(ago(r.to))}</b><small>${esc(r.people.slice(0, 5).join(', '))}${r.people.length > 5 ? ` +${r.people.length - 5}` : ''}</small></summary><ul>${lines || '<li>Nothing yet.</li>'}</ul></details>`;
+      return `<details class="cr-h"><summary><b>${r.name === S.name ? 'This party' : esc(ago(r.to))}</b><small>${esc(r.people.slice(0, 5).join(', '))}${r.people.length > 5 ? ` +${r.people.length - 5}` : ''}</small></summary><ul>${lines}</ul></details>`;
     }).join('');
     el.innerHTML = `
-      <p class="mn-pg-w">${S.people.length} of ${MAX} here${myG ? ` · you’re in ${esc(T.groupName(myG).toLowerCase())}` : ''}</p>
-      <div class="cr-acts"><button type="button" class="cr-big gold" data-a="invite">Invite</button><button type="button" class="cr-big" data-a="newgroup">${myG ? 'Start another group' : 'Start a group'}</button><button type="button" class="cr-big out" data-a="leave">Leave party</button></div>
-      <p class="mn-pty-k">Who you see in Story and Spatial</p>
-      <div class="cr-segs" role="group" aria-label="Who you see">${see}</div>
-      <p class="mn-pty-k">Groups</p>
-      ${gs}
-      <p class="mn-pty-k">Friends</p>
-      ${fl ? `<ul class="cr-list">${fl}</ul>` : '<p class="cr-empty">Tap Add friend beside someone in the party. They say yes from here too.</p>'}
-      <p class="mn-pty-k">What your parties did</p>
-      ${H || '<p class="cr-empty">Games, goals and who came show here, on every phone in the party.</p>'}`;
+      <button type="button" class="cr-share" data-a="invite"><span>Share</span><small>${S.people.length} here</small></button>
+      <ul class="cr-list">${ppl.map(row).join('')}</ul>
+      ${live ? `<p class="mn-pty-k">On Slashed now</p><ul class="cr-list">${live}</ul>` : ''}
+      <div class="cr-quiet">
+        <button type="button" class="cr-line" data-a="see"><span>Who you see</span><em>${esc(seeNow)}</em></button>
+        ${gs}
+        <button type="button" class="cr-line" data-a="newgroup"><span>${myG ? 'Start another group' : 'Start a group'}</span></button>
+        ${H ? `<details class="cr-more"><summary class="cr-line"><span>What your parties did</span></summary>${H}</details>` : ''}
+        <button type="button" class="cr-line out" data-a="leave"><span>Leave party</span></button>
+      </div>`;
   }
 
   click(e) {
@@ -155,15 +149,15 @@ export class Crew {
     if (!b) return;
     const T = this.T, a = b.dataset.a, id = b.dataset.id;
     if (a === 'invite') return T.invite();
-    if (a === 'leave') { if (b.classList.contains('sure')) { T.leave(); this.draw(); return; } b.classList.add('sure'); b.textContent = 'Tap again to leave'; return; }
+    if (a === 'leave') { if (b.classList.contains('sure')) { T.leave(); this.draw(); return; } b.classList.add('sure'); b.firstElementChild.textContent = 'Tap again to leave'; return; }
     if (a === 'start') { T.start(); this.draw(); return; }
     if (a === 'newgroup') { T.regroup('make'); return; }
     if (a === 'join') { T.regroup(b.dataset.g ? 'join' : 'leave', b.dataset.g || ''); return; }
     if (a === 'ungroup') { T.regroup('leave'); return; }
-    if (a === 'see') { T.see = b.dataset.v; this.draw(); return; }
+    if (a === 'see') { const k = Object.keys(SEE); T.see = k[(k.indexOf(T.see) + 1) % k.length]; this.draw(); return; }
     if (a === 'friend') { T.befriend(id); this.draw(); return; }
     if (a === 'to') { this.M.hide(); T.toPerson(id); return; }
     if (a === 'pjoin') { this.M.hide(); T.joinPerson(id); return; }
-    if (a === 'bring') { T.bringPerson(id); b.textContent = 'Asked'; b.disabled = true; }
+    if (a === 'bring') { T.bringPerson(id); b.classList.add('asked'); const t = b.querySelector('.cr-in'); if (t) t.textContent = 'Bringing'; b.disabled = true; }
   }
 }

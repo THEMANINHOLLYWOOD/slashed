@@ -65,7 +65,7 @@ export class Menu {
       </button>
       <nav class="mn" aria-label="Menu"><div class="mn-you" hidden></div><div class="mn-box" hidden></div><div class="mn-in"></div><div class="mn-foot"></div>
         <section class="mn-sub" hidden>
-          <header class="mn-sub-h"><button class="mn-back" type="button" data-back aria-label="Back to the menu">${ic('caret-left', { w: 'regular' })}<span>Back</span></button><p class="eyebrow mn-sub-k"></p><span class="mn-sub-t"></span></header>
+          <header class="mn-sub-h"><button class="mn-back" type="button" data-back aria-label="Back to the menu"><span class="eyebrow mn-sub-k"></span></button><span class="mn-sub-t"></span></header>
           <div class="mn-sub-b"></div>
         </section></nav>`;
     el.style.display = 'none';
