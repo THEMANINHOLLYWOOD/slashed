@@ -329,10 +329,12 @@ export class CardScene {
       t.anisotropy = aniso;
       return t;
     };
-    const orm = map('orm.png', false);
+    // WebP: the same maps at half the bytes (normal and orm lossless, so every cut and lip is exactly as baked;
+    // colour near-lossless). The PNGs stay beside them for classic/ and tools/.
+    const orm = map('orm.webp', false);
     const face = new THREE.MeshStandardMaterial({
-      map: map('color.png', true),
-      normalMap: map('normal.png', false),
+      map: map('color.webp', true),
+      normalMap: map('normal.webp', false),
       // R = cavity shading, G = roughness, B = metalness — all from the asset.
       aoMap: orm, roughnessMap: orm, metalnessMap: orm,
       metalness: 1, roughness: 1, envMapIntensity: 0.85,

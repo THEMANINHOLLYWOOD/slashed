@@ -19,6 +19,7 @@ than a texel, so their slope is exaggerated (EDGE_GAIN) to keep the bright
 "edge catch" the real card shows when light rakes across it.
 
 Each file is an atlas: front of the card in the top half, back in the bottom.
+The page loads WebP copies: run tools/card_webp.py after a bake to remake them.
 Nothing is saved back to the .blend.
 """
 import bpy, sys, math, os
