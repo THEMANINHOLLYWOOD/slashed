@@ -278,7 +278,9 @@ export class Menu {
   dock({ kicker = '', label = '', wide = true, onBack = null } = {}) {
     const el = document.createElement('div');
     el.className = 'mn-pg mn-dock';
-    const pane = { el, kicker, label, wide, onLeave: () => { if (onBack) onBack(); } };
+    // (`direct`: opened straight from the screen, the menu shut, as a tap on a country on the globe opens its books.
+    // Leaving such a page goes back to the screen it came from, not to a menu nobody asked for.)
+    const pane = { el, kicker, label, wide, direct: !this.open, onLeave: () => { if (onBack) onBack(); } };
     if (!this.enter(pane)) return null;
     // The sheet is drawn after the panel has sized itself to the empty page, and it changes as it goes (a step, a
     // note): on a wide screen the panel follows it, gliding to each new height.
@@ -291,7 +293,7 @@ export class Menu {
       leave: (hide = false) => {
         if (this.pane !== pane) return;
         pane.onLeave = null;
-        if (hide) this.hide(); else this.back();
+        if (hide || pane.direct) this.hide(); else this.back();
       },
     };
   }
@@ -314,6 +316,7 @@ export class Menu {
   back() {
     const p = this.pane;
     if (!p) return;
+    if (p.direct) { this.hide(); return; }
     this.pane = null;
     const m = this.provider ? this.provider() : null, P = this.panel;
     clearTimeout(this.sizeT);
