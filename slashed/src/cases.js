@@ -363,14 +363,23 @@ export const cases = {
     }
   },
 
-  down(S) { const st = S.state; if (st.open != null) return; st.drag = true; st.moved = 0; },
+  down(S) {
+    const st = S.state;
+    if (st.open != null) return;
+    st.drag = true; st.moved = 0; st.swept = 0;
+    // Caught while it is still turning into place (or a long way from where it was going), a swipe adds to where it
+    // was going instead of starting from wherever it happens to be: else the first swipe on a shelf that has just
+    // arrived was spent finishing the arrival, and it ended on the card it began on.
+    st.from = Number.isFinite(st.target) && Math.abs(st.target - st.pos) > 0.6 ? st.target : null;
+  },
   drag(S, dx) {
     const st = S.state;
     if (!st.drag || st.open != null) return;
     st.moved += Math.abs(dx);
     // Past either end the arc resists.
     const over = st.loop ? 0 : st.pos < 0 ? -st.pos : st.pos > st.n - 1 ? st.pos - (st.n - 1) : 0;
-    st.pos -= (dx * perNdc(S)) / (1 + over * 4);
+    const d = (dx * perNdc(S)) / (1 + over * 4);
+    st.pos -= d; st.swept = (st.swept || 0) + d;
   },
   up(S) {
     const st = S.state;
@@ -379,7 +388,8 @@ export const cases = {
     if (st.open != null) return;                    // the finger that opened a case lifts: it is not a throw
     // A flick carries on to the next case or two; otherwise it settles on the nearest.
     // (Four at most: a flick is a hurry, not a spin; on a loop nothing else would stop it.)
-    const throwTo = st.moved > 0.02 ? st.pos + clamp(-S.ptr.vx * perNdc(S) * 0.16, -4, 4) : st.pos;
+    const base = st.moved > 0.02 && st.from != null ? st.from - st.swept : st.pos;
+    const throwTo = st.moved > 0.02 ? base + clamp(-S.ptr.vx * perNdc(S) * 0.16, -4, 4) : st.pos;
     st.target = st.loop ? Math.round(throwTo) : clamp(Math.round(throwTo), 0, st.n - 1);
   },
   tap(S) {
