@@ -51,8 +51,8 @@ export const FRONT = 3.4;       // the rope runs this far out from the line at e
 const LIFT = 8.2;               // …and at least this far above it
 export const CLEAR = 2.7;       // every point of the rope stands this far above what is under it (the cabin hangs in that)
 const ARM = 1.35;               // a tower stands this far out from the rope
-// How the camera sits over the cabin at a stop: back along the rope, out from the mountain, up, and how far its aim leans from the page toward the cabin.
-export const SHOT = { tall: { b: 0, o: 2, u: 11, w: 0.2 }, wide: { b: 0, o: 2, u: 4.4, w: 0.3 } };
+// How the camera sits by the cabin at a stop: round to one side (an angle), out past it from the page, up, and how far its aim leans from the page toward the cabin.
+export const SHOT = { tall: { a: 0.58, o: 4.6, u: 0.7, w: 0.74 }, wide: { a: 0.58, o: 4.2, u: 0.7, w: 0.66 } };
 export const HANG = 0.92;       // from the grip on the rope down to the middle of the cabin
 // The cabin, sized to the people in it (a figure stands 0.39, its eyes at 0.28): along the rope, high, across, how
 // round its corners are; the floor's slab under the floor and the roof over the ceiling; the doorway in each long side
@@ -338,7 +338,7 @@ export function gondola(K, st, path, rel, opts = {}) {
   for (const sx of [-0.17, 0.17]) for (const sz of [-PAIR, PAIR]) gripGold.push(part(new THREE.CylinderGeometry(0.05, 0.05, 0.035, 14), sx, 0.075, sz, Math.PI / 2));
   const done = (list) => { const g = mergeParts(list); for (const p of list) p.geo.dispose(); return g; };
   const inCoal = K.std({ color: 0x17181c, metalness: 0.55, roughness: 0.32, envMapIntensity: 1.1, side: THREE.DoubleSide });   // (seen from inside too)
-  const glass = new THREE.MeshStandardMaterial({ color: 0xa9bccb, metalness: 0.15, roughness: 0.05, transparent: true, opacity: 0.24, envMapIntensity: 2, depthWrite: false, side: THREE.DoubleSide });
+  const glass = new THREE.MeshStandardMaterial({ color: 0xa9bccb, metalness: 0.15, roughness: 0.05, transparent: true, opacity: 0.1, envMapIntensity: 0.3, depthWrite: false, side: THREE.DoubleSide });
   const GONE = new THREE.Matrix4().makeScale(0, 0, 0);
   const many = (geo, mat, cap, cast) => {
     const m = new THREE.InstancedMesh(geo, mat, cap);
@@ -358,7 +358,7 @@ export function gondola(K, st, path, rel, opts = {}) {
     many(done(coalParts), inCoal, MAX, true),
     many(done(goldParts), gold, MAX, true),
     many(done([part(new THREE.PlaneGeometry(W * 0.4, D * 0.4), 0, top - ROOF - 0.004, 0, Math.PI / 2)]), new THREE.MeshBasicMaterial({ color: 0xffe9c4 }), MAX),   // the lamp
-    many(done([part(new THREE.PlaneGeometry(W - 0.1, D - 0.1), 0, FLOOR + 0.002, 0, -Math.PI / 2)]), K.std({ color: 0x3a2c1a, emissive: 0xffb860, emissiveIntensity: 0.18 }), MAX),
+    many(done([part(new THREE.PlaneGeometry(W - 0.1, D - 0.1), 0, FLOOR + 0.002, 0, -Math.PI / 2)]), K.std({ color: 0x3a2c1a, emissive: 0xffb860, emissiveIntensity: 0.42 }), MAX),
   ];
   const shell = many(done([part(sideWalls(rrect(W - 0.03, H - 0.03, R), D - 0.06), 0, -HANG), part(pane(), 0, -HANG, GZ), part(pane(), 0, -HANG, -GZ)]), glass, MAX);
   shell.renderOrder = 2;
@@ -366,8 +366,9 @@ export function gondola(K, st, path, rel, opts = {}) {
   const grips = [many(done(gripCoal), coal, MAX, true), many(done(gripGold), gold, MAX)];
   // The doors: four to a cabin, each a pane in a frame, hung outside the glass.
   const leafFrame = [];
-  for (const sy of [-1, 1]) leafFrame.push(part(new THREE.BoxGeometry(LW, 0.016, 0.012), 0, sy * (DH / 2 - 0.008), 0));
-  for (const sx of [-1, 1]) leafFrame.push(part(new THREE.BoxGeometry(0.016, DH, 0.012), sx * (LW / 2 - 0.008), 0, 0));
+  // (thin: where the two leaves meet is the middle of the first look from inside, and a hand's breadth away)
+  for (const sy of [-1, 1]) leafFrame.push(part(new THREE.BoxGeometry(LW, 0.012, 0.01), 0, sy * (DH / 2 - 0.006), 0));
+  for (const sx of [-1, 1]) leafFrame.push(part(new THREE.BoxGeometry(0.006, DH, 0.01), sx * (LW / 2 - 0.003), 0, 0));
   const leaves = [many(done(leafFrame), inCoal, MAX * 4, true), many(done([part(new THREE.PlaneGeometry(LW - 0.02, DH - 0.02))]), glass, MAX * 4)];
   leaves[1].renderOrder = 2;
 
@@ -407,15 +408,24 @@ export function gondola(K, st, path, rel, opts = {}) {
   // the same one they walk about the set as), sat on a bench looking out of the window beside them, or standing
   // holding on when the benches are full. Made once each as they get in (one a frame at most), let go as they get out.
   const makeFigure = opts.figure || null, posed = opts.posed || null;
+  const LAMP = new THREE.Color(1, 0.9, 0.74), LIT = 0.85;
   const folk = new Map();           // id → { F, type, P, stand, hy, hz, ph }
   const person = (type) => {
     let F = null;
-    try { F = makeFigure(type); } catch (err) { F = null; }
+    try { F = makeFigure(type); } catch (err) { F = null; G.figErr = err; }
     if (!F || !F.root) return null;
     F.root.matrixAutoUpdate = false;
     F.root.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    // (Under the roof the cabin's own lamp is the light they sit in: without it they are a shadow behind the glass.)
+    for (const m of F.mats || []) if (m.emissive) { m.emissive.copy(m.color).multiply(LAMP); m.emissiveIntensity = LIT; }
     root.add(F.root);
-    return { F, type, P: new Float32Array(NP), stand: null, hy: 0, hz: 0, ph: Math.random() * 9 };
+    return { F, type, P: new Float32Array(NP), stand: null, hy: 0, hz: 0, ph: Math.random() * 9, lit: LIT };
+  };
+  /** How much of the cabin's lamp is on a figure: all of it sat inside, none once it is out of the door. */
+  const lamp = (A, k) => {
+    if (A.lit === k) return;
+    A.lit = k;
+    for (const m of A.F.mats || []) if (m.emissive) m.emissiveIntensity = k;
   };
   const letGo = (A) => {
     root.remove(A.F.root);
@@ -466,7 +476,7 @@ export function gondola(K, st, path, rel, opts = {}) {
   const P2 = {};
 
   const G = {
-    L, root,
+    L, root, folk,
     on: false,              // you are riding it
     hide: false,            // lent to the share sheet: folded away whoever rides
     up: false,              // standing (you or anyone in the party rides)
@@ -481,7 +491,7 @@ export function gondola(K, st, path, rel, opts = {}) {
     me: { id: 'me', ink: GOLD_RGB, type: opts.type || 'operator' },
     typeOf: new Map(),      // id → who the year says they are (their figure)
     chute: null,            // you, out of the door and on the way down (`doorTap`, `fly`)
-    walk: { x: 0, z: 0, tx: 0, tz: 0, yaw: 0, pitch: -0.42, zoom: 0, side: 1, ly: 0, lz: 0, lp: 0, bob: 0 },
+    walk: { x: 0, z: 0, tx: 0, tz: 0, yaw: 0, pitch: -0.34, zoom: 0, side: 1, ly: 0, lz: 0, lp: 0, bob: 0 },
     riders: [],             // the party's riders: [{ id, gd, ink, name, mate, bot }]
     sig: [],                // (what `riders` were, to know when they change)
     seats: new Map(),       // slot → ids, in seat order
@@ -525,7 +535,7 @@ export function gondola(K, st, path, rel, opts = {}) {
       if (v === this.view) return;
       this.view = v; this.vk = 0;
       const w = this.walk;
-      w.yaw = 0; w.pitch = -0.42; w.zoom = 0; w.side = 0;
+      w.yaw = 0; w.pitch = -0.34; w.zoom = 0; w.side = 0;
     },
     /** The ride opens again: all of it folded away. */
     reset() { if (this.nearAt && this.cam) { this.cam.near = this.near0 || 0.1; this.cam.updateProjectionMatrix(); this.nearAt = 0; } this.chute = null; this.letGoAll(); if (canopy) canopy.g.visible = false; for (const q of cabs) q.dz[0] = q.dz[1] = q.dzTo[0] = q.dzTo[1] = 0; this.on = false; this.up = false; this.t = 9; this.show = 0; root.visible = false; this.lastRise = -1; this.hop = null; this.view = 'out'; this.riders = []; this.sig.length = 0; this.dirty = true; },
@@ -732,6 +742,7 @@ export function gondola(K, st, path, rel, opts = {}) {
           A.F.root.visible = shown;
           if (!shown) continue;
           const stand = j >= SEATS;
+          lamp(A, LIT);
           if (A.stand !== stand) pose(A, stand, t);
           if (A.F.crease) A.F.crease.visible = crease;
           const s = 0.001 + soft(pp) * 0.999;
@@ -833,9 +844,19 @@ export function gondola(K, st, path, rel, opts = {}) {
         const o = site(near);
         const sx = o.x - Math.sin(o.psi) * 1.5, sy = o.y + 1.1, sz = o.z - Math.cos(o.psi) * 1.5;
         const t = S.time || 0, bob = 0.25 * Math.sin(t * 0.23);
-        // At a stop: high over the cabin, a little behind it and out, looking down past it onto the page.
+        // At a stop: out past the cabin from the page and a little over it, so the cabin is in front with whoever is
+        // in it seen through its side, and the page is beyond and below them. (Out along the line from the page to
+        // the cabin, wherever the rope puts it at this stop: the two stay in the same frame at every one.)
         const sc = tall ? SHOT.tall : SHOT.wide;
-        const Cs = [gp[0] - tx * sc.b + nx * sc.o, gp[1] + sc.u + bob, gp[2] - tz * sc.b + nz * sc.o];
+        let ox = bx - sx, oz = bz - sz;
+        const ol = Math.hypot(ox, oz);
+        if (ol > 0.3) { ox /= ol; oz /= ol; } else { ox = nx; oz = nz; }
+        // (…and round to one side of that line by `a`, whichever side stands clear of this stop's tower: it stands
+        // out there too, and straight down the line the lens would be looking through it.)
+        const tw = L.towers[near], ux = tw ? tw.x - bx : 0, uz = tw ? tw.z - bz : 0;
+        const sd = ux * -oz + uz * ox > 0 ? -1 : 1, rc = Math.cos(sc.a), rs = Math.sin(sc.a) * sd;
+        const rx = ox * rc - oz * rs, rz = oz * rc + ox * rs;
+        const Cs = [gp[0] + rx * sc.o, gp[1] + sc.u + bob * 0.4, gp[2] + rz * sc.o];
         const As = [lerp(sx, bx, sc.w), lerp(sy, by, sc.w), lerp(sz, bz, sc.w)];
         // Between stops: round it, from one angle to the next (each held, then eased into the next).
         if (slot === this.slot && here < 0.5) this.cineT += st.dt || 0;
@@ -849,10 +870,12 @@ export function gondola(K, st, path, rel, opts = {}) {
         out.aim2[0] = bx; out.aim2[1] = by; out.aim2[2] = bz;
       }
       if (e > 0) {
-        // Inside: your eyes, where you stand, turned where you have looked (out over the open side to begin with).
+        // Inside: your eyes, where you stand, turned where you have looked (out over the mountain's side to begin with).
         const w = this.walk;
-        if (!w.side) { v1.set(nx, 0, nz).applyQuaternion(Q.setFromAxisAngle(UPY, -h)); w.side = v1.z >= 0 ? 1 : -1; }
-        const yaw = -w.side * 0.95 + w.yaw, p = w.pitch;
+        // (`side`: the long side that faces the mountain. A phone sees a narrow slice from in here, so the first look is
+        // straight out through that doorway and down: the page at the stop, the people on it, and the door to tap.)
+        if (!w.side) { v1.set(nx, 0, nz).applyQuaternion(Q.setFromAxisAngle(UPY, -h)); w.side = v1.z >= 0 ? -1 : 1; }
+        const yaw = -w.side * FACE + w.yaw, p = w.pitch;
         v1.set(w.x, FLOOR + EYE + 0.004 * Math.sin(w.bob), w.z).applyMatrix4(q.V);
         v2.set(Math.cos(p) * Math.cos(yaw), Math.sin(p), -Math.cos(p) * Math.sin(yaw)).transformDirection(q.V);
         const C = [v1.x, v1.y, v1.z], A = [v1.x + v2.x * 2.5, v1.y + v2.y * 2.5, v1.z + v2.z * 2.5];
@@ -955,7 +978,7 @@ export function gondola(K, st, path, rel, opts = {}) {
       if (q.dzTo[e] < 0.5) { q.dzTo[e] = 1; return { act: 'open', side }; }
       return q.dz[e] > 0.6 ? { act: 'jump', side } : null;
     },
-    /** The doorway on your cabin's open-air side (canvas pixels), for the walk-through to point at; null when out of sight. */
+    /** The doorway on your cabin's mountain side (canvas pixels), for the walk-through to point at; null when out of sight. */
     doorSpot(S) {
       const q = cabs[this.slot], w = this.walk;
       if (!this.on || this.view !== 'in' || !q || !q.shown || this.chute) return null;
@@ -1004,7 +1027,7 @@ export function gondola(K, st, path, rel, opts = {}) {
         const w = this.walk;
         if (!q || !q.shown) { this.chute = null; return; }
         // (turned to the doorway, looking out and down)
-        const want = -c.side * (Math.PI / 2) + (w.side || 1) * 0.95;
+        const want = -c.side * (Math.PI / 2) + (w.side || 1) * FACE;
         let dy = want - w.yaw; dy -= Math.round(dy / TAU) * TAU;
         w.yaw += dy * damp(5, dt); w.pitch += (-0.55 - w.pitch) * damp(4, dt);
         if (Math.hypot(w.tx - w.x, w.tz - w.z) > 0.02 && c.t < 1.6) return;
@@ -1072,6 +1095,7 @@ export function gondola(K, st, path, rel, opts = {}) {
         A.F.root.visible = true;
         A.F.root.matrix.copy(MJ);
         A.F.root.matrixWorldNeedsUpdate = true;
+        lamp(A, 0);
         if (A.F.crease) A.F.crease.visible = false;
         // Out of the door spread-eagled; under the canopy sat in the harness, hands up on the lines; at the last its
         // legs come down under it to land on.
@@ -1122,7 +1146,7 @@ export function gondola(K, st, path, rel, opts = {}) {
     floorAhead(S) {
       const q = cabs[this.slot], w = this.walk;
       if (!this.on || this.view !== 'in' || !q || !q.shown) return null;
-      const yaw = -w.side * 0.95 + w.yaw;
+      const yaw = -w.side * FACE + w.yaw;
       const [x, z] = inRoom(w.x + Math.cos(yaw) * 0.5, w.z - Math.sin(yaw) * 0.5);
       if (Math.hypot(x - w.x, z - w.z) < 0.12) return null;
       v1.set(x, FLOOR, z).applyMatrix4(q.B);
@@ -1144,6 +1168,7 @@ export function gondola(K, st, path, rel, opts = {}) {
 }
 
 const HOP = 1.4;                  // (s) from one cabin to the next
+const FACE = Math.PI / 2;         // inside, you begin square to the doorway on the mountain's side: the stop and whoever is on it, below
 const CANOPY_Y = 0.78, HARNESS = 0.27;   // the parachute's rim over the jumper's feet, and where its lines meet
 const VIEW = 1.6;                 // (s) from outside to inside, or back
 function set3(a, x, y, z) { a[0] = x; a[1] = y; a[2] = z; }
