@@ -425,8 +425,8 @@ const tower = {
     const n = (st.n = S.use(count <= 100 ? count : S.N));
     st.H = n * PITCH;
     st.x0 = 0.75;
-    st.pre = 1.9;                                              // the first card falls alone
-    st.build = lerp(1.2, 5.4, smooth(1, 300, n));
+    st.pre = 1.4;                                              // the first card falls alone
+    st.build = lerp(1.0, 3.4, smooth(1, 300, n));
     st.rate = Math.min(1, (2.4 * st.build) / Math.max(1, n - 1));
     st.s = new Float32Array(n + 1);
     st.cum = new Float32Array(n + 2);                         // cum[k] = height of the string up to bead k
@@ -793,7 +793,7 @@ const ribbon = {
 // card can sweep never meets its neighbour's. Sliding out only widens the gap,
 // and the card that grows has stepped clear of the ring before it does.
 
-const DIAL = { cy: 1.2, sliver: 1.4, deal: 0.62, wave: [0.9, 1.3, 0.95] };  // wave: how long after the lines it starts, how long it takes to go round, how long one card's roll lasts
+const DIAL = { cy: 1.2, sliver: 1.4, deal: 0.5, wave: [0.6, 1.0, 0.8] };  // wave: how long after the lines it starts, how long it takes to go round, how long one card's roll lasts
 const angleOf = (i, n) => Math.PI / 2 - (TAU * i) / n;
 const slotAt = (a, n) => ((Math.round(((Math.PI / 2 - a) / TAU) * n) % n) + n) % n;
 

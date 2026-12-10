@@ -182,7 +182,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 
 /* -------------------------------------------------------------------- reel */
 
-#story { touch-action: none; -webkit-user-select: none; user-select: none; }
+#story { touch-action: none; -webkit-user-select: none; user-select: none; --pace: .45; }   /* --pace: story.js PACE */
 #story::before { /* a floor of shadow so type always clears whatever is lit above it */
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: linear-gradient(180deg, rgba(var(--scrim), .55) 0, rgba(var(--scrim), 0) 22%, rgba(var(--scrim), 0) 54%, rgba(var(--scrim), .62) 80%, rgba(var(--scrim), .9) 100%);
@@ -277,8 +277,8 @@ body.no-3d .slash-it { bottom: 46vh; }
    the travelling curve, gentle at both ends, and held between. */
 @keyframes setup {
   0% { opacity: 0; transform: translate3d(0, calc(-50% + 14px), 0); filter: blur(10px); animation-timing-function: cubic-bezier(.66, 0, .2, 1); }
-  29% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; }
-  77% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; animation-timing-function: cubic-bezier(.66, 0, .2, 1); }
+  20% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; }
+  84% { opacity: 1; transform: translate3d(0, -50%, 0); filter: none; animation-timing-function: cubic-bezier(.66, 0, .2, 1); }
   100% { opacity: 0; transform: translate3d(0, calc(-50% - 10px), 0); filter: blur(8px); }
 }
 .slide.on.has-setup .setup-sub { animation: rise .9s var(--ease) calc(.28s + var(--in, 0ms)) both; }
@@ -286,9 +286,9 @@ body.no-3d .slash-it { bottom: 46vh; }
 .slide.pre .pin, .slide.pre .tags, .slide.pre .cue, .slide.pre .clip { opacity: 0 !important; }
 
 /* Reveals */
-.slide.on .r { animation: rise .95s var(--ease) both; animation-delay: calc(var(--d, 0) * 1ms + var(--lead, 0ms)); }
+.slide.on .r { animation: rise .7s var(--ease) both; animation-delay: calc(var(--d, 0) * var(--pace, 1) * 1ms + var(--lead, 0ms)); }
 .late { opacity: 0; }
-.slide.landed .late { animation: rise .9s var(--ease) both; animation-delay: calc(var(--d, 0) * 1ms); }
+.slide.landed .late { animation: rise .7s var(--ease) both; animation-delay: calc(var(--d, 0) * var(--pace, 1) * 1ms); }
 
 /* 01 volume */
 .s-volume .mega { font-size: 37cqw; }
@@ -415,8 +415,8 @@ body.no-3d .slash-it { bottom: 46vh; }
   background: radial-gradient(closest-side, rgba(255, 255, 255, .95), rgba(var(--glow), .5) 38%, rgba(var(--glow), 0));
   mix-blend-mode: screen;
 }
-.slide.on .letter .ink { animation: ink var(--dur, 1s) cubic-bezier(.3, .04, .58, .96) both; animation-delay: calc(var(--at, 0ms) + var(--lead, 0ms) + 700ms); }
-.slide.on .letter .nib { animation: nib var(--dur, 1s) cubic-bezier(.3, .04, .58, .96) both; animation-delay: calc(var(--at, 0ms) + var(--lead, 0ms) + 700ms); }
+.slide.on .letter .ink { animation: ink var(--dur, 1s) cubic-bezier(.3, .04, .58, .96) both; animation-delay: calc(var(--at, 0ms) + var(--lead, 0ms) + 420ms); }
+.slide.on .letter .nib { animation: nib var(--dur, 1s) cubic-bezier(.3, .04, .58, .96) both; animation-delay: calc(var(--at, 0ms) + var(--lead, 0ms) + 420ms); }
 @keyframes ink { from { -webkit-mask-position: 100% 0; mask-position: 100% 0; } to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
 @keyframes nib {
   0% { opacity: 0; transform: translate3d(calc(var(--w, 200px) * -.1), 0, 0); }
@@ -428,7 +428,7 @@ body.no-3d .slash-it { bottom: 46vh; }
 .letter .hand { font-size: 1.9em; line-height: 1; color: var(--gold); }
 .letter .stroke { display: block; width: 5.6em; height: .56em; margin-top: -.1em; overflow: visible; }
 .letter .stroke path { fill: none; stroke: var(--gold); stroke-width: 1.3; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: .75; }
-.slide.on .letter .stroke path { animation: penstroke .6s cubic-bezier(.3, 0, .2, 1) both; animation-delay: calc(var(--at, 0ms) + var(--lead, 0ms) + 700ms); }
+.slide.on .letter .stroke path { animation: penstroke .6s cubic-bezier(.3, 0, .2, 1) both; animation-delay: calc(var(--at, 0ms) + var(--lead, 0ms) + 420ms); }
 @keyframes penstroke { to { stroke-dashoffset: 0; } }
 
 /* thanks — or a clip from a person */
@@ -807,3 +807,41 @@ html.sideways #app, html.sideways #stage, html.sideways #sheet-root, html.sidewa
 
 /* A row being dragged sideways with a mouse (src/dragscroll.js): the hand stays closed, and nothing is selected. */
 html.dragging-x, html.dragging-x * { cursor: grabbing !important; -webkit-user-select: none; user-select: none; }
+
+/* Pace (Dec 10). The reel never sits dead: whenever it holds between two things happening (story.js `quiet`), a streak
+   of light runs round the edge of the screen and the corners breathe; every beat lands with a quick flash from under
+   the words. Only transforms and opacity move, on four thin strips and two layers, so it costs a phone next to nothing. */
+.fx { position: absolute; inset: 0; z-index: 3; pointer-events: none; overflow: hidden; contain: strict; }
+.fx-run { position: absolute; overflow: hidden; opacity: 0; transition: opacity .35s var(--ease); }
+.fx-run::after { content: ""; position: absolute; border-radius: 2px; background: linear-gradient(90deg, rgba(255, 214, 140, 0), rgba(255, 226, 170, .95) 70%, #fff); box-shadow: 0 0 10px 2px rgba(255, 196, 96, .55); will-change: transform; }
+.fx-t, .fx-b { left: 0; right: 0; height: 3px; }
+.fx-l, .fx-r { top: 0; bottom: 0; width: 3px; }
+.fx-t { top: 0; } .fx-b { bottom: 0; } .fx-l { left: 0; } .fx-r { right: 0; }
+.fx-t::after, .fx-b::after { top: 0; bottom: 0; left: 0; width: 38%; }
+.fx-l::after, .fx-r::after { left: 0; right: 0; top: 0; height: 30%; background: linear-gradient(180deg, rgba(255, 214, 140, 0), rgba(255, 226, 170, .95) 70%, #fff); }
+/* Clockwise: across the top, down the right, back along the bottom, up the left. One lap every 2.4 s. */
+/* It runs all the time the reel plays, faint; when the reel holds it brightens, so the hold never reads as stuck. */
+#story .fx-run { opacity: .22; }
+#story.quiet .fx-run { opacity: 1; }
+.fx-t::after { animation: fx-x 2.4s linear infinite; }
+.fx-r::after { animation: fx-y 2.4s linear -1.8s infinite; }
+.fx-b::after { animation: fx-x 2.4s linear -1.2s infinite reverse; }
+.fx-l::after { animation: fx-y 2.4s linear -.6s infinite reverse; }
+#story.at-index .fx-run::after, #story.held .fx-run::after { animation-play-state: paused; }
+@keyframes fx-x { 0% { transform: translateX(-100%); } 25%, 100% { transform: translateX(270%); } }
+@keyframes fx-y { 0% { transform: translateY(-100%); } 25%, 100% { transform: translateY(340%); } }
+/* The corners breathe gold while it holds. */
+.fx-glow { position: absolute; inset: 0; opacity: 0; transition: opacity .4s var(--ease);
+  background: radial-gradient(120% 80% at 50% 50%, rgba(0, 0, 0, 0) 62%, rgba(255, 186, 80, .16) 100%); }
+#story.quiet .fx-glow { animation: fx-breathe 1.2s ease-in-out infinite alternate; }
+@keyframes fx-breathe { from { opacity: .35; } to { opacity: 1; } }
+/* A beat lands: a flash and a ring from under the words. */
+.fx-hit { position: absolute; left: 50%; top: 62%; width: 70vmin; height: 70vmin; margin: -35vmin 0 0 -35vmin; border-radius: 50%; opacity: 0;
+  background: radial-gradient(closest-side, rgba(255, 220, 150, .26), rgba(255, 200, 110, .08) 60%, rgba(255, 200, 110, 0)); box-shadow: inset 0 0 0 1px rgba(255, 220, 160, .35); }
+#story.kick .fx-hit { animation: fx-hit .55s cubic-bezier(.16, .84, .24, 1) both; }
+@keyframes fx-hit { 0% { opacity: .9; transform: scale(.25); } 100% { opacity: 0; transform: scale(1.25); } }
+/* …and the words give a small push as they turn over. */
+#story.kick .slide.on .bc, #story.kick .slide.on .tl, #story.kick .slide.on .bl { animation: fx-push .45s cubic-bezier(.16, .84, .24, 1); }
+@keyframes fx-push { 0% { transform: scale(1.025); } 100% { transform: none; } }
+#story.held .fx, #story.at-index .fx, body.spatial #story .fx { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { #story .fx { display: none; } #story.kick .slide.on > * { animation: none !important; } }
