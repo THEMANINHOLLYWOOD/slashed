@@ -213,6 +213,10 @@
 #journey.barin .jy-hint, #journey.barout .jy-hint { bottom: calc(var(--sab) + 104px); }
 #journey.looking .jy-b { opacity: .35; }
 #journey.inside .jy-bar, #journey.looking .jy-bar { transition: opacity .4s var(--ease); }
+/* In the gondola (gondola.js) the one thing on screen is the way back down onto the train. It comes up once the
+   cabin is on the rope. */
+#journey.gondola .jy-b-gd { display: inline-flex; opacity: 1; animation: jy-b-in .7s var(--ease) .9s backwards; }
+#journey.gondola .jy-b-out, #journey.gondola .jy-b-in, #journey.gondola .jy-b-play { display: none !important; }
 
 /* The page's activity on the set itself: its light is gold and larger, with its name over it. */
 .jy-spot.act b { transform: scale(2.1); background: #fff2d2; box-shadow: 0 0 16px 5px rgba(var(--glow), .75); }
@@ -266,7 +270,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .jy-b, .jy-flip, #journey.barin .jy-b, #journey.barout .jy-b, #journey.barout.hasplay .jy-b-play .jy-ico, #journey.canflip .jy-flip, #journey.canflip .jy-flip .jy-flip-hole, .jy-spot.act::after { animation: none !important; transition-duration: .2s; }
+  .jy-b, .jy-flip, #journey.barin .jy-b, #journey.barout .jy-b, #journey.gondola .jy-b-gd, #journey.barout.hasplay .jy-b-play .jy-ico, #journey.canflip .jy-flip, #journey.canflip .jy-flip .jy-flip-hole, .jy-spot.act::after { animation: none !important; transition-duration: .2s; }
   .jy-cap > * { transition-duration: .2s; transition-delay: 0s; filter: none; transform: none; }
   .jy-own, #journey.own .jy-own { transform: none; transition-duration: .2s; transition-delay: 0s; }
   .jo-body > * { animation: none; }

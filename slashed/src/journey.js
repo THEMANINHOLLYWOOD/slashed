@@ -455,6 +455,7 @@ export class Journey {
     this.hot = null;                // …and which of them the pointer is over
     this.cap = { shown: '', stop: -1, pg: 0, out: 0 };   // the words up: '<stop>:<page>' or '<stop>:<page>:<touched>'
     this.out = false;               // off the train at this stop: the lens is the visitor's and the train waits (rails.js, `foot`)
+    this.gond = false;              // riding the gondola over the mountain instead (gondola.js): the lens is the cabin's
     this.idle = 0;                  // …and how long they have stood there without touching anything
     this.tweens = [];
     // A stop of one's own, being made: what the surface is showing ('pick', 'busy', 'answer', 'away', 'none', 'mine',
@@ -477,6 +478,7 @@ export class Journey {
           <button class="jy-b jy-b-out" data-act="out" tabindex="-1">${ic('person-simple-walk', { cls: 'jy-ico' })}<span>Get out</span></button>
           <button class="jy-b jy-b-play" data-act="play" tabindex="-1">${ic('play', { w: 'fill', cls: 'jy-ico' })}<span class="jy-b-v">Go to the activity</span></button>
           <button class="jy-b jy-b-in" data-act="in" tabindex="-1">${ic('train-simple', { cls: 'jy-ico' })}<span>Get back on</span></button>
+          <button class="jy-b jy-b-gd" data-act="ground" tabindex="-1">${ic('train-simple', { cls: 'jy-ico' })}<span>Back on the train</span></button>
         </div>
         <button class="jy-flip" data-act="flip" tabindex="-1" aria-label="Turn the page"><span class="jy-flip-hole" aria-hidden="true"></span><span class="jy-flip-w">Flip</span><span class="jy-flip-n"></span></button>
         <div class="jy-own" role="group" aria-label="A stop of your own">
@@ -581,6 +583,7 @@ export class Journey {
       else if (a === 'again') this.go(0);
       else if (a === 'out') this.getOut();
       else if (a === 'in') this.getIn();
+      else if (a === 'ground') this.leaveGondola();
       else if (a === 'play') this.play();
       else if (a === 'flip') this.flip();
       else if (a === 'own-close') { this.ownWant = false; this.ownClose(); }
@@ -678,7 +681,7 @@ export class Journey {
     this.tweens = [];
     this.cap = { shown: '', stop: -1, pg: 0, out: 0 };
     this.pg = 0; this.fact = null; this.glint = false; this.hot = null;
-    this.out = false; this.idle = 0;
+    this.out = false; this.idle = 0; this.gondola(false);
     this.$.hint.textContent = HINT;
     this.said.clear();
     this.$.cap.classList.add('out');
@@ -720,7 +723,7 @@ export class Journey {
     this.tweens = [];
     this.letGo();
     this.fact = null; this.glint = false; this.hot = null;
-    this.out = false;
+    this.out = false; this.gondola(false);
     this.ownWant = false;
     this.ownClose();
     for (const el of this.$.spots.children) el.className = 'jy-spot';
@@ -917,6 +920,7 @@ export class Journey {
    */
   getOut() {
     if (this.out || !this.active || this.move || this.done || this.cap.stop !== this.at) return;
+    if (this.gond) this.gondola(false);
     this.out = true;
     this.idle = 0;
     this.fact = null;
@@ -975,6 +979,7 @@ export class Journey {
       return;
     }
     if (this.move) return;
+    if (this.gond) this.gondola(false);
     this.drive = { v: 0, press: false, hold: false, stopAt: null, b: 0, halt: -4, idle: 0, auto: false };
     this.letGo();
     if (this.out) this.getIn();
@@ -1025,6 +1030,26 @@ export class Journey {
     this.dwell = Math.min(this.dwell, (this.pg ? DWELL2 : DWELL) - AFTER);
     this.cb.onOut && this.cb.onOut(false);
   }
+  /**
+   * The gondola (gondola.js): up into the cabin over the mountain, and the ride goes on below exactly as it was, seen
+   * from above; its words still come at every stop. One button stands on the screen while it rides: back on the train.
+   */
+  takeGondola() {
+    const S = this.stage, st = S && S.shotName === 'rails' ? S.state : null;
+    if (!this.active || this.gond || !st || !st.ropeway || st.arrive != null || this.sharing) return;
+    if (this.out) this.getIn();
+    this.drive = null;
+    this.gondola(true);
+    if (!this.toldGondola) { this.toldGondola = true; this.hinted = true; this.$.hint.textContent = 'Drag to look around · Back on the train any time'; this.hintT = 4.5; this.root.classList.add('hint'); }
+  }
+  leaveGondola() { if (this.gond) this.gondola(false); }
+  gondola(on) {
+    this.gond = !!on;
+    this.root.classList.toggle('gondola', this.gond);
+    const S = this.stage;
+    if (S && S.shotName === 'rails' && S.state) S.state.gondola = this.gond;
+  }
+  canGondola() { const S = this.stage, st = S && S.shotName === 'rails' ? S.state : null; return !!(this.active && !this.sharing && st && st.ropeway && st.arrive == null); }
   /** The open page's activity: `{ key, verb }`, the piece on it made to be played with (`ACTIVITY`), or null. */
   activity() {
     const s = this.line[this.at], P = s && s.pages && s.pages[this.pg];
@@ -1065,7 +1090,7 @@ export class Journey {
   foot(at, landed) {
     const R = this.root, out = this.out && at, own = this.own.on;
     const a = out ? this.activity() : null;
-    R.classList.toggle('barin', at && !this.out && !own && !this.drive);
+    R.classList.toggle('barin', at && !this.out && !own && !this.drive && !this.gond);
     R.classList.toggle('barout', !!out && !own);
     R.classList.toggle('hasplay', !!a);
     const verb = a ? a.verb : '';
@@ -1262,7 +1287,7 @@ export class Journey {
    * ride is put back when it closes, where it was: this stop, this page.
    */
   lend(on, back = true) {
-    if (on) { this.sharing = true; this.out = false; this.letGo(); return; }
+    if (on) { this.sharing = true; this.out = false; this.gondola(false); this.letGo(); return; }
     if (!this.sharing) return;
     this.sharing = false;
     if (back && this.active && this.stage) this.stage.go('rails', { stops: this.line, at: this.pos, page: this.pg, type: this.type });
@@ -1278,6 +1303,9 @@ export class Journey {
         // Out at a stop (and, riding alone, room to add one of your own), or back on the train and at its controls.
         ...(canOut ? [{ label: 'Get out', hint: 'And walk around', gold: true, fn: () => this.getOut() }] : []),
         ...(this.out ? [{ label: 'Back on the train', gold: true, fn: () => this.getIn() }, { label: 'Drive the train', hint: 'Hold to go', fn: () => this.swap() }] : []),
+        // The gondola: the year from above, and back down onto the train.
+        ...(this.gond ? [{ label: 'Back on the train', gold: !canOut, fn: () => this.leaveGondola() }]
+          : this.canGondola() ? [{ label: 'Take the gondola', hint: 'The year from above', fn: () => this.takeGondola() }] : []),
         // Making the ride your own lives here, not at the foot of the screen: out at the stop, the surface opens.
         ...((canOut || this.out) && this.solo() ? [{ label: 'Make your own stop', hint: 'After this one', fn: () => { if (!this.out) this.getOut(); this.ownWant = true; } }] : []),
         ...(this.done ? [{ label: 'Ride again', gold: true, fn: () => this.go(0) }] : []),
@@ -1401,6 +1429,7 @@ export class Journey {
       S.state.pgAt = this.at;
       S.state.read = !!this.fact;
       S.state.out = this.out;
+      S.state.gondola = this.gond;
       // The figure (walker.js): the keys held while it is out; back aboard when the train is tapped; Drive.
       const K = this.keys;
       S.state.keys = this.out ? { x: (K.right ? 1 : 0) - (K.left ? 1 : 0), y: (K.up ? 1 : 0) - (K.down ? 1 : 0), run: K.run } : null;

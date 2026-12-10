@@ -84,6 +84,7 @@ import { spreads } from './spreads.js';
 import { makeWalker } from './walker.js';
 import { flats, trimTrain } from './railfuse.js';
 import { SKYLINE, skyRun } from './skyline.js';
+import { gondola } from './gondola.js';   // the ropeway over the mountain: remove this line and the `ropeway` lines below
 
 const GAP = 26;                 // track between two stops
 const LEVEL = 4.1;              // half of a stop's level: straight track, on a terrace of its own
@@ -2900,6 +2901,9 @@ function direct(S, st, dt) {
   else if (drv && !away && (drv.v > 0.0015 || drv.hold || drv.halt < 1.2)) key = 'drive';
   else if (inStop) key = st.done && near === n - 1 ? 'finale' : 'stop' + near;
   else { const j = clamp(Math.floor(pos), 0, n - 2); key = (S.reduced ? 'wide' : LEGS[j % LEGS.length]) + j; }
+  // In the gondola (gondola.js) the lens is the cabin's, whatever the train is doing; the words still come at each stop.
+  const rope = !!(st.gondola && st.ropeway && !st.share);
+  if (rope) key = 'gondola';
   // The descent holds the opening's key (and so no words yet) for as long as the train is rolling in to the first
   // stop; asked to go on elsewhere before it is down, it lets go, and the lens glides from wherever it is.
   if (st.arrive != null) {
@@ -2915,8 +2919,10 @@ function direct(S, st, dt) {
       st.key = key; st.snap = false; st.move = null;
     } else {
       // Two moves are not cuts: the pull-back that ends the ride, and one wide shot handing over to another.
-      const soft = !!(was && st.last) && (st.glide || (isWide(was) && isWide(key)) || (key === 'finale' && was === 'stop' + (n - 1)));
-      st.move = soft ? { from: st.last, t: 0, dur: st.glide ? 1.8 : isWide(was) ? 2.4 : 7.5 } : null;
+      // (…and into the gondola and out of it again the lens flies, up to the cabin and back down to the train.)
+      const gd = was === 'gondola' || key === 'gondola';
+      const soft = !!(was && st.last) && (gd || st.glide || (isWide(was) && isWide(key)) || (key === 'finale' && was === 'stop' + (n - 1)));
+      st.move = soft ? { from: gd ? { ...st.last } : st.last, t: 0, dur: gd ? 2.8 : st.glide ? 1.8 : isWide(was) ? 2.4 : 7.5, gd } : null;
       st.key = key; st.cutT = 0; st.snap = !soft; st.in = 0; st.foot = 0; st.walk = st.walkTo = null;
       st.glide = false; st.landed = false;
       if (key === 'run') st.runFrom = clamp(pos, 0, n - 1);
@@ -2926,7 +2932,10 @@ function direct(S, st, dt) {
 
   let f;
   st.bow = false;
-  if (key.startsWith('stop')) {
+  if (key === 'gondola') {
+    st.in = 0; st.foot = 0; st.walk = st.walkTo = null;
+    f = st.ropeway.shot(S, st, tall, (i) => st.site[i]);
+  } else if (key.startsWith('stop')) {
     f = master(S, st, near, tall);
     if (st.share) { st.in = 0; st.last = f = posed(S, st, near); return f; }       // lent to the share sheet: one framing, held
     // …and then it goes in (see `close`), and stays in until the cut away, a page being turned, or a hand asking.
@@ -2982,6 +2991,8 @@ function direct(S, st, dt) {
   if (st.move) {
     const m = st.move;
     m.t += dt;
+    // (the cabin's lens can face any way round the mountain: turn the short way to or from it)
+    if (m.gd) { const d = m.from.az - f.az; m.from.az = f.az + d - 360 * Math.round(d / 360); }
     f = blend(m.from, f, ease.inOut(clamp(m.t / m.dur)));
     if (m.t >= m.dur) st.move = null;
   }
@@ -3021,7 +3032,7 @@ export { C as PAPER, paperTex, fibre };
 // What another file needs to lay more of the line into this world (duorail.js: the second line of a shared ride). Each
 // thing it adds goes in `st.extras` ({ update(S, st, dt), drop() }), is stepped with the train and is dropped with the
 // world. Nothing here depends on it: without that file the ride is as it was.
-export const RAILKIT = { buildTrain, lean, formAt, deckAt, girderAt, parapetAt, underAt, between, rel, ballastTex, timberTex, girderTex, PAPER: C, GAP, LEVEL, GAUGE, DECK, SLEEPER, WHEEL, PIER, PARAPET, GIRDER, JOINT, CORRIDOR };
+export const RAILKIT = { makePath, buildTrain, lean, formAt, deckAt, girderAt, parapetAt, underAt, between, rel, ballastTex, timberTex, girderTex, PAPER: C, GAP, LEVEL, GAUGE, DECK, SLEEPER, WHEEL, PIER, PARAPET, GIRDER, JOINT, CORRIDOR };
 
 export const rails = {
   // A miniature: a narrow band of the frame is sharp, the rest falls away.
@@ -3096,6 +3107,8 @@ export const rails = {
     st.hill = mountain(K, S, path, st.site);
     st.piers = piers(K, path, st.n, st.hill);
     st.air = air(K, S, path, st.site, st.hill);
+    // The gondola's ropeway, folded away until it is asked for (gondola.js). (Never at the cost of the ride.)
+    try { st.ropeway = typeof gondola === 'function' ? gondola(K, st, path, rel) : null; } catch (e) { st.ropeway = null; console.warn('gondola', e); }
     S.world.add(K.root);
     // Where each stop's cards top out once they stand (the caption above has to stay clear of them).
     // (A page at a time: only the open page's cards stand.)
@@ -3124,6 +3137,7 @@ export const rails = {
     st.pg = 0; st.pgAt = -1; st.read = false; st.poke = null; st.play = null; st.spots = []; st.spotN = 0; st.bowT = 0;
     st.out = false; st.foot = 0; st.walk = st.walkTo = null; st.tapAt = null; st.walkBy = 0;
     st.keys = null; st.jump = false; st.useNear = false; st.wantIn = false; st.drive = null; st.hits = 0;
+    st.gondola = false; if (st.ropeway) st.ropeway.reset();
     st.in = 0;                                // how far the lens has gone in at this stop (0 the composed shot … 1 in)
 
     st.pos = p.at ?? 0;
@@ -3350,6 +3364,7 @@ export const rails = {
     }
     st.dt = dt;
     if (st.fig) st.fig.update(S, st, dt, t);
+    if (st.ropeway) { st.ropeway.want(!!st.gondola && !st.share, st.pos); st.ropeway.update(S, st, dt); }
     let f = direct(S, st, dt);
     const frame = (g) => {
       const z = TAN30 / Math.tan((g.fov * Math.PI) / 360);
