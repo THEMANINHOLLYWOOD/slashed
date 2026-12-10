@@ -463,7 +463,9 @@ body.no-3d .slash-it { bottom: 46vh; }
 /* 04 vendors — pick a month: the hint under the row (and, once one is picked, the way back) */
 .cue { position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: none; will-change: transform; transition: opacity .4s; }
 .cue.hint { margin: 0 !important; justify-items: center; color: var(--ink-2); }
-.cue .h-do::before { content: "↑"; margin-right: .5em; color: var(--gold); }
+/* The two arrows in a hint are the icon set's (src/icons.js: arrow-up, arrow-left), drawn through a mask so they take the text's colour. */
+.cue .h-do::before, .h-back::before { content: ""; display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -.17em; background: currentColor; -webkit-mask: center / contain no-repeat; mask: center / contain no-repeat; }
+.cue .h-do::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5l0 14M18 11l-6 -6M6 11l6 -6'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5l0 14M18 11l-6 -6M6 11l6 -6'/%3E%3C/svg%3E"); margin-right: .4em; background: var(--gold); }
 #story.no3d .cue { display: none; }
 .s-vendors .bl { transition: opacity .15s ease, transform .3s var(--ease); }
 .s-vendors .bl.swap { opacity: 0; transform: translateY(8px); }
@@ -516,7 +518,7 @@ body.spatial .ghost { display: none; }
   padding: 8px 0; margin: -8px 0; font: inherit; letter-spacing: 0; color: var(--ink-2); cursor: pointer; white-space: nowrap;
   opacity: 0; filter: blur(4px); transform: translate3d(0, 5px, 0); pointer-events: none;
 }
-.h-back::before { content: "←"; margin-right: .45em; }
+.h-back::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l14 0M5 12l6 6M5 12l6 -6'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l14 0M5 12l6 6M5 12l6 -6'/%3E%3C/svg%3E"); margin-right: .35em; }
 .h-back:hover { color: var(--ink); }
 .slide.pinned .h-do { opacity: 0 !important; filter: blur(4px); }
 /* The first play of a chapter is watched whole (story.js lock): its "tap one" waits until the stage answers a hand. */

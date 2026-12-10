@@ -222,7 +222,7 @@ const MENUS = {
 // worlds are these same places (together.js WORLD), and in a party the row takes everyone ("Go together": each place
 // says how many of the party are there, and anyone can stay).
 const PLACES = [
-  { id: 'hub', label: 'Overview', glyph: ic('squares-four') },
+  { id: 'hub', label: 'Overview', glyph: ic('home') },
   ...['reel', 'ride', 'sky', 'table'].map((w) => ({ id: w, w, label: WORLD[w].label, glyph: WORLD[w].glyph })),
 ];
 /** The place on screen: 'hub' | 'reel' | 'ride' | 'sky' | 'table' ('' on the opening). */

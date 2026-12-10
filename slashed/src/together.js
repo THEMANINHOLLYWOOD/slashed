@@ -64,10 +64,10 @@ const OLD = { ride: { prefix: 'slashed-ride-', keep: 'slashed.ride' }, sky: { pr
 export const OLD_PREFIX = { ride: OLD.ride.prefix, sky: OLD.sky.prefix };
 export const WORLDS = ['table', 'ride', 'sky', 'reel'];
 export const WORLD = {
-  table: { label: 'Party', to: 'the party table', at: 'At the party table', is: 'is at the party table too', glyph: ic('users-three') },
-  ride: { label: 'Story', to: 'Story', at: 'In Story', is: 'is in Story too', glyph: ic('train-simple') },
+  table: { label: 'Party', to: 'the party table', at: 'At the party table', is: 'is at the party table too', glyph: ic('users') },
+  ride: { label: 'Story', to: 'Story', at: 'In Story', is: 'is in Story too', glyph: ic('book') },
   sky: { label: 'Spatial', to: 'Spatial', at: 'In Spatial', is: 'is in Spatial too', glyph: ic('airplane-tilt') },
-  reel: { label: 'Reel', to: 'the reel', at: 'Watching the reel', is: 'is watching the reel too', glyph: ic('film-strip') },
+  reel: { label: 'Reel', to: 'the reel', at: 'Watching the reel', is: 'is watching the reel too', glyph: ic('play') },
 };
 // The inks people wear in a party: their name in the chat, their mark in the menu, their coach, their plane's trail.
 export const INKS = [[118, 176, 255], [244, 112, 210], [255, 186, 84], [86, 226, 168], [172, 140, 255], [255, 124, 96], [90, 214, 236], [236, 226, 92], [255, 150, 170], [150, 236, 110]];

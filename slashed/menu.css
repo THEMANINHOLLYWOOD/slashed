@@ -240,7 +240,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .mn-pty-k { margin: 12px 0 2px; font: 500 11.5px/1 var(--sans); letter-spacing: 0; color: var(--ink-3); }
 .mn-go { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 2px; margin: 0 -6px; }
 .mn-go-b { position: relative; min-height: 58px; display: grid; justify-items: center; align-content: center; gap: 6px; border-radius: 14px; color: var(--ink-2); transition: color .25s, background .3s var(--ease), transform .5s var(--spring); }
-.mn-go-b svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.35; stroke-linecap: butt; }
+.mn-go-b svg { width: 22px; height: 22px; }
 .mn-go-b span { font: 500 11px/1 var(--sans); letter-spacing: 0; }
 .mn-go-b b { position: absolute; top: 7px; left: calc(50% + 13px); font: 500 9.5px/1 var(--sans); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .mn-go-b.on { color: var(--gold); background: rgba(242, 246, 255, .045); }
