@@ -3,7 +3,7 @@
    parted by hairlines, one gold accent for what is picked: no boxes around text, as everywhere else. */
 
 /* While it is open its own ✕ is the way out: the slash in the corner steps away. */
-body.diving .slash-menu { visibility: hidden; }
+body.diving:not(.dive-docked) .slash-menu { visibility: hidden; }
 /* The three farthest beside the figure are the reel's; with a country picked the figure is about that one. */
 #story.diving .s-map .far { opacity: 0; transition: opacity .3s var(--ease); }
 #story.diving .pline { opacity: 0; pointer-events: none; transition: opacity .3s var(--ease); }
@@ -132,4 +132,25 @@ body.diving .slash-menu { visibility: hidden; }
   .spark i, .dive-row.on .spark i, .spark i::after, .dr-spark-k > span, .spark-x span { transition: none; }
   .dr-spark-k > span, .dr-spark.live .sk-y { filter: none; transform: none; }
   .dive.on .dive-sum > div, .dive.on .dive-row { animation: none; opacity: 1; transform: none; }
+}
+
+/* Inside the menu's panel (dive.js docks it there): the panel's glass is its surface and its line its head. */
+.dive-panel.docked {
+  position: static; height: auto; width: auto; display: block; background: none; border-radius: 0; box-shadow: none;
+  -webkit-backdrop-filter: none; backdrop-filter: none; transform: none; visibility: visible; transition: none;
+}
+.dive-panel.docked .dive-scroll { overflow: visible; padding: 0 0 8px; }
+.dive-panel.docked .dive-head { position: static; margin: 0; padding: 2px 0 6px; background: none; }
+.dive-panel.docked .dive-k, .dive-panel.docked .dive-x { display: none; }
+.dive-panel.docked .dive-title { margin-top: 0; font-size: clamp(26px, 7vw, 34px); }
+.dive-panel.docked .dive-sum dd { font-size: 24px; }
+.dive-panel.docked .dive-rows { margin-top: 22px; }
+.dive-panel.docked .dr-bar { transform: scaleX(1); transition-delay: calc(.25s + var(--i) * 40ms); }
+.dive-panel.docked .dive-sum > div, .dive-panel.docked .dive-row { animation: dive-in .7s var(--ease) both; }
+.dive-panel.docked .dive-sum > div { animation-delay: calc(.18s + var(--i) * 50ms); }
+.dive-panel.docked .dive-row { animation-delay: calc(.3s + var(--i) * 35ms); }
+/* On a wide screen the stage stays readable beside the panel while a row is picked. */
+@media (min-width: 641px) { body.dive-docked .slash-menu.open .mn-scrim { background: rgba(4, 3, 2, .14); } }
+@media (prefers-reduced-motion: reduce) {
+  .dive-panel.docked .dive-sum > div, .dive-panel.docked .dive-row { animation: none; opacity: 1; transform: none; }
 }

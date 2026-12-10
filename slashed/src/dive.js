@@ -9,6 +9,7 @@
 // Removable: delete the two lines in story.js that make a Dive (`new Dive(...)`, marked) and it is gone; this
 // file loads its own stylesheet, dive.css.
 
+import { dock } from './dock.js';
 import { MONTHS_LONG, DAYS_LONG } from './data.js';
 import { usd, usdShort, num, pct, hourShort, esc, icon } from './util.js';
 import { logo } from './logos.js';   // each vendor's mark beside its name: remove this line and the `logo(` call below
@@ -320,7 +321,7 @@ export class Dive {
       title: el.querySelector('.dive-title'), sum: el.querySelector('.dive-sum'), rows: el.querySelector('.dive-rows'),
       pin: el.querySelector('.dive-pin'),
     };
-    el.addEventListener('click', (e) => {
+    this.$.panel.addEventListener('click', (e) => {   // (on the panel: it travels into the menu)
       if (e.target.closest('[data-act="dive-close"]')) return this.hide();
       const r = e.target.closest('.dr-main');
       if (r) this.pick(Number(r.parentElement.dataset.k), { toggle: true });
@@ -328,7 +329,7 @@ export class Dive {
     window.addEventListener('keydown', (e) => {
       if (!this.open || e.metaKey || e.ctrlKey || e.altKey) return;
       const rows = this.books ? this.books.rows : [];
-      if (e.key === 'Escape') { e.preventDefault(); this.hide(); }
+      if (e.key === 'Escape') { if (!this.D) { e.preventDefault(); this.hide(); } }   // (docked, the menu's Escape is its Back)
       else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && rows.length) {
         e.preventDefault();
         const k = this.k < 0 ? (e.key === 'ArrowDown' ? 0 : rows.length - 1) : Math.max(0, Math.min(rows.length - 1, this.k + (e.key === 'ArrowDown' ? 1 : -1)));
@@ -459,6 +460,14 @@ export class Dive {
       this.$.rows.innerHTML = B.rows.map((r, k) => this.row(r, k)).join('');
       this.$.scroll.scrollTop = 0;
       this.k = -1;
+      // Inside the menu's panel, as a page of its own (its Back closes it), the way every menu item opens.
+      const D = dock({ kicker: B.kicker || 'Your stats', label: B.title, onBack: () => this.hide() });
+      if (D) {
+        this.D = D;
+        this.$.panel.classList.add('docked');
+        D.root.appendChild(this.$.panel);
+        document.body.classList.add('dive-docked');
+      }
       this.open = true;
       S.diving = true;
       S.root.classList.add('diving');
@@ -484,6 +493,14 @@ export class Dive {
     this.el.classList.remove('on');
     this.el.setAttribute('aria-hidden', 'true');
     this.$.pin.classList.remove('on');
+    if (this.D) {
+      const D = this.D;
+      this.D = null;
+      this.$.panel.classList.remove('docked');
+      this.el.appendChild(this.$.panel);
+      document.body.classList.remove('dive-docked');
+      D.leave();
+    }
     if (st) st.room();
     // The stage goes back to whatever the reel was pointing at, and the words to the reel's own.
     if (this.k >= 0) {
@@ -560,6 +577,12 @@ export class Dive {
     if (!st || !st.room || !this.open) return;
     // Where the panel rests once it is in (its layout box: the slide-in transform is not counted).
     const p = this.$.panel, W = innerWidth, H = innerHeight;
+    if (this.D) {
+      // In the menu: on a wide screen the stage slides left of the panel; on a phone the menu is the screen.
+      const mn = p.closest('.mn');
+      if (W > 640 && mn) st.room(-(W - mn.offsetLeft) / 2, 0, 1);
+      return;
+    }
     if (p.offsetLeft > 1) st.room(-(W - p.offsetLeft) / 2, 0, 1);   // a panel on the right
     else {
       const free = Math.max(120, H - p.offsetHeight);       // what is left above the sheet
