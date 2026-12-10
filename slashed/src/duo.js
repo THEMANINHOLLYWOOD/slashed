@@ -98,7 +98,7 @@ export class Duo {
     this.now = 0;
     this.cues = [];
     this.pinKey = '';
-    this.msg = { t: 'here', pos: 0, at: 0, pg: 0, busy: false, out: false };   // (one object, sent again and again)
+    this.msg = { t: 'here', pos: 0, at: 0, pg: 0, busy: false, out: false, gd: -1 };   // (one object, sent again and again)
     this.dep = null;                 // the train about to leave: { to, dur, end, mine } (everyone has DEPART seconds to get on)
     this.behind = -1;                // it left while you were off it: the stop it went to, for when you call it
     this.leaving = false;
@@ -251,6 +251,7 @@ export class Duo {
     if (m.t === 'here') {
       if (!r || r.bot) return;
       r.pos = num(m.pos, -2, 99); r.at = num(m.at, 0, 99) | 0; r.pg = num(m.pg, 0, 99) | 0; r.busy = !!m.busy; r.out = !!m.out; r.seen = this.now;
+      r.gd = m.gd == null ? -1 : num(m.gd, -1, 5) | 0;      // which gondola cabin they ride in (gondola.js), −1 none
       return;
     }
     if (!r || !r.mate) return;                         // (another group's ride goes its own way)
@@ -583,11 +584,14 @@ export class Duo {
         if (!want && this.rail.gone && this.rail.reach <= 0 && !this.rail.x2 && this.rail.grow < 0.01) { this.rail.remove(); this.rail = null; }
       }
     }
+    // The gondola (gondola.js): who in the party rides it, and in which cabin.
+    if (live && S.state.ropeway) S.state.ropeway.crew(this.on ? R : null, this.me);
     if (!this.on) { if (this.$pins.classList.contains('on')) this.$pins.classList.remove('on'); return; }
     // Bots ride a little behind where you are; people where they last said.
-    let wait = !!this.game;
+    let wait = !!this.game, nb = 0;
     for (const r of R) {
-      if (r.bot) { r.pos += (J.pos - r.pos) * (1 - Math.exp(-1.6 * dt)); r.at = J.at; r.pg = J.pg; }
+      // (bots take the gondola when you do, spread over the first few cabins)
+      if (r.bot) { r.pos += (J.pos - r.pos) * (1 - Math.exp(-1.6 * dt)); r.at = J.at; r.pg = J.pg; r.gd = J.gond ? nb++ % 3 : -1; }
       else if (r.mate && r.busy && this.now - r.seen < 3) wait = true;
     }
     // Five times a second, where you are and whether to wait for you (only while someone else is here to hear it).
@@ -596,6 +600,7 @@ export class Duo {
       if (this.live()) {
         const M = this.msg;
         M.pos = Math.round(J.pos * 1000) / 1000; M.at = J.at; M.pg = J.pg; M.busy = this.busy(); M.out = !!J.out;
+        M.gd = J.gond && live && S.state.ropeway ? S.state.ropeway.slot : -1;
         this.T.send('ride', M);
       }
     }

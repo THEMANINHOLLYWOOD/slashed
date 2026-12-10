@@ -24,6 +24,7 @@ import { loadOwn, saveOwn, rideFor, suggest, draft, draftOf, newUid, MAX_OWN, WO
 import { SKYLINE, skyRun, GAP } from './skyline.js';   // in from the sky: where the train is at each moment of it (the stage reads the same)
 import { rideBar } from './scrub.js';   // the line along the bottom as a timeline to drag the train along: remove this line and the `rideBar` one below for the plain line
 import { ic } from './icons.js';
+import { coach, coached } from './coach.js';   // the gondola's walk-through, without words
 
 const DWELL = 8.6;            // seconds a stop holds before the train moves on: its words, then the lens goes in and its act plays out
 const HOLD = 4;               // …and how long it goes on waiting after a hand has been on the picture
@@ -473,13 +474,15 @@ export class Journey {
           <p class="jy-line"></p>
         </div>
         <div class="jy-spots" aria-hidden="true"></div>
+        <div class="jy-gtags" role="group" aria-label="Gondolas"></div>
+        <div class="jy-cues" aria-hidden="true"></div>
         <p class="jy-hint" aria-hidden="true">${HINT}</p>
         <button class="link quiet jy-again" data-act="again">Ride again</button>
         <div class="jy-bar" role="group" aria-label="At this stop">
           <button class="jy-b jy-b-out" data-act="out" tabindex="-1">${ic('person-simple-walk', { cls: 'jy-ico' })}<span>Get out</span></button>
           <button class="jy-b jy-b-play" data-act="play" tabindex="-1">${ic('play', { w: 'fill', cls: 'jy-ico' })}<span class="jy-b-v">Go to the activity</span></button>
           <button class="jy-b jy-b-in" data-act="in" tabindex="-1">${ic('train-simple', { cls: 'jy-ico' })}<span>Get back on</span></button>
-          <button class="jy-b jy-b-gd" data-act="ground" tabindex="-1">${ic('train-simple', { cls: 'jy-ico' })}<span>Back on the train</span></button>
+          <button class="jy-b jy-b-gd" data-act="gview" tabindex="-1" aria-label="Stand inside the cabin">${ic('person-simple-walk', { cls: 'jy-ico jy-gd-in' })}${ic('cable-car', { cls: 'jy-ico jy-gd-out' })}</button>
         </div>
         <button class="jy-flip" data-act="flip" tabindex="-1" aria-label="Turn the page"><span class="jy-flip-hole" aria-hidden="true"></span><span class="jy-flip-w">Flip</span><span class="jy-flip-n"></span></button>
         <div class="jy-own" role="group" aria-label="A stop of your own">
@@ -494,7 +497,7 @@ export class Journey {
     const q = (s) => root.querySelector(s);
     this.$ = { ticks: q('.jy-ticks'), cap: q('.jy-cap'), k: q('.jy-k'), fig: q('.jy-fig'), line: q('.jy-line'), rail: q('.pline'), spots: q('.jy-spots'), hint: q('.jy-hint'),
       own: q('.jy-own'), ownBody: q('.jo-body'), ownForm: q('.jo-form'), ownIn: q('.jo-in'), ownSend: q('.jo-send'),
-      bar: q('.jy-bar'), playV: q('.jy-b-v'), flip: q('.jy-flip'), flipW: q('.jy-flip-w'), flipN: q('.jy-flip-n') };
+      bar: q('.jy-bar'), gd: q('.jy-b-gd'), gtags: q('.jy-gtags'), cues: q('.jy-cues'), playV: q('.jy-b-v'), flip: q('.jy-flip'), flipW: q('.jy-flip-w'), flipN: q('.jy-flip-n') };
     this.ownWant = false;           // a stop of one's own was asked for, from the menu (the surface opens for it at this stop)
     this.shown = { act: '', flip: '' };   // what the foot's buttons say right now (written only when it changes)
     this.keys = { up: false, down: false, left: false, right: false, run: false };
@@ -558,6 +561,7 @@ export class Journey {
       if (d.drag || long) { this.hold = this.move ? RESUME : HOLD; return; }   // it was a look, or a hand held still: the train waits a little longer
       if (cancelled) return;
       if (this.drive && !this.out) { this.hold = 0; return; }        // driving, a press is the throttle and nothing else
+      if (this.gondTap(e.clientX, e.clientY)) return;               // a gondola cabin (in, or across to it), or the floor inside one
       const hit = this.spotAt(e.clientX, e.clientY, e.pointerType);
       if (hit) this.touch(hit);
       else if (this.out) this.walk(e.clientX, e.clientY);
@@ -585,6 +589,8 @@ export class Journey {
       else if (a === 'out') this.getOut();
       else if (a === 'in') this.getIn();
       else if (a === 'ground') this.leaveGondola();
+      else if (a === 'gview') this.gondolaView();
+      else if (a === 'gtag') this.takeGondola(Number(b.dataset.slot));
       else if (a === 'play') this.play();
       else if (a === 'flip') this.flip();
       else if (a === 'own-close') { this.ownWant = false; this.ownClose(); }
@@ -1035,13 +1041,114 @@ export class Journey {
    * The gondola (gondola.js): up into the cabin over the mountain, and the ride goes on below exactly as it was, seen
    * from above; its words still come at every stop. One button stands on the screen while it rides: back on the train.
    */
-  takeGondola() {
-    const S = this.stage, st = S && S.shotName === 'rails' ? S.state : null;
-    if (!this.active || this.gond || !st || !st.ropeway || st.arrive != null || this.sharing) return;
+  takeGondola(slot) {
+    const S = this.stage, st = S && S.shotName === 'rails' ? S.state : null, G = st && st.ropeway;
+    if (!this.active || !G || st.arrive != null || this.sharing) return;
+    // (Already up there: a tap on another cabin hops across to it.)
+    if (this.gond) { if (slot >= 0 && slot !== G.slot) G.board(slot); return; }
     if (this.out) this.getIn();
     this.drive = null;
+    G.board(slot >= 0 ? slot : G.pickFor());
     this.gondola(true);
-    if (!this.toldGondola) { this.toldGondola = true; this.hinted = true; this.$.hint.textContent = 'Drag to look around · Back on the train any time'; this.hintT = 4.5; this.root.classList.add('hint'); }
+    this.gdT = 0;
+    this.gdView(G);
+  }
+  /** Inside the cabin, or the whole ride: the one button while it rides turns between the two. */
+  gondolaView() {
+    const S = this.stage, G = S && S.shotName === 'rails' && S.state ? S.state.ropeway : null;
+    if (!this.gond || !G) return;
+    G.setView(G.view === 'in' ? 'out' : 'in');
+    this.letGo();
+    this.gdT = 0;
+    this.gdView(G);
+  }
+  gdView(G) {
+    const inside = G.view === 'in';
+    this.root.classList.toggle('gdin', inside);
+    this.$.gd.setAttribute('aria-label', inside ? 'See the whole ride' : 'Stand inside the cabin');
+  }
+  /** A tap on the picture that is the gondola's: a cabin (get in, or hop across to it), or inside, a spot on the floor. */
+  gondTap(x, y) {
+    const S = this.stage, st = S && S.shotName === 'rails' ? S.state : null, G = st && st.ropeway;
+    if (!G || !G.root.visible || this.sharing || !this.active) return false;
+    const o = this.root.getBoundingClientRect(), px = x - o.left, py = y - o.top;
+    const k = G.pick(S, px, py, this.gond ? G.slot : -1);
+    if (k >= 0) { this.takeGondola(k); return true; }
+    return !!(this.gond && G.tap(S, px, py));
+  }
+  /**
+   * The gondola on the screen, every frame: a name over each cabin someone in the party rides (a tap gets you in with
+   * them), and the walk-through, without words: the view button glows, then (inside) a dot slides to show the picture
+   * turns, a ring on the floor where a tap walks, and a ring on the next cabin along, which a tap hops across to.
+   */
+  gondolaUI(S, dt) {
+    const st = S && S.shotName === 'rails' ? S.state : null, G = st && st.ropeway;
+    const tags = G && this.active && !this.sharing && !this.out ? G.tags(S) : [];
+    const pool = this.$.gtags;
+    while (pool.children.length < tags.length) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'jy-gtag'; b.tabIndex = -1; b.dataset.act = 'gtag';
+      b.innerHTML = '<i class="jy-gtag-d"></i><span class="jy-gtag-n"></span>';
+      pool.appendChild(b);
+    }
+    for (let i = 0; i < pool.children.length; i++) {
+      const el = pool.children[i], tg = tags[i];
+      if (!tg) { if (el.classList.contains('on')) el.classList.remove('on'); continue; }
+      const key = tg.ids.join();
+      if (el.dataset.k !== key) {
+        el.dataset.k = key;
+        const who = tg.ids.filter((id) => id !== G.me.id).map((id) => G.riders.find((q) => q.id === id)).filter(Boolean);
+        const first = (who[0] && who[0].name ? String(who[0].name) : '').split(/\s+/)[0];
+        el.querySelector('.jy-gtag-n').textContent = who.length > 1 ? `${first} +${who.length - 1}` : first;
+        const c = (who[0] && who[0].ink) || [233, 196, 106];
+        el.style.setProperty('--c', `rgb(${c[0]}, ${c[1]}, ${c[2]})`);
+        el.setAttribute('aria-label', `Ride with ${who.map((q) => q.name).join(', ')}`);
+      }
+      el.dataset.slot = tg.slot;
+      el.style.transform = `translate3d(${tg.x.toFixed(1)}px, ${tg.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      if (!el.classList.contains('on')) el.classList.add('on');
+      el.classList.toggle('mine', tg.mine);
+      // (seen from the train for the first time: the name glows once)
+      if (!this.gond && !tg.mine && i === 0) coach(el, 'gondola-friend', 6000);
+    }
+    this.cueing(S, G, dt);
+  }
+  /** The walk-through's marks: one at a time, each shown once on this device, and gone after a few seconds. */
+  cueing(S, G, dt) {
+    const C = this.cue;
+    if (C && !S) { C.el.remove(); this.cue = null; return; }
+    if (C) {
+      C.t += dt;
+      let at = null;
+      if (C.kind === 'walk') at = this.gond && G && G.view === 'in' ? G.floorAhead(S) : null;
+      else if (C.kind === 'hop') at = this.gond && G ? G.spot(S, C.slot) : null;
+      else if (C.kind === 'look') at = { x: (S.w_ || 0) / 2, y: (S.h_ || 0) * 0.58 };
+      const gone = C.t > C.life || !at || (C.kind === 'look' && this.look.live && C.t > 0.6);
+      if (gone) { C.el.classList.add('out'); setTimeout(() => C.el.remove(), 500); this.cue = null; }
+      else C.el.style.transform = `translate3d(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px, 0)`;
+      return;
+    }
+    if (!this.gond || !G || this.move || this.sharing) return;
+    this.gdT = (this.gdT || 0) + dt;
+    if (this.gdT < 2.2 || G.show < 0.9) return;
+    const make = (kind, key, life, slot = -1) => {
+      if (coached(key)) return false;
+      const el = document.createElement('i');
+      el.className = 'jy-cue jy-cue-' + kind;
+      el.appendChild(document.createElement('b'));
+      this.$.cues.appendChild(el);
+      coach(el, key, life * 1000);
+      this.cue = { el, kind, t: 0, life, slot };
+      return true;
+    };
+    if (G.view !== 'in') { if (!coached('gondola-view')) coach(this.$.gd, 'gondola-view', 9000); else if (this.gdT > 6) this.hopCue(G, S, make); return; }
+    if (make('look', 'gondola-look', 3.4)) return;
+    if (this.gdT > 6 && G.floorAhead(S) && make('walk', 'gondola-walk', 4)) return;
+    if (this.gdT > 11) this.hopCue(G, S, make);
+  }
+  hopCue(G, S, make) {
+    if (coached('gondola-hop')) return;
+    for (let k = 0; k < G.count; k++) if (k !== G.slot && G.spot(S, k)) { make('hop', 'gondola-hop', 4.5, k); return; }
   }
   leaveGondola() { if (this.gond) this.gondola(false); }
   gondola(on) {
@@ -1542,6 +1649,7 @@ export class Journey {
       }
       if (!this.glint && this.hot) { this.hot = null; this.root.classList.remove('point'); }
     }
+    this.gondolaUI(S, dt);
     // Once, at the first stop, as the lens goes in: that the picture can be taken hold of.
     if (!this.hinted && this.at === 0 && !this.move && (this.inside || (S && S.reduced && this.stay > 1.4))) { this.hinted = true; this.hintT = 4.5; this.root.classList.add('hint'); }
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0 || this.move) { this.hintT = 0; this.root.classList.remove('hint'); } }

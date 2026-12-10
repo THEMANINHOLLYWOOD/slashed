@@ -3011,6 +3011,8 @@ const LOOKS = ['fog', 'range', 'near', 'tilt', 'tiltY', 'tiltBand', 'env'];
 // travelling shot gives only a little, because its lens stands low among the cards. Whatever the hand asks, the
 // lens stays as far above the cards as the shot itself stands (0.6 at most is asked): see `clear` in `update`.
 const NOLOOK = { az: 0, el: [0, 0], zoom: [0, 0] };
+// Inside the gondola the hand turns your head, as far round as it likes (gondola.js takes it from there).
+const FPLOOK = { az: 1e4, el: [-1e4, 1e4], zoom: [-0.6, 0.4] };
 const AROUND = [[0, 0], [0.7, 0], [-0.7, 0], [0, 0.7], [0, -0.7]];
 
 // The world made ahead by the loader, until Story first opens (`rails.setup`): { key, st }.
@@ -3364,7 +3366,7 @@ export const rails = {
     }
     st.dt = dt;
     if (st.fig) st.fig.update(S, st, dt, t);
-    if (st.ropeway) { st.ropeway.want(!!st.gondola && !st.share, st.pos); st.ropeway.update(S, st, dt); }
+    if (st.ropeway) { st.ropeway.want(!!st.gondola && !st.share, st.pos, !!st.share); st.ropeway.update(S, st, dt); }
     let f = direct(S, st, dt);
     const frame = (g) => {
       const z = TAN30 / Math.tan((g.fov * Math.PI) / 360);
@@ -3376,6 +3378,7 @@ export const rails = {
     // Looking round: how far this shot lets the lens be turned, and where the hand has it now.
     const gz = st.gaze, lk = st.look, live = !!(lk && lk.live);
     const lim = (st.lookMax = st.arrive != null ? NOLOOK
+      : f.fp ? FPLOOK
       : f.wide > 0.5 ? { az: 70, el: [Math.max(-8, Math.min(0, 4 - f.el)), 26], zoom: [-0.5, 0.12] }
       : f.stop != null ? (st.in > 0.5 && st.foot > 0.5 ? { az: 112, el: [Math.min(0, 2 - f.el), Math.max(0, 62 - f.el)], zoom: [-0.8, 0.4] }
         : st.in > 0.5 ? { az: 84, el: [Math.min(0, 3 - f.el), Math.max(0, 60 - f.el)], zoom: [-0.95, 0.3] } : { az: 58, el: [Math.min(0, 9 - f.el), Math.max(0, 62 - f.el)], zoom: [-0.6, 0.18] })
@@ -3386,9 +3389,10 @@ export const rails = {
       gz.az += (clamp(lk ? lk.az : 0, -lim.az, lim.az) - gz.az) * k;
       gz.el += (clamp(lk ? lk.el : 0, lim.el[0], lim.el[1]) - gz.el) * k;
       gz.zoom += (clamp(lk ? lk.zoom : 0, lim.zoom[0], lim.zoom[1]) - gz.zoom) * k;
+      if (f.fp) gz.az = gz.el = gz.zoom = 0;                            // (inside the gondola the head turns, not the lens)
     }
-    const turned = () => Math.abs(gz.az) + Math.abs(gz.el) + Math.abs(gz.zoom) * 40 > 0.02;
-    const gazed = (h) => { if (!turned()) return h; const z = Math.exp(gz.zoom); return { ...h, az: h.az + gz.az, el: h.el + gz.el, box: [h.box[0] * z, h.box[1] * z] }; };
+    const turned = () => !f.fp && Math.abs(gz.az) + Math.abs(gz.el) + Math.abs(gz.zoom) * 40 > 0.02;
+    const gazed = (h) => { if (h.fp || !turned()) return h; const z = Math.exp(gz.zoom); return { ...h, az: h.az + gz.az, el: h.el + gz.el, box: [h.box[0] * z, h.box[1] * z] }; };
     // How far the lens stands above the cards under and beside it.
     const clear = () => { const c = S.camPos; let top = 0; for (const [dx, dz] of AROUND) top = Math.max(top, st.hill.topAt(c.x + dx, c.z + dz)); return c.y - top; };
     // …and how far it stands from this stop's paper as it stands, and from the train (close in, a hand can bring
