@@ -61,7 +61,7 @@ export function kit(S) {
   }), COINS.lanes * COINS.per);
   coins.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   coins.frustumCulled = false;
-  coins.castShadow = true;
+  // (No shadow: a coin flying in front of the card would print a dark spot on it, which reads as dirt, not as a coin.)
   // Light only adds (LIGHT_ONLY): how bright each of these is, is its colour, so black is "off". The glow is a
   // soft disc painted white-to-black, not white-to-clear, for the same reason.
   const light = (extra) => new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide, forceSinglePass: true, ...LIGHT_ONLY, ...extra });
@@ -188,7 +188,7 @@ export const finale = {
       q2.setFromAxisAngle(AZ, a);
       q3.setFromAxisAngle(AX, -side * (Math.PI / 2 - Math.min(TWIST_MAX, twist)));   // mirrored, like a laurel: every face turns up to the light
       S.put(i, Math.cos(a) * r, HERO_Y + Math.sin(a) * r, 0, q2.multiply(q3), BS * born);
-      S.G[i] = lerp(S.G[i], 0.08 + lit * 1.3 + (1 - born) * 0.8, damp(10, dt));
+      S.G[i] = lerp(S.G[i], 0.08 + lit * 1.3 + (1 - born) * 0.22, damp(10, dt));   // (a blade being born only warms: more burns it white)
     }
 
     // ---- the coins: down the lens's axis in four turning lanes, absorbed in the light in front of the card.
