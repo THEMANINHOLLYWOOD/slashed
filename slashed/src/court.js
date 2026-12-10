@@ -17,6 +17,7 @@
 // how fast, so it flies the same on every phone. Golf and bowling balls are each player's own.
 //
 //   fg { i, x, z, a, v, j }        where you are at stop i, your heading and speed, arms up (six a second)
+//      … r, y, b, p, u            riding (vehicles.js): what, how high, its roll and pitch, the burner on; x z a v are the vehicle's
 //   cb { i, s, p, v, h, sc, k, r } the ball, who holds it, the score, the hole, a reset (five a second, the keeper)
 //   cs { i, b, p, v, by, x2 }      a shot: whose ball (b, '' the shared one), from p at v; x2: it counts double
 //   cg { i }                       may I have the ball (to the keeper)
@@ -437,7 +438,9 @@ export class Court {
       if (i !== this.i || !T.sees(from)) { if (this.them.has(from) && i !== this.i) this.drop(from); return; }
       const A = this.avatar(from);
       if (!A) return;
-      A.tx = num(m.x, -SIDE, SIDE); A.tz = num(m.z, BACK - 0.5, FRONT + 0.4); A.ta = num(m.a, -10, 10); A.v = num(m.v, 0, 3); A.act = m.j ? 1 : A.act; A.seen = this.now;
+      const rk = typeof m.r === 'string' && /^[a-z]{3,10}$/.test(m.r) ? m.r : '';     // riding (vehicles.js)
+      A.tx = rk ? num(m.x, -4.6, 4.6) : num(m.x, -SIDE, SIDE); A.tz = rk ? num(m.z, -4.7, 1.2) : num(m.z, BACK - 0.5, FRONT + 0.4); A.ta = num(m.a, -10, 10); A.v = num(m.v, 0, 3); A.act = m.j ? 1 : A.act; A.seen = this.now;
+      A.rk = rk; A.ty = rk ? num(m.y, -0.2, 3) : 0; A.tb = rk ? num(m.b, -7, 7) : 0; A.tp = rk ? num(m.p, -2, 2) : 0; A.burn = rk && m.u ? 1 : 0;
       if (A.fresh) { A.x = A.tx; A.z = A.tz; A.a = A.ta; A.fresh = false; }
       return;
     }
@@ -497,6 +500,7 @@ export class Court {
 
   press(down) {
     if (!this.live || !this.J.out) return;
+    if (this.st && this.st.fig && this.st.fig.ride) { this.charging = false; return; }          // riding: hands full
     if (down) {
       // Not near what you play: off to it first (the ball, your ball, behind the line), and the button waits.
       const need = this.need();
@@ -680,16 +684,16 @@ export class Court {
     // Soccer: running into the ball pushes it on (a dribble), from your own phone, which says so.
     if (S === 'soccer' && this.J.out) {
       const b = this.balls.get(''), F = this.st.fig;
-      if (b && F && F.v > 0.08 && b.p[1] < 0.07 && Math.hypot(b.p[0] - F.x, b.p[2] - F.z) < 0.075 && this.now - this.dribT > 0.22) {
+      if (b && F && F.v > 0.08 && b.p[1] < 0.07 && F.y < 0.2 && Math.hypot(b.p[0] - F.x, b.p[2] - F.z) < (F.ride ? 0.13 : 0.075) && this.now - this.dribT > 0.22) {
         this.dribT = this.now;
-        const a = -F.yaw, sp = F.v * 1.5 + 0.2;
+        const a = -(F.ride ? F.ride.a : F.yaw), sp = F.v * 1.5 + 0.2;
         this.shoot('', b, b.p.slice(), [Math.cos(a) * sp, 0.05, Math.sin(a) * sp], false, false);
       }
     }
     // Hoops: a free ball that rolls to your feet is yours.
     if (S === 'hoops' && this.J.out) {
       const b = this.balls.get(''), F = this.st.fig, reach = 0.11 * ((this.perk && this.perk.reach) || 1);
-      if (b && !b.h && F && b.p[1] < 0.2 && Math.hypot(b.p[0] - F.x, b.p[2] - F.z) < reach && !(b.by === me && b.v[1] > -0.1 && this.now - (b.shotT || 0) < 0.6)) this.take();
+      if (b && !b.h && F && !F.ride && b.p[1] < 0.2 && Math.hypot(b.p[0] - F.x, b.p[2] - F.z) < reach && !(b.by === me && b.v[1] > -0.1 && this.now - (b.shotT || 0) < 0.6)) this.take();
     }
     // The keeper puts a ball back where it starts after a goal, and in golf moves the hole on.
     if (this.keeps()) {
@@ -917,7 +921,8 @@ export class Court {
     this.beatT = BEAT;
     if (!this.J.out || F.mode !== 'out') { if (this.wasOut) { this.wasOut = false; this.send({ t: 'fg', i: -1 }); } return; }
     this.wasOut = true;
-    this.send({ t: 'fg', i: F.i >= 0 ? F.i : i, x: r3(F.x), z: r3(F.z), a: Math.round(F.yaw * 100) / 100, v: Math.round((F.v || 0) * 100) / 100, j: this.act > 0.5 ? 1 : undefined });
+    const R = F.ride && F.ride.wire ? F.ride.wire() : null;                     // riding something (vehicles.js)
+    this.send(R ? { t: 'fg', i: F.i >= 0 ? F.i : i, ...R } : { t: 'fg', i: F.i >= 0 ? F.i : i, x: r3(F.x), z: r3(F.z), a: Math.round(F.yaw * 100) / 100, v: Math.round((F.v || 0) * 100) / 100, j: this.act > 0.5 ? 1 : undefined });
   }
 
   /** The keeper: the shared ball and the score, five times a second, while there are others in the game. */
@@ -943,7 +948,7 @@ export class Court {
       A.phase += (sp / (STRIDE[0] + (STRIDE[1] - STRIDE[0]) * A.runK)) * Math.PI * 2 * dt;
       if (A.act > 0) A.act = Math.max(0, A.act - dt * 2.5);
       const X = this.i * RAILKIT.GAP;
-      A.root.position.set(X + A.x, FLOOR, A.z);
+      A.root.position.set(X + A.x, A.rk ? A.ty : FLOOR, A.z);
       A.root.rotation.set(0, A.a, 0);
       A.ring.position.set(X + A.x, FLOOR + 0.003, A.z);
       if (A.F) { strideOf(A.P, t, A.amt, A.runK, A.phase, A.act); try { posed(A.F, A.P, t); } catch (_) { /* a figure without some joint */ } }

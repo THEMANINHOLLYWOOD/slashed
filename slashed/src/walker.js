@@ -206,6 +206,7 @@ class Walker {
     this.grid = null; this.gridT = 0;
     this.bumped = new Set();
     this.ghosts = new Set();
+    this.ride = null;          // what it is riding, if anything (vehicles.js)
     this.C = C; this.sky = null; this.wing = null; this.hangT = this.hangK = 0; this.roofY = 0.508; this.aboard = false;
     this.tilt = new THREE.Quaternion();     // how far it hangs off upright, under its wing (`glide`)
     this.fitCab(C);
@@ -291,6 +292,7 @@ class Walker {
 
   /** At the controls: on the engine, wherever it is. */
   seat() {
+    this.unride();
     const r = this.fig.root;
     this.st.cars[0].add(r);
     r.position.set(CAB.x, CAB.y, CAB.z);
@@ -379,6 +381,7 @@ class Walker {
    * while it was out, and waits), up into it and forward to the controls.
    */
   board(hurry = false) {
+    this.unride();
     const tx = this.st.x - this.X, dx = tx + ENGINE + DOOR_X, cx = tx + ENGINE + CAB.x;
     this.cancel(true);
     this.boarding = true;
@@ -719,6 +722,26 @@ class Walker {
     }
     return out;
   }
+  /** Off whatever it is riding (vehicles.js), where it is: set down on the ground beside it. */
+  unride() {
+    const r = this.ride;
+    if (!r) return;
+    this.ride = null;
+    if (r.off) r.off(this);
+    this.tilt.identity();
+  }
+  /** The keys held, as a heading on the page (camera-relative), and whether to hurry: or null. */
+  wish(S, st) {
+    const keys = st.keys;
+    if (!keys || !(keys.x || keys.y) || !S || !S.camera || this.i < 0) return null;
+    S.camera.getWorldDirection(V1);
+    const o = st.site[this.i], cs = Math.cos(o.psi), sn = Math.sin(o.psi);
+    let fx = V1.x * cs - V1.z * sn, fz = V1.x * sn + V1.z * cs;
+    const l = Math.hypot(fx, fz) || 1;
+    fx /= l; fz /= l;
+    const x = fx * keys.y - fz * keys.x, z = fz * keys.y + fx * keys.x, m = Math.hypot(x, z) || 1;
+    return { x: x / m, z: z / m, run: !!keys.run };
+  }
   goTo(x, z, run, then = null) {
     this.path = this.route(x, z) || [{ x, z }];
     this.pace = (run ? RUN : WALK) * this.style.pace;
@@ -743,6 +766,7 @@ class Walker {
    */
   use(c, B) {
     if (this.mode !== 'out') return false;
+    if (this.ride) { if (this.ride.tap) this.ride.tap(this, { x: clamp(c.at[0], -SIDE + 0.1, SIDE - 0.1), z: clamp(c.at[2] + 0.16, B.zs + 0.4, FRONT - 0.04) }); return true; }
     const sx = clamp(c.at[0], -SIDE + 0.1, SIDE - 0.1), sz = clamp(c.at[2] + 0.16, B.zs + 0.4, FRONT - 0.04);
     c.goes = (c.goes || 0) + 1;
     let h = c.goes;
@@ -762,6 +786,7 @@ class Walker {
    */
   playAt(c, B) {
     if (!this.use(c, B)) return false;
+    if (this.ride) return true;
     const A = this.act, sig = this.cast && this.cast.sig;
     const first = sig ? 'sig' : 'push';
     A.kind = first; A.end = first === 'sig' ? sig.end : 0.72;
@@ -838,7 +863,7 @@ class Walker {
     S.project(V1.x, V1.y, V1.z, PJ);
     S.project(V1.x, V1.y + 0.36, V1.z, PJ2);
     const hpx = Math.abs(PJ.y - PJ2.y), cx = (PJ.x + PJ2.x) / 2, cy = (PJ.y + PJ2.y) / 2;
-    if (Math.abs(tp.x - cx) < Math.max(24, hpx * 0.4) && Math.abs(tp.y - cy) < Math.max(30, hpx * 0.65)) { this.jump(); return; }
+    if (Math.abs(tp.x - cx) < Math.max(24, hpx * 0.4) && Math.abs(tp.y - cy) < Math.max(30, hpx * 0.65)) { if (!this.ride) this.jump(); return; }
     const o = st.site[this.i], cam = S.camera, cs = Math.cos(o.psi), sn = Math.sin(o.psi);
     V2.set((tp.x / S.w_) * 2 - 1, 1 - (tp.y / S.h_) * 2, 0.5).unproject(cam).sub(cam.position);
     const wx = cam.position.x - o.x, wz = cam.position.z - o.z;
@@ -859,6 +884,7 @@ class Walker {
     if (!to) return;
     to.x = clamp(to.x, -SIDE + 0.05, SIDE - 0.05);
     to.z = clamp(to.z, (this.grid ? this.grid.z0 : -3.5) + 0.05, FRONT - 0.02);
+    if (this.ride) { if (this.ride.tap) this.ride.tap(this, to); return; }                   // vehicles.js: steer there
     const now = performance.now(), twice = this.lastTap && now - this.lastTap.t < 380 && Math.hypot(this.lastTap.x - tp.x, this.lastTap.y - tp.y) < 48;
     this.lastTap = { t: now, x: tp.x, y: tp.y };
     this.cancel();
@@ -889,7 +915,11 @@ class Walker {
     } else if (!st.out && this.mode === 'out' && !this.boarding) this.board(st.to != null && st.to !== this.i);
     else if (st.out && this.boarding && this.mode === 'out') this.cancel(true);
     // (The frame it lets go of its wing it has already moved, flying.)
-    if (this.mode !== 'cab' && this.mode !== 'sky' && !flying && dt > 0) { if (this.aboard) { this.play(dt); this.vx = this.vz = 0; } else this.move(S, st, dt); }
+    if (this.mode !== 'cab' && this.mode !== 'sky' && !flying && dt > 0) {
+      if (this.aboard) { this.play(dt); this.vx = this.vz = 0; }
+      else if (this.ride && this.mode === 'out') { this.still = 0; this.fid = null; this.ride.step(this, S, st, dt); this.follow(st); }   // vehicles.js: it rides
+      else this.move(S, st, dt);
+    }
     this.bump(dt);
     if (dt > 0) this.ghost(S, st, dt);
     // The mark where it was sent.
@@ -1170,9 +1200,9 @@ class Walker {
     }
     if (this.lever) this.lever.rotation.z = 0.3;
     // Its gait: how much it is walking, how much of that is a run, and where in the stride its legs are.
-    const sp = this.air ? 0 : this.v;
+    const sp = this.air || this.ride ? 0 : this.v;
     this.amt += (clamp(sp / (WALK * 0.6)) - this.amt) * damp(10, dt);
-    this.runK += (smooth(WALK * 1.05, RUN * 0.9, this.v) - this.runK) * damp(6, dt);
+    this.runK += (smooth(WALK * 1.05, RUN * 0.9, sp) - this.runK) * damp(6, dt);
     const S = this.style;
     if (!this.air) this.phase += (sp / (lerp(STRIDE[0], STRIDE[1], this.runK) * S.stride)) * TAU * dt;
     rest(P, t);
@@ -1319,13 +1349,14 @@ class Walker {
       for (const j of [0, 1]) { P[HIP + j] = lerp(P[HIP + j], Math.min(P[HIP + j], 0.32), k); P[KNEE + j] = lerp(P[KNEE + j], Math.min(P[KNEE + j], 0.9), k); }
       P[LEAN] = lerp(P[LEAN], clamp(P[LEAN], -0.08, 0.08), k); P[HZ] = lerp(P[HZ], clamp(P[HZ], -0.15, 0.15), k); P[HY] *= 1 - k;
     }
+    if (this.ride && this.ride.pose) this.ride.pose(P, this, t, dt);                             // vehicles.js: how it rides
     P[WIND] = Math.max(P[WIND], clamp(this.v / RUN) * 0.9, this.air ? 0.45 : 0);
     this.blinks(dt);
     this.apply(P, t);
     // Where it is and which way it faces; and, under its wing, hung along the line up to it (upright again over a
     // moment once it has let go).
     this.fig.root.position.set(this.X + this.x, this.y, this.z);
-    if (this.mode !== 'sky' && !this.sliding) this.tilt.slerp(QID, damp(9 * smooth(0, 0.3, this.upT), dt));
+    if (this.mode !== 'sky' && !this.sliding && !this.ride) this.tilt.slerp(QID, damp(9 * smooth(0, 0.3, this.upT), dt));
     this.fig.root.quaternion.copy(this.tilt).multiply(QY.setFromAxisAngle(UP, this.yaw));
     if (this.mode === 'sky' && this.wing) this.wingPose(t);
     if (this.cast) this.cast.tick(this.gear, this, P, dt, t);

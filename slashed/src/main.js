@@ -182,6 +182,12 @@ const needCourt = () => courtP || (courtP = import('./court.js').then(({ Court }
   court = new Court(journey, { stage: () => stage, sfx, year: () => getYear(state.year), together });
   return court;
 }).catch((err) => { courtP = null; console.warn('[slashed] no games at the stops:', err); return null; }));
+// …and things to ride there (src/vehicles.js): a balloon, a plane, a buggy, a scooter, a skateboard.       (vehicles)
+let garage = null, garageP = null;
+const needGarage = () => garageP || (garageP = import('./vehicles.js').then(({ Garage }) => {
+  garage = new Garage(journey, { stage: () => stage, sfx, together });
+  return garage;
+}).catch((err) => { garageP = null; console.warn('[slashed] nothing to ride:', err); return null; }));
 // Party and Story reach the rest of the year from the slash menu too.
 party.cb.onReel = () => startReel();
 party.cb.onStory = () => showJourney();
@@ -1026,9 +1032,10 @@ function frame(now) {
       }
       if (state.view === 'story') story.tick(dt);
       else if (state.view === 'party') party.tick(dt);
-      else if (state.view === 'journey') { journey.tick(dt); if (duo) duo.tick(dt); if (court) court.tick(dt); else needCourt(); sfx.ride(journey.rolling); }
+      else if (state.view === 'journey') { journey.tick(dt); if (duo) duo.tick(dt); if (court) { court.tick(dt); if (garage) { garage.court = court; garage.tick(dt); } else needGarage(); } else needCourt(); sfx.ride(journey.rolling); }
       else if (state.view === 'hub') { hub.tick(t, dt); if (hubRing) hubRing.tick(dt); }
       if (court && state.view !== 'journey') court.off();
+      if (garage && state.view !== 'journey') garage.off();
       // While the plane is up the slash is the flight's (and stands over it); down, it is the view's again.
       const up = flight && flight.on ? 'flight' : flight && flight.aloft.on ? 'aloft' : '';     // aloft: the flight over the reel
       if (up !== flying) { flying = up; menu.over(up === 'flight'); menu.use(up ? MENUS[up] : MENUS[state.view] || null); }

@@ -180,3 +180,52 @@
 }
 html.in-court #journey .jy-flip, html.in-court #journey .jy-hint, html.in-court #journey .jd-play { opacity: 0 !important; pointer-events: none !important; }
 @media (min-width: 900px) { .ct-pads { right: 40px; bottom: calc(var(--sab, 0px) + 120px); } }
+
+/* ---------------------------------------------------------------- things to ride at a stop (src/vehicles.js) */
+.vh { position: fixed; inset: 0; z-index: 7; pointer-events: none; font-family: var(--sans); color: var(--ink); }
+.vh[hidden] { display: none; }
+.vh button {
+  pointer-events: auto; border: 0; cursor: pointer; color: var(--ink); font: 650 13px/1 var(--sans);
+  touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent;
+  background: rgba(12, 14, 18, .62); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, .16);
+}
+.vh button:active { transform: scale(.96); }
+.vh button[hidden], .vh div[hidden] { display: none; }
+.vh svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.vh-pads {
+  position: absolute; left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(var(--sab, 0px) + 108px);
+  display: flex; flex-direction: column-reverse; align-items: flex-start; gap: 8px;
+}
+.vh-go { min-width: 64px; height: 64px; border-radius: 32px; padding: 0 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
+.vh-go b { font-size: 12.5px; }
+.vh-go.on { height: 48px; min-width: 0; border-radius: 24px; padding: 0 18px; background: rgba(233, 196, 106, .92); color: #14161b; border-color: transparent; }
+.vh-go.on b { font-size: 14px; }
+.vh-track, .vh-trick { height: 40px; border-radius: 20px; padding: 0 16px; }
+.vh-track { background: rgba(255, 255, 255, .9); color: #14161b; border-color: transparent; }
+.vh-alt { position: absolute; right: max(14px, var(--sar, 0px)); bottom: calc(var(--sab, 0px) + 108px); display: flex; flex-direction: column; gap: 10px; }
+.vh-alt button { width: 56px; height: 56px; border-radius: 50%; font-size: 18px; touch-action: none; }
+.vh-line {
+  position: absolute; left: max(14px, env(safe-area-inset-left, 0px)); bottom: calc(var(--sab, 0px) + 108px + 160px); margin: 0; max-width: min(320px, calc(100vw - 100px));
+  font: 600 13px/1.3 var(--sans); text-shadow: 0 1px 12px rgba(0, 0, 0, .95); pointer-events: none;
+}
+html.riding .vh-line { bottom: calc(var(--sab, 0px) + 108px + 110px); }
+.vh-tray {
+  position: absolute; left: max(12px, env(safe-area-inset-left, 0px)); bottom: calc(var(--sab, 0px) + 108px + 74px);
+  width: min(380px, calc(100vw - 24px)); display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px;
+  padding: 8px; border-radius: 18px; background: rgba(12, 14, 18, .72); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, .14); pointer-events: auto;
+}
+.vh-tray[hidden] { display: none; }
+.vh-tray button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 2px 9px; border-radius: 12px; background: rgba(255, 255, 255, .06); border-color: transparent; min-width: 0; }
+.vh-tray button span { font: 600 11px/1.15 var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.vh-tray svg { width: 28px; height: 28px; }
+html.riding .ct-pads, html.vh-picking .ct-pads { opacity: 0; pointer-events: none; }
+html.riding .ct-pads button, html.vh-picking .ct-pads button { pointer-events: none; }
+@media (max-height: 560px) {
+  .vh-pads { flex-direction: row-reverse; align-items: flex-end; bottom: calc(var(--sab, 0px) + 84px); }
+  .vh-alt { flex-direction: row; bottom: calc(var(--sab, 0px) + 84px); }
+  .vh-tray { bottom: calc(var(--sab, 0px) + 84px + 72px); }
+  .vh-line, html.riding .vh-line { bottom: calc(var(--sab, 0px) + 84px + 64px); }
+}
+@media (min-width: 900px) { .vh-pads, .vh-alt { bottom: calc(var(--sab, 0px) + 120px); } .vh-pads { left: 40px; } .vh-alt { right: 40px; } }
