@@ -153,8 +153,8 @@ html.veiled .cr-pill, body.intro .cr-pill, body[data-view="intro"] .cr-pill { di
 .cr-s:disabled { opacity: .5; }
 .cr-f { flex: none; font: 500 11.5px/1 var(--sans); font-style: normal; color: var(--ink-3); }
 .cr-f.on { color: var(--gold); }
-.cr-list .mn-pp-d.live { --c: 86, 226, 168; }
-.cr-list .mn-pp-d:not([style]) { --c: 150, 150, 150; }
+.cr-list li:not([style]) .mn-pp-d { --c: 150, 150, 150; }
+.cr-list li .mn-pp-d.live { --c: 86, 226, 168; }
 .cr-empty { margin: 4px 0 8px; font: 400 13px/1.4 var(--sans); color: var(--ink-3); }
 .cr-h { margin: 6px 0; border-radius: 12px; background: rgba(255, 255, 255, .035); }
 .cr-h summary { display: grid; gap: 2px; padding: 10px 12px; cursor: pointer; list-style: none; }

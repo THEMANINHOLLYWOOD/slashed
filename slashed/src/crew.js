@@ -59,7 +59,8 @@ export class Crew {
   /** Each half second (together.js tick): the pill says how many are here, and hides with no party. */
   tick() {
     const T = this.T, on = !!(T.on && T.s) && !T.off;
-    if (this.el.hidden === on) this.el.hidden = !on;
+    const show = on && !(this.M && this.M.open);      // (the menu has the party in it already)
+    if (this.el.hidden === show) this.el.hidden = !show;
     if (!on) return;
     const n = T.s.people.length, g = T.group(), mates = g ? T.s.people.filter((p) => (p.g || '') === g).length : 0;
     const text = `${n} here${g ? ` · ${mates} in group` : ''}${T.see === 'none' ? ' · hidden' : ''}`;
