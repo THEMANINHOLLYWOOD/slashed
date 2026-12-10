@@ -3,9 +3,11 @@
     GET /api/sfx            → JSON: every sound this can make, with its brief
     GET /api/sfx?id=blade   → audio/mpeg: that sound, made now by ElevenLabs from its brief below
 
-Nothing on the page calls this. It exists so that every sound of Slashed can be rendered once, from one list of
-briefs (SOUNDS), and shipped as a file: tools/sfx.py at the project root asks for each one and writes
-assets/sfx/<id>.mp3. The page plays those files (src/sfx.js) and keeps its own synthesiser for any that is missing.
+Nothing on the page calls this, and nothing the app plays is made here any more. The first set of sounds was: one
+take of each brief below (SOUNDS), shipped as assets/sfx/<id>.mp3. Those files are kept in assets/sfx/old/, for
+dev/sounds.html to play against what replaced them: a set cut from recordings of real instruments
+(tools/sfx.py build; assets/sfx/SOURCES.md). This stays for the day a generated take is wanted as one layer under
+a recorded sound: `python3 tools/sfx.py layer <id> [n]` asks for takes of a brief and keeps them in exports/sfx-lab/.
 
 Two locks, because making a sound spends credits:
   • the key is the server's own: ELEVENLABS_API_KEY, set in the Vercel project's environment variables (or in
@@ -38,7 +40,7 @@ MODEL = "eleven_text_to_sound_v3"
 # `seconds` is the length asked for (0.5 to 30), `influence` how literally the brief is taken (0 to 1), `loop`
 # asks for a sound whose end meets its beginning. `for` says where the app plays it (src/sound.js).
 #
-# Each brief below is, word for word, the one that made the file now in assets/sfx/. How they came to read this way
+# Each brief below is, word for word, the one that made the file now in assets/sfx/old/. How they came to read this way
 # (tools/sfx_lab.py makes several takes of a brief and measures them, since a take is never the same twice):
 #   • Say the thing, its material and how near it is, in one short line. Long briefs came back muddier.
 #   • Never say what to leave out. "No music", "nothing else", "no rumble" did nothing or drew the thing in.

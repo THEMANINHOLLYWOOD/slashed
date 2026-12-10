@@ -1,16 +1,23 @@
-// The score for the share loop: ten seconds, sixteen beats at 96, D minor,
-// written here and synthesised with the Web Audio API. No samples, nothing
-// borrowed: a pedal note, a clock, low strings that gather, a slow pad, three
-// pairs of piano notes, a rise, and one hit where the picture is cut.
+// The score for the share loop: ten seconds, sixteen beats at 96, D minor.
+// It is played on the app's own sounds (src/sfx.js: files cut from recordings of
+// a woodblock, a bowed vibraphone, a quiet upright piano and a bass drum), and
+// there is very little of it: a clock, one held chord to the bar, a pair of
+// piano notes over each, a breath in, and one hit where the picture is cut.
 //
-//   bar 1  0.0 s   Dm      the hit of the last pass is still ringing; clock, pedal D
-//   bar 2  2.5 s   B♭/D    the top voice steps up a semitone; the low strings start
-//   bar 3  5.0 s   A       the bass goes to the dominant, the third arrives late, the rise begins
-//   bar 4  7.5 s   D       the cut: blade, boom, brass. Everything else stands back
+//   bar 1  0.0 s   Dm      the hit of the last pass is still ringing; the clock, the chord, A then D on the piano
+//   bar 2  2.5 s   B♭/D    the top voice steps up a semitone; B flat then F
+//   bar 3  5.0 s   A       the bass goes to the dominant, the third arrives late, the bow gathers
+//   bar 4  7.5 s   D       the cut: the blade, the drum, the piano's D. Everything else stands back
 //
 // It loops: the piece is rendered twice end to end and the second pass is the
-// one kept, so whatever is still sounding at the end of a pass (the brass, the
+// one kept, so whatever is still sounding at the end of a pass (the drum, the
 // room, the echoes) is already under the start of it.
+//
+// This file is also the room everything in the app is heard in (`rig`), and a
+// synthesiser: the same piece and the same cues made from oscillators and noise.
+// That is what plays where the files cannot (`?sfx=0`, or no network for them).
+
+import { kit } from './sfx.js';
 
 export const SCORE = { bpm: 96, beats: 16, T: 10, hit: 7.5 };
 
@@ -28,20 +35,25 @@ function noiseBuffer(ctx, seconds) {
   return b;
 }
 
-/** A hall: noise that dies away over about three seconds and loses its top as it goes. */
-function impulse(ctx, seconds = 3.4) {
-  const n = Math.round(ctx.sampleRate * seconds);
-  const b = ctx.createBuffer(2, n, ctx.sampleRate);
-  const pre = Math.round(ctx.sampleRate * 0.022);
+/**
+ * A room: noise that dies away over about two and a half seconds and loses its top as it goes. It has no bottom
+ * (nothing under about 200 Hz comes back), so a low drum stays one stroke and the bed stays clear under it.
+ */
+function impulse(ctx, seconds = 2.8) {
+  const sr = ctx.sampleRate, n = Math.round(sr * seconds);
+  const b = ctx.createBuffer(2, n, sr);
+  const pre = Math.round(sr * 0.022);
+  const thin = 1 - Math.exp(-2 * Math.PI * 200 / sr), rate = 48000 / sr;
   for (let ch = 0; ch < 2; ch++) {
     const d = b.getChannelData(ch);
-    let s = 9001 + ch * 7919, lp = 0;
+    let s = 9001 + ch * 7919, lp = 0, low = 0;
     for (let i = pre; i < n; i++) {
       s = (s * 1664525 + 1013904223) >>> 0;
-      const t = (i - pre) / ctx.sampleRate;
-      const k = 0.55 * Math.exp(-t * 1.1) + 0.06;         // the filter closes as the tail goes on
+      const t = (i - pre) / sr;
+      const k = Math.min(1, (0.5 * Math.exp(-t * 1.5) + 0.05) * rate);   // the filter closes as the tail goes on
       lp += k * ((s / 2147483648 - 1) - lp);
-      d[i] = lp * Math.exp(-t * 2.15) * Math.min(1, t / 0.012);
+      low += thin * (lp - low);
+      d[i] = (lp - low) * Math.exp(-t * 2.7) * Math.min(1, t / 0.012);
     }
   }
   return b;
@@ -90,7 +102,7 @@ export function place(ctx, A, node, pan = 0, send = 0) {
   return last;
 }
 
-// ---------------------------------------------------------------- the voices
+// ---------------------------------------------------------------- the synthesiser
 
 /**
  * The pedal: a low D that never stops, with enough above it to be heard on a
@@ -325,6 +337,51 @@ export function hit(ctx, A, t) {
 
 // ---------------------------------------------------------------- the piece
 
+/** The piece, played on the files. Fewer things than the synthesiser's: no strings, no pedal of its own, no brass. */
+function played(ctx, A, k, t0) {
+  const at = (beats) => t0 + beats * BEAT;
+  const hitAt = t0 + SCORE.hit;
+
+  // The clock, all the way through: the woodblock and its answer. It gathers into the cut and is quieter after it.
+  for (let i = 0; i < 32; i++) {
+    const b = i / 2;
+    const build = b < 4 ? 0.5 : b < 8 ? 0.6 : b < 12 ? 0.6 + 0.55 * ((b - 8) / 4) : 0.4;
+    k.play(ctx, A, i % 2 ? 'tock' : 'tick', { t: at(b), level: (i % 2 ? 0.2 : 0.3) * build, pan: i % 2 ? -0.18 : 0.18, send: 0.2 });
+  }
+
+  // The pad: one chord to the bar on the bowed bars, a low D under each. The top voice is the line: A, B♭, A, and home.
+  const chord = (bar, notes, level, bars = 1) => {
+    const t = at(bar * 4), end = t + BEAT * 4 * bars - 0.5;
+    const g = ctx.createGain();
+    place(ctx, A, g, 0, 0.45);
+    notes.forEach((m, i) => {
+      const v = k.hold(ctx, g, m, { t, level, rise: 0.9, pan: [0, -0.5, 0.35, -0.15, 0.5, 0.2][i % 6] });
+      if (v) k.drop(v, end, 0.5);
+    });
+  };
+  chord(0, [D2, D3, A3, F4, A4], 0.62);
+  chord(1, [D2, D3, Bb3, F4, Bb4], 0.7);
+  chord(2, [D2, E3, A3, E4, A4], 0.78);
+  chord(2.5, [Cs4], 0.62, 0.5);                                           // the third, late
+  chord(3, [D2, D3, A3, D4, F4, A4], 0.6);
+
+  // Piano: two notes to the bar, the second answering the first.
+  const say = (b, m, level, pan) => k.note(ctx, A, m, { t: at(b), level, pan, send: 0.4, echo: 0.5 });
+  say(1, A4, 0.8, -0.1);
+  say(3, D5, 0.7, 0.15);
+  say(5, Bb4, 0.8, -0.1);
+  say(7, F5, 0.7, 0.15);
+  say(9, E5, 0.8, -0.1);
+  say(10.5, Cs5, 0.7, 0.15);
+  k.note(ctx, A, D5, { t: hitAt + 0.01, level: 0.8, send: 0.4, echo: 0.5 });
+
+  // The breath in, the blade a hair before the beat, and the drum on it.
+  k.play(ctx, A, 'rise', { endAt: hitAt - 0.07, level: 0.8, send: 0.5 });
+  k.play(ctx, A, 'blade', { t: hitAt - 0.1, level: 1.3, send: 0.3 });
+  k.play(ctx, A, 'hit', { t: hitAt, level: 2.6, send: 0.15 });
+}
+
+/** The same piece on the synthesiser. */
 function piece(ctx, A, t0) {
   const at = (beats) => t0 + beats * BEAT;
   const hitAt = t0 + SCORE.hit;
@@ -373,16 +430,23 @@ function piece(ctx, A, t0) {
 
 /**
  * Render the score. Returns an AudioBuffer exactly SCORE.T long that can be
- * played end to end on repeat.
+ * played end to end on repeat. `made: false` (and `?sfx=0`) renders the synthesiser's.
  */
-export async function renderScore({ sampleRate = 48000 } = {}) {
+export async function renderScore({ sampleRate = 48000, made = !/[?&]sfx=0\b/.test(location.search) } = {}) {
   const Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!Ctx) throw new Error('This browser cannot render audio offline.');
   const T = SCORE.T, N = Math.round(sampleRate * T), passes = 2;
+  // The files, if they can be had: every one the piece is played on, or none of them.
+  let files = null;
+  if (made) {
+    files = kit();
+    await files.load();
+    if (['tick', 'tock', 'blade', 'hit', 'rise', 'piano-a4', 'piano-d5', 'piano-f5', 'pad-d4', 'pad-a4'].some((id) => !files.has(id))) files = null;
+  }
   const ctx = new Ctx(2, N * passes, sampleRate);
   const A = rig(ctx);
-  pedal(ctx, A, T, passes);
-  for (let p = 0; p < passes; p++) piece(ctx, A, p * T);
+  if (!files) pedal(ctx, A, T, passes);
+  for (let p = 0; p < passes; p++) { if (files) played(ctx, A, files, p * T); else piece(ctx, A, p * T); }
   const full = await ctx.startRendering();
 
   // Keep the last pass, and set its loudest moment just under full scale.
