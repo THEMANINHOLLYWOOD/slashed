@@ -1,4 +1,4 @@
-// The picture a link to Slashed shows when it is pasted somewhere (Open Graph):
+// The picture a link to Wrapped shows when it is pasted somewhere (Open Graph):
 // 1200×630, the wordmark and the card over the dunes, nobody's figures on it.
 // Open the app with ?debug=1, then:
 //
@@ -10,7 +10,7 @@
 //
 // Every kind of link has a picture of its own, so what unfurls says what the link is for:
 //
-//   await ogParty()            "Let's Slash": a party invite (party/index.html)
+//   await ogParty()            "Let's play": a party invite (party/index.html)
 //   await ogType('rocket')     one per type (t/<type>/index.html)
 //   await ogChapter('volume')  one per chapter of the reel (c/<chapter>/index.html)
 //   await ogPartyFilm()        the invite as six seconds of film: the lamp crosses the card and comes back
@@ -98,18 +98,18 @@ function fitted(g, text) {
   while (size > 60 && g.measureText(text).width > 462) { size -= 4; font(g, 400, size, SERIF, 'italic'); }
 }
 
-const INVITE = { n: '01', kicker: 'Slashed Party', big: 'Let’s Slash', left: 'You’re invited', right: '26', rightSmall: 'FY' };
+const INVITE = { n: '01', kicker: 'Wrapped Party', big: 'Let’s play', left: 'You’re invited', right: '26', rightSmall: 'FY' };
 
-/** A party invite: the dunes, one card of the table behind, "Let's Slash", and the card that says so. */
+/** A party invite: the dunes, one card of the table behind, "Let's play", and the card that says so. */
 async function inviteScene() {
   const [stage, g] = stageFor(4.3);
   const back = await struck({ n: '02', kicker: 'Party', big: 'You’re in', left: 'Ten seconds each', right: '26', rightSmall: 'FY' }, 720, { x: 0.5, y: 0.5 });
   const copy = document.createElement('canvas'); copy.width = back.width; copy.height = back.height; copy.getContext('2d').drawImage(back, 0, 0);
   g.globalAlpha = 0.55; setDown(g, copy, 960, 236, 500, 0.16); g.globalAlpha = 1;
   const words = sheet((t) => {
-    kicker(t, 'Slashed Party', 84, 196, 21);
+    kicker(t, 'Wrapped Party', 84, 196, 21);
     font(t, 400, 150, SERIF); t.fillStyle = INK; t.fillText('Let’s', 78, 340);
-    font(t, 400, 150, SERIF, 'italic'); t.fillStyle = GOLD; t.fillText('Slash.', 78, 478);
+    font(t, 400, 150, SERIF, 'italic'); t.fillStyle = GOLD; t.fillText('play.', 78, 478);
     font(t, 400, 25, FONT.sans); t.fillStyle = INK2; t.fillText('Five questions. Ten seconds each.', 84, 538);
   });
   return { stage, words, spec: INVITE, light: LIGHT, at: [872, 352, 560, -0.07] };
@@ -122,13 +122,13 @@ function typeScene(id) {
   const k = TYPE_IDS.indexOf(id);
   const [stage] = stageFor(1.3 + k * 1.7);
   const words = sheet((t) => {
-    kicker(t, 'Slashed · One of six types', 84, 210, 21);
+    kicker(t, 'Wrapped · One of six types', 84, 210, 21);
     fitted(t, T.name);
     t.fillStyle = GOLD; t.fillText(T.name, 80, 366);
     font(t, 400, 44, SERIF); t.fillStyle = INK; t.fillText('Which are you?', 84, 440);
     font(t, 400, 24, FONT.sans); t.fillStyle = INK2; t.fillText(T.rule + '.', 84, 494);
   });
-  const spec = { n: String(k + 1).padStart(2, '0'), kicker: 'Slashed type', big: T.name, left: 'One of six', right: '26', rightSmall: 'FY', mark: TYPE_MARK[id] };
+  const spec = { n: String(k + 1).padStart(2, '0'), kicker: 'Wrapped type', big: T.name, left: 'One of six', right: '26', rightSmall: 'FY', mark: TYPE_MARK[id] };
   return { stage, words, spec, light: LIGHT, at: [876, 330, 560, -0.06] };
 }
 
@@ -143,9 +143,9 @@ export const CHAPTERS = {
   clock: ['Peak hour', 'When do you spend?'],
   map: ['Countries', 'How far did it travel?'],
   agents: ['Agents', 'How much ran itself?'],
-  hours: ['Time on Slash', 'How long were you in?'],
+  hours: ['Time signed in', 'How long were you in?'],
   field: ['The field', 'Where do you stand?'],
-  twin: ['Slashed twin', 'Who spends like you?'],
+  twin: ['Wrapped twin', 'Who spends like you?'],
   thanks: ['A thank you', 'One came with your year.'],
   returned: ['Cashback', 'How much came back?'],
 };
@@ -157,12 +157,12 @@ function chapterScene(id) {
   const k = Object.keys(CHAPTERS).indexOf(id);
   const [stage] = stageFor(2.1 + k * 1.3);
   const words = sheet((t) => {
-    kicker(t, 'Slashed · Your year on Slash', 84, 226, 21);
+    kicker(t, 'Wrapped · Your year in review', 84, 226, 21);
     fitted(t, C[0]);
     t.fillStyle = GOLD; t.fillText(C[0], 80, 382);
     font(t, 400, 44, SERIF); t.fillStyle = INK; t.fillText(C[1], 84, 456);
   });
-  const spec = { kicker: 'Slashed ’26', big: C[0], left: 'Your year on Slash', right: '26', rightSmall: 'FY', mark: CHAPTER_MARK[id] };
+  const spec = { kicker: 'Wrapped ’26', big: C[0], left: 'Your year in review', right: '26', rightSmall: 'FY', mark: CHAPTER_MARK[id] };
   return { stage, words, spec, light: LIGHT, at: [876, 330, 560, k % 2 ? -0.06 : -0.045] };
 }
 
@@ -296,7 +296,7 @@ function mainScene() {
   pool.addColorStop(0, 'rgba(214,222,234,.12)'); pool.addColorStop(1, 'rgba(214,222,234,0)');
   g.fillStyle = pool; g.fillRect(cx - 500, cy - 400, 1000, 800);
   const words = sheet((t) => {
-    kicker(t, 'Your year on Slash', 84, 236, 22);
+    kicker(t, 'Your year in review', 84, 236, 22);
     wordmark(t, 84, 368, 138, year);
     font(t, 400, 44, SERIF, 'italic');
     t.fillStyle = 'rgba(245,239,226,.62)';

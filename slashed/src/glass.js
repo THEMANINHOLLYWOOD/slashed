@@ -1,4 +1,4 @@
-// Slashed — liquid glass on the controls.
+// Wrapped — liquid glass on the controls.
 //
 // One import in main.js switches it on; remove that line and nothing else changes (this file loads its own
 // stylesheet, glass.css, and only ever adds classes). It picks the controls by selector, so markup elsewhere

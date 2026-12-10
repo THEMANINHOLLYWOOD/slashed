@@ -1,4 +1,4 @@
-// Slashed — things to ride at a stop (Story, out of the train): a hot-air balloon, the biplane, a dune buggy, a
+// Wrapped — things to ride at a stop (Story, out of the train): a hot-air balloon, the biplane, a dune buggy, a
 // scooter and a skateboard, folded from the same card as the train.
 //
 // Out of the train, "Ride something" in the slash menu (or V) opens a tray of the five. Pick one and it unfolds at your feet and you are

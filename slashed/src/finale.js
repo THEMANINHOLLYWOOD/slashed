@@ -1,6 +1,6 @@
-// Slashed — the finale: what came back.
+// Wrapped — the finale: what came back.
 //
-// The last chapter of the reel, and the one the whole year has been walking toward. The Slash card turns out of
+// The last chapter of the reel, and the one the whole year has been walking toward. The card turns out of
 // the dark; a wreath of the year's cards closes round it from the top, both ways at once, while coins come home
 // to it and the figure counts; the two ends of the wreath meet under the card on the very frame the count lands,
 // and a ring of light goes out from it; every beat after that runs round the wreath like a hand along a harp;

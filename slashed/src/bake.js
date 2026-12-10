@@ -1,4 +1,4 @@
-// Slashed — baking: a thing built part by part, drawn as one mesh a material (and its creases as one set of lines).
+// Wrapped — baking: a thing built part by part, drawn as one mesh a material (and its creases as one set of lines).
 // Every mesh is a draw (two with shadows), so a vehicle of fifty card parts costs a hundred draws a frame and twenty
 // riders a couple of thousand. Baked, it is a handful. What moves (wheels, a propeller, a flame) is kept as it is.
 //

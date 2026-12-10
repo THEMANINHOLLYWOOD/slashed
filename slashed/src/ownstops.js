@@ -1,4 +1,4 @@
-// Slashed — Story: stops of your own.
+// Wrapped — Story: stops of your own.
 //
 // Out of the train at a stop (journey.js, `getOut`), the visitor can add a stop of their own to the ride, after the
 // one they are standing at: one of three that stop suggests, or one typed in. What is typed becomes a stop straight
@@ -237,12 +237,12 @@ const TOPIC = {
     tag: 'Hour', kicker: 'Peak hour', value: Y.peakHour, fmt: (v) => hourShort(Math.round(v)), line: `Your busiest hour. ${pct(Y.peakShare)} of the year’s spend.`, sign: hourShort(Y.peakHour), sub: `The busiest hour · ${Y.year}`,
     facts: {
       board: { kicker: 'After hours', value: Y.lateShare || 0, fmt: (v) => pct(v), line: 'of spend came between ten at night and five.' },
-      hall: { kicker: 'In Slash', value: Y.hoursIn || 0, fmt: (v) => `${num(v)} h`, line: 'signed in, over the year.' },
+      hall: { kicker: 'Signed in', value: Y.hoursIn || 0, fmt: (v) => `${num(v)} h`, line: 'signed in, over the year.' },
       signal: { kicker: 'That hour', value: Y.peakShare || 0, fmt: (v) => pct(v), line: 'of every swipe.' },
     },
   }),
   weeks: (Y) => (!Y.hoursIn ? null : {
-    tag: 'Time', kicker: 'In Slash', value: Y.hoursIn, fmt: (v) => `${num(v)} h`, line: 'signed in, over the year.', sign: 'Time in Slash', sub: `${num(Y.hoursIn)} hours · ${Y.year}`,
+    tag: 'Time', kicker: 'Signed in', value: Y.hoursIn, fmt: (v) => `${num(v)} h`, line: 'signed in, over the year.', sign: 'Time signed in', sub: `${num(Y.hoursIn)} hours · ${Y.year}`,
     facts: {
       board: { kicker: 'Longest sitting', value: Y.longestSession || 0, fmt: (v) => `${one(v)} h`, line: 'in one go.' },
       hall: { kicker: 'An average week', value: Y.hoursIn / 52, fmt: (v) => `${one(v)} h`, line: 'is what most weeks took.' },
@@ -266,8 +266,8 @@ const TOPIC = {
     },
   }),
   since: (Y) => (!Y.since ? null : {
-    tag: 'Slash', kicker: 'On Slash since', value: Y.since, from: Y.since - 24, fmt: (v) => String(Math.round(v)), line: Y.year > Y.since ? `${Y.year - Y.since} ${Y.year - Y.since === 1 ? 'year' : 'years'} on the line.` : 'Your first year on the line.',
-    sign: `Since ${Y.since}`, sub: `On Slash · ${Y.year}`,
+    tag: 'Since', kicker: 'Here since', value: Y.since, from: Y.since - 24, fmt: (v) => String(Math.round(v)), line: Y.year > Y.since ? `${Y.year - Y.since} ${Y.year - Y.since === 1 ? 'year' : 'years'} on the line.` : 'Your first year on the line.',
+    sign: `Since ${Y.since}`, sub: `Member · ${Y.year}`,
     facts: {
       board: { kicker: 'Cards issued', value: Y.cards, fmt: num, line: `in ${Y.year}.` },
       hall: { kicker: 'All told', value: Y.spend, fmt: usdCompact, line: `moved in ${Y.year}.` },
@@ -398,7 +398,7 @@ export function suggest(s, Y, have = []) {
 
 const QUESTION = /^(how|what|which|when|where|who|why|did|do|does|was|were|is|are|can|could|show|tell|give|list|compare|find)\b/i;
 
-// What a year on Slash does not record, by the words for it: [pattern, what to call it ("Your year doesn't record
+// What a year here does not record, by the words for it: [pattern, what to call it ("Your year doesn't record
 // hiring"), the name of a stop of words about it, and whether it is money coming in]. Money coming in is never read
 // as the place or the vendor it is about: what the year has for those is money that went out to them.
 const AWAY = [

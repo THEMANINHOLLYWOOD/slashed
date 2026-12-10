@@ -1,4 +1,4 @@
-// Slashed — each vendor's own mark beside its name.
+// Wrapped — each vendor's own mark beside its name.
 //
 // Wherever the reel or the overview lists vendors by name (the reel's top five and a month's, its stats, the overview's
 // month, the pictures an answer draws), the vendor's real logo stands in front of the name: one colour, the colour of

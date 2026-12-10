@@ -1,4 +1,4 @@
-// Slashed — a party's hands, seen live (together.js). While two or more of a group look at the same thing (the reel's
+// Wrapped — a party's hands, seen live (together.js). While two or more of a group look at the same thing (the reel's
 // same chapter, the same stop of Story, the party table, the overview and its charts), each sees the others' pointers
 // move, in their ink with their first name, and a ring wherever one of them taps or clicks. It is meant to feel like
 // a screen shared: on a chart (the year's bars, a lens's line) a hand on it is shown on everyone's chart too, so when

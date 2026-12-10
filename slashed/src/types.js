@@ -3,9 +3,9 @@
 // Given the type's collector card (`holo`: typecards.js, the same card its case holds on the overview), that is the
 // card: it stands on end, the lens goes in close on its mosaic and back out, and each beat of the reel turns it over
 // to its back, where the year is measured against the type, and round again. Without one (a still for the share
-// poster), it is the Slash card with the type's name cut in where the wordmark was, as below.
+// poster), it is the card with the type's name cut in where the wordmark was, as below.
 //
-// One card, turning to face the lens. Where the Slash wordmark is cut into the
+// One card, turning to face the lens. Where the wordmark is cut into the
 // metal, this card has the business's type instead: "Globetrotter", "Night
 // Shift". The lens goes in close on the word, holds, and comes back out.
 //

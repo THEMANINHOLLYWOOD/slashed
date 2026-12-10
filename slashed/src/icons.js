@@ -1,4 +1,4 @@
-// Slashed — icons: one set everywhere, Tabler Icons (tabler.io/icons, MIT, notice below), copied in so nothing is
+// Wrapped — icons: one set everywhere, Tabler Icons (tabler.io/icons, MIT, notice below), copied in so nothing is
 // fetched. Upright line icons on a 24 grid with round ends and round corners, each one stroked path, so the whole
 // app is drawn in one hand and one line weight. The names on the left are the ones the app asks for; the comment
 // on each line is the Tabler icon it is.

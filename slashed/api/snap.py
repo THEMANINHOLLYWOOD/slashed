@@ -1,9 +1,9 @@
-"""Slashed — a shot's own link (the camera, src/camera.js).
+"""Wrapped — a shot's own link (the camera, src/camera.js).
 
     POST /api/snap   body: the shot's preview, a JPEG of 1200 × 630 (at most MAX_BODY bytes)
                      → {"id": "<id>"}; the link to hand out is /s/<id>
     GET  /s/<id>     (vercel.json sends it to /api/snap?id=<id>) a small page whose link preview is that picture,
-                     with the picture itself for whoever opens it and a way into Slashed
+                     with the picture itself for whoever opens it and a way into Wrapped
 
 The pictures are kept in the Vercel project's Blob store (public, under snaps/). Its key is the server's own:
 BLOB_READ_WRITE_TOKEN, which Vercel sets on the project once a Blob store is connected to it (Storage > Blob).
@@ -31,8 +31,8 @@ API = "https://vercel.com/api/blob/"
 API_VERSION = "13"
 LOCAL = None             # serve.py: a folder to keep pictures in instead of the Blob store
 
-TITLE = "A shot from Slashed"
-LINE = "Taken in Slashed, the year on Slash. Open it and find your own angle."
+TITLE = "A shot from Wrapped"
+LINE = "Taken in Wrapped, a year in review. Open it and find your own angle."
 
 
 def token():
@@ -133,14 +133,14 @@ PAGE = """<!doctype html>
   <meta name="description" content="{line}">
   <link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Slashed">
+  <meta property="og:site_name" content="Wrapped">
   <meta property="og:title" content="{title}">
   <meta property="og:description" content="{line}">
   <meta property="og:url" content="{url}">
   <meta property="og:image" content="{img}">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="A shot taken in Slashed.">
+  <meta property="og:image:alt" content="A shot taken in Wrapped.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="{title}">
   <meta name="twitter:description" content="{line}">
@@ -156,8 +156,8 @@ PAGE = """<!doctype html>
   </style>
 </head>
 <body>
-  <img src="{img}" alt="A shot taken in Slashed.">
-  <a href="/">Open Slashed</a>
+  <img src="{img}" alt="A shot taken in Wrapped.">
+  <a href="/">Open Wrapped</a>
 </body>
 </html>
 """

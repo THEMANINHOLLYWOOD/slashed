@@ -25,7 +25,7 @@ export function yearBody(Y, space) {
       <div class="hero-art"></div>
       <div class="hero-copy">
         <span class="hero-k">Highlight Reel</span>
-        <h2>Your ${Y.year}, <b>Slashed.</b></h2>
+        <h2>Your ${Y.year}, <b>Wrapped.</b></h2>
         <span class="hero-play">${icon.play}<span>Play</span></span>
       </div>
     </section>
@@ -105,7 +105,7 @@ export class Hub {
             <button class="orb gold" data-act="share" aria-label="Share your type">${icon.share}</button>
           </header>
           <div class="hub-title">
-            <h1>Slashed</h1>
+            <h1>Wrapped</h1>
             <div class="year-wrap">
               <button class="year-pill" data-act="year-menu" aria-haspopup="listbox" aria-expanded="false"><span></span>${icon.down}</button>
               <div class="menu" role="listbox" hidden></div>

@@ -1,8 +1,8 @@
-// Slashed — every month's card in its own outfit.
+// Wrapped — every month's card in its own outfit.
 //
 // Where a row of cards is the twelve months of the calendar year (the vendors' row, shots.js `months`; the current of
 // months in Volume, `stream`), each card wears its month, so the row reads January to December at a glance and no two
-// cards look alike. Over Slash's own face (the baked maps stay as they are) each month gets three things, all cut into
+// cards look alike. Over the brand's own face (the baked maps stay as they are) each month gets three things, all cut into
 // the silver rather than printed on it:
 //   · its name, in the top-right corner, with the year under it ("Mar", "2026");
 //   · one engraved motif under the name, in the strip of the card that still shows when the row overlaps;

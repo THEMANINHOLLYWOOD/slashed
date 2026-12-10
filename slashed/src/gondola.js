@@ -1,4 +1,4 @@
-// Slashed — the gondola (Story, instead of the train): a ropeway strung high over the whole mountain, one tower at
+// Wrapped — the gondola (Story, instead of the train): a ropeway strung high over the whole mountain, one tower at
 // every stop, and glass cabins that ride it above the year. Taken from the slash menu ("Take the gondola"), or by a
 // tap on a cabin someone in the party rides; the one button on screen while it rides turns the view (from inside the
 // cabin, or the whole ride), and "Back on the train" is in the menu.

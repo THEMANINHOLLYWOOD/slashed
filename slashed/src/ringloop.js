@@ -1,5 +1,5 @@
-// The year, as something to post: the Slash card in its wreath of the year's cards (wreath.js, drawn by the live
-// 3D stage, borrowed while the share sheet is open), the type over silver dunes, and "Slashed" signed above it.
+// The year, as something to post: the card in its wreath of the year's cards (wreath.js, drawn by the live
+// 3D stage, borrowed while the share sheet is open), the type over silver dunes, and "Wrapped" signed above it.
 //
 // One class draws all of it, so the picture and the video are the same thing:
 //   · `still(fmt)`  the picture, Story 1080×1920 or Square 1080×1080: the first frame of the round

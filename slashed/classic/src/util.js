@@ -41,7 +41,7 @@ export function hourLabel(h) {
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Type system. Slash's own site sets headlines in Ivy Presto (a licensed
+// Type system. the brand's own site sets headlines in Ivy Presto (a licensed
 // display serif) and everything else in Inter; the dashboard adds IBM Plex Mono
 // for figures. Ivy Presto is listed first so it takes over the moment a
 // licensed copy is loaded on the page; until then Instrument Serif stands in.

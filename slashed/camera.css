@@ -1,4 +1,4 @@
-/* Slashed — the camera (src/camera.js). The world and nothing else: corner marks round the frame that will be
+/* Wrapped — the camera (src/camera.js). The world and nothing else: corner marks round the frame that will be
    kept, a ✕ where the slash stands, and at the foot two words and the shutter. */
 
 body.cam-on #app, body.cam-on #blade, body.cam-on #sheet-root { visibility: hidden; opacity: 0 !important; }

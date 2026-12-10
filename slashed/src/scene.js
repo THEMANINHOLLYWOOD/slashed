@@ -1,7 +1,7 @@
 // The 3D stage.
 //
 // Think of it as a small film set in a dark room: one hard light from above
-// with haze in it, a floor that only exists where the light lands, and Slash's
+// with haze in it, a floor that only exists where the light lands, and the brand's
 // real card as the only shiny thing. Each chapter of the rewind is a "shot" —
 // its own arrangement, lens and camera move (see shots.js). Shots never morph
 // into each other; the stage cuts through black, like film.
@@ -339,7 +339,7 @@ export class CardScene {
       aoMap: orm, roughnessMap: orm, metalnessMap: orm,
       metalness: 1, roughness: 1, envMapIntensity: 0.85,
     });
-    // The printing (the Slash mark, the chip, VISA) is baked a touch more polished than the face around it, and a
+    // The printing (the brand mark, the chip, VISA) is baked a touch more polished than the face around it, and a
     // polished patch in a dark room mirrors the dark: it came out black ink on a silver card. Nothing on the face is
     // let be glassier than the face itself, so the printing reads as what it is, silver cut into silver, shown by its
     // relief (the normal map) and its shading (the cavity map) rather than by going black.

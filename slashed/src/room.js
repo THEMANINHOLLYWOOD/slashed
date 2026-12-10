@@ -1,9 +1,9 @@
-// Slashed — a live party room: people at one party from their own devices (together.js says what is sent).
+// Wrapped — a live party room: people at one party from their own devices (together.js says what is sent).
 //
 // Whoever opens the party hosts a room; the Invite link carries its name (`?room=`), and whoever opens the link
 // joins it. The devices talk to each other directly (WebRTC data channels, through PeerJS). PeerJS's free public
 // server only introduces them (it sees the room name and connection details, never what is said); when two phones
-// cannot reach each other directly it relays the encrypted traffic. Until Slash runs a room server of its own, that
+// cannot reach each other directly it relays the encrypted traffic. Until the platform runs a room server of its own, that
 // is the whole backend. Nothing here knows about the game: party.js decides what is sent.
 //
 // The host is the hub: guests talk to the host, and the host passes on what one guest says to the others.

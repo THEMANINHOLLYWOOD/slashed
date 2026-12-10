@@ -1,4 +1,4 @@
-// Slashed — the paraglider's wing, folded from paper.
+// Wrapped — the paraglider's wing, folded from paper.
 //
 // One wing for both places it flies: out of the plane in Spatial (flight.js: the jump, the fall, and the wing opening
 // over the pilot) and down onto the train in Story (walker.js: the glide in and the swing through the cab's doorway).

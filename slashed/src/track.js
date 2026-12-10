@@ -1,4 +1,4 @@
-// Slashed — anything in the year, by the day, the week, the month or the quarter.
+// Wrapped — anything in the year, by the day, the week, the month or the quarter.
 //
 // The overview's chart (yearchart.js) follows one figure through the year, picked on it or asked for by the page's
 // ask (lens.js): "track cards", "spend abroad by month", "Japan over the year", "spend week by week". Each series here
@@ -8,7 +8,7 @@
 //   series(Y, id, name, scale)
 //     →  { id, name, title, unit, chapter, sums, noun, scale, scales[], values[], prev[] | null, periods[], cap(i), total }
 //        `scales`: the timescales this figure has, finest first. Spend is kept by the day, so it has all four; hours in
-//        Slash by the week; cards and money abroad by the month, so a month or a quarter. Asked for one it does not
+//        the platform by the week; cards and money abroad by the month, so a month or a quarter. Asked for one it does not
 //        have, the nearest it does.
 //        `periods[i]`: { t0, t1 (the days of the year it covers), short ("Nov 23 – 29"), long ("the week of
 //        November 23"), at ("in the week of November 23"), of ("of the week of November 23") }
@@ -30,7 +30,7 @@ const twelve = (f) => Array.from({ length: 12 }, (_, m) => f(m));
 const quarters = (m12) => [0, 1, 2, 3].map((q) => m12[q * 3] + m12[q * 3 + 1] + m12[q * 3 + 2]);
 const tenth = (v) => Math.round(v * 10) / 10;
 
-/** Hours signed in to Slash, by month: each week counted in the month it starts in. */
+/** Hours signed in, by month: each week counted in the month it starts in. */
 function hoursM(Y) {
   const t = new Array(12).fill(0);
   Y.weeks.forEach((v, i) => { t[new Date(Y.year, 0, 1 + i * 7).getMonth()] += v; });
@@ -50,7 +50,7 @@ const monthEnd = (Y, m) => (m < 11 ? Y.monthStart[m + 1] : daysOf(Y));
 const dateOf = (Y, d) => { const t = new Date(Y.year, 0, 1 + d); return { m: t.getMonth(), d: t.getDate() }; };
 
 /** The days of the year each step of a timescale covers, [from, to). A week starts on New Year's Day and every
- *  seventh day after; the last one runs to the end of the year (the same weeks hours in Slash are kept by). */
+ *  seventh day after; the last one runs to the end of the year (the same weeks hours signed in are kept by). */
 function spans(Y, scale) {
   const D = daysOf(Y);
   if (scale === 'day') return Array.from({ length: D }, (_, d) => [d, d + 1]);
@@ -110,10 +110,10 @@ const KINDS = {
     has: (Y) => Y.countries.length > 0,
   },
   hours: {
-    re: /hours? (in|on) slash|time (in|on) slash|\bhours\b|time spent|logged in|sessions?/, title: 'Hours in Slash', unit: 'hours', chapter: 'hours', sums: true, noun: 'in Slash',
+    re: /hours? (in|on) slash|time (in|on) slash|\bhours\b|time spent|logged in|sessions?/, title: 'Hours signed in', unit: 'hours', chapter: 'hours', sums: true, noun: 'signed in',
     scales: ['week', 'month', 'quarter'],
     values: (Y, scale) => (scale === 'week' ? Y.weeks.slice() : scale === 'quarter' ? quarters(hoursM(Y)).map(tenth) : hoursM(Y)),
-    cap: (p) => `hours in Slash ${p.at}`,
+    cap: (p) => `hours signed in ${p.at}`,
     has: (Y) => !!Y.weeks,
   },
   bigday: {
@@ -156,7 +156,7 @@ export function series(Y, id, name = '', scale = 'month') {
       cap: (p) => `paid into ${c.name} ${p.at}`, none: !pc,
     };
   }
-  if (!K || (K.has && !K.has(Y))) return null;               // (not in this year: someone's own file has no hours in Slash)
+  if (!K || (K.has && !K.has(Y))) return null;               // (not in this year: someone's own file has no hours signed in)
   const sc = nearest(K.scales, scale);
   const values = K.values(Y, sc), periods = periodsOf(Y, sc);
   return {
@@ -197,7 +197,7 @@ export function SERIES_ASKS(Y) {
     'Track cards issued by month',
     'Spend abroad, month by month',
     'Spend, week by week',
-    'Track hours in Slash by week',
+    'Track hours signed in by week',
     'Biggest day of each month',
     'Spend day by day',
     'Average day, month by month',

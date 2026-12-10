@@ -1,4 +1,4 @@
-// Slashed — words that stand in the set. In Spatial (the flight over the reel, aloft.js) the words a chapter pins to
+// Wrapped — words that stand in the set. In Spatial (the flight over the reel, aloft.js) the words a chapter pins to
 // its set are cut out of solid stuff and stood where they were pinned, so the plane flies round them and behind them
 // instead of under a sheet of glass with the words painted on it. On the regular reel they are the page's own words,
 // as before (sharper, and the page's to lay out).

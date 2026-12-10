@@ -1,10 +1,10 @@
-// Slashed — who else is on Slashed right now (for testing parties: everyone shows up in everyone's slash menu).
+// Wrapped — who else is on Wrapped right now (for testing parties: everyone shows up in everyone's slash menu).
 //
-// There is no server of Slash's behind this yet. One visitor's page is the meeting point: it holds a name everyone
+// There is no server of the brand's behind this yet. One visitor's page is the meeting point: it holds a name everyone
 // knows (`slashed-lobby-…`, a PeerJS room like a party's, room.js), the others connect to it, each says who they are
 // and where, and it sends everyone the list. When that page goes, whoever is next opens the meeting point again and
 // the rest find it. So the list is as good as the browsers that are open: fine for a handful of people trying
-// parties out, not the way to run it for a launch (that wants a presence service of Slash's own).
+// parties out, not the way to run it for a launch (that wants a presence service of the brand's own).
 //
 // WHAT GOES OUT, to everyone else with the site open: the name you go by, an ink, which place you are in (overview,
 // reel, Story, Spatial, party table), how many are in your party, and that party's room name (so one tap joins it).

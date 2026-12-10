@@ -1,7 +1,7 @@
-// Slashed — the wreath, looping: the reel's finale (finale.js) as ten seconds that play for ever.
+// Wrapped — the wreath, looping: the reel's finale (finale.js) as ten seconds that play for ever.
 //
 // It is what the year is shared as (ringloop.js: the picture and the video) and what stands at the head of the
-// overview. Where the finale is told once, this is a round: the Slash card in its wreath of the year's cards,
+// overview. Where the finale is told once, this is a round: the card in its wreath of the year's cards,
 // breathing. Every two beats a ripple runs down both halves of the wreath like a hand along a harp, and twice the
 // card turns over and back; the wreath turns slowly as one. Then it lets go: it opens a little along its radii and
 // the two halves run back up to the top and are gone into it, while the card draws back. On the hit (7.5 s, the

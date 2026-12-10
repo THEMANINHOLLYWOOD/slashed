@@ -1,4 +1,4 @@
-// Slashed — the way in from the sky: the numbers the ride and the stage share.
+// Wrapped — the way in from the sky: the numbers the ride and the stage share.
 //
 // Coming in from the sky (journey.js `open` with `from: 'sky'`) the train is not on the line. It is out in the air on
 // a track it lays for itself: it climbs out from beside the way in, runs level and slow where the rider comes down

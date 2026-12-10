@@ -1,4 +1,4 @@
-// Slashed — the ball moves on a figure: shoot, dribble, steal, kick, putt, bowl, and the stance held while you aim.
+// Wrapped — the ball moves on a figure: shoot, dribble, steal, kick, putt, bowl, and the stance held while you aim.
 //
 // They were keyframed in Blender and sampled into moves-data.js (tools/moves.py). Here they play on a figure's pose
 // (cast.js joints), over whatever it is already doing: a stance (`hold`) is a loop that fades in and out; a move

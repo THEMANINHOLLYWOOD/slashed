@@ -1,4 +1,4 @@
-// Slashed — the party's figures in the paper itself (duo.js). While anyone rides with you, the stop the train stands
+// Wrapped — the party's figures in the paper itself (duo.js). While anyone rides with you, the stop the train stands
 // at puts up one more pop-up in front of the line: a row of paper columns, one for each of you in your ink, each as
 // tall as that rider's figure for the stop against the tallest, with a cream tab over it that says whose it is and
 // the figure. They stand up one after another as the stop's act begins, the tallest runs a small flag up, and they

@@ -1,4 +1,4 @@
-// Slashed — Story, ridden by a party (together.js). Whoever in the party is on the ride rides it with you: a second
+// Wrapped — Story, ridden by a party (together.js). Whoever in the party is on the ride rides it with you: a second
 // line is laid beside yours and one train comes in on it, a coach for each of them in their colour (duorail.js), and
 // at every stop each coach carries its rider's name and their figure for it over the roof, beside yours, so every
 // stop is a comparison. The ride goes through the stops together: anyone can move it on, a stop's pages turn for

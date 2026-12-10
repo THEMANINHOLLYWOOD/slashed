@@ -1,4 +1,4 @@
-// Slashed — the party's train (duo.js). Now one train: everyone on the ride has a coach coupled into yours, and each
+// Wrapped — the party's train (duo.js). Now one train: everyone on the ride has a coach coupled into yours, and each
 // glides down under a canopy in their colour and lands in place as they join (`couple`). The second line below is no
 // longer laid (duo.js hands it nobody); it is kept for now in case a ride ever wants it back.
 //

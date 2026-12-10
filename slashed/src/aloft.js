@@ -1,4 +1,4 @@
-// Slashed — Spatial on a flat screen: a flight over the reel.
+// Wrapped — Spatial on a flat screen: a flight over the reel.
 //
 // The reel plays on as it is: its words, its sets, its clock, every chapter. The paper biplane from Story's world
 // (plane.js, with the year's figure in the seat) flies a loop round each chapter's set, and the lens rides with it.

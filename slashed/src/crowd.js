@@ -1,4 +1,4 @@
-// Slashed — the crowd: everyone else on Slash.
+// Wrapped — the crowd: everyone else here.
 //
 // Who is on the site right now, who can be asked into a party, who sends you an invite, who answers a message,
 // and how each of them plays (how fast they lock in, how often they are right, what they say when the answer
@@ -8,7 +8,7 @@
 //
 // This is the one file to replace when there is a real room to join. What the rest of the app uses:
 //   crowd.online()            who is here now: [{ id, name, where, busy }]
-//   crowd.count               how many are on Slash now (more than the list shows)
+//   crowd.count               how many are here now (more than the list shows)
 //   crowd.invite(id)          ask someone in → Promise<{ ok, line }>
 //   crowd.message(id, text)   send a line; their answer arrives as a 'message' event
 //   crowd.find(name)          the person someone means by a name, or null
@@ -46,7 +46,7 @@ export function persona(id) {
 
 // What people say. Short, lower-case, the way a group chat sounds. `{you}` and `{name}` are filled in.
 const LINES = {
-  hello: ['let’s slash', 'ok who’s ready', 'i’ve been training for this', 'no mercy', 'hi hi', 'be gentle'],
+  hello: ['let’s go', 'ok who’s ready', 'i’ve been training for this', 'no mercy', 'hi hi', 'be gentle'],
   ask: ['easy', 'oh no', 'i know this one', 'this is rigged', 'hmm', 'wait wait'],
   locked: ['locked', 'in', 'done. hurry up', 'final answer'],
   right: ['called it', 'too easy', 'never in doubt', 'told you', 'light work', 'i read the room'],
@@ -88,7 +88,7 @@ class Crowd {
       where: ['reel', 'story', 'overview', 'party'][hash(name) % 4],
       here: i < 9,                                             // nine to begin with; the rest drift in
     }));
-    this.extra = 11 + (hash(String(new Date().getHours())) % 9);   // people on Slash who are not in the list
+    this.extra = 11 + (hash(String(new Date().getHours())) % 9);   // people here who are not in the list
     this.asked = false;                                        // one invite comes your way per visit
     this.t0 = Date.now();
     this.quiet = false;                                        // true while you are in a party: nobody asks then

@@ -25,7 +25,7 @@ export const BG = '#060504';
 const INK = '#f5efe2';
 const INK2 = 'rgba(245,239,226,.6)';
 const INK3 = 'rgba(245,239,226,.38)';
-export const GOLD = '#e2ad55';   // the highlight: Slash's gold, for the word or figure that matters and for you
+export const GOLD = '#e2ad55';   // the highlight: the brand's gold, for the word or figure that matters and for you
 export const SILVER = '#dde2ea'; // the world: labels and the room, the metal the gold stands against
 
 // The shared links that have a page of their own (written by dev/pages.py, pictures by dev/og.js): what such a
@@ -33,7 +33,7 @@ export const SILVER = '#dde2ea'; // the world: labels and the room, the metal th
 // listed here goes out as the site itself, so a new chapter never sends anyone to a page that is not there.
 // What a party says when it is shared: the night it was, then how you did. (The poster's headline and the words
 // that go with it.)
-const SLASHED = 'Yeah, we slashed last night.';
+const SLASHED = 'That’s a wrap on last night.';
 
 const PAGES = {
   t: ['globetrotter', 'admachine', 'saas', 'nightshift', 'rocket', 'operator'],
@@ -116,16 +116,14 @@ export function trackedWidth(g, text, sp) {
   return w - sp;
 }
 
-/** "Slashed ’26": the product wordmark, cut by a gold slash, the year in silver. */
+/** "Wrapped ’26": the product wordmark, the year in silver. */
 export function wordmark(g, x, y, size, year) {
   g.save();
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   font(g, 400, size, SERIF);
   g.fillStyle = INK;
-  g.fillText('Slashed', x, y);
-  const w = g.measureText('Slashed').width;
-  g.strokeStyle = GOLD; g.lineCap = 'round'; g.lineWidth = Math.max(2, size * 0.035);
-  g.beginPath(); g.moveTo(x - size * 0.1, y - size * 0.1); g.lineTo(x + w + size * 0.1, y - size * 0.44); g.stroke();
+  g.fillText('Wrapped', x, y);
+  const w = g.measureText('Wrapped').width;
   font(g, 400, size * 0.62, SERIF, 'italic');
   g.fillStyle = SILVER;
   g.fillText(`’${String(year).slice(2)}`, x + w + size * 0.2, y);
@@ -234,8 +232,8 @@ export function footer(g, W, H, M, f, size, y) {
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   font(g, 500, size, MONO);
   g.fillStyle = INK3;
-  tracked(g, `#SLASHED${f.year}`, M, y, size * 0.14);
-  const site = 'SLASH.COM';
+  tracked(g, `#WRAPPED${f.year}`, M, y, size * 0.14);
+  const site = '';
   tracked(g, site, W - M - trackedWidth(g, site, size * 0.14), y, size * 0.14);
 }
 
@@ -429,7 +427,7 @@ export function renderPartyPoster(f, fmt, env = {}) {
   font(g, 400, ss, SANS);
   g.fillStyle = INK2;
   g.fillText(f.head, M, subTop);
-  const lines = tall ? ['Yeah, we slashed', 'last night.'] : [SLASHED];
+  const lines = tall ? ['That’s a wrap', 'on last night.'] : [SLASHED];
   const hs = Math.min(...lines.map((l) => fit(g, l, inner, tall ? 132 : 84, 400, SERIF, 'italic'))), lh = hs * 1.02;
   const headTop = subTop - (tall ? 26 : 18) - lh * lines.length;
   g.save();
@@ -441,7 +439,7 @@ export function renderPartyPoster(f, fmt, env = {}) {
   g.restore();
   const ks = tall ? 25 : 21, kTop = headTop - (tall ? 28 : 20) - ks;
   g.textAlign = 'left'; g.textBaseline = 'top';
-  kicker(g, `Slashed Party · ${f.day}`, M, kTop, ks);
+  kicker(g, `Wrapped Party · ${f.day}`, M, kTop, ks);
 
   const py = wordY + (tall ? 84 : 46);
   podium(g, env, f.rows, M, py, inner, kTop - (tall ? 56 : 30) - py, tall);
@@ -479,12 +477,11 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
   // pictures and the video alike. Without a stage it is the poster (renderPoster) and its card (loop.js).
   const rg = !ch && !party && !pic && ring && ring.stage ? { L: null } : null;
   const formats = pic ? PIC_FORMATS : loop || ch || rg ? { ...FORMATS, loop: { w: 1080, h: 1920, label: 'Loop' } } : FORMATS;
-  const stem = `slashed-${facts.year}-${pic ? pic.id : party ? 'party' : ch ? ch.spec.id : facts.type}`;
-  // (Someone's own year, own.js, was not on Slash: it is their year, Slashed.)
-  const whose = Y && Y.own ? `My ${facts.year}, Slashed` : `My ${facts.year} on Slash`;
-  const caption = pic ? pic.caption : party ? `${SLASHED} ${party.head} #Slashed${facts.year}` : ch
-    ? ch.spec.caption || `${ch.spec.kicker}: ${ch.spec.big}. ${whose}. #Slashed${facts.year}`
-    : `${whose}: ${facts.name}. #Slashed${facts.year}`;
+  const stem = `wrapped-${facts.year}-${pic ? pic.id : party ? 'party' : ch ? ch.spec.id : facts.type}`;
+    const whose = `My ${facts.year}, wrapped`;
+  const caption = pic ? pic.caption : party ? `${SLASHED} ${party.head} #Wrapped${facts.year}` : ch
+    ? ch.spec.caption || `${ch.spec.kicker}: ${ch.spec.big}. ${whose}. #Wrapped${facts.year}`
+    : `${whose}: ${facts.name}. #Wrapped${facts.year}`;
   const site = shareLink({ party: !!party, chapter: pic ? pic.chapter : ch ? ch.spec.link || ch.spec.id : null, type: pic ? null : facts.type });
   const touch = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
   // The chapter's piece: one player for its stills and its loop.
@@ -744,7 +741,7 @@ export function openShare({ Y, type = null, card = null, loop = null, ring = nul
     if (!m.file) return;
     if (canShareFiles()) {
       try {
-        await navigator.share({ files: [m.file], title: `Slashed ${facts.year}`, text: caption });
+        await navigator.share({ files: [m.file], title: `Wrapped ${facts.year}`, text: caption });
       } catch (err) {
         if (err && err.name !== 'AbortError') save();
       }

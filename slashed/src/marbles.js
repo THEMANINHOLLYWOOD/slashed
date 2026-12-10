@@ -1,4 +1,4 @@
-// Slashed — steel balls loose about Story's mountain, the pinball's own, for feet and wheels to knock about.
+// Wrapped — steel balls loose about Story's mountain, the pinball's own, for feet and wheels to knock about.
 //
 // They lie about each stop's page and the ground round it, a dozen or so, and more turn up wherever the visitor
 // roams. Each is a real thing: it sits on whatever is under it (the page, a stack's top, the line's deck: terrain.js

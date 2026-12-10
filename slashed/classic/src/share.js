@@ -94,14 +94,14 @@ function trackedWidth(g, text, sp) {
   return w - sp;
 }
 
-/** "Slashed ’26": the product wordmark, cut by a gold slash. */
+/** "Wrapped ’26": the product wordmark, cut by a gold slash. */
 function wordmark(g, x, y, size, year) {
   g.save();
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   font(g, 400, size, SERIF);
   g.fillStyle = INK;
-  g.fillText('Slashed', x, y);
-  const w = g.measureText('Slashed').width;
+  g.fillText('Wrapped', x, y);
+  const w = g.measureText('Wrapped').width;
   g.strokeStyle = GOLD; g.lineCap = 'round'; g.lineWidth = Math.max(2, size * 0.035);
   g.beginPath(); g.moveTo(x - size * 0.1, y - size * 0.1); g.lineTo(x + w + size * 0.1, y - size * 0.44); g.stroke();
   font(g, 400, size * 0.62, SERIF, 'italic');
@@ -211,8 +211,8 @@ function footer(g, W, H, M, f, size, y) {
   g.textBaseline = 'alphabetic'; g.textAlign = 'left';
   font(g, 500, size, MONO);
   g.fillStyle = INK3;
-  tracked(g, `#SLASHED${f.year}`, M, y, size * 0.14);
-  const site = 'SLASH.COM';
+  tracked(g, `#WRAPPED${f.year}`, M, y, size * 0.14);
+  const site = '';
   tracked(g, site, W - M - trackedWidth(g, site, size * 0.14), y, size * 0.14);
 }
 
@@ -345,7 +345,7 @@ export function openShare({ Y, type = null, card = null, root = document.getElem
     if (!state.file) return;
     if (canShareFiles()) {
       try {
-        await navigator.share({ files: [state.file], title: `Slashed ${facts.year}`, text: `My ${facts.year} on Slash: ${facts.name}. #Slashed${facts.year}` });
+        await navigator.share({ files: [state.file], title: `Wrapped ${facts.year}`, text: `My ${facts.year}, wrapped: ${facts.name}. #Wrapped${facts.year}` });
       } catch (err) {
         if (err && err.name !== 'AbortError') save();
       }

@@ -1,4 +1,4 @@
-// Slashed — the six types as collector cards.
+// Wrapped — the six types as collector cards.
 //
 // Each type has a card of its own, made for it the way a rare trading card is: a black metal face, a picture laid
 // in as a mosaic of foil tiles (the globe in hexagons for the Globetrotter, the moon over a skyline in triangles
@@ -299,7 +299,7 @@ function wrap(g, text, width) {
   return out;
 }
 
-/** The Slash stroke, as the cards carry it. */
+/** The one-stroke mark, as the cards carry it. */
 function slash(g, x, y, h) {
   g.beginPath();
   g.moveTo(x + h * 0.33, y); g.lineTo(x, y + h);
@@ -320,7 +320,7 @@ function draw(Ls, info) {
     g.textBaseline = 'alphabetic';
     g.font = `500 19px ${FONT.mono}`;
     g.fillStyle = ink('#c9ced6');
-    spaced(g, 'SLASHED TYPE', 38, 66, 4);
+    spaced(g, 'WRAPPED TYPE', 38, 66, 4);
     g.textAlign = 'right';
     g.fillStyle = ink(own ? '#f4f1ea' : '#9ba1aa');
     spaced(g, `${String(no).padStart(2, '0')} / ${String(TYPE_IDS.length).padStart(2, '0')}`, PW - 38, 66, 3, 'right');
@@ -341,7 +341,7 @@ function draw(Ls, info) {
     wrap(g, T.rule, PW - 84).slice(0, 2).forEach((t, i) => g.fillText(t, 40, 886 + i * 34));
     g.font = `500 16px ${FONT.mono}`;
     g.fillStyle = ink('#8d939c');
-    spaced(g, `SLASHED ${year}`, 40, 982, 3);
+    spaced(g, `WRAPPED ${year}`, 40, 982, 3);
     g.strokeStyle = ink('#d3d8e0');
     slash(g, PW - 64, 954, 34);
   });
@@ -381,7 +381,7 @@ function draw(Ls, info) {
     wrap(g, line || '', PW - 84).slice(0, 4).forEach((t, i) => g.fillText(t, 40, 664 + i * 38));
     g.font = `500 16px ${FONT.mono}`;
     g.fillStyle = ink('#8d939c');
-    spaced(g, `SLASHED ${year}`, 40, 994, 3);
+    spaced(g, `WRAPPED ${year}`, 40, 994, 3);
     g.strokeStyle = ink('#d3d8e0');
     slash(g, PW - 64, 966, 34);
   });

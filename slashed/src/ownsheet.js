@@ -1,4 +1,4 @@
-// Slashed — "Use your own data": the sheet where someone brings their own year.
+// Wrapped — "Use your own data": the sheet where someone brings their own year.
 //
 // Two steps in one sheet, the share sheet's (share.js): pick a file (or drop one on the sheet, or try the sample),
 // then see what was read and set it right. Which column is the date, the amount, the merchant; which way round its
@@ -37,9 +37,9 @@ const MORE = [['debit', 'Money out'], ['credit', 'Money in'], ['mcc', 'MCC'], ['
 const WHY = {
   'save-as-csv': 'That kind of file can’t be read here. Save it as CSV and try again.',
   'not-xlsx': 'That spreadsheet couldn’t be opened. Save it as CSV and try again.',
-  'not-json': 'That file isn’t a table of payments or a Slashed summary.',
-  'not-summary': 'That file isn’t a table of payments or a Slashed summary.',
-  'summary-version': 'That summary is from a newer Slashed. Make it again with this one.',
+  'not-json': 'That file isn’t a table of payments or a Wrapped summary.',
+  'not-summary': 'That file isn’t a table of payments or a Wrapped summary.',
+  'summary-version': 'That summary is from a newer Wrapped. Make it again with this one.',
   'summary-year': 'That summary doesn’t say which year it is.',
   'summary-daily': 'That summary is missing its days.',
   'summary-empty': 'Nothing was spent in that summary.',
@@ -80,13 +80,13 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
 
   function pickHtml(err = '') {
     return `
-      <p class="own-lede">Bring a CSV of payments from your bank or card, or a Slashed summary, and play your year as a reel.</p>
+      <p class="own-lede">Bring a CSV of payments from your bank or card, or a Wrapped summary, and play your year as a reel.</p>
       <p class="own-drop">It is read here, in this browser. Nothing in it is sent anywhere.</p>
       <div class="sheet-actions">
         <button class="cta gold" data-act="pick"><span>Pick a file</span></button>
         <button class="cta" data-act="sample"><span>Try the sample</span></button>
       </div>
-      <p class="sheet-note${err ? ' own-err' : ''}">${err ? esc(err) : 'CSV, Excel (.xlsx) or a Slashed summary (.json). Or drop it here.'}</p>`;
+      <p class="sheet-note${err ? ' own-err' : ''}">${err ? esc(err) : 'CSV, Excel (.xlsx) or a Wrapped summary (.json). Or drop it here.'}</p>`;
   }
 
   function opts(sel) {
@@ -134,7 +134,7 @@ export function openOwnSheet({ onMake, keepOn = false, note = '', root = documen
     const S = st.summary;
     return `
       <p class="own-lede">${esc(st.file)}</p>
-      <p class="own-drop">A Slashed summary of ${esc(range(S))}${S.payments ? `, ${num(S.payments)} payments` : ''}.</p>
+      <p class="own-drop">A Wrapped summary of ${esc(range(S))}${S.payments ? `, ${num(S.payments)} payments` : ''}.</p>
       ${restHtml()}`;
   }
 

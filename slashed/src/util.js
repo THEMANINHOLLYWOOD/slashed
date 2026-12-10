@@ -48,7 +48,7 @@ export function hourLabel(h) {
 export const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-// Type system, as Slash sets it: headlines and big figures in Ivy Presto (a licensed display serif), everything else
+// Type system, as the brand sets it: headlines and big figures in Ivy Presto (a licensed display serif), everything else
 // in Inter: labels, figures, names, buttons. Ivy Presto is listed first so it takes over the moment a licensed copy
 // is loaded on the page; until then Instrument Serif stands in. (`mono` was IBM Plex Mono for labels and figures; it
 // read as generic, so it is Inter now, set plain. The name stays so nothing that uses it has to change.)
@@ -93,7 +93,7 @@ let probe = null;
 export function faceIn(face = '"Instrument Serif"') {
   try {
     probe = probe || document.createElement('canvas').getContext('2d');
-    const word = 'Slashed 2026';
+    const word = 'Wrapped 2026';
     probe.font = `400 72px ${face}, monospace`; const a = probe.measureText(word).width;
     probe.font = '400 72px monospace'; const b = probe.measureText(word).width;
     return Math.abs(a - b) > 0.5;

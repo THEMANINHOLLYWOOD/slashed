@@ -24,7 +24,7 @@ export const ease = {
 /** 0 → 1 over [t0, t0 + d], clamped. */
 export const span = (t, t0, d) => clamp((t - t0) / d);
 
-// The card is Slash's real one: a bead-blasted silver CR80 metal card. Its
+// The card is the brand's real one: a bead-blasted silver CR80 metal card. Its
 // faces are maps baked from the Blender asset by tools/bake_card.py (front in
 // the top half of each map, back in the bottom half) and the slab they wrap
 // uses the asset's own measurements, in units of card height.

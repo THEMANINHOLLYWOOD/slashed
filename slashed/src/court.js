@@ -1,4 +1,4 @@
-// Slashed — a game on every stop's page, played on foot (Story, out of the train). Each stop is a court of its own:
+// Wrapped — a game on every stop's page, played on foot (Story, out of the train). Each stop is a court of its own:
 // a hoop (3 on 3, or one on one, or alone), a pitch with two goals, a putting green whose hole moves on each time
 // someone sinks it, or a bowling lane. Nothing ends: you play for as long as you stand there. Out of the train you
 // walk with a tap (or the keys), and one round button does the sport's one thing (shoot, kick, putt, bowl, steal). It

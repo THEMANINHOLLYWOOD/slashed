@@ -1,4 +1,4 @@
-// Slashed — the cast: who climbs down from the train is who the year says the business is (data.js TYPES).
+// Wrapped — the cast: who climbs down from the train is who the year says the business is (data.js TYPES).
 //
 // Six figures folded from the same card on the same joints (walker.js builds the body and moves it), told apart
 // the way the ride allows, since everything on the mountain is silver: by what each one wears and carries, by

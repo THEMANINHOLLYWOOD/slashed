@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the sounds of Slashed: every file in slashed/assets/sfx/ and slashed/assets/music/.
+"""Make the sounds of Wrapped: every file in slashed/assets/sfx/ and slashed/assets/music/.
 
     python3 tools/sfx.py fetch            # download the recordings the recipes are cut from (CC0; about 60 MB, kept in exports/sfx-src/)
     python3 tools/sfx.py build            # make every sound, write the index and SOURCES.md, print the measurements
@@ -445,7 +445,7 @@ SOUNDS = {
     "tap": (tap, "tap.wav", "Any button", "The woodblock an octave down, 60 ms, its top taken off, a little slit drum under it.", ["wood_click_pp_rr2.wav", "LogDrumHi_MedM_v1_rr1_Sum.wav"], {}),
     "open": (open_, "open.m4a", "The menu opens (and getting out of the train)", "The block, and a fifth of a second of shaped noise rising away from it (synthesised).", ["wood_click_pp_rr1.wav"], {}),
     "close": (close_, "close.m4a", "The menu closes (and getting back in)", "Shaped noise falling (synthesised), ended by the block a fifth lower.", ["wood_click_pp_rr3.wav", "LogDrumHi_MedM_v1_rr1_Sum.wav"], {}),
-    "invite": (invite, "invite.m4a", "Someone on Slash asks you into a party", "The name's two notes the other way up: vibraphone D then A.", ["Vibes_soft_D4_v2_rr1_Main.wav", "Vibes_soft_A4_v2_rr1_Main.wav"], {}),
+    "invite": (invite, "invite.m4a", "Someone asks you into a party", "The name's two notes the other way up: vibraphone D then A.", ["Vibes_soft_D4_v2_rr1_Main.wav", "Vibes_soft_A4_v2_rr1_Main.wav"], {}),
     "right": (right, "right.m4a", "The party: you called it", "The name's two notes an octave up and quicker: vibraphone A then D.", ["Vibes_soft_A4_v2_rr1_Main.wav", "Vibes_soft_E5_v2_rr1_Main.wav"], {}),
     "wrong": (wrong, "wrong.m4a", "…and you did not", "One soft marimba note moved down to D and stopped after a quarter of a second, the block on its attack.", ["Marimba_hit_Outrigger_F3_soft_01.wav", "wood_click_pp_rr3.wav"], {}),
     "win": (win, "win.m4a", "The party's final: the winner is named", "Vibraphone D, A, D rising and left to ring, the piano's low D under the first.", ["Vibes_soft_D4_v2_rr1_Main.wav", "Vibes_soft_A4_v2_rr1_Main.wav", "Vibes_soft_E5_v2_rr1_Main.wav", "Player_vl1_rr1_Cs2.wav"], {}),

@@ -1,4 +1,4 @@
-// Slashed — the overview's ask.
+// Wrapped — the overview's ask.
 //
 // The glass dock at the foot of the overview says "Highlight Reel 2026". Tap the words and they evaporate, a letter
 // at a time; the dock becomes a box to type into, its play glyph turns up into send and its share glyph becomes a
@@ -8,7 +8,7 @@
 //     with what it is under it, a sentence, and a way to watch the chapter it is about.
 //   · The page's chart (yearchart.js) moves up under it and turns into whatever was asked for: anything in the year
 //     by the day, the week, the month or the quarter (track.js: spend, cards, spend abroad, one country, hours in
-//     Slash, the biggest or the average day, against the year before), stroke by stroke from where it stood; or, for
+//     the platform, the biggest or the average day, against the year before), stroke by stroke from where it stood; or, for
 //     anything that is not along the year, the page's own pictures of it (viz.js: by weekday, by hour, the vendors,
 //     the mix, the countries, what came back, this year against the last) drawn large in the page's manner.
 //   · The chart keeps its figures to pick from, its timescales and the year before while it answers: a pick on it
@@ -19,7 +19,7 @@
 // Questions are understood in this order: the words for arranging the page; following something through the year;
 // then the model on the server (ask.js askServer, `surface: 'overview'`, which can also ask for a series or an
 // arrangement); and where there is no model, answered on the device from the year (asklocal.js). A quiz, or a line
-// to someone on Slash, opens the Ask panel instead, which has the means for those.
+// to someone here, opens the Ask panel instead, which has the means for those.
 //
 // What has been asked is kept as a record (`rec`), and the page is always drawn from it: every ask is numbered, and
 // anything that waits checks the number when it wakes. The parts move FLIP-fashion (measured, moved, then eased
@@ -319,7 +319,7 @@ export class Lens {
       ...(P ? [`Track spend against ${P.year}`, `Track cards issued against ${P.year}`] : []),
       'What was my biggest month?', 'Which vendor did we pay the most?', 'Where did most of the money go?', 'Which countries did we pay into?',
       'What time of day do we spend?', 'Which day of the week is biggest?', 'What was the biggest day?', 'How much came back to us?',
-      'How much did agents do?', 'How much time did we spend in Slash?', 'What type are we?',
+      'How much did agents do?', 'How much time did we spend signed in?', 'What type are we?',
       'Hide parties', 'Hide chapters', 'Put the chart first', 'Put chapters first', 'Just the numbers', 'Start over',
     ])];
     this.cat = { year: Y.year, list };
@@ -467,7 +467,7 @@ export class Lens {
       R.typeFirst = true;
       R.chapter = 'standing';
       const T = TYPES[Y.type];
-      if (T && (!pic || pic.kind === 'figure')) R.pic = { kind: 'figure', F: { value: T.name, label: Y.rank && Y.rank.pct ? `your type: top ${Y.rank.pct}% on Slash` : 'your type' }, chapter: 'standing' };
+      if (T && (!pic || pic.kind === 'figure')) R.pic = { kind: 'figure', F: { value: T.name, label: Y.rank && Y.rank.pct ? `your type: top ${Y.rank.pct}% overall` : 'your type' }, chapter: 'standing' };
     } else if (pic || (out.lay && out.lay.first && out.lay.first !== 'types')) R.typeFirst = false;
     R.text = text || (out.lay ? '' : 'Here it is.');
     R.phase = 'answered';
@@ -552,7 +552,7 @@ export class Lens {
     if (D.kind === 'split') return { big: fig(D.unit, sum(D.items.map((x) => x.value))), cap: D.title.toLowerCase() };
     const i = pic.focus != null ? pic.focus : argmax(D.items.map((x) => x.value)), x = D.items[i];
     const how = {
-      weekdays: `spent on ${x.long}s`, hours: `of card use at ${x.label}`, weeks: `in Slash, ${x.long.toLowerCase()}`, spike: `on ${x.long}`,
+      weekdays: `spent on ${x.long}s`, hours: `of card use at ${x.label}`, weeks: `signed in, ${x.long.toLowerCase()}`, spike: `on ${x.long}`,
       vendors: `to ${x.long}`, mix: `on ${x.long}`, countries: `paid into ${x.long}`,
     }[pic.id];
     return { big: fig(D.unit, x.value), cap: how || x.long };
@@ -861,7 +861,7 @@ export class Lens {
 
   /**
    * Share, under the answer's picture, where the picture may go out (sharepic.js decides: never merchant names or
-   * wire amounts): the share sheet, with the picture as it stands then made into a graphic in the manner of Slash's
+   * wire amounts): the share sheet, with the picture as it stands then made into a graphic in the manner of the brand's
    * one-pagers. It opens out under the caption while there is an answer, and folds away with it.
    */
   shareLine(months, P) {

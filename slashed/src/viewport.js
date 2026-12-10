@@ -1,4 +1,4 @@
-// Slashed — the screen while a phone's keyboard is up, and after it has gone.
+// Wrapped — the screen while a phone's keyboard is up, and after it has gone.
 //
 // On an iPhone a text field (the party chat, Ask, a name) brings the keyboard up over the page. Since iOS 26 Safari
 // also shrinks the page itself to what is left above the keyboard, and does not always give the height back when the

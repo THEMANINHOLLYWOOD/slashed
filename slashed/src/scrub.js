@@ -1,4 +1,4 @@
-// Slashed — the line along the bottom as a timeline: the reel's (story.js) and Story's ride's (journey.js).
+// Wrapped — the line along the bottom as a timeline: the reel's (story.js) and Story's ride's (journey.js).
 //
 // One segment for each chapter (or stop), parted by a hairline: those behind are full, the one playing fills with its
 // own time, those ahead are empty. At rest that is all there is. A cursor over it, a finger on it or the keyboard's

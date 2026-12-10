@@ -1,4 +1,4 @@
-// Slashed — the party in Spatial (aloft.js, the flight over the reel). Everyone in the party who is in Spatial at the
+// Wrapped — the party in Spatial (aloft.js, the flight over the reel). Everyone in the party who is in Spatial at the
 // same chapter flies their own plane round its set, and on everyone else's screen there it is: the same paper plane,
 // solid, with their name over it in their ink. They come in from far out, flying, and join the loop.
 //

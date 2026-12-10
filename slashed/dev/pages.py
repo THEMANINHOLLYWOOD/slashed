@@ -8,7 +8,7 @@ not run scripts and does not look at the query. So a link that should show somet
 of its own. Each of these is a few tags and one line of script: the crawler stops at the tags, a person is
 sent straight on to the app with the link's own query kept (a party invite carries who asked in ?join=).
 
-    party/            "Let's Slash": a party invite          -> ../?join=...   (or ../?view=party)
+    party/            "Let's play": a party invite          -> ../?join=...   (or ../?view=party)
     ride/             "Ride with me": a shared Story          -> ../?room=...&view=story
     t/<type>/         one of the six types                   -> ../../?type=<type>&at=standing
     c/<chapter>/      one chapter of the reel                -> ../../?at=<chapter>
@@ -52,7 +52,7 @@ PAGE = """<!doctype html>
   <!-- Written by dev/pages.py: change that and run it again, not this file. This page is here for what its
        link shows when it is pasted somewhere; a person who opens it is sent straight on to the app. -->
   <meta property="og:type" content="website">
-  <meta property="og:site_name" content="Slashed">
+  <meta property="og:site_name" content="Wrapped">
   <meta property="og:title" content="{title}">
   <meta property="og:description" content="{desc}">
   <meta property="og:url" content="{site}/{path}/">
@@ -116,6 +116,9 @@ def chapters():
 
 def write(path, **k):
     depth = path.count("/") + 1
+    # A page whose own picture has not been drawn yet shows the site's own (assets/og.jpg).
+    if not os.path.exists(os.path.join(ROOT, "assets", k["image"] + ".jpg")):
+        k["image"] = "og"
     k = {key: (html.escape(v, quote=True) if key in ("title", "desc", "alt", "open") else v) for key, v in k.items()}
     # The film has its picture's name. A page whose film has not been drawn yet simply has no film.
     film = k["image"] if os.path.exists(os.path.join(ROOT, "assets", k["image"] + ".mp4")) else None
@@ -135,33 +138,33 @@ def write(path, **k):
 def main():
     made = [write(
         "party", image="og-party",
-        title="Let’s Slash",
-        desc="You’re invited to a Slashed Party. Five questions, ten seconds each.",
-        alt="Let’s Slash: a Slash card engraved with a party invitation.",
+        title="Let’s play",
+        desc="You’re invited to a Wrapped Party. Five questions, ten seconds each.",
+        alt="Let’s play: a card engraved with a party invitation.",
         send="if (!q.has('join')) q.set('view', 'party');", plain="view=party", open="Open the party",
     )]
     made.append(write(
         "ride", image="og",
         title="Ride with me",
-        desc="My year on Slash, by train. Ride it beside me: your numbers on your own track.",
-        alt="Slashed: a Slash card on a dark page.",
+        desc="My year, by train. Ride it beside me: your numbers on your own track.",
+        alt="Wrapped: a card on a dark page.",
         send="q.set('view', 'story');", plain="view=story", open="Open the ride",
     ))
     for i, (name, rule) in types().items():
         made.append(write(
             f"t/{i}", image=f"og-type-{i}",
-            title=f"{name} — Slashed {YEAR}",
-            desc=f"{rule}. One of six Slashed types. Which are you?",
-            alt=f"{name}, one of six Slashed types, engraved on a Slash card.",
-            send=f"q.set('type', '{i}'); q.set('at', 'standing');", plain=f"type={i}&amp;at=standing", open="Open Slashed",
+            title=f"{name} — Wrapped {YEAR}",
+            desc=f"{rule}. One of six Wrapped types. Which are you?",
+            alt=f"{name}, one of six Wrapped types, engraved on a card.",
+            send=f"q.set('type', '{i}'); q.set('at', 'standing');", plain=f"type={i}&amp;at=standing", open="Open Wrapped",
         ))
     for i, (name, ask) in chapters().items():
         made.append(write(
             f"c/{i}", image=f"og-ch-{i}",
-            title=f"{name} — Slashed {YEAR}",
-            desc=f"{ask} Your year on Slash, replayed.",
-            alt=f"{name}: a chapter of Slashed, engraved on a Slash card.",
-            send=f"q.set('at', '{i}');", plain=f"at={i}", open="Open Slashed",
+            title=f"{name} — Wrapped {YEAR}",
+            desc=f"{ask} Your year, replayed.",
+            alt=f"{name}: a chapter of Wrapped, engraved on a card.",
+            send=f"q.set('at', '{i}');", plain=f"at={i}", open="Open Wrapped",
         ))
     print(f"{len(made)} pages: " + " ".join(made))
 

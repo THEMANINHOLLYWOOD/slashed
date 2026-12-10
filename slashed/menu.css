@@ -1,4 +1,4 @@
-/* Slashed — the slash in the corner and what it opens (src/menu.js). Liquid glass, words only: the glass is silver, what is current and the first thing to do are gold.
+/* Wrapped — the slash in the corner and what it opens (src/menu.js). Liquid glass, words only: the glass is silver, what is current and the first thing to do are gold.
    On a wide screen it is a glass panel under the slash; on a phone it is the whole screen. Every row answers a
    cursor and a press in its own way, and the words leave, as they came, one after another. */
 
@@ -254,7 +254,7 @@ body[data-view="hub"] .hub-nav .orb.gold { visibility: hidden; pointer-events: n
 .slash-menu.open .mn-pty:not(.still) { animation: mn-in .6s var(--ease) .05s both; }
 .slash-menu.closing .mn-pty { animation: mn-out .26s var(--ease) both; }
 
-/* Who else is on Slashed now (presence.js), in every menu: a dot in their ink, the name, where they are under it,
+/* Who else is on Wrapped now (presence.js), in every menu: a dot in their ink, the name, where they are under it,
    and the two things to do: Join (in gold: into their party) and Bring (them into yours). Under them, a bot. */
 .mn-on { margin-top: 12px; }
 .mn-on-h { display: flex; align-items: baseline; margin: 18px 0 2px; }

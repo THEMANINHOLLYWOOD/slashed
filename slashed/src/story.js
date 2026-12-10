@@ -414,7 +414,7 @@ const VIEW = {
         const below = Y.cardsM.slice(0, m).reduce((a, v) => a + v, 0);
         out.push({ kicker: 'Busiest month', count: { to: Y.cardsM[m], fmt: num }, line: `New cards in ${MONTHS_LONG[m]} alone.`, cue: (below + Y.cardsM[m] / 2) / Y.cards });
       }
-      if (Y.cards > 1) out.push({ kicker: 'First card', big: Y.firstCardMonth, line: Y.since ? `On Slash since ${Y.since}.` : 'Where the stack began.', cue: 0 });
+      if (Y.cards > 1) out.push({ kicker: 'First card', big: Y.firstCardMonth, line: Y.since ? `Here since ${Y.since}.` : 'Where the stack began.', cue: 0 });
       out.push(yearBeat(c));
       return out;
     },
@@ -628,7 +628,7 @@ const VIEW = {
       ui.say(el, {
         kicker: kind === 1 ? 'API calls' : kind === 2 ? 'MCP calls' : c.kicker,
         count: { to: kind === 1 ? Y.agents.api : kind === 2 ? Y.agents.mcp : Y.agents.total, fmt: num },
-        line: kind === 1 ? 'Straight to the API. No dashboard involved.' : kind === 2 ? 'Through MCP. An agent asked; Slash answered.' : c.line,
+        line: kind === 1 ? 'Straight to the API. No dashboard involved.' : kind === 2 ? 'Through MCP. An agent asked; the API answered.' : c.line,
       });
     },
   },
@@ -1683,7 +1683,7 @@ export class Story {
       `<article class="slide s-${c.id}${c.setup ? ' has-setup' : ''}" data-i="${i}" aria-hidden="true">${setup(c)}${VIEW[c.id].html(c, Y)}</article>`).join('') + `
       <article class="slide s-index" aria-hidden="true">
         <div class="idx">
-          <p class="eyebrow">${Y.own ? `Your data · ${Y.year}` : `Slashed ${Y.year}`}</p>
+          <p class="eyebrow">${Y.own ? `Your data · ${Y.year}` : `Wrapped ${Y.year}`}</p>
           ${chapterCards(this.list)}
           <div class="pick">
             <p class="eyebrow pk-k"></p>
@@ -1850,7 +1850,7 @@ export class Story {
         ...(cb.onAsk ? [{ label: 'Ask about your year', stay: true, fn: () => cb.onAsk() }] : []),
       ],
       list: {
-        kicker: `Slashed ${Y.year}`,
+        kicker: `Wrapped ${Y.year}`,
         items: [
           ...this.list.map((x, i) => ({ n: String(i + 1).padStart(2, '0'), label: x.kicker, value: x.big, on: i === this.i, fn: () => this.go(i) })),
           { n: '·', label: 'Every chapter', on: this.atIndex, fn: () => this.go(this.list.length) },

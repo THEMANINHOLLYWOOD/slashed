@@ -1,4 +1,4 @@
-// Slashed — one party, everywhere. People in a party are together in whichever of the year's worlds they are in: the
+// Wrapped — one party, everywhere. People in a party are together in whichever of the year's worlds they are in: the
 // table (the game show), the ride (Story's train), the sky (flight) and the reel. Anyone can go anywhere; everyone can
 // see where everyone is; one tap takes you to someone, and anyone can take everyone somewhere ("Go together").
 //
@@ -185,7 +185,7 @@ export class Together {
     this.game = null;            // a leg game running here
     this.leg = { id: '', k: '' };
     this.tourSaid = '';
-    this.presence = null;        // who else is on Slashed now (presence.js; main.js hands it over)
+    this.presence = null;        // who else is on Wrapped now (presence.js; main.js hands it over)
     this.build();
   }
 
@@ -1620,7 +1620,7 @@ export class Together {
 
   /**
    * A view's menu with the party in it: in one, the Party section at its head; and always (unless someone's own year
-   * is on screen) who else is on Slashed now, with Join and Bring, and a bot to try a party with.
+   * is on screen) who else is on Wrapped now, with Join and Bring, and a bot to try a party with.
    */
   wrap(model) {
     if (!model || this.off) return model;        // (`off`: someone's own year is on screen, main.js; nothing of it leaves the device)
@@ -1629,7 +1629,7 @@ export class Together {
     return { ...model, party: this.section(), people };
   }
 
-  /** Who else is on Slashed now (presence.js), for the menu (menu.js `people`): each a tap from being brought in. */
+  /** Who else is on Wrapped now (presence.js), for the menu (menu.js `people`): each a tap from being brought in. */
   peopleModel() {
     const P = this.presence;
     const mine = new Set(this.s ? this.s.people.map((p) => p.id) : []);
@@ -1643,7 +1643,7 @@ export class Together {
     }));
     const full = this.s && this.s.people.length >= MAX;
     return {
-      kicker: 'On Slashed now', note: items.length ? String(items.length) : '',
+      kicker: 'On Wrapped now', note: items.length ? String(items.length) : '',
       items, empty: P ? 'Nobody else is here right now.' : '',
       add: this.on || full ? null : { label: 'Add a bot', hint: 'Starts a party; it follows you', stay: true, fn: () => { this.start(); this.addBot(); } },
     };
@@ -1771,7 +1771,7 @@ export class Together {
     if (!link) { this.line('The room is still opening. Try Share again in a moment.'); return; }
     const me = tidy(myName()) || 'Someone';
     if (navigator.share && this.coarse) {
-      try { await navigator.share({ title: 'Let’s Slash', text: `${me} wants you in their party.`, url: link }); this.line('Sent. Whoever opens it joins you here.'); return; }
+      try { await navigator.share({ title: 'Let’s play', text: `${me} wants you in their party.`, url: link }); this.line('Sent. Whoever opens it joins you here.'); return; }
       catch (err) { if (err && err.name === 'AbortError') return; }
     }
     try { await navigator.clipboard.writeText(link); this.line('Link copied. Whoever opens it joins you here.'); }

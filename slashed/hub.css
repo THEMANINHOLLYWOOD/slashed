@@ -1,4 +1,4 @@
-/* Slashed — the overview page and the share sheet.
+/* Wrapped — the overview page and the share sheet.
 
    Loaded after styles.css, which owns the tokens, the shared type pieces
    (.eyebrow, .cta, .link, .orb, .bare), the keyframes and the chapter cards
@@ -212,7 +212,7 @@ body.no-3d .hero, body.no-3d .stage-art { aspect-ratio: 1 / .86; }
 .type.own span { font: 400 15px/1.5 var(--sans); color: var(--ink-2); max-width: 32ch; }
 .type:active { opacity: .5; }
 
-/* The shelves: the chapters and the types as Slash cards in clear cases on an arc (cases.js), drawn by the live
+/* The shelves: the chapters and the types as cards in clear cases on an arc (cases.js), drawn by the live
    stage standing in the box (hubring.js), and under it the words for the case in the middle, a slash for each case
    and how to use it. The box ends feathered on every side, so the light on the cases and the floor under them have
    no edge. A finger moving sideways turns the shelf; one moving up or down scrolls the page. The picture a box keeps

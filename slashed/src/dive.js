@@ -1,4 +1,4 @@
-// Slashed — the deep dive: every figure behind the chapter on screen.
+// Wrapped — the deep dive: every figure behind the chapter on screen.
 //
 // The reel says one thing at a time. Under it, for anyone who wants more, "Your stats" in the slash menu (menu.js)
 // opens the chapter's books ("All 11 countries", "Every month"): a few headline figures, then one row per country, month, vendor, hour or week. A row
@@ -105,7 +105,7 @@ const BOOKS = {
         { k: 'Cards issued', v: num(Y.cards) },
         { k: 'Busiest month', v: MONTHS_LONG[busiest], s: plural(max, 'card', 'cards') },
         { k: 'First card', v: Y.firstCardMonth },
-        ...(Y.since ? [{ k: 'On Slash since', v: String(Y.since) }] : []),
+        ...(Y.since ? [{ k: 'Here since', v: String(Y.since) }] : []),
       ],
       rows: Y.cardsM.map((n, m) => {
         const mid = below + Math.max(1, Math.ceil(n / 2)) - 1, row = {
@@ -233,9 +233,9 @@ const BOOKS = {
   hours(c, Y) {
     const max = Math.max(...Y.weeks), avg = Y.hoursIn / Y.weeks.length;
     return {
-      pill: 'Every week', kicker: `Time on Slash · ${Y.year}`, title: 'Every week',
+      pill: 'Every week', kicker: `Time signed in · ${Y.year}`, title: 'Every week',
       sum: [
-        { k: 'Hours on Slash', v: num(Y.hoursIn) },
+        { k: 'Hours signed in', v: num(Y.hoursIn) },
         { k: 'Busiest week', v: `${Y.weeks[Y.peakWeek]} h`, s: `Week of ${Y.weekLabels[Y.peakWeek]}` },
         { k: 'Average week', v: `${avg.toFixed(1)} h` },
         { k: 'Longest session', v: `${Y.longestSession} h` },
@@ -249,7 +249,7 @@ const BOOKS = {
 
   standing(c, Y) {
     if (!Y.rank) return null;                                  // (someone's own file: no ranking to show)
-    const NAMES = { volume: 'Volume', spike: 'Biggest day', issued: 'Cards issued', map: 'Countries', agents: 'Agents', hours: 'Time on Slash', streak: 'Streak', returned: 'Cashback' };
+    const NAMES = { volume: 'Volume', spike: 'Biggest day', issued: 'Cards issued', map: 'Countries', agents: 'Agents', hours: 'Time signed in', streak: 'Streak', returned: 'Cashback' };
     const rows = Object.keys(NAMES).filter((k) => Y.ranks[k]).map((k) => {
       const [all, mine] = Y.ranks[k];
       return { id: k, name: NAMES[k], value: `Top ${all}%`, bar: 1 - all / 100, sub: `Top ${mine}% in ${Y.vertical}` };
@@ -257,7 +257,7 @@ const BOOKS = {
     return {
       pill: 'Every ranking', kicker: `Standing · ${Y.year}`, title: 'Where you stand',
       sum: [
-        { k: 'On Slash', v: `#${num(Y.rank.overall)}`, s: `Top ${Y.rank.pct}%` },
+        { k: 'Overall', v: `#${num(Y.rank.overall)}`, s: `Top ${Y.rank.pct}%` },
         { k: `In ${Y.vertical}`, v: `Top ${Y.rank.vPct}%`, s: `Of ${num(Y.rank.vSize)} businesses` },
       ],
       rows,

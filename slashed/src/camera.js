@@ -1,4 +1,4 @@
-// Slashed — the camera: a free, cinematic lens on whatever the stage is showing, and a way to keep what it sees.
+// Wrapped — the camera: a free, cinematic lens on whatever the stage is showing, and a way to keep what it sees.
 //
 // The camera icon beside the slash (menu.js `camera`) opens it over the reel, Story or the party. Everything else
 // leaves the screen; the world stays where it was and keeps breathing. One finger orbits round what the shot was
@@ -8,7 +8,7 @@
 //
 // At the foot: Photo or Video, and the shutter.
 //   • Photo: the frame inside the corner marks, at 1080 × 1920 (1920 × 1080 on a wide screen), signed
-//     "Slashed ’26" in the corner.
+//     "Wrapped ’26" in the corner.
 //   • Video: the shutter records five seconds of the move (the lens drifts by itself if nobody steers). It comes
 //     back as a ten-second loop: the move out and back with eased ends, so the lens never stops dead, and the
 //     world's own last frames dissolved into its first, so nothing jumps where it wraps. With the score.
@@ -553,7 +553,7 @@ export class CamMode {
     const stamp = new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
     const ext = kind === 'video' ? 'mp4' : 'jpg';
     const url = URL.createObjectURL(blob);
-    const file = new File([blob], `slashed-${kind === 'video' ? 'loop' : 'shot'}-${stamp}.${ext}`, { type: blob.type || (kind === 'video' ? 'video/mp4' : 'image/jpeg') });
+    const file = new File([blob], `wrapped-${kind === 'video' ? 'loop' : 'shot'}-${stamp}.${ext}`, { type: blob.type || (kind === 'video' ? 'video/mp4' : 'image/jpeg') });
     this.shot = { kind, blob, url, file, still, link: null };
     this.media.innerHTML = '';
     let m;
@@ -601,7 +601,7 @@ export class CamMode {
     }
   }
 
-  caption() { return `Shot in Slashed ’${String(this.year).slice(2)}. #Slashed${this.year}`; }
+  caption() { return `Shot in Wrapped ’${String(this.year).slice(2)}. #Wrapped${this.year}`; }
 
   async share() {
     const S = this.shot;

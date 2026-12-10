@@ -1,6 +1,6 @@
-// Slashed — the person's agents, flying beside them in Spatial's Fly mode.
+// Wrapped — the person's agents, flying beside them in Spatial's Fly mode.
 //
-// The flyers beside the plane are the person's own agents on Slash: the ones that come with the year, and any they
+// The flyers beside the plane are the person's own agents here: the ones that come with the year, and any they
 // add about a topic of their own. They can be talked to in the air (agentchat.js), put away and brought back.
 //
 //   agentsFor(Y)          → [{ id, name, role, kind: 'year' | 'own', topic?, facts: [string], hidden: bool }]
@@ -40,7 +40,7 @@ const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ---------------------------------------------------------------- the year's agents
 
-/** Where a figure ranks on Slash, as a line, or null outside the top quarter. FIGURE: Y.ranks (chapters.js rankOf). */
+/** Where a figure ranks here, as a line, or null outside the top quarter. FIGURE: Y.ranks (chapters.js rankOf). */
 function rankLine(Y, key, what) {
   const r = rankOf(Y, key);
   return r ? `${r.text} for ${what}.` : null;
@@ -53,7 +53,7 @@ function yearAgents(Y) {
 
   if (A.api > 0) {
     out.push({
-      id: 'api', name: 'API agent', role: 'Your agents’ calls to the Slash API',
+      id: 'api', name: 'API agent', role: 'Your agents’ calls to the API',
       facts: [
         `Your agents made ${num(A.api)} calls straight to the API.`,                       // FIGURE: Y.agents.api
         both ? `That is ${pct(A.api / A.total)} of every agent call.`                      // FIGURE: api / total
@@ -79,7 +79,7 @@ function yearAgents(Y) {
   out.push({
     id: 'payments', name: 'Payments agent', role: 'Payments and vendors',
     facts: [
-      `${usdShort(Y.spend)} moved through Slash in ${Y.year}.`,                             // FIGURE: Y.spend
+      `${usdShort(Y.spend)} moved in ${Y.year}.`,                             // FIGURE: Y.spend
       `${nm(top)} was paid the most: ${usdShort(top.amount)}.`,                             // FIGURE: Y.top5[0]
       `${num(Y.uniqueMerchants)} different merchants were paid.`,                           // FIGURE: Y.uniqueMerchants
       loyal.months >= 6 && loyal.id !== top.id ? `${nm(loyal)} was paid ${loyal.months} months out of 12.`   // FIGURE: Y.loyal
@@ -96,7 +96,7 @@ function yearAgents(Y) {
       Y.cards > 1 ? `${MONTHS_LONG[pk]} issued the most: ${num(Y.cardsM[pk])}.` : null,     // FIGURE: Y.cardsM
       `The first went live in ${Y.firstCardMonth}.`,                                        // FIGURE: Y.firstCardMonth
       rankLine(Y, 'issued', 'cards issued'),                                                // FIGURE: Y.ranks.issued
-      Y.since ? `On Slash since ${Y.since}.` : null,                                        // FIGURE: Y.since
+      Y.since ? `Here since ${Y.since}.` : null,                                        // FIGURE: Y.since
     ],
   });
 
@@ -142,7 +142,7 @@ const AREAS = [
       : `No agent calls were made in ${Y.year}.`,                                           // FIGURE: Y.agents.total = 0
     `${pct(Y.automation)} of the work ran without a hand on it.`] },                        // FIGURE: Y.automation
   { re: /budget|spend|burn|cost|expense|money|payments?\b|cash ?flow|financ|accounting|books/, lines: (Y) => [
-    `${usdShort(Y.spend)} moved through Slash in ${Y.year}.`,                               // FIGURE: Y.spend
+    `${usdShort(Y.spend)} moved in ${Y.year}.`,                               // FIGURE: Y.spend
     `${MONTHS_LONG[Y.peakMonth]} was the biggest month: ${usdShort(Y.spendM[Y.peakMonth])}.`] },   // FIGURE: Y.spendM
   { re: /night|late|hours?\b|time of day|clock|weekend/, lines: (Y) => [
     `${pct(Y.lateShare)} of swipes landed between 10pm and 5am.`] },                        // FIGURE: Y.lateShare

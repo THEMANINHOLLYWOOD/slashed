@@ -230,7 +230,7 @@ const VIEW = {
       ui.say(el, {
         kicker: kind === 1 ? 'API calls' : kind === 2 ? 'MCP calls' : c.kicker,
         count: { to: kind === 1 ? Y.agents.api : kind === 2 ? Y.agents.mcp : Y.agents.total, fmt: num },
-        line: kind === 1 ? 'Straight to the API. No dashboard involved.' : kind === 2 ? 'Through MCP. An agent asked; Slash answered.' : c.line,
+        line: kind === 1 ? 'Straight to the API. No dashboard involved.' : kind === 2 ? 'Through MCP. An agent asked; the API answered.' : c.line,
       });
     },
   },
@@ -511,7 +511,7 @@ export class Story {
       `<article class="slide s-${c.id}" data-i="${i}" aria-hidden="true">${VIEW[c.id].html(c, Y)}</article>`).join('') + `
       <article class="slide s-index" aria-hidden="true">
         <div class="idx">
-          <p class="eyebrow">Slashed ${Y.year}</p>
+          <p class="eyebrow">Wrapped ${Y.year}</p>
           ${chapterCards(this.list)}
           <div class="actions">
             <button class="link gold" data-act="share">Share</button>

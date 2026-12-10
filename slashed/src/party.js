@@ -1,6 +1,6 @@
-// Slashed Party: your year against other people's, played as a live game show.
+// Wrapped Party: your year against other people's, played as a live game show.
 //
-// You say who you are, a lobby shows whoever is in (and who else is on Slash right
+// You say who you are, a lobby shows whoever is in (and who else is here right
 // now, to ask in), then five rounds. Each asks a question ("who moved the most
 // money?") and gives everyone ten seconds to lock in an answer: you see the others
 // lock in as they do. Then the numbers count up, the cards answer in that round's
@@ -14,7 +14,7 @@
 // runs on one demo account), so two people playing would bring the same numbers
 // and tie every round. Until real data exists, everyone who sits down gets a
 // made-up year instead (`spoof`): totals for the five rounds, a type, and two
-// or three badges of the kind their own Slashed would give them, all drawn
+// or three badges of the kind their own Wrapped would give them, all drawn
 // from a seed kept on their device so they are the same person every time.
 // The only thing a player chooses is the name they go by. When accounts have
 // data, `spoof` is the one function to replace.
@@ -53,7 +53,7 @@ const ROUNDS = [
   { key: 'spend', ask: 'Who moved the most money?', tease: 'Follow the money.', fmt: usdShort, move: 'rise', award: 'The Heavyweight', why: (v) => `${usdShort(v)} moved` },
   { key: 'cards', ask: 'Who minted the most cards?', tease: 'One for every vendor, probably.', fmt: num, move: 'stack', award: 'The Card Minter', why: (v) => `${num(v)} cards issued` },
   { key: 'miles', ask: 'Whose money flew the furthest?', tease: 'From home, in a straight line.', fmt: (v) => `${num(v)} mi`, move: 'glide', award: 'The Long Hauler', why: (v) => `${num(v)} miles from home` },
-  { key: 'hours', ask: 'Who practically lives in Slash?', tease: 'Hours inside. No judgment.', fmt: (v) => `${num(v)} hrs`, move: 'wind', award: 'The Regular', why: (v) => `${num(v)} hours inside` },
+  { key: 'hours', ask: 'Who practically lives here?', tease: 'Hours inside. No judgment.', fmt: (v) => `${num(v)} hrs`, move: 'wind', award: 'The Regular', why: (v) => `${num(v)} hours inside` },
   { key: 'returned', ask: 'Who clawed the most back?', tease: 'Money that came home.', fmt: usd, move: 'flip', award: 'The Collector', why: (v) => `${usd(v)} came back` },
 ];
 const KEYS = ROUNDS.map((r) => r.key);
@@ -65,7 +65,7 @@ const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(k
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (_) { /* private mode: it just won't persist */ } };
 
 // ------------------------------------------------------------------ emblems
-// Beside a name: who this player is, the way their Slashed would put it. Each
+// Beside a name: who this player is, the way their Wrapped would put it. Each
 // is a small plate of the same dark metal as the cards in the overview, with a
 // mark cut into it in gold and one or two words. An emblem is [kind, value];
 // the first is always the player's type, and every type has a mark of its own.
@@ -169,7 +169,7 @@ export function partySpec(g) {
   };
 }
 
-// The same two marks the chapter cards carry (chapters.js keeps its own copies): the Slash stroke, the contactless waves.
+// The same two marks the chapter cards carry (chapters.js keeps its own copies): the one-stroke mark, the contactless waves.
 const MARK = '<svg class="cc-mark eng-s" viewBox="0 0 16 16" aria-hidden="true"><path d="M10.6 2.6 5.4 13.4"/></svg>';
 const WAVES = '<svg class="cc-nfc eng-s" viewBox="0 0 16 16" aria-hidden="true">' +
   [3.2, 6, 8.8, 11.6].map((r, i) => `<path d="M${(2.2 + i * 2.8).toFixed(1)} ${(8 - r * 0.62).toFixed(2)}a${r} ${r} 0 0 1 0 ${(r * 1.24).toFixed(2)}"/>`).join('') + '</svg>';
@@ -210,7 +210,7 @@ export function partyFacts(game, year) {
   for (const R of ROUNDS) won[most(P, R.key)]++;
   const said = game.right >= ROUNDS.length ? `all ${ROUNDS.length}` : game.right > 0 ? `${game.right} of ${ROUNDS.length}` : 'none';
   return {
-    year, day: day(game.at), head: `I called ${said}.`, caption: `Slashed Party: I called ${said}. #Slashed${year}`,
+    year, day: day(game.at), head: `I called ${said}.`, caption: `Wrapped Party: I called ${said}. #Wrapped${year}`,
     rows: titles(P).map(({ p, R }, k) => ({ name: p.name, you: !!p.you, type: TYPES[p.type] ? p.type : 'operator', title: R.award, why: R.why(p[R.key] || 0), won: won[k] })),
   };
 }
@@ -298,7 +298,7 @@ export class Party {
         <ol class="pt-strip" aria-label="Players and their points"></ol>
 
         <section class="party-name" data-phase="name">
-          <p class="eyebrow">Slashed Party</p>
+          <p class="eyebrow">Wrapped Party</p>
           <h2 class="party-h">What should we call you?</h2>
           <form class="party-form" novalidate>
             <input class="party-input" name="who" type="text" autocomplete="nickname" autocapitalize="words" autocorrect="off" spellcheck="false" enterkeyhint="go" maxlength="${NAME_MAX}" placeholder="Your name" aria-label="The name you go by in the party">
@@ -308,10 +308,10 @@ export class Party {
         </section>
 
         <section class="party-lobby" data-phase="lobby">
-          <p class="eyebrow">Slashed Party</p>
+          <p class="eyebrow">Wrapped Party</p>
           <h2 class="party-h">Who’s in?</h2>
           <ol class="party-roster"></ol>
-          <p class="eyebrow pt-on" hidden><i class="pt-live"></i>On Slashed now <b class="pt-count"></b></p>
+          <p class="eyebrow pt-on" hidden><i class="pt-live"></i>On Wrapped now <b class="pt-count"></b></p>
           <div class="pt-people" role="list" hidden></div>
           <div class="actions">
             <button class="link gold" data-act="invite" aria-label="Share: send the link, and whoever opens it is here">Share</button>
@@ -550,7 +550,7 @@ export class Party {
   /** Something to do a little later, on the game's own clock. It is dropped if the game has moved on by then. */
   later(sec, fn) { this.cues.push({ at: this.now + sec, fn, token: this.token }); }
 
-  /** A bot from the crowd (someone on Slash who said yes, made up on this device). */
+  /** A bot from the crowd (someone here who said yes, made up on this device). */
   guestOf(person) { return { id: person.id, name: person.name, bot: true, crowd: true, ...spoof(this.Y, person.id) }; }
   /** A bot from the businesses a table starts with. */
   botOf(f) { return { ...f, bot: true, badges: [['type', f.type], ...spoof(this.Y, f.id).badges.slice(1)] }; }
@@ -1120,7 +1120,7 @@ export class Party {
   }
 
   /**
-   * Who else is on Slashed right now (presence.js): real people, each a tap away from this table. Nobody is made up:
+   * Who else is on Wrapped right now (presence.js): real people, each a tap away from this table. Nobody is made up:
    * with nobody else on, the row and its heading are not there. Rebuilt only when the faces change.
    */
   drawPeople() {
@@ -1128,7 +1128,7 @@ export class Party {
     const seated = new Set(this.players.map((p) => p.id));
     const list = (P ? P.people : []).filter((p) => !seated.has(p.id)).slice(0, 12);
     this.el.count.textContent = list.length ? String(list.length) : '';
-    // Everyone else on Slashed right now, by name, right here: one tap brings them to this table, no question asked
+    // Everyone else on Wrapped right now, by name, right here: one tap brings them to this table, no question asked
     // of them (together.js `bringPerson`). With nobody else on, the row and its heading are not there.
     this.el.on.hidden = this.el.people.hidden = !list.length;
     const sig = list.map((p) => p.id).join('|');
@@ -1173,7 +1173,7 @@ export class Party {
     else if (first) coach(first, 'lobby-bring');
     else coach(inv, 'lobby-invite');
   }
-  /** The people on Slashed changed (main.js, from presence.js). */
+  /** The people hereed changed (main.js, from presence.js). */
   peopleChanged() { if (this.active && this.phase === 'lobby') this.drawPeople(); }
 
   /** Bring someone from the row to this table: their page joins this party (together.js `bringPerson`). */
@@ -1206,7 +1206,7 @@ export class Party {
     if (!link) { this.el.note.textContent = 'The live room would not open. Check the connection, then Invite again.'; return; }
     // Where the device has a share sheet, the invite goes out through it (Messages, Slack, wherever).
     if (navigator.share && matchMedia('(pointer: coarse)').matches) {
-      try { await navigator.share({ title: 'Let’s Slash', text: `${this.players[0].name} wants to see whose year was bigger.`, url: link }); this.el.note.textContent = 'Sent. Whoever opens it sits down here, live.'; return; }
+      try { await navigator.share({ title: 'Let’s play', text: `${this.players[0].name} wants to see whose year was bigger.`, url: link }); this.el.note.textContent = 'Sent. Whoever opens it sits down here, live.'; return; }
       catch (err) { if (err && err.name === 'AbortError') return; }
     }
     try {
@@ -1750,7 +1750,7 @@ export class Party {
     const B = this.rowBox(), names = [...this.el.labels.children].reduce((m, el) => Math.max(m, el.getBoundingClientRect().bottom), 0);
     this.fx.call.style.setProperty('--cue', B ? `${Math.round(Math.max(B.y1, names) + 34)}px` : '58vh');
     // One word; the ghost of the blade crossing the row shows the stroke.
-    this.fx.say('Slash it.', 'cue');
+    this.fx.say('Unwrap it.', 'cue');
     if (this.cb.blade) this.cb.blade.arm(true, this.ink(0));
   }
 

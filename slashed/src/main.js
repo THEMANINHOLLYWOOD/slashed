@@ -1,4 +1,4 @@
-// Slashed — app shell. Three views share one screen:
+// Wrapped — app shell. Three views share one screen:
 //   intro  → a sealed pack: slash it open
 //   story  → the reel (3D stage + chapters), ending on an index of them
 //   hub    → the overview, with years and months
@@ -53,11 +53,11 @@ const state = {
 // (they can go back to the demo and keep it to hand). Nothing of it is ever sent anywhere: while it is on screen Ask,
 // Party and Story are not offered, since each of those would carry it off this device (ownMode below).
 const O = { S: null, Y: null, showing: false, sign: '$', mod: null };
-let presence = null;                               // who else is on Slashed now (presence.js), made further down
+let presence = null;                               // who else is on Wrapped now (presence.js), made further down
 const ownMod = () => O.mod || (O.mod = import('./own.js').catch((err) => { O.mod = null; throw err; }));
 /** The year on screen: theirs while it is showing, the demo's otherwise. */
 const cur = () => (O.showing && O.Y ? O.Y : getYear(state.year));
-// A link from the Slashed MCP server (mcp/slashed_mcp.py): `#src=http://127.0.0.1:PORT/TOKEN` (a summary handed over
+// A link from the Wrapped MCP server (mcp/slashed_mcp.py): `#src=http://127.0.0.1:PORT/TOKEN` (a summary handed over
 // once from this machine) or `#mine=…` (the summary in the link itself). Taken out of the address before anything
 // else runs, so it is not left in the bar to be copied on or shared; it is read once the page is up (the foot of this file).
 const handoff = (() => {
@@ -305,7 +305,7 @@ menu.you = { get: myName, set: (v) => { setMyName(v); party.renamed(); together.
 menu.onToggle = (open) => {
   sfx.ui(open ? 'open' : 'close');
   // In a party, the first time the menu opens: a name glows (a tap takes you to them); out of one, the first person
-  // on Slashed now glows (a tap brings them in). Once each, never said.
+  // on Wrapped now glows (a tap brings them in). Once each, never said.
   if (open) requestAnimationFrame(() => requestAnimationFrame(() => {
     const m = document.querySelector('#app > .slash-menu');
     if (!m) return;
@@ -333,7 +333,7 @@ const ASK_ACTS = {
   spatial: () => enterSpace(),
   overview: () => showHub(),
   angle: (name) => stage && stage.setAngle(name),
-  // The people on Slashed now (presence.js), to name, to bring into a party, and to say something to in one.
+  // The people hereed now (presence.js), to name, to bring into a party, and to say something to in one.
   people: () => (presence ? presence.people : []),
   bring: (id) => together.bringPerson(id),
   say: (id, text) => { if (!together.on || !together.person(id)) return false; together.say(text); return true; },
@@ -402,9 +402,9 @@ const lensAsk = hub.cb.onAsk;                      // (the dock's ask: off while
 
 // ---- someone's own data
 //
-// Brought with "Use your own data" (the reel's slash menu, the overview's year menu), from a link the Slashed MCP
+// Brought with "Use your own data" (the reel's slash menu, the overview's year menu), from a link the Wrapped MCP
 // server made (#src=… once, from this machine; #mine=… carries it in the link), or kept on this device because they
-// asked. Each becomes a Slashed summary (own.js), and the summary becomes the year the reel plays.
+// asked. Each becomes a Wrapped summary (own.js), and the summary becomes the year the reel plays.
 
 /** Their year on screen (`on`), or the demo's with theirs still to hand. */
 function ownMode(on) {
@@ -425,7 +425,7 @@ function ownMode(on) {
     if (together.on) together.leave(true);
   }
   together.off = own;                              // no Party row in any menu, and no room opens or is joined
-  if (presence) presence.hide(own);                // …and this page is not among the people on Slashed now
+  if (presence) presence.hide(own);                // …and this page is not among the people hereed now
   introLine();
 }
 
@@ -902,7 +902,7 @@ party.together(together);
 new Crew(together, menu);
 new Cursors(together);
 
-// Who else has Slashed open right now (presence.js): they are listed in every slash menu, each with Join (go into
+// Who else has Wrapped open right now (presence.js): they are listed in every slash menu, each with Join (go into
 // their party) and Bring (their page comes into yours). For trying parties out: it asks nobody first. Removable: this
 // statement, its import, the `let presence` at the head of this file and the line in ownMode.
 presence = new Presence({

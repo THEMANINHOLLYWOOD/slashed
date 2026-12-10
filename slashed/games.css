@@ -1,4 +1,4 @@
-/* Slashed — the stop games played by more than two (src/duogames.js; the game's own look is in duo.css).
+/* Wrapped — the stop games played by more than two (src/duogames.js; the game's own look is in duo.css).
 
    The board: everyone's name and score in a row under the game's name, the lead first; a chip slides to its place
    when the order changes. The end: the verdict, and under it the ranking, one line after another. */

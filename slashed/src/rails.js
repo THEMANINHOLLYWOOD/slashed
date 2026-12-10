@@ -1,4 +1,4 @@
-// Slashed — the paper line. One shot, `rails`: a pop-up book laid out along a
+// Wrapped — the paper line. One shot, `rails`: a pop-up book laid out along a
 // single track that climbs a mountain made of the cardholder's own cards, with
 // a paper train that carries the viewer through their year.
 //
@@ -668,7 +668,7 @@ function depart(K, X, s) {
   K.put(b, K.card(rect(0.07, 0.56, 1.08), 'coal'));
   K.put(b, K.sign(2.7, 0.58, 'cream', (g, W, H, px) => {
     g.strokeStyle = C.gold; g.lineWidth = px * 0.02; g.strokeRect(px * 0.05, px * 0.05, W - px * 0.1, H - px * 0.1);
-    g.fillStyle = C.coal; write(g, s.sign || 'Slash', W / 2, H * 0.43, W * 0.86, px * 0.28, 400, FONT.display);
+    g.fillStyle = C.coal; write(g, s.sign || 'Wrapped', W / 2, H * 0.43, W * 0.86, px * 0.28, 400, FONT.display);
     g.fillStyle = C.rust; write(g, (s.sub || '').toUpperCase(), W / 2, H * 0.8, W * 0.86, px * 0.092, 600, FONT.mono);
   }), 0, 0.5, 1);
   // The act: the hall's windows come on one at a time down its length, then the starting signal drops.

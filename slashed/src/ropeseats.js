@@ -1,4 +1,4 @@
-// Slashed — who sits in which gondola, and where the cabins hang. Pure numbers (no scene), so it can be checked on
+// Wrapped — who sits in which gondola, and where the cabins hang. Pure numbers (no scene), so it can be checked on
 // its own (gondola.js uses it).
 //
 // The ropeway carries a short line of cabins, nose to tail along the rope, all going where the ride goes. Cabin k

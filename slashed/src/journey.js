@@ -1,4 +1,4 @@
-// Slashed — Story: the year as a train ride.
+// Wrapped — Story: the year as a train ride.
 //
 // The stage plays one shot, `rails` (a paper line with a pop-up stop for each
 // part of the year). This controller owns the one number that shot follows —
@@ -78,8 +78,8 @@ const hrs = (v) => `${one(v)} h`;
 const times = (v) => `${one(v)}×`;
 const big = (v) => (v >= 1e6 ? `${one(v / 1e6)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}K` : num(v));
 const sum = (a) => a.reduce((x, y) => x + y, 0);
-/** Where a figure falls across all of Slash ("Top 6%"), counting down to it. */
-const topOf = (r, line) => ({ kicker: 'Across Slash', value: r[0], from: 100, fmt: (v) => `Top ${v < 10 ? one(v) : Math.round(v)}%`, line });
+/** Where a figure falls across everyone ("Top 6%"), counting down to it. */
+const topOf = (r, line) => ({ kicker: 'Overall', value: r[0], from: 100, fmt: (v) => `Top ${v < 10 ? one(v) : Math.round(v)}%`, line });
 
 /**
  * The stops, in order, from this business's own year. The same rules as the
@@ -104,7 +104,7 @@ export function stopsFor(Y) {
       sign: account.business, sub: `First card · ${first} ${Y.year}`,
       facts: {
         hall: Y.since
-          ? { kicker: 'On Slash since', value: Y.since, from: Y.since - 24, fmt: (v) => String(Math.round(v)), line: yrs > 0 ? `${yrs} ${yrs === 1 ? 'year' : 'years'} on the line.` : 'Your first year on the line.' }
+          ? { kicker: 'Here since', value: Y.since, from: Y.since - 24, fmt: (v) => String(Math.round(v)), line: yrs > 0 ? `${yrs} ${yrs === 1 ? 'year' : 'years'} on the line.` : 'Your first year on the line.' }
           : { kicker: 'Every month', value: Y.cards / 12, fmt: one, line: 'new cards a month, on average.' },
         board: week,
         signal: quiet >= 0 && quiet !== peak
@@ -129,7 +129,7 @@ export function stopsFor(Y) {
               ? { kicker: 'One more card', value: 24 / day, fmt: (v) => `${one(v)} h`, line: 'That often, around the clock, a new one came off the press.' }
               : { kicker: 'One more card', value: 1 / Math.max(day, 1e-3), fmt: (v) => `${one(v)} d`, line: 'That often, a new one came off the press.' },
             press: rank
-              ? { kicker: 'Across Slash', value: rank[0], from: 100, fmt: (v) => `Top ${v < 10 ? one(v) : Math.round(v)}%`, line: 'by cards issued this year.' }
+              ? { kicker: 'Overall', value: rank[0], from: 100, fmt: (v) => `Top ${v < 10 ? one(v) : Math.round(v)}%`, line: 'by cards issued this year.' }
               : week,
             stack: { kicker: 'At full steam', value: cm[peak] / 30, fmt: one, line: `cards a day in ${MONTHS_LONG[peak]}.` },
             works: { kicker: 'Every month', value: Y.cards / 12, fmt: num, line: 'cards a month, on average.' },
@@ -341,7 +341,7 @@ export function stopsFor(Y) {
     let qh = 0, h2 = -1;
     hh.forEach((v, h) => { if (v < hh[qh]) qh = h; if (h !== Y.peakHour && (h2 < 0 || v > hh[h2])) h2 = h; });
     const wk = Y.weeks || [], pw = Y.peakWeek ?? 0, lw = wk.length ? wk.indexOf(Math.min(...wk)) : 0, label = (i) => (Y.weekLabels ? Y.weekLabels[i] : '');
-    const inSlash = { kicker: 'In Slash', value: Y.hoursIn || 0, fmt: (v) => `${num(v)} h`, line: 'signed in, over the year.' };
+    const inSlash = { kicker: 'Signed in', value: Y.hoursIn || 0, fmt: (v) => `${num(v)} h`, line: 'signed in, over the year.' };
     const late = { kicker: 'After hours', value: Y.lateShare || 0, fmt: (v) => pct(v), line: 'of spend came between ten at night and five.' };
     const sitting = Y.longestSession ? { kicker: 'Longest sitting', value: Y.longestSession, fmt: hrs, line: 'in one go.' } : inSlash;
     out.push({
@@ -367,7 +367,7 @@ export function stopsFor(Y) {
           : { kicker: 'Hardest quarter', value: Y.hardestQuarter || 1, from: 1, fmt: (v) => `Q${Math.round(v)}`, line: 'Your busiest three months.', days: `Q${Y.hardestQuarter || 1}`, facts: { run: late, tally: inSlash, glass: sitting } },
         wk.length
           ? {
-            kicker: 'Busiest week', value: wk[pw], fmt: hrs, line: `in Slash, the week of ${label(pw)}.`,
+            kicker: 'Busiest week', value: wk[pw], fmt: hrs, line: `signed in, the week of ${label(pw)}.`,
             facts: {
               office: { kicker: 'An average week', value: (Y.hoursIn || sum(wk)) / 52, fmt: hrs, line: 'is what most weeks took.' },
               lamp: sitting,

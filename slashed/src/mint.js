@@ -1,8 +1,8 @@
-// Slashed — the mint: the overview's cards, struck in metal instead of printed on it.
+// Wrapped — the mint: the overview's cards, struck in metal instead of printed on it.
 //
 // A card on the overview used to be type laid over a dark panel, with CSS standing in for the light. Here each
 // one is modelled the way the card on stage is, to the recipe measured from that card's own baked maps
-// (assets/card/, made from the Blender asset by tools/bake_card.py). On the real card "Slash" and "VISA" are
+// (assets/card/, made from the Blender asset by tools/bake_card.py). On the real card the wordmark and "VISA" are
 // not ink: the colour map is one even silver right across them. They are cut into the metal, and three things
 // make them read:
 //   · relief   the normal map: each cut is a shallow recess with a steep wall round it (the real walls lean
@@ -16,8 +16,8 @@
 // those same maps with those same numbers. A card-shaped sheet carrying them is then
 // photographed in the stage's room (kit.js, roomEnv: the thin strips of light the metal reflects), face-on,
 // at the size it is shown. So the lettering has a shadow under the top of each cut, its lower lip catching
-// the lamp, and a shine of its own that moves when the card is leaned — which is how "Slash" and "VISA" sit
-// in the real card. The "Slash" in each card's corner is the real one: its stencil is lifted from the real
+// the lamp, and a shine of its own that moves when the card is leaned — which is how the wordmark and "VISA" sit
+// in the real card. The the wordmark in each card's corner is the real one: its stencil is lifted from the real
 // card's maps.
 //
 //   const mint = new Mint();  await mint.ready;
@@ -101,7 +101,7 @@ function roundRect(g, x, y, w, h, r) {
 }
 
 /**
- * The real "Slash", as a stencil: white where the real card is cut. It is read from the cavity shading in the
+ * The real the wordmark, as a stencil: white where the real card is cut. It is read from the cavity shading in the
  * card's own map (the front is the top half of the atlas; the word sits in its top-left corner), so it is the
  * word exactly as it is engraved on the card. Null if the map cannot be read.
  */
@@ -234,7 +234,7 @@ export class Mint {
     const ink = (c) => { g.fillStyle = c; g.strokeStyle = c; };
     const inner = MW - 2 * PAD_X;
 
-    // Top right: the real "Slash", cut as it is on the card (or, if its map would not load, the one-stroke mark).
+    // Top right: the real the wordmark, cut as it is on the card (or, if its map would not load, the one-stroke mark).
     let markW;
     if (this.word) {
       markW = 0.2 * MW;

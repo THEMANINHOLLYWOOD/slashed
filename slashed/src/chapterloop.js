@@ -1,6 +1,6 @@
 // A chapter of the reel as something to post: the chapter's own picture (the
 // live 3D stage, borrowed while the share sheet is open), its figure counting
-// up, its one line, and "Slashed" signed underneath.
+// up, its one line, and "Wrapped" signed underneath.
 //
 // One class draws all of it, so the image and the video are the same thing:
 //   · `still(fmt)`  the image, Story 1080×1920 or Square 1080×1080
@@ -257,14 +257,14 @@ export class ChapterLoop {
     return cx - x;
   }
 
-  /** "Slashed ’26" on the left, slash.com on the right: the same on every frame of every chapter. */
+  /** "Wrapped ’26" on the left, slash.com on the right: the same on every frame of every chapter. */
   signature(g) {
     const F = this.F;
     wordmark(g, F.M, F.sign, F.word, this.year);
     g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     font(g, 500, F.site, MONO);
     g.fillStyle = INK2;
-    const site = 'SLASH.COM';
+    const site = '';
     tracked(g, site, F.w - F.right - trackedWidth(g, site, F.site * 0.14), F.sign, F.site * 0.14);
   }
 

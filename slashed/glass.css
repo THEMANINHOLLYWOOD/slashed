@@ -1,4 +1,4 @@
-/* Slashed — liquid glass controls.
+/* Wrapped — liquid glass controls.
 
    Everything about the glass lives in this file and in src/glass.js, which loads it. Delete the one line
    `import './glass.js';` in src/main.js and every control goes back to plain type, exactly as before.

@@ -1,4 +1,4 @@
-// Slashed — the ground of Story's whole mountain, made to be walked on (walker.js) and rolled on (marbles.js).
+// Wrapped — the ground of Story's whole mountain, made to be walked on (walker.js) and rolled on (marbles.js).
 //
 // Out of the train the visitor is not kept to its stop's page: it can run off the page, up and down the stacks of
 // cards the mountain is built of, along the line's deck from one stop to the next, and onto the train's roof. All of

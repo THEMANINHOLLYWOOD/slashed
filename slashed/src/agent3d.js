@@ -1,4 +1,4 @@
-// Slashed — the agents chapter in Spatial: an agent of its own, floating in the set, for the plane to fly round.
+// Wrapped — the agents chapter in Spatial: an agent of its own, floating in the set, for the plane to fly round.
 // On the regular reel the chapter is its wall of requests scrolling by (shots.js, agents), as before. In Spatial
 // (the flight over the reel, aloft.js) the wall goes dark and this stands in front of it: a small paper figure with a
 // glass visor, gold eyes and the slash on its chest, hands floating at its sides, and round it a ring of the calls it

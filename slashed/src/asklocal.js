@@ -1,9 +1,9 @@
-// Slashed — Ask, answered on the device.
+// Wrapped — Ask, answered on the device.
 //
 // Ask (ask.js) sends a question to the model on the server. Where there is no model to reach (no key set, no
 // network, a local preview), the question is answered here instead, from the year the page already has: a short
 // sentence, the picture that goes with it (viz.js), three ways on, and now and then something done (a chapter
-// opened, a party started, a line sent to someone on Slash). It reads a question by the words in it, so it is no
+// opened, a party started, a line sent to someone here). It reads a question by the words in it, so it is no
 // conversationalist; but every button Ask offers is a question this file can answer, which is what lets the chat
 // be played from start to finish without typing a word.
 //
@@ -29,8 +29,8 @@ const has = (q, re) => re.test(q);
 export const CHAPTERS = {
   volume: ['Volume', /volume|spend|month/], spike: ['Biggest day', /biggest day|spike/], issued: ['Cards', /cards?|issued/],
   vendors: ['Top vendors', /vendor|merchant/], mix: ['Spend mix', /mix|categor/], clock: ['Peak hour', /hour|clock|time of day/],
-  map: ['Countries', /countr|map|globe|world|abroad/], agents: ['Agents', /agent|api|mcp/], hours: ['Time on Slash', /time on slash|hours in/],
-  standing: ['Your type', /type/], field: ['Your field', /field|rank|standing/], twin: ['Your Slashed twin', /twin/],
+  map: ['Countries', /countr|map|globe|world|abroad/], agents: ['Agents', /agent|api|mcp/], hours: ['Time signed in', /time on slash|hours in/],
+  standing: ['Your type', /type/], field: ['Your field', /field|rank|standing/], twin: ['Your Wrapped twin', /twin/],
   thanks: ['A thank you', /thank/], returned: ['Cashback and yield', /cashback|yield|came back|finale|returned/],
 };
 export const ANGLES = ['cinema', 'orbit', 'overhead', 'low', 'macro', 'tilt'];
@@ -162,14 +162,14 @@ const TOPICS = {
     label: 'Agents', ask: () => 'How much did agents do?', chapter: 'agents',
     say: (Y) => ({
       text: `Agents made ${num(Y.agents.total)} payments: ${num(Y.agents.api)} through the API and ${num(Y.agents.mcp)} through MCP. That is ${pct(Y.automation)} of the work done without a hand on it.`,
-      show: { view: 'agents' }, deeper: ['The hours people did put in', 'How much time did we spend in Slash?'],
+      show: { view: 'agents' }, deeper: ['The hours people did put in', 'How much time did we spend signed in?'],
     }),
   },
   weeks: {
     re: /time (on|in) slash|hours in|how many hours|how long|how much time|sessions?|logged in|busiest week/,
-    label: 'Time in Slash', ask: () => 'How much time did we spend in Slash?', chapter: 'hours',
+    label: 'Time signed in', ask: () => 'How much time did we spend signed in?', chapter: 'hours',
     say: (Y) => ({
-      text: `${num(Y.hoursIn)} hours in Slash this year. The busiest week was the week of ${Y.weekLabels[Y.peakWeek]}; the longest single sitting ran ${Y.longestSession} hours.`,
+      text: `${num(Y.hoursIn)} hours signed in this year. The busiest week was the week of ${Y.weekLabels[Y.peakWeek]}; the longest single sitting ran ${Y.longestSession} hours.`,
       show: { view: 'weeks', focus: `Week of ${Y.weekLabels[Y.peakWeek]}` }, deeper: ['What agents took off your hands', 'How much did agents do?'],
     }),
   },
@@ -179,7 +179,7 @@ const TOPICS = {
     say: (Y) => {
       const T = TYPES[Y.type] || {};
       return {
-        text: `You are ${/^[aeiou]/i.test(T.name || '') ? 'an' : 'a'} ${T.name || 'one of a kind'}: ${Y.countries.length} countries, ${pct(Y.crossBorder)} of your spend across a border. Top ${Y.rank.pct}% on Slash.`,
+        text: `You are ${/^[aeiou]/i.test(T.name || '') ? 'an' : 'a'} ${T.name || 'one of a kind'}: ${Y.countries.length} countries, ${pct(Y.crossBorder)} of your spend across a border. Top ${Y.rank.pct}% overall.`,
         show: { figure: 'countries' }, deeper: ['Where it all went', 'Which countries did we pay into?'],
       };
     },
@@ -309,7 +309,7 @@ export function answerLocal(question, Y, mem = { seen: new Set(), last: null, qu
   // Nothing it knows the words for: the year in a line, and three places to start.
   const S = TOPICS.compare.say(Y, q);
   return {
-    text: `I can only speak for your year on Slash. Here it is in one picture: ${usdShort(Y.spend)} moved, ${num(Y.cards)} cards, ${Y.countries.length} countries.`,
+    text: `I can only speak for your year in review. Here it is in one picture: ${usdShort(Y.spend)} moved, ${num(Y.cards)} cards, ${Y.countries.length} countries.`,
     show: S.show, paths: waysOn(Y, 'compare', mem, ['Month by month', 'What was my biggest month?']), topic: 'compare',
   };
 }

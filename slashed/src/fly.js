@@ -1,4 +1,4 @@
-// Slashed — the way into flight (flight.js) from the flat Spatial preview: the Fly button, and handing the stage over
+// Wrapped — the way into flight (flight.js) from the flat Spatial preview: the Fly button, and handing the stage over
 // and back. This file is small and loads with the page (it brings flight.css, which styles the button); flight.js and
 // everything it makes are only fetched the first time someone takes off, behind the dark.
 //

@@ -1,4 +1,4 @@
-// Slashed — the visitor: a paper figure on the Story's ride (rails.js).
+// Wrapped — the visitor: a paper figure on the Story's ride (rails.js).
 //
 // It drives the train. Out at a stop (Get out, journey.js) it climbs down from the cab by the doorway at its back,
 // and the set is its own to walk about: it walks where it is sent and runs when that is far, hops anything low in

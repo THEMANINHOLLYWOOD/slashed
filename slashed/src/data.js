@@ -1,13 +1,13 @@
-// Demo data for Slashed.
+// Demo data for Wrapped.
 //
-// The shape follows the "Data to pull" list in the Slash Rewind spec: one
+// The shape follows the "Data to pull" list in the data spec: one
 // closed calendar year per business. Everything is generated from a seed so the
 // numbers are stable between reloads and add up (days → months → year,
 // merchants → spend). A value that does not exist is `null`, and the slide (or
 // the line) that reads it drops out — see `chapters.js`.
 //
 // To wire up real data, replace `build()` and keep the returned shape. Someone's own file is read into the same
-// shape by own.js (`yearOf`), with `own: true` and nulls for what only Slash knows.
+// shape by own.js (`yearOf`), with `own: true` and nulls for what only the platform knows.
 
 export const YEARS = [2026, 2025, 2024];
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -346,7 +346,7 @@ function build(year) {
   };
   abroad.laps = abroad.paymentMiles / EARTH;
 
-  // ---- time on Slash: hours signed in, by week
+  // ---- time signed in: hours signed in, by week
   const wk = Array.from({ length: 52 }, (_, i) => (0.55 + 0.9 * rnd()) * (0.8 + 2.4 * SEASON[Math.min(11, Math.floor(i / 4.34))] * 4));
   const wsum = wk.reduce((a, b) => a + b, 0);
   const weeks = wk.map((v) => Math.round(((v / wsum) * P.hours) * 10) / 10);
@@ -383,12 +383,12 @@ function build(year) {
     // agents
     agents, automation: P.automation,
     // standing
-    // `ranks` holds one pair per figure: where it falls across all of Slash, and
+    // `ranks` holds one pair per figure: where it falls across everyone, and
     // inside the business's own vertical (both as "top N percent").
     rank: P.rank, ranks: P.ranks || {}, vertical: account.vertical,
     // returned
     cashback: P.cashback, yield: P.yield, returned,
-    // time on Slash
+    // time signed in
     hoursIn: P.hours, weeks, peakWeek, weekLabels: weeks.map((_, i) => weekOf(i)), longestSession: P.longest,
     // the business most like this one (anonymous: a place and a size, never a name); found below
     twin: null,
@@ -456,7 +456,7 @@ export const bestType = (s) => TYPE_IDS.reduce((a, b) => (s[b] > s[a] ? b : a));
 
 // ---------------------------------------------------------------- twins
 //
-// The twin is the business on Slash whose year moved most like this one: found
+// The twin is the business here whose year moved most like this one: found
 // by comparing how the money moved, never by name, and shown only as a place,
 // a vertical and a headcount. In the product the crowd below is every other
 // account's same year; here it is a seeded crowd of made-up ones, so the twin
@@ -487,7 +487,7 @@ const VERTICALS = [
 const CROWD = 4000;
 const MATCH_MIN = 85;                 // below this the closest business is not a twin, and the chapter drops out
 
-/** Everyone else on Slash that year, as the matcher sees them. */
+/** Everyone else here that year, as the matcher sees them. */
 function crowd(year) {
   const rnd = mulberry32(year * 104729 + 77);
   const gauss = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
@@ -574,7 +574,7 @@ function twinOf(Y) {
 }
 
 /**
- * Other businesses to play Slashed Party against. In the product these are
+ * Other businesses to play Wrapped Party against. In the product these are
  * real accounts that accepted an invite; here they are made up, with numbers
  * scaled off this business so every round is a contest.
  */

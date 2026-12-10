@@ -1,6 +1,6 @@
 /* Story: the year as a train ride. The stage carries the picture (src/rails.js);
    this is the caption, the progress slashes and the way out. Words only — no
-   boxes — as everywhere else in Slashed. Type and tokens come from styles.css. */
+   boxes — as everywhere else in Wrapped. Type and tokens come from styles.css. */
 
 #journey { touch-action: none; -webkit-user-select: none; user-select: none; cursor: grab; }
 #journey.grab { cursor: grabbing; }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tiny static server for Slashed. No build step, no caching.
+"""Tiny static server for Wrapped. No build step, no caching.
 
     python3 serve.py            # http://localhost:4173
     python3 serve.py 8080       # custom port
@@ -121,5 +121,5 @@ class Server(http.server.ThreadingHTTPServer):
 if __name__ == "__main__":
     handler = functools.partial(Handler, directory=ROOT)
     with Server(("0.0.0.0", PORT), handler) as httpd:
-        print(f"Slashed running at http://localhost:{PORT}", flush=True)
+        print(f"Wrapped running at http://localhost:{PORT}", flush=True)
         httpd.serve_forever()

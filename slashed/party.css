@@ -1,7 +1,7 @@
-/* Slashed Party — the live show (src/party.js, src/partyfx.js). The table itself (name, lobby, the names under the
+/* Wrapped Party — the live show (src/party.js, src/partyfx.js). The table itself (name, lobby, the names under the
    cards, the awards) is in styles.css; this sheet is everything a game show adds: the players along the top who are
    also the scoreboard, the ten-second clock, the host's words, votes and reactions in the air, the chat, and who
-   else is on Slash. Words and light only: the one box is the field you type in. */
+   else is here. Words and light only: the one box is the field you type in. */
 
 #party { --kb: 0px; }
 /* Along the bottom: the bar you talk from, and above it two lines of what people are saying. Everything else stands on that. */
@@ -120,7 +120,7 @@
 #party.turn .pt-ask { opacity: 0; filter: blur(5px); }
 /* The row is closed and waits for its slash: the question steps back, the host's word has the middle. */
 #party.slashing .pt-ask { opacity: .34; transform: scale(.94); }
-#party.slashing .party-hint { opacity: 0; filter: blur(4px); }   /* the word "Slash it." stands alone */
+#party.slashing .party-hint { opacity: 0; filter: blur(4px); }   /* the word "Unwrap it." stands alone */
 
 /* ------------------------------------------------------------------ your lock-in: brackets close on the card you picked */
 .pt-lock { position: fixed; z-index: 3; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0; transition: opacity .3s var(--ease); will-change: transform; }
@@ -266,7 +266,7 @@
 /* Once the answer is shown the mark under the name you picked has done its work: the winner's light says the rest. */
 #party.shown .pl::after { opacity: 0; transform: scale(.2); }
 
-/* ------------------------------------------------------------------ the lobby: who else is on Slash right now */
+/* ------------------------------------------------------------------ the lobby: who else is here right now */
 .pt-on { display: flex; align-items: center; gap: 8px; margin-top: 2px; color: var(--ink-2); animation: rise .9s var(--ease) .3s both; }
 .pt-on::before { content: none; }
 .pt-on[hidden], .pt-people[hidden] { display: none; }   /* nobody else is on: no heading over an empty row */

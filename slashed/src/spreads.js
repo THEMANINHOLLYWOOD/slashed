@@ -1,4 +1,4 @@
-// Slashed — Story: the further pages of every stop's book.
+// Wrapped — Story: the further pages of every stop's book.
 //
 // A stop on the ride is a book of pop-up pages (rails.js, "The book"). Its first page is the stop's own set, built in
 // rails.js; the pages that are turned to are built here, with that file's paper and scissors (handed in as `T`), so

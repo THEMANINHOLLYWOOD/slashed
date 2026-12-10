@@ -1,4 +1,4 @@
-// Slashed — the party in the sky: flying with the others in Spatial, and into their years.
+// Wrapped — the party in the sky: flying with the others in Spatial, and into their years.
 //
 // The party is together.js's (one party across every world: who is here, the chat, Invite, the bots); this is what it
 // looks like in the air. Everyone in the party who is in the sky flies their own plane; on everyone else's screen they

@@ -1,4 +1,4 @@
-/* Slashed — a dark room, one light, and Slash's own type.
+/* Wrapped — a dark room, one light, and the brand's own type.
 
    Rules of the house:
    · The type is the graphic. A display serif for anything meant to be read as
@@ -20,11 +20,11 @@
   --ink-3: rgba(245, 239, 226, .36);
   /* Two metals, on purpose. Silver is the world: the card's own metal, the glass, the labels, the hairlines.
      Gold is the highlight against it: the figure or word that matters, what is current, what is live, progress,
-     focus. Slash's gold (hue 38-45, never toward green), lifted a little for a dark room. `--glow` and `--sheen`
+     focus. The brand's gold (hue 38-45, never toward green), lifted a little for a dark room. `--glow` and `--sheen`
      are the two as r, g, b triplets, for light that spills: rgba(var(--glow), .4). */
   --gold: #e2ad55;
   --gold-hi: #f3d29a;
-  /* Gold as metal, not paint, for what is set large in it: Slash's figure gold (#E2AD55 > #C08A3A > #A3742E >
+  /* Gold as metal, not paint, for what is set large in it: the brand's figure gold (#E2AD55 > #C08A3A > #A3742E >
      #B8843A) under a lit top edge and over a warm reflection at its foot (the stops allow for the pad round each
      figure, .gm below). `--gold-sheen`: one band of light that crosses a figure once, as it lands. */
   --gold-metal: linear-gradient(178deg, #f6d99c 0%, #fbe5b0 17%, #efc274 30%, #e2ad55 43%, #c08a3a 59%, #a3742e 70%, #b8843a 80%, #e3b665 90%, #f1cd85 100%);
@@ -34,10 +34,10 @@
   --silver-hi: #ffffff;
   --sheen: 214, 222, 234;
   --hair: rgba(245, 239, 226, .12);
-  /* Ivy Presto is Slash's headline face (licensed); Instrument Serif stands in. */
+  /* Ivy Presto is the brand's headline face (licensed); Instrument Serif stands in. */
   --display: "ivypresto-display", "IvyPresto Display", "Ivy Presto Display", "Instrument Serif", ui-serif, "New York", "Iowan Old Style", Georgia, serif;
   --sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
-  --mono: var(--sans);   /* labels were IBM Plex Mono; they are plain Inter now (Slash sets everything but headlines in Inter) */
+  --mono: var(--sans);   /* labels were IBM Plex Mono; they are plain Inter now (everything but headlines is set in Inter) */
   --sat: env(safe-area-inset-top, 0px);
   --sab: env(safe-area-inset-bottom, 0px);
   --pad: 24px;
@@ -641,7 +641,7 @@ body.spatial .ghost { display: none; }
 #story:not(.no3d) .s-index .idx > .eyebrow { text-align: center; }
 
 /* ------------------------------------------------------------------- party */
-/* Slashed Party: a name, a table of players, five questions, and a row of cards that answers each in its own way. */
+/* Wrapped Party: a name, a table of players, five questions, and a row of cards that answers each in its own way. */
 
 #party { touch-action: none; -webkit-user-select: none; user-select: none; }
 #party::before {

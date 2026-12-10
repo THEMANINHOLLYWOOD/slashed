@@ -1,4 +1,4 @@
-// Slashed — the ways out of the sky (flight.js).
+// Wrapped — the ways out of the sky (flight.js).
 //
 // Five silver portals stand in the air round the edge of the flight's map, each a tall opening leaning like the slash
 // with its name over it: Story (the train), three of the reel's chapters (Volume, Countries, Your type) and the

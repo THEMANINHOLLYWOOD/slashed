@@ -1,4 +1,4 @@
-// Slashed — the sounds, played from files.
+// Wrapped — the sounds, played from files.
 //
 // Every sound of the app is a file made by tools/sfx.py from recordings of real things: a woodblock, a
 // vibraphone, an upright piano played very quietly, a bass drum, a playing card (assets/sfx/SOURCES.md says where
