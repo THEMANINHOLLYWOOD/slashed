@@ -34,7 +34,14 @@ const WALK = 0.42, RUN = 1.15;              // its two paces, units a second
 const STRIDE = [0.2, 0.36];                 // ground covered by one cycle of the legs at each
 const G = 6.4, LEAP = 1.66;                 // how fast it falls, and how fast a jump leaves the ground (0.21 up)
 const FLOOR = 0.011;                        // the face of the page (rails.js FORM)
-const CELL = 0.05;                          // the plan it finds its way by
+const CELL = 0.025;                         // the plan it finds its way by (fine enough to find the tight ways through)
+// How close it goes to a card: the room it takes across, so it brushes past an edge rather than keeping clear of it.
+const SNUG = 0.047;
+// What it has to bend to go under: how tall it stands, and how low it goes when it ducks (walker `duckK`), the most
+// of either while it walks, for each of the cast (measured off the figures themselves: tools walk-measure.mjs).
+const HEADROOM = { plain: [0.40, 0.225], globetrotter: [0.367, 0.231], admachine: [0.355, 0.225], saas: [0.343, 0.303], nightshift: [0.403, 0.228], rocket: [0.388, 0.22], operator: [0.357, 0.228] };
+const HOP = 0.15;                            // lower than this it hops over
+const COL = 0.01;                            // a standing card is seen as columns this wide (`profile`)
 // In the engine's own terms (it is drawn 1.05 ahead of the train's middle, rails.js buildTrain): where the driver
 // stands, at the outer window and high enough that its head fills it; where it crosses the cab's sides, by the doorway
 // cut in each at its back (`fitCab`), climbing in and out; and the spot on the ground beside it. The gap behind the
@@ -182,6 +189,89 @@ function rayBox(p, d, b) {
   return t0;
 }
 
+/**
+ * A standing card seen from the front, as it really is: for each column `COL` wide across it, how low and how high
+ * there is card (in the hinge's terms: x along it from the hinge, y up from it). A sign on a post is in the way only
+ * at its post; under a raised panel, an arch or a table there is room. Anything that turns takes the whole circle it
+ * sweeps (as rails.js `footprint`). Kept on the card until a part of it moves or grows.
+ */
+const TV = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], PM = new THREE.Matrix4();
+function profile(q) {
+  const parts = [];
+  q.g.updateMatrixWorld(true);
+  PM.copy(q.g.matrixWorld).invert();
+  let sig = '';
+  for (const m of q.g.children) {
+    m.traverse((o) => {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      let turns = o === m ? !!(m.userData.turns || m.rotation.z) : !!o.userData.turns;
+      for (let a = o.parent; !turns && a && a !== q.g; a = a.parent) if (a.userData.turns) turns = true;
+      parts.push({ o, turns });
+      // (What would change the shape: a part shown or hidden, grown, or moved or turned more than a little.)
+      const r2 = (v) => Math.round(v * 50);
+      sig += `${o.id}:${o.visible ? 1 : 0}:${o.scale.x.toFixed(2)},${o.scale.y.toFixed(2)},${r2(o.position.x)},${r2(o.position.y)},${turns ? '' : Math.round(o.rotation.z * 10)};`;
+    });
+  }
+  if (q.prof && q.prof.sig === sig) return q.prof;
+  // Every triangle (or circle) in the card's own terms.
+  const tris = [], circles = [];
+  let xa = Infinity, xb = -Infinity, za = Infinity, zb = -Infinity;
+  for (const { o, turns } of parts) {
+    if (turns) {
+      if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+      const sp = o.geometry.boundingSphere, r = (Math.hypot(sp.center.x, sp.center.y) + sp.radius) * Math.max(o.scale.x, o.scale.y);
+      circles.push([o.position.x, o.position.y, r]);
+      xa = Math.min(xa, o.position.x - r); xb = Math.max(xb, o.position.x + r);
+      za = Math.min(za, o.position.z - 0.01); zb = Math.max(zb, o.position.z + 0.01);
+      continue;
+    }
+    const M = new THREE.Matrix4().multiplyMatrices(PM, o.matrixWorld);
+    if (o.isInstancedMesh) {
+      // (Many copies: taken as the box round all of them, from the front.)
+      o.computeBoundingBox();
+      const b = new THREE.Box3().copy(o.boundingBox).applyMatrix4(M);
+      tris.push(new Float32Array([b.min.x, b.min.y, b.max.x, b.min.y, b.max.x, b.max.y]), new Float32Array([b.min.x, b.min.y, b.max.x, b.max.y, b.min.x, b.max.y]));
+      xa = Math.min(xa, b.min.x); xb = Math.max(xb, b.max.x); za = Math.min(za, b.min.z); zb = Math.max(zb, b.max.z);
+      continue;
+    }
+    const pos = o.geometry.attributes.position, idx = o.geometry.index, n = idx ? idx.count : pos.count;
+    for (let t = 0; t + 2 < n; t += 3) {
+      const tri = new Float32Array(6);
+      for (let v = 0; v < 3; v++) {
+        TV[v].fromBufferAttribute(pos, idx ? idx.getX(t + v) : t + v).applyMatrix4(M);
+        tri[v * 2] = TV[v].x; tri[v * 2 + 1] = TV[v].y;
+        xa = Math.min(xa, TV[v].x); xb = Math.max(xb, TV[v].x); za = Math.min(za, TV[v].z); zb = Math.max(zb, TV[v].z);
+      }
+      tris.push(tri);
+    }
+  }
+  if (!(xb > xa)) return (q.prof = { sig, x0: 0, n: 0, za: 0, zb: 0, lo: new Float32Array(0), hi: new Float32Array(0) });
+  const x0 = Math.floor(xa / COL) * COL, n = Math.max(1, Math.ceil((xb - x0) / COL));
+  const lo = new Float32Array(n).fill(Infinity), hi = new Float32Array(n).fill(-Infinity);
+  const put = (k, y) => { if (y < lo[k]) lo[k] = y; if (y > hi[k]) hi[k] = y; };
+  for (const t of tris) {
+    const ta = Math.min(t[0], t[2], t[4]), tb = Math.max(t[0], t[2], t[4]);
+    const k0 = clamp(Math.floor((ta - x0) / COL), 0, n - 1), k1 = clamp(Math.floor((tb - x0) / COL), 0, n - 1);
+    for (let k = k0; k <= k1; k++) {
+      const c0 = x0 + k * COL, c1 = c0 + COL;
+      // The triangle's height range within this column: its corners in it, and where its sides cross the column's.
+      for (let v = 0; v < 3; v++) {
+        const ax = t[v * 2], ay = t[v * 2 + 1], bx = t[((v + 1) % 3) * 2], by = t[((v + 1) % 3) * 2 + 1];
+        if (ax >= c0 && ax <= c1) put(k, ay);
+        for (const cx of [c0, c1]) if ((ax - cx) * (bx - cx) < 0) put(k, ay + ((by - ay) * (cx - ax)) / (bx - ax));
+      }
+    }
+  }
+  for (const [cx, cy, r] of circles) {
+    const k0 = clamp(Math.floor((cx - r - x0) / COL), 0, n - 1), k1 = clamp(Math.floor((cx + r - x0) / COL), 0, n - 1);
+    for (let k = k0; k <= k1; k++) {
+      const d = Math.max(0, Math.abs(x0 + (k + 0.5) * COL - cx) - COL / 2), h = Math.sqrt(Math.max(0, r * r - d * d));
+      put(k, cy - h); put(k, cy + h);
+    }
+  }
+  return (q.prof = { sig, x0, n, za, zb, lo, hi });
+}
+
 class Walker {
   constructor(K, st, C, GAP, type) {
     this.K = K; this.st = st; this.GAP = GAP;
@@ -201,6 +291,8 @@ class Walker {
     this.air = false; this.crouch = 0; this.boost = 1; this.landT = 9; this.landK = 0;
     this.path = null; this.pace = WALK; this.then = null; this.act = null; this.script = null; this.boarding = false;
     this.phase = 0; this.amt = 0; this.runK = 0; this.airK = 0; this.actK = 0;
+    this.duckK = 0; this.duckW = 0;
+    this.room = HEADROOM[type] || HEADROOM.plain;
     this.look = { y: 0, z: 0 }; this.gaze = null;
     this.thr = 0; this.whistle = 0; this.vel0 = 0;
     this.grid = null; this.gridT = 0;
@@ -611,8 +703,12 @@ class Walker {
   /** Which of the set's cards stand on this stop's open page right now (a card lying flat is walked over). */
   standing(q, i, B) { return q.si === i && q.z < 0 && q.fp && (q.pg < 0 || q.pg === B.page) && q.o > 0.35; }
   /**
-   * The page as a grid of cells: open, low (a card under 0.15 tall: hopped), or shut (a card, grown by the room
-   * the figure takes). Cards stand and fold as pages turn, so it is drawn again twice a second while it is out.
+   * The page as it can be walked: each standing card as what it really is from the front (`profile`), not its box,
+   * so it is stopped only where there is card and brushes past edges: open where there is room under it to walk
+   * through upright, ducked under (`duck`) where there is room only crouched, hopped where it is low, and shut
+   * (grown by the room the figure takes) where there is no way past. Kept as strips (`g.rects`, exact: what it walks
+   * by) and as a grid of cells for finding a way round. Cards stand and fold as pages turn, so it is drawn again
+   * twice a second while it is out.
    */
   plan(i, B) {
     const x0 = -SIDE, z0 = B.zs + 0.3, nx = Math.ceil((2 * SIDE) / CELL), nz = Math.max(4, Math.ceil((FRONT - z0) / CELL));
@@ -620,30 +716,71 @@ class Walker {
     if (!g || g.nx !== nx || g.nz !== nz) g = { nx, nz, c: new Uint8Array(nx * nz), gs: new Float32Array(nx * nz), from: new Int32Array(nx * nz), shut: new Uint8Array(nx * nz) };
     g.x0 = x0; g.z0 = z0; g.i = i; g.page = B.page;
     g.c.fill(0);
-    const X = i * this.GAP;
+    const X = i * this.GAP, [tall, low] = this.room, rects = (g.rects = []);
     for (const q of this.K.pops) {
       if (!this.standing(q, i, B)) continue;
-      const fp = q.fp, low = fp.h < 0.15 ? 1 : 2;
-      const a0 = fp.x0 - X - RAD, a1 = fp.x1 - X + RAD;
-      const b0 = q.z - 0.04 - RAD, b1 = (q.dir < 0 ? Math.min(fp.z1, q.z + 0.12) : q.z + 0.05) + RAD;
-      const ix0 = Math.max(0, Math.floor((a0 - x0) / CELL)), ix1 = Math.min(nx - 1, Math.floor((a1 - x0) / CELL));
-      const iz0 = Math.max(0, Math.floor((b0 - z0) / CELL)), iz1 = Math.min(nz - 1, Math.floor((b1 - z0) / CELL));
-      for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) { const k = iz * nx + ix; if (g.c[k] < low) g.c[k] = low; }
+      const fp = q.fp, pr = profile(q);
+      // Front to back: as thick as it is, and as far as it tips back as it settles, up to the height of the figure.
+      const tip = 0.085 * Math.min(fp.h, tall);
+      const r0 = q.z + Math.min(0, pr.za) - SNUG - (q.dir < 0 ? 0.005 : tip), r1 = q.z + Math.max(0, pr.zb) + SNUG + (q.dir < 0 ? tip : 0.005);
+      // Runs of columns of one kind, each a strip.
+      let run = null;
+      const close = () => {
+        if (!run) return;
+        const a = q.x - X + pr.x0 + run.k0 * COL, b = q.x - X + pr.x0 + (run.k1 + 1) * COL;
+        rects.push({ x0: a - SNUG, x1: b + SNUG, z0: r0, z1: r1, kind: run.kind, clr: run.clr });
+        run = null;
+      };
+      for (let k = 0; k <= pr.n; k++) {
+        let kind = 0, clr = Infinity;
+        if (k < pr.n && pr.hi[k] > pr.lo[k]) {
+          const lo = pr.lo[k], hi = pr.hi[k];
+          if (lo >= tall + 0.012) kind = 0;                  // room to walk under it upright
+          else if (hi < HOP) kind = 1;                       // low: hopped
+          else if (lo >= low + 0.012) { kind = 4; clr = lo; } // room only crouched
+          else kind = 2;
+        }
+        if (run && kind !== run.kind) close();
+        if (!kind) continue;
+        if (!run) run = { kind, k0: k, k1: k, clr: Infinity };
+        run.k1 = k; run.clr = Math.min(run.clr, clr);
+      }
+      close();
+    }
+    // The grid: a cell takes the kind of the strip its middle is in (shut over low over open).
+    for (const r of rects) {
+      if (r.kind === 4) continue;
+      const ix0 = Math.max(0, Math.ceil((r.x0 - x0) / CELL - 0.5)), ix1 = Math.min(nx - 1, Math.floor((r.x1 - x0) / CELL - 0.5));
+      const iz0 = Math.max(0, Math.ceil((r.z0 - z0) / CELL - 0.5)), iz1 = Math.min(nz - 1, Math.floor((r.z1 - z0) / CELL - 0.5));
+      for (let iz = iz0; iz <= iz1; iz++) for (let ix = ix0; ix <= ix1; ix++) { const k = iz * nx + ix; if (g.c[k] < r.kind) g.c[k] = r.kind; }
     }
     this.grid = g;
   }
+  /** What is at (x, z): 0 open, 1 low (hopped), 2 a card, 3 off the page. (Exact, from the strips: not the grid.) */
   cell(x, z) {
     const g = this.grid;
     if (!g) return 0;
-    const ix = Math.floor((x - g.x0) / CELL), iz = Math.floor((z - g.z0) / CELL);
-    if (ix < 0 || iz < 0 || ix >= g.nx || iz >= g.nz) return z > FRONT || z < g.z0 || Math.abs(x) > SIDE ? 3 : 0;
-    return g.c[iz * g.nx + ix];
+    if (z > FRONT || z < g.z0 || Math.abs(x) > SIDE) return 3;
+    let c = 0;
+    for (const r of g.rects) {
+      if (r.kind === 4 || x < r.x0 || x > r.x1 || z < r.z0 || z > r.z1) continue;
+      if (r.kind === 2) return 2;
+      c = 1;
+    }
+    return c;
+  }
+  /** How much room there is over (x, z) under a card it has to duck under (Infinity: none over it). */
+  headroom(x, z) {
+    const g = this.grid;
+    let m = Infinity;
+    if (g) for (const r of g.rects) if (r.kind === 4 && x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1 && r.clr < m) m = r.clr;
+    return m;
   }
   shut(x, z) { const c = this.cell(x, z); return c >= 2; }
   /** The open cell nearest to cell k (rings outwards), or -1. */
   nearOpen(k) {
     const g = this.grid, ix = k % g.nx, iz = (k / g.nx) | 0;
-    for (let r = 1; r < 30; r++) {
+    for (let r = 1; r < 80; r++) {
       let best = -1, bd = Infinity;
       for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue;
@@ -756,7 +893,7 @@ class Walker {
   // ------------------------------------------------------------------ what it does
 
   jump(boost = 1) {
-    if (this.mode !== 'out' || this.air || this.crouch > 0) return;
+    if (this.mode !== 'out' || this.air || this.crouch > 0 || this.duckK > 0.3) return;   // (not under something: its head would go into it)
     this.crouch = 0.075; this.boost = boost * ((this.cast && this.cast.jump) || 1);
   }
   /**
@@ -966,7 +1103,7 @@ class Walker {
         if (k >= 0) this.goTo(g.x0 + ((k % g.nx) + 0.5) * CELL, g.z0 + (((k / g.nx) | 0) + 0.5) * CELL, false);
       }
     }
-    if (this.mode === 'script') { this.play(dt); this.vx = this.vz = 0; this.follow(st); return; }
+    if (this.mode === 'script') { this.duckK += -this.duckK * damp(6, dt); this.play(dt); this.vx = this.vz = 0; this.follow(st); return; }
 
     // What it has been asked: the keys (camera-relative), a jump, the thing nearest it.
     const keys = st.keys;
@@ -1035,8 +1172,15 @@ class Walker {
       this.yaw += e * damp(this.air ? 4 : 13, dt);
       want *= 0.2 + 0.8 * Math.max(0, Math.cos(e));
     }
-    this.v += (want - this.v) * damp(this.air ? 0.8 : want > this.v ? 7 : 11, dt);
     const fx = Math.cos(this.yaw), fz = -Math.sin(this.yaw);
+    // Something low over the way: it ducks under it before its head gets there, goes on crouched (and no faster than
+    // a brisk walk) for as long as it is under, and straightens up as it comes out. Nothing to press: it just does.
+    const [tall, low] = this.room, reach = 0.06 + Math.max(this.v, want * 0.6) * 0.3;
+    const room = Math.min(this.headroom(this.x, this.z), this.headroom(this.x + fx * reach, this.z + fz * reach), this.headroom(this.x + fx * reach * 0.5, this.z + fz * reach * 0.5));
+    this.duckW = room === Infinity ? 0 : clamp((tall + 0.02 - room) / (tall - low) + 0.12);
+    this.duckK += (this.duckW - this.duckK) * damp(this.duckW > this.duckK ? 10 : 5, dt);
+    if (this.duckK > 0.05) want = Math.min(want, lerp(want, WALK * 1.15, smooth(0.05, 0.6, this.duckK)));
+    this.v += (want - this.v) * damp(this.air ? 0.8 : want > this.v ? 7 : 11, dt);
     let nx = this.x + fx * this.v * dt, nz = this.z + fz * this.v * dt;
     // Into a card, it slides along it; out of bounds it stops. (If it is already in one, it may walk out.)
     if (this.shut(nx, nz) && !this.shut(this.x, this.z)) {
@@ -1046,7 +1190,7 @@ class Walker {
     }
     // Something low just ahead: over it.
     const ahead = 0.07 + this.v * 0.13;
-    if (!this.air && this.crouch <= 0 && this.v > 0.15 && this.cell(this.x + fx * ahead, this.z + fz * ahead) === 1) this.jump(0.85);
+    if (!this.air && this.crouch <= 0 && this.duckK < 0.05 && this.v > 0.15 && this.cell(this.x + fx * ahead, this.z + fz * ahead) === 1) this.jump(0.85);
     this.vx = (nx - this.x) / dt; this.vz = (nz - this.z) / dt;
     this.x = nx; this.z = nz;
 
@@ -1297,6 +1441,14 @@ class Walker {
       const c = this.ck;
       P[HIP] += 0.55 * c; P[HIP + 1] += 0.55 * c; P[KNEE] += 1.05 * c; P[KNEE + 1] += 1.05 * c;
       P[LEAN] -= 0.3 * c; P[SW] -= 0.55 * c; P[SW + 1] -= 0.55 * c; P[SQ] *= 1 - 0.08 * c; P[HZ] += 0.25 * c;
+    }
+    // Under something low (`duck`, in move): knees bent and the back rounded over, the head tucked, walking on in
+    // that crouch for as long as it is under, and up again as it comes out.
+    if (this.duckK > 0.002) {
+      const c = ease.inOut(clamp(this.duckK));
+      P[HIP] += 1.05 * c; P[HIP + 1] += 1.05 * c; P[KNEE] += 1.85 * c; P[KNEE + 1] += 1.85 * c;
+      P[LEAN] -= 0.95 * c; P[HZ] -= 0.35 * c; P[SQ] *= 1 - 0.12 * c;
+      P[SW] += 0.25 * c; P[SW + 1] += 0.25 * c; P[ELB] += 0.4 * c; P[ELB + 1] += 0.4 * c;
     }
     // Left standing: what it does with itself (cast.js `fidgets`), eased in, and out again if it is called away.
     this.fidK += ((this.fid ? 1 : 0) - this.fidK) * damp(this.fid ? 6 : 9, dt);
