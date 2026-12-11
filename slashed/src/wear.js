@@ -14,7 +14,9 @@
 //     are not colours but shares (ink, white, chrome, the rest black), so one picture serves every ink: the material
 //     mixes them, with the wearer's ink as a uniform of its own, and lights the result as what it is: glossy paint,
 //     or silver foil where the picture says chrome, with the picture's relief.
-//   · A hat is a small model standing on the middle of the top edge. A material named `ink…` takes the wearer's
+//   · A hat is a small model sitting over the card's top-right corner, and it moves with its card: it rocks, leans
+//     and its floppy end swings when the card is picked up, turned or moved (hatfit.js says how it is fitted and how
+//     it swings). A material named `ink…` takes the wearer's
 //     colour; one named `glow…` gives off light in it, just hot enough to bloom a little. Hats cast shadows like
 //     cards, where the row is large enough for a hat's shadow to be seen.
 //
@@ -43,6 +45,7 @@
 import * as THREE from 'three';
 import { CARD, clamp, lerp, smooth, damp, ease, rnd, AX, LIGHT_ONLY } from './kit.js';
 import { WEAR_DIR, hatUrl, decalUrl, cleanWear } from './wearlist.js';
+import { fitHat, bendable, swingState, swing } from './hatfit.js';
 
 // The same build of three.js the page's import map names; its loader finds `three` through that map.
 const GLTF = 'https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/loaders/GLTFLoader.js';
@@ -126,7 +129,7 @@ function hat(S, id) {
   e.p = (async () => {
     try {
       const { GLTFLoader } = await (loader || (loader = import(GLTF).catch((err) => { loader = null; throw err; })));   // (asked for again next time, if it did not come)
-      const g = await new GLTFLoader().loadAsync(at(hatUrl(id)));
+      const g = await new GLTFLoader().loadAsync(at(hatUrl(id))).catch(() => new GLTFLoader().loadAsync(at(hatUrl(id, true))));   // (v2, or the first file)
       const aniso = Math.min(4, S.renderer.capabilities.getMaxAnisotropy());
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
@@ -141,7 +144,8 @@ function hat(S, id) {
         // a row of cards is far too coarse for something this small, and its own shadow on it comes out as noise.
         o.castShadow = !glow; o.receiveShadow = false;
       });
-      e.top = clamp(new THREE.Box3().setFromObject(g.scene).max.y, 0, HAT_TOP);
+      e.fit = fitHat(g.scene, id);                                   // onto the corner (hatfit.js)
+      e.top = clamp(e.fit.top, 0, HAT_TOP);
       if (W.hats.get(id) !== e) { release(g.scene); return e; }      // (given back while it loaded)
       e.tpl = g.scene; e.state = 1;
     } catch (_) { e.state = -1; e.at = performance.now(); }
@@ -180,15 +184,20 @@ function warm(S, W) {
   S.scene.fog = fog;
 }
 
-/** One wearer's own hat: the model's shapes and plain materials shared, its `ink` and `glow` materials their own. */
+/**
+ * One wearer's own hat: the model's shapes shared, its materials its own (each bends by this wearer's springs; the
+ * `ink` and `glow` ones take this wearer's colour). Groups, outside in: `obj` (the card's space), `seat` (on the
+ * corner, tipped), `drop` (its arrival and leaving), `rock` (tipping about its two contacts), then the model.
+ */
 function hatFor(W, e) {
-  const obj = new THREE.Group(), body = e.tpl.clone(true), tint = [], cast = [];
-  obj.position.set(0, CARD.h / 2, 0);                                // the model's origin is the middle of the top edge
-  obj.add(body);
+  const obj = new THREE.Group(), seat = new THREE.Group(), dropG = new THREE.Group(), rock = new THREE.Group(), body = e.tpl.clone(true), tint = [], cast = [];
+  const sw = swingState();
+  seat.position.copy(e.fit.seat.p); seat.quaternion.copy(e.fit.seat.q);
+  obj.add(seat); seat.add(dropG); dropG.add(rock); rock.add(body);
   const own = (m) => {
-    if (!m.userData.wear) return m;
-    const c = m.clone();
-    tint.push({ m: c, glow: m.userData.wear === 'glow', color: m.color.clone(), light: m.emissive.clone() });
+    const c = bendable(m, sw.u);
+    c.userData.wear = m.userData.wear;
+    if (m.userData.wear) tint.push({ m: c, glow: m.userData.wear === 'glow', color: m.color.clone(), light: m.emissive.clone() });
     return c;
   };
   body.traverse((o) => {
@@ -196,7 +205,7 @@ function hatFor(W, e) {
     o.material = Array.isArray(o.material) ? o.material.map(own) : own(o.material);
     if (o.castShadow) { o.customDepthMaterial = shade(W); cast.push(o); o.castShadow = W.cast; }
   });
-  return { obj, tint, cast };
+  return { obj, tint, cast, drop: dropG, rock, sw, seat: e.fit.seat };
 }
 
 function inked(tint, ink) {
@@ -401,7 +410,7 @@ async function make(S, rig, pc) {
   if (e.state !== 1) { sl.cur = null; return; }                     // no file: not worn
   if (pc.k === 'h') {
     const H = hatFor(W, e);
-    pc.obj = H.obj; pc.tint = H.tint; pc.cast = H.cast;
+    pc.obj = H.obj; pc.tint = H.tint; pc.cast = H.cast; pc.drop = H.drop; pc.rock = H.rock; pc.sw = H.sw; pc.seat = H.seat;
     inked(pc.tint, rig.ink);
   } else {
     const mat = sheetMat(e, pc.k, rig.ink, W);
@@ -422,12 +431,12 @@ async function make(S, rig, pc) {
 function arrive(pc, t, still) {
   const show = pc.seq && !still;
   if (pc.k === 'h') {
-    const o = pc.obj;
-    if (still || t >= (show ? FALL + 0.9 : SOFT)) { o.position.y = CARD.h / 2; o.rotation.z = 0; o.scale.setScalar(1); pc.done = true; return; }
+    const o = pc.drop;                                               // (along the hat's own axis, onto the corner)
+    if (still || t >= (show ? FALL + 0.9 : SOFT)) { o.position.y = 0; o.rotation.z = 0; o.scale.setScalar(1); pc.done = true; return; }
     if (!show) { o.scale.setScalar(Math.max(0.001, ease.out(clamp(t / SOFT)))); return; }
     // Drops the last little way onto the edge (falling, so faster as it goes), gives as it lands, and settles with one wobble.
     const u = clamp(t / FALL), on = Math.max(0, t - FALL), grow = Math.max(0.001, ease.out(clamp(t / 0.16)));
-    o.position.y = CARD.h / 2 + 0.34 * (1 - u * u);
+    o.position.y = 0.34 * (1 - u * u);
     o.rotation.z = 0.15 * Math.exp(-on * 6.5) * Math.sin(on * 14) * (t > FALL ? 1 : 0);
     const give = t > FALL ? 0.1 * Math.exp(-on * 13) * Math.cos(on * 22) : 0;
     o.scale.set(grow * (1 + give * 0.5), grow * (1 - give), grow * (1 + give * 0.5));
@@ -444,7 +453,7 @@ function arrive(pc, t, still) {
 
 /** A piece leaving, `k` of the way gone. */
 function leave(pc, k) {
-  if (pc.k === 'h') { pc.obj.scale.setScalar(Math.max(0.001, 1 - ease.in(k))); pc.obj.position.y = CARD.h / 2 + 0.1 * k; return; }
+  if (pc.k === 'h') { pc.drop.scale.setScalar(Math.max(0.001, 1 - ease.in(k))); pc.drop.position.y = 0.1 * k; return; }
   pc.u.y = 1 - k;
   if (pc.k === 's') pc.u.z = 1 + 0.12 * k;
 }
@@ -679,6 +688,9 @@ function step(S, W, rig, n, dt, el) {
   if (!g.visible) return;
   g.matrix.compose(S.P[i], S.Q[i], vs.set(s, s, s));
   g.matrixWorldNeedsUpdate = true;
+  // The hat feels what its card just did (hatfit.js).
+  const hc = rig.h.cur;
+  if (hc && hc.sw && hc.state >= 2) swing(hc.sw, g.matrix, hc.seat, hc.rock, dt, S.reduced);
 }
 
 // ------------------------------------------------------------------ the light of an arrival
