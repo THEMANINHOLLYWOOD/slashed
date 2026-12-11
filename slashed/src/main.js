@@ -18,8 +18,9 @@ import { Journey, rideOf } from './journey.js';
 // One party across every world (together.js): who is here and where, the one chat, going places together, the tour.
 // Story ridden together (duo.js, duorail.js, duo.css) and the sky party (skyparty.js) are fetched only when a party
 // goes there.
-import { Together, PREFIX, OLD_PREFIX, WORLDS, WORLD, myId, inkCss } from './together.js';
+import { Together, PREFIX, OLD_PREFIX, WORLDS, WORLD, myId, seedOfId, inkCss } from './together.js';
 import { Presence } from './presence.js';
+import { Met } from './met.js';   // friends: everyone you have been at a party with (remove with its lines below)
 import { Crew } from './crew.js';
 import { Cursors } from './cursors.js';
 import { openShare, shareLink } from './share.js';
@@ -57,6 +58,7 @@ const state = {
 // Party and Story are not offered, since each of those would carry it off this device (ownMode below).
 const O = { S: null, Y: null, showing: false, sign: '$', mod: null };
 let presence = null;                               // who else is on Wrapped now (presence.js), made further down
+let met = null;                                    // friends, and where they are now (met.js), made with it
 const ownMod = () => O.mod || (O.mod = import('./own.js').catch((err) => { O.mod = null; throw err; }));
 /** The year on screen: theirs while it is showing, the demo's otherwise. */
 const cur = () => (O.showing && O.Y ? O.Y : getYear(state.year));
@@ -450,6 +452,7 @@ const hub = new Hub($('#hub'), {
   // The page has drawn its hero (again): the wreath stands in it while the overview is what is showing.
   ring: (el) => { if (hubRing && state.view === 'hub') hubRing.show(el); },
   // The album: every photo and loop made with the camera, and in a party everyone's (src/album.js).
+  friends: (el) => { if (met) met.mount(el, inkCss); },
   shots: (el) => { if (el) import('./album.js').then(({ album }) => album.mount(el, { inkCss })).catch((err) => console.warn('[slashed] no album:', err)); },
 });
 // The overview's own ask (src/lens.js): the dock's name opens it, and the page reshapes round each answer. A quiz or a
@@ -484,6 +487,7 @@ function ownMode(on) {
   }
   together.off = own;                              // no Party row in any menu, and no room opens or is joined
   if (presence) presence.hide(own);                // …and this page is not among the people online now
+  if (met) met.hide(own);                          // …nor answers a friend's page asking where it is
   introLine();
 }
 
@@ -1015,8 +1019,22 @@ presence = new Presence({
   open: (o) => { sfx.ui('invite'); together.hostFor(o); },
 }, myId());
 together.presence = presence;
-presence.on(() => { if (menu.open) menu.refresh(); party.peopleChanged(); });
-setInterval(() => presence.tell(), 1500);
+// Friends: whoever has been a person in a party with you, kept on this device, each a tap from going to them.
+met = new Met({
+  seed: () => seedOfId(myId()), id: () => myId(),
+  me: () => ({ name: myName(), at: placeNow(), room: together.on && together.s ? together.s.name : '', n: together.on && together.s ? together.s.people.length : 0 }),
+  open: (o) => { sfx.ui('invite'); together.hostFor(o); },
+  join: (room, o) => together.join(room, o),
+  line: (text) => together.line(text),
+});
+together.met = met;
+if (together.off) met.hide(true);
+met.mount(document.querySelector('#hub [data-friends]'), inkCss);   // (the overview was drawn before there were friends to show)
+// (`?debug=1`: the parts that need no 3D stage are there to poke at at once; the rest join them once the stage is up)
+if (params.has('debug')) window.slashed = { together, party, menu, hub, state, met };
+met.on(() => { if (menu.open && !menu.pane) menu.refresh(); });
+presence.on(() => { met.saw(presence.people); if (menu.open) menu.refresh(); party.peopleChanged(); });
+setInterval(() => { presence.tell(); met.note(together.on && together.s ? together.s.people : null); }, 1500);
 
 // While a headset is presenting, it drives the frame loop instead of the window.
 function xrFrame(time) {
@@ -1131,7 +1149,7 @@ Promise.all([import('./scene.js'), import('./types.js'), import('./hubring.js'),
     hub.ring = hubRing;                               // the overview's shelves are turned and opened through it
     if (state.view === 'hub') hubRing.show($('#hub .ring-art'));
     if (state.view === 'intro') { stage.go('pack', { year: cur().year }); blade.arm(true); }
-    if (params.has('debug')) window.slashed = { stage, story, hub, party, journey, get duo() { return duo; }, get court() { return court; }, get garage() { return garage; }, together, travel, flight, menu, frame, pacer, dunes, blade, state, xr, share, sfx, year: () => cur(), own: { O, useOwn, leaveOwn, forgetOwn, openOwn, mod: ownMod } };
+    if (params.has('debug')) window.slashed = { met, stage, story, hub, party, journey, get duo() { return duo; }, get court() { return court; }, get garage() { return garage; }, together, travel, flight, menu, frame, pacer, dunes, blade, state, xr, share, sfx, year: () => cur(), own: { O, useOwn, leaveOwn, forgetOwn, openOwn, mod: ownMod } };
     if (params.get('view') === 'space') enterPreview();
   })
   .catch((err) => {
@@ -1276,10 +1294,12 @@ if (params.get('view') === 'story' && /^[a-z0-9]{6,12}$/.test(params.get('room')
   // wherever the host is by the time you are in, beside them: together.js, on arriving.)
   const w = WORLDS.includes(params.get('w')) ? params.get('w') : room ? '' : 'table';
   const url = new URL(location.href);
-  url.searchParams.delete('room'); url.searchParams.delete('join'); url.searchParams.delete('w');
+  const by = (params.get('by') || '').slice(0, 40);
+  url.searchParams.delete('room'); url.searchParams.delete('join'); url.searchParams.delete('w'); url.searchParams.delete('by');
   if (url.searchParams.get('view') === 'party' && w !== 'table') url.searchParams.delete('view');
   history.replaceState(history.state, '', url);
-  if (room) together.join(room, { w });
+  // (`patient`: a link's party is waited for, two minutes, if its owner's page is asleep when it is opened.)
+  if (room) together.join(room, { w, by, patient: true });
   if (w === 'ride') showJourney(); else if (w === 'reel' || w === 'sky') startReel(); else if (w === 'table') showParty(); else showHub();
 } else if (params.get('view') === 'party') showParty();
 else if (params.get('view') === 'story') showJourney();

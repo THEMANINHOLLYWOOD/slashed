@@ -43,7 +43,7 @@
 //   { kicker, note, people: [{ name, ink, where, you, bot, lead, pts, fn, x }], go: { kicker, items: [{ label, glyph,
 //     on, n, fn }] }, acts: [{ label, sync, fn }] }
 // who is here (each in their ink, with where they are; a tap goes to them, ✕ sends a bot away), the worlds to go to
-// together, and a row of small words (Say something, Invite, …). A `sync` one acts inside the tap itself, so a phone's
+// together, and a row of small words (Invite, Chat, …), always on one line (`fit`). A `sync` one acts inside the tap itself, so a phone's
 // keyboard or share sheet may come up for it. While a party is on, the slash wears a thin ring in your ink (`party`).
 // `party.wear` is what your card wears there: wearmenu.js draws that block and takes its taps (`data-k="w"`).
 
@@ -51,6 +51,7 @@ import { esc, eatClick } from './util.js';
 import { ic } from './icons.js';
 import { wearHtml, wearPick } from './wearmenu.js';
 import { fx } from './sound.js';
+import { friendCard } from './met.js';   // a friend's card (the Friends row)
 
 const link = document.createElement('link');
 link.rel = 'stylesheet';
@@ -89,6 +90,7 @@ export class Menu {
     this.youEl = el.querySelector('.mn-you');
     this.subEl = el.querySelector('.mn-sub');
     this.pane = null;                                // the page open inside the panel (enter), if one is
+    addEventListener('resize', () => { if (this.open) this.fit(); }, { passive: true });
     this.folds = new Set();                          // which folds stand open (kept while the menu is drawn again in place)
     this.you = null;
     this.boxEl = el.querySelector('.mn-box');
@@ -132,6 +134,15 @@ export class Menu {
       fx('pick');                                                    // a row chosen (src/touch.js)
       if ('qgbxiw'.includes(k[0])) return this.partyPick(b, k[0], i);
       if (k[0] === 'o' || k[0] === 'n') return this.peoplePick(b, k);
+      // A friend: on now, the menu goes and you go to them; not known to be on, their page is asked first, here.
+      if (k[0] === 'y') {
+        const f = m.friends && m.friends.items[i];
+        if (!f || !f.fn) return;
+        if (!f.on) { b.classList.add('busy'); f.fn(); return; }
+        b.classList.add('picked'); this.picking = true;
+        setTimeout(() => { this.picking = false; this.go(f.fn); }, this.reduced ? 0 : 130);
+        return;
+      }
       // The ways to look are one quiet line until it is asked for: then the choices unfold in place, and the menu stays.
       if (k[0] === 't') {
         const set = b.closest('.mn-chipset'), open = !set.classList.contains('open');
@@ -266,6 +277,7 @@ export class Menu {
     this.el.classList.add('still');
     this.body.innerHTML = this.render(m);
     this.drawFoot(m);
+    this.fit();
     this.body.scrollTop = top;
     if (fk) { const n = this.body.querySelector(`[data-k="${fk}"]`); if (n) n.focus({ preventScroll: true }); }
     if (top < 2) this.keep();
@@ -386,7 +398,7 @@ export class Menu {
     const from = P.offsetHeight;
     P.style.height = '';
     this.el.classList.remove('sub', 'wide', 'still');
-    if (m) { this.model = m; this.body.innerHTML = this.render(m); this.drawYou(); this.drawFoot(m); }
+    if (m) { this.model = m; this.body.innerHTML = this.render(m); this.drawYou(); this.drawFoot(m); this.fit(); }
     this.body.scrollTop = 0;
     this.keep();
     const to = P.offsetHeight;
@@ -432,6 +444,24 @@ export class Menu {
     }
   }
 
+  /**
+   * Every row of words in the panel stays on one line, at any width: a row that would run past the panel closes up
+   * (menu.css) and then its words come down a little in size, never below 78% (a phone of 320 points holds every
+   * row at that). Measured each time the panel is drawn, and when the window changes size.
+   */
+  fit() {
+    for (const row of this.el.querySelectorAll('.mn-pty-acts, .mn-exits, .mn-pp-acts')) {
+      const kids = [...row.children];
+      for (const k of kids) k.style.fontSize = '';
+      if (!row.clientWidth || row.scrollWidth <= row.clientWidth + 1) continue;
+      const base = kids.map((k) => parseFloat(getComputedStyle(k).fontSize) || 15);
+      for (let s = 0.95; s >= 0.78; s -= 0.035) {
+        kids.forEach((k, j) => { k.style.fontSize = `${(base[j] * s).toFixed(2)}px`; });
+        if (row.scrollWidth <= row.clientWidth + 1) break;
+      }
+    }
+  }
+
   /** While a party is on, a thin ring in your ink round the slash ({ ink: 'r,g,b', n }); null: none. */
   party(on) {
     this.el.classList.toggle('pty', !!on);
@@ -466,6 +496,7 @@ export class Menu {
     this.drawn = null;
     this.drawBox();
     this.drawFoot(m);
+    this.fit();
     this.open = true;
     clearTimeout(this.closingT);
     this.el.classList.remove('closing');
@@ -623,7 +654,15 @@ export class Menu {
         <button class="mn-view" data-k="t0" aria-expanded="${copen ? 'true' : 'false'}"><span class="eyebrow">${esc(C.kicker)}</span><span class="mn-view-v">${esc(cur ? cur.label : '')}</span>${ic('caret-down', { w: 'regular' })}</button>
         <div class="mn-chips"><div class="mn-chips-in">${C.items.map((c, i) => `${c.sep ? '<span class="mn-sep" aria-hidden="true">/</span>' : ''}<button class="mn-chip${c.on ? ' on' : ''}${c.sep ? ' far' : ''}" data-k="c${i}" style="--i:${i}"${c.on ? ' aria-pressed="true"' : ''}>${esc(c.label)}</button>`).join('')}</div></div>
       </div>` : '';
-    return `${m.party ? this.drawParty(m.party) : ''}${ways || acts ? `<div class="mn-acts">${ways}${acts}</div>` : ''}${chips}${m.people ? this.drawPeople(m.people) : ''}${list}${more}`;
+    return `${m.party ? this.drawParty(m.party) : ''}${ways || acts ? `<div class="mn-acts">${ways}${acts}</div>` : ''}${chips}${m.friends ? this.drawFriends(m.friends) : ''}${m.people ? this.drawPeople(m.people) : ''}${list}${more}`;
+  }
+
+  /** Your friends (together.js `friendsModel`): a row of their cards, each a tap from going to them. */
+  drawFriends(F) {
+    return `<section class="mn-on mn-fr" aria-label="${esc(F.kicker)}">
+      <p class="eyebrow mn-k mn-on-h"><span>${esc(F.kicker)}</span>${F.note ? `<span class="mn-pty-note">${esc(F.note)}</span>` : ''}</p>
+      <div class="fcs" role="list">${F.items.map((f, i) => friendCard(f, i, `data-k="y${i}" role="listitem"`)).join('')}</div>
+    </section>`;
   }
 
   /** Who else is here now: a name and where they are, and what can be done about each (Join, Bring). */
@@ -651,7 +690,9 @@ export class Menu {
     const G = P.go;
     const go = G ? `<p class="mn-pty-k">${esc(G.kicker)}</p><div class="mn-go">${G.items.map((g, i) => `
       <button class="mn-go-b${g.on ? ' on' : ''}" data-k="g${i}" aria-label="${esc(G.kicker)}: ${esc(g.label)}${g.n ? `, ${g.n} there` : ''}"${g.on ? ' aria-current="true"' : ''}>${g.glyph}<span>${esc(g.label)}</span>${g.n ? `<b>${g.n}</b>` : ''}</button>`).join('')}</div>` : '';
-    const acts = (P.acts || []).map((a, i) => `<button class="mn-pty-a" data-k="b${i}">${esc(a.label)}</button>`).join('');
+    const btn = (a, i) => `<button class="mn-pty-a" data-k="b${i}">${esc(a.label)}</button>`;
+    const acts = (P.acts || []).map((a, i) => (a.row === 2 ? '' : btn(a, i))).join('');
+    const acts2 = (P.acts || []).map((a, i) => (a.row === 2 ? btn(a, i) : '')).join('');
     const I = P.inks;
     const inks = I ? `<p class="mn-pty-k">${esc(I.kicker)}</p><div class="mn-inks">${I.items.map((c, i) => `<button class="mn-ink${c.on ? ' on' : ''}" data-k="i${i}" style="--c:${c.ink}" aria-label="Colour ${i + 1}"${c.on ? ' aria-pressed="true"' : ''}><i></i></button>`).join('')}</div>` : '';
     // How you look to the party (your slash's colour, what your card wears) is one line until it is wanted.
@@ -664,7 +705,7 @@ export class Menu {
     return `<section class="mn-pty${still ? ' still' : ''}" aria-label="Party">
       <p class="eyebrow mn-pty-h"><span>${esc(P.kicker)}</span>${P.note ? `<span class="mn-pty-note">${esc(P.note)}</span>` : ''}</p>
       <ol class="mn-ppl">${ppl}</ol>${go}${look}
-      ${acts ? `<div class="mn-pty-acts">${acts}</div>` : ''}
+      ${acts ? `<div class="mn-pty-acts">${acts}</div>` : ''}${acts2 ? `<div class="mn-pty-acts two">${acts2}</div>` : ''}
     </section>`;
   }
 }

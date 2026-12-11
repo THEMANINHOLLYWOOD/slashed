@@ -329,6 +329,7 @@ export class Party {
     this.botList = null;                 // the bots at the table (null: the two an empty table starts with)
     this.remote = [];                    // real people at the table, on their own devices
     this.waiting = [];                   // real people who arrived mid-game: they sit down for the next one
+    this.benched = [];                   // a guest’s copy of the host’s `waiting` (their cards stand at the end of the row)
     this.net = null;                     // the live room (room.js) while the party is open
     this.joinRoom = null;                // the room a link asked us into
     this.now = 0;
@@ -546,7 +547,13 @@ export class Party {
     this.root.classList.toggle('in-tg', !!this.T);
     this.seat();
     const m = me();
-    if (m && m.name) { this.lobby(); this.link(); } else this.askName();
+    if (m && m.name) { this.lobby(); this.link(); }
+    else {
+      // Someone who came by a link and has not given a name yet sits down at once, as Guest: the table sees their card
+      // drop in the moment the link opens, and their name follows when they type it.
+      this.askName();
+      if (this.T && this.T.on) this.link();
+    }
     if (host && !this.joinRoom) this.later(0.9, () => { this.el.note.textContent = `${host.name} asked you in.`; this.say(this.players.findIndex((p) => p.id === host.id), line('hello')); });
   }
 
@@ -613,7 +620,10 @@ export class Party {
 
   /** Who is playing: you, the real people at the table from their own devices, and any bots (six at most). */
   seat() {
-    const m = me() || { name: '', seed: 'nobody' };
+    // The seed is the party's own (together.js keeps it in the same place), so a guest who has no name yet sits at
+    // the table as the same person the party knows, and naming them later changes only the name.
+    const m = me() || {};
+    if (!m.seed) { m.seed = Math.random().toString(36).slice(2, 10); write(ME, m); }
     const you = { id: `u-${m.seed}-${tabId()}`, you: true, name: m.name || 'You', ...spoof(this.Y, `me:${m.seed}`) };
     this.bench();
     // On the way to someone else's table, only you until their host says who is there.
@@ -782,7 +792,7 @@ export class Party {
 
   pack(p) {
     const wear = p.you ? myWear((me() || {}).seed) : p.wear || dealWear(p.id);          // (what their card wears: wearlist.js)
-    return { id: p.id, name: p.name, type: p.type, bot: !!p.bot, wear, badges: (p.badges || []).filter((b) => b[0] !== 'type'), ...Object.fromEntries(KEYS.map((k) => [k, Math.round(p[k] || 0)])) };
+    return { id: p.id, name: p.you && !myName() ? '' : p.name, type: p.type, bot: !!p.bot, wear, badges: (p.badges || []).filter((b) => b[0] !== 'type'), ...Object.fromEntries(KEYS.map((k) => [k, Math.round(p[k] || 0)])) };
   }
 
   unpack(o) {
@@ -798,6 +808,18 @@ export class Party {
 
   /** Host: everyone's devices get the table as it is now. */
   share() { if (this.hosting()) this.send({ t: 'roster', host: this.players[0].id, players: this.roster() }); }
+
+  /** Who is in for the next game: the host's own list, or the host's word for it. */
+  onDeck() { return (this.hosting() ? this.waiting : this.benched || []).filter((p) => !this.players.some((q) => q.id === p.id)); }
+
+  /**
+   * Host: whoever opened the link mid-game is seen at once, on every device: their card comes into the row of
+   * players (at its end, for the next game), and the row makes room for it.
+   */
+  shareDeck() {
+    if (this.hosting()) this.send({ t: 'bench', players: this.waiting.map((p) => this.pack(p)) });
+    if (this.phase === 'round') this.drawStrip();
+  }
 
   /** Host, before a game: whoever left goes, whoever was waiting sits down (and with a real person here, no bots). */
   settle() {
@@ -887,8 +909,8 @@ export class Party {
   tgChange() {
     if (!this.active || this.replay || !this.players) return;
     this.dress();                                              // (someone's look or ink may be what changed: yours too, on the name screen, where your card already stands)
-    if (this.phase === 'name') return;
     const T = this.T, N = this.net;
+    if (this.phase === 'name' && !(T.on && N && N.port)) { if (T.on && !N) this.link(); return; }
     if (!T.on) {
       // Out of the party: the table is this device's own again (its bots, no room until Invite).
       if (N && N.port) { this.unlink(); this.botList = null; this.seat(); if (this.phase === 'lobby') this.lobby(); }
@@ -909,7 +931,13 @@ export class Party {
     // ...and whoever was taken for gone mid-game and is at the table again has their seat back. (A phone that slept,
     // a tunnel: its line comes up again by itself, and its own table, which never knew, says no second hello.)
     for (const p of this.remote) if (p.gone && at.has(p.id)) { p.gone = false; const q = this.players.find((x) => x.id === p.id); if (q) q.gone = false; this.notice(`${p.name} is back.`); }
+    const had = this.waiting.length;
     this.waiting = this.waiting.filter((p) => at.has(p.id));
+    if (had !== this.waiting.length) this.shareDeck();
+    // Someone at the table again who has no seat (taken for gone between games, a phone that slept, and back in the
+    // party since): the table says who is seated, and their page, not on the list, knocks for its seat again.
+    const seated = new Set([...this.remote, ...this.waiting].map((p) => p.id));
+    if (T.here('table').some((p) => !p.bot && p.id !== T.id && !seated.has(p.id)) && Date.now() - (this.rosterAt || 0) > 3000) { this.rosterAt = Date.now(); this.share(); }
     if (this.phase === 'lobby' || this.phase === 'awards') {
       const want = T.here('table').filter((p) => p.bot).map((p) => p.id).join('|');
       if (want !== (this.botList || []).map((p) => p.id).join('|')) {
@@ -1005,6 +1033,7 @@ export class Party {
       this.waiting = [...this.waiting.filter((x) => x.id !== id), p];
       this.net.room.to(id, { t: 'wait', host: this.players[0].id, players: this.roster(), from: this.players[0].id });
       this.notice(`${p.name} is here for the next game.`);
+      this.shareDeck();
       return;
     }
     if (here >= 0) this.remote[here] = p; else this.remote.push(p);
@@ -1019,7 +1048,9 @@ export class Party {
   /** Host: someone's device has gone. In the lobby their seat goes; mid-game it stays empty until the game ends. */
   departed(id) {
     if (!this.active) return;
+    const had = this.waiting.length;
     this.waiting = this.waiting.filter((p) => p.id !== id);
+    if (had !== this.waiting.length) this.shareDeck();
     const p = this.remote.find((x) => x.id === id);
     if (!p) return;
     if (this.phase === 'lobby') {
@@ -1069,6 +1100,9 @@ export class Party {
     const list = (msg.players || []).map((o) => this.unpack(o)).filter(Boolean);
     this.sitting = !waiting && list.some((p) => p.id === you.id);
     this.ended = null;
+    // Not on the host's list, though at the table (the host took this page for gone while it was quiet): knock again.
+    const N = this.net, T = this.T, mine = T && T.on ? T.person(T.id) : null;
+    if (!waiting && !this.sitting && !this.tableFull && N && N.port && N.room.hello && mine && mine.w === 'table' && Date.now() - (this.fullAt || 0) > 1500) { this.fullAt = Date.now(); N.room.hello(); }
     const others = list.filter((p) => p.id !== you.id).map((p) => ({ ...p, remote: !p.bot }));
     if (this.phase === 'round' && !quiet) {                    // mid-game only names change; the seats stay as they are
       others.forEach((o) => { const q = this.players.find((p) => p.id === o.id); if (q) { q.name = o.name; q.wear = o.wear; } });
@@ -1081,7 +1115,7 @@ export class Party {
     this.botList = others.filter((p) => p.bot);
     this.labelsFor = null; this.stripFor = null;
     if (quiet) return;
-    if (this.phase === 'lobby' || waiting) this.lobby();
+    if (this.phase === 'lobby' || (waiting && this.phase !== 'name')) this.lobby();
   }
 
   /** Guest: the host has closed the vote: what everyone had locked in by then is what counts, here too. */
@@ -1126,6 +1160,7 @@ export class Party {
       switch (msg.t) {
         case 'roster': if (this.guest()) { this.setRoster(msg); if (this.sitting) this.tableFull = false; } break;
         case 'wait': if (this.guest()) { this.tableFull = !!msg.full; this.fullAt = Date.now(); this.setRoster(msg, true); } break;
+        case 'bench': if (this.guest()) { this.benched = (Array.isArray(msg.players) ? msg.players : []).slice(0, 6).map((o) => this.unpack(o)).filter(Boolean); if (this.phase === 'round') this.drawStrip(); } break;
         case 'full':
           if (!this.guest()) break;
           if (this.net.port) { this.tableFull = true; this.fullAt = Date.now(); this.sitting = false; if (this.phase === 'lobby') this.lobby(); }   // (an older host's word for it)
@@ -1200,6 +1235,9 @@ export class Party {
     this.seat();
     this.lobby();
     this.link();
+    // Already at the party's table as Guest (open): the table, and the party, hear the name.
+    if (this.net && this.net.port) { if (this.guest()) this.send({ t: 'name', name }); else this.share(); }
+    if (this.T && this.T.on) this.T.renamed();
   }
 
   // ---------------------------------------------------------------- lobby
@@ -1488,15 +1526,35 @@ export class Party {
 
   /** The players along the top: a disc, a name, their points. The row is the scoreboard. */
   drawStrip(force = false) {
-    const sig = this.players.map((p) => p.id + p.name).join('|');
+    const deck = this.replay ? [] : this.onDeck().slice(0, 3);
+    const sig = this.players.map((p) => p.id + p.name).join('|') + '/' + deck.map((p) => p.id + p.name).join('|');
     if (!force && sig === this.stripFor) return;
     this.stripFor = sig;
-    this.el.strip.style.setProperty('--n', this.players.length);
+    // Whoever came in mid-game stands at the end of the row, for the next game. A card that is new here comes in
+    // (it rises, turns to face the table and lights), and the cards beside it slide over to make room.
+    const key = (c) => c.dataset.j != null ? `j${c.dataset.j}` : `w${c.dataset.w}`;
+    const moving = this.el.strip.childElementCount && !this.reduced && this.phase === 'round';
+    const before = moving ? new Map([...this.el.strip.children].map((c) => [key(c), c.getBoundingClientRect().left])) : null;
+    const seen = this.deckSeen || (this.deckSeen = new Set());
+    this.el.strip.style.setProperty('--n', this.players.length + deck.length);
     this.el.strip.innerHTML = this.players.map((p, j) => `
       <li class="pc${p.you ? ' you' : ''}" data-j="${j}" style="order:${j};${this.inkCss(j)}">
         ${disc(p)}<span class="pc-n">${esc(p.you ? 'You' : p.name)}</span><b class="pc-p">${num(this.scores ? this.scores[j] : 0)}</b><em class="pc-g"></em>
-      </li>`).join('');
+      </li>`).join('') + deck.map((p) => {
+        const ink = this.tgOn() && this.T.inkOf(String(p.id));
+        return `
+      <li class="pc deck${seen.has(p.id) || this.reduced ? '' : ' arrive'}" data-w="${esc(p.id)}" style="order:99;${ink ? `--slash:${ink.join(',')}` : ''}" title="${esc(p.name)} plays the next game">
+        ${disc(p)}<span class="pc-n">${esc(p.name)}</span><b class="pc-p">Next game</b>
+      </li>`;
+      }).join('');
+    deck.forEach((p) => seen.add(p.id));
     this.rank(false);
+    if (!before) return;
+    for (const c of this.el.strip.children) {
+      const was = before.get(key(c));
+      const dx = was == null ? 0 : was - c.getBoundingClientRect().left;
+      if (Math.abs(dx) > 1) c.animate([{ transform: `translate3d(${dx}px, 0, 0)` }, { transform: 'none' }], { duration: 640, easing: 'cubic-bezier(.16, .84, .24, 1)' });
+    }
   }
 
   chip(j) { return this.el.strip.querySelector(`.pc[data-j="${j}"]`); }
@@ -1574,7 +1632,7 @@ export class Party {
     this.lateQ = [];
     this.token++;
     this.cues = [];
-    if (fresh) this.begin();
+    if (fresh) { this.benched = []; this.deckSeen = null; this.begin(); }
     const turning = this.phase === 'round' && !fresh && !this.reduced;   // the next question, on the same screen
     this.i = i;
     this.picked = -1;

@@ -25,7 +25,8 @@
 //   await room.host()            → the room's name (kept on this device, so a link sent yesterday still works)
 //   await room.host(name, { claim: ms })  → host under that name, trying for up to `claim` ms while it is held
 //   room.alias(prefix, name)     host: answer on an old name too
-//   await room.join(name, hello, prefixes) → true once the host has the hello (each prefix tried in turn)
+//   await room.join(name, hello, prefixes, { patience, waiting }) → true once the host has the hello (each prefix
+//                                tried in turn; a room not answering yet is knocked on again for `patience` ms)
 //   room.send(msg)               host: to every guest; guest: to the host (who passes it on)
 //   room.to(id, msg)             host: to one guest
 //   room.cut(id, ms)             host: close one guest's line (someone turned away: a full party)
@@ -39,7 +40,8 @@ const GRACE = 12000;                           // nothing heard for this long: t
 const KNOCKS = 3;                              // a guest whose line dropped tries the host this many times
 
 let lib = null;
-const load = () => (lib || (lib = import(LIB).then((m) => m.Peer || (m.default && m.default.Peer) || m.default)));
+export const loadPeer = () => (lib || (lib = import(LIB).then((m) => m.Peer || (m.default && m.default.Peer) || m.default)));
+const load = loadPeer;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const rand = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join('');
 
@@ -198,26 +200,46 @@ export class Room {
    * Join the room called `name`, saying hello. Resolves once the host has it; rejects if there is nobody there.
    * `prefixes`: the kinds of room to knock on, in turn (an old link's own kind first, then today's).
    */
-  async join(name, hello, prefixes = null) {
+  async join(name, hello, prefixes = null, { patience = 0, waiting = null } = {}) {
     const Peer = await load();
     this.isHost = false;
     this.name = name;
     this.hello = hello;
     if (prefixes && prefixes.length) this.prefixes = prefixes;
-    this.peer = await new Promise((resolve, reject) => {
-      const peer = new Peer({ debug: 0 });
-      const fail = (err) => { peer.destroy(); reject(err); };
-      peer.once('open', () => { peer.off('error', fail); resolve(peer); });
-      peer.once('error', fail);
-    });
+    // `patience`: how long to go on knocking on a room that does not answer yet (ms). An invite is usually opened
+    // while its sender's phone is in Messages, where their page sleeps and the room is shut until they come back: a
+    // link opened then used to be refused at once, and the guest sat down at a table of their own. Now the guest
+    // waits at the door (`waiting(k)` each time it is refused) and is let in the moment the host is back.
+    const t0 = Date.now(), more = () => !this.closed && Date.now() - t0 < patience;
+    for (let k = 0; ; k++) {
+      try {
+        this.peer = await new Promise((resolve, reject) => {
+          const peer = new Peer({ debug: 0 });
+          const fail = (err) => { peer.destroy(); reject(err); };
+          peer.once('open', () => { peer.off('error', fail); resolve(peer); });
+          peer.once('error', fail);
+        });
+        break;
+      } catch (err) {
+        if (!more()) throw err;
+        if (waiting) waiting(k);
+        await wait(Math.min(4000, 1200 + 600 * k));
+      }
+    }
     if (this.closed) { this.peer.destroy(); throw new Error('closed'); }
     this.peer.on('error', () => { /* each knock listens for its own */ });
     // The first prefix the room answers on is the one knocked on from then on.
-    for (let k = 0; ; k++) {
+    for (let k = 0, j = 0; ; k++) {
       try { await this.dial(); break; }
       catch (err) {
-        if (k >= this.prefixes.length - 1 || !err || err.type !== 'peer-unavailable') throw err;
-        this.prefixes.push(this.prefixes.shift());
+        if (this.closed) throw err;
+        const nobody = err && (err.type === 'peer-unavailable' || err.message === 'timeout' || err.message === 'offline');
+        if (nobody && k < this.prefixes.length - 1) { this.prefixes.push(this.prefixes.shift()); continue; }
+        if (!nobody || !more()) throw err;
+        // Nobody answering on any of its names yet: knock on them all again in a moment.
+        if (waiting) waiting(j);
+        await wait(Math.min(3500, 1500 + 400 * j++));
+        k = -1;
       }
     }
     this.start();

@@ -436,6 +436,16 @@ the platform runs a room server of its own (`LIB` and the `Peer` options in
   a seat that empties stays empty until the game ends. A guest whose line drops
   without a goodbye knocks again three times before giving up. When the host
   leaves, each guest's table becomes a table of its own.
+- **Opening an invite.** The link names who sent it (`by=`), so the page says
+  "Joining Maya's party…" and keeps trying for two minutes if the host's page
+  is still loading. Someone with no name yet sits down at once as Guest, and
+  typing a name later only changes the name (their seat is the party's own
+  seed). A guest the host took for gone between games (a quiet phone) knocks
+  again as soon as it is back, and gets its seat back.
+- **Arriving mid-game.** Whoever opens the link during a game is seen at once on
+  every device: their card rises into the end of the row of players, marked
+  "Next game", and sits down when the next game starts (the host's `bench`
+  message; `drawStrip` in `party.js`).
 - **One known limit:** a phone that locks or switches app stops its page, so a
   host's phone in a pocket stops the game for everyone (a computer in another
   tab carries on). The room keeps the same name on the same device
@@ -456,6 +466,14 @@ gives its name and the place it is in, nothing else. It is off while someone's o
 `new Presence(...)` statement in `main.js` and it is gone. Nobody is made up
 any more: the stand-ins that used to invite you are deleted, and `crowd.js`
 only lends the bots their names and lines.
+
+**Friends.** Anyone you have been in a party with is kept on your device as a friend (`slashed.met`, by their
+device's seed, the newest first). The menu shows up to six of them as small cards, and the overview a row of up to
+twelve: each card gives their name, their type (Globetrotter, Night Shift and so on) and where they are, "On now ·
+Story", "In a party", or when you were last together. Each page answers a quiet question from a friend's page
+("where are you?") on its own line, `slashed-me-<seed>`, so a friend is found without a server or a crowd room of
+the brand's own. A tap on a card takes you to them: into their party, or, if they have none, their page opens one and
+you join it (`src/met.js`). Delete the `new Met(...)` statement in `main.js` and it is gone.
 
 **Games are kept.** A finished game is saved on the device (`slashed.parties`,
 the newest twelve): who played, their figures, what you picked each round. The
@@ -1354,6 +1372,7 @@ slashed/
     partyfx.js      the party's air: votes, reactions, the host's words, confetti
     crowd.js        the names and lines the bots go by
     presence.js     who else is on Wrapped now: everyone with the site open, to join or bring
+    met.js          friends: anyone you were in a party with, where they are now, one tap to join them
     dragscroll.js   rows that slide sideways drag with a mouse
     mint.js         strikes any words into the card's metal (overview cards, share pictures)
     marks.js        one pictogram per type and per chapter: cut into the cards, set beside names in the party

@@ -241,3 +241,52 @@ html.veiled .cr-pill, body.intro .cr-pill, body[data-view="intro"] .cr-pill { di
 @keyframes tg-cue-in { from { transform: scale(0); } }
 @keyframes tg-cue-off { to { transform: scale(.4); opacity: .3; } }
 @media (prefers-reduced-motion: reduce) { .tg-cue { transition: opacity .3s; } .tg-cue-d i { animation: none !important; } }
+
+/* ------------------------------------------------------------------ friends (met.js): a row of their cards
+   Everyone you have been at a party with, in the slash menu and on the overview. Each is a small card of the same dark
+   metal as the cards in the overview: the mark of their type cut in gold with the type's name, their name, and where
+   they are now (a dot in their ink when they are on). The row comes in a card at a time, each rising and turning to
+   face you; a tap takes you to them. */
+.fcs {
+  display: flex; gap: 10px; margin: 0 calc(var(--pad, 20px) * -1); padding: 6px var(--pad, 20px) 14px; overflow-x: auto; scrollbar-width: none;
+  touch-action: pan-x pan-y; overscroll-behavior-x: contain;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 24px), transparent); mask: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 24px), transparent);
+}
+.fcs::-webkit-scrollbar { display: none; }
+.fc {
+  position: relative; flex: none; width: 138px; height: 87px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+  padding: 10px 11px 9px; border: 0; border-radius: 10px; text-align: left; color: var(--ink); cursor: pointer; overflow: hidden;
+  background: radial-gradient(130% 120% at 12% 0%, rgba(var(--c), .2), transparent 58%), linear-gradient(155deg, #2b2e34, #121317 72%);
+  box-shadow: inset 0 0 0 1px rgba(242, 246, 255, .12), inset 0 1px 0 rgba(255, 255, 255, .14), 0 8px 20px rgba(0, 0, 0, .45);
+  animation: fc-in .8s var(--spring) both; animation-delay: calc(var(--i) * 70ms + 140ms);
+  transition: transform .4s var(--spring), box-shadow .3s var(--ease), opacity .3s;
+}
+.fc::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, rgba(236, 243, 255, 0) 36%, rgba(236, 243, 255, .16) 50%, rgba(236, 243, 255, 0) 64%); transform: translateX(-110%); animation: fc-sheen 1.3s var(--ease) both; animation-delay: calc(var(--i) * 70ms + 520ms); }
+.fc-t { display: flex; align-items: center; gap: 6px; min-width: 0; font: 600 9px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.fc-t svg { flex: none; width: 14px; height: 14px; color: var(--gold); fill: none; stroke: currentColor; stroke-width: 1.2; }
+.fc-t svg .f { fill: currentColor; stroke: none; }
+.fc-t em { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-n { margin-top: auto; font: 600 14.5px/1.1 var(--sans); letter-spacing: -.005em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-w { display: flex; align-items: center; gap: 5px; min-width: 0; font: 500 10px/1.2 var(--sans); color: var(--ink-3); }
+.fc-w span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fc-w i { flex: none; width: 6px; height: 6px; border-radius: 50%; background: rgba(242, 246, 255, .22); transition: background .3s, box-shadow .3s; }
+.fc.on .fc-w { color: var(--ink-2); }
+.fc.on .fc-w i { background: rgb(var(--c)); box-shadow: 0 0 8px rgba(var(--c), .85); animation: fc-live 2.2s var(--ease) infinite; }
+.fc.busy .fc-w i { animation: fc-ask .9s var(--ease-io, ease-in-out) infinite alternate; }
+.fc:active, .fc.picked { transform: scale(.95); transition-duration: .12s; }
+@media (hover: hover) { .fc:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px rgba(var(--glow), .5), inset 0 1px 0 rgba(255, 255, 255, .16), 0 12px 26px rgba(0, 0, 0, .55); } }
+@keyframes fc-in {
+  from { opacity: 0; transform: perspective(520px) translate3d(0, 18px, 0) rotateX(38deg) scale(.9); filter: blur(6px); }
+  to { opacity: 1; transform: perspective(520px) translate3d(0, 0, 0) rotateX(0deg) scale(1); filter: blur(0); }
+}
+@keyframes fc-sheen { to { transform: translateX(110%); } }
+@keyframes fc-live { 0%, 100% { box-shadow: 0 0 0 0 rgba(var(--c), .7); } 60% { box-shadow: 0 0 0 6px rgba(var(--c), 0); } }
+@keyframes fc-ask { from { opacity: .25; } to { opacity: 1; } }
+/* In the menu, the latest six as a grid of two (nothing to scroll sideways, nothing past the panel's edge). On the
+   overview a row that scrolls on a phone, and on a wide screen as many to a line as fit. */
+.mn-fr .fcs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 6px 0 8px; overflow: visible; -webkit-mask: none; mask: none; }
+.mn-fr .fc { width: auto; height: auto; aspect-ratio: 1.586; min-height: 74px; padding: 9px 10px 8px; }
+.mn-fr .fc-n { font-size: 13.5px; }
+.fr-part .fcs { margin-top: 2px; }
+@media (min-width: 720px) { .fr-part .fcs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 2px 0 0; padding: 6px 0 14px; overflow: visible; -webkit-mask: none; mask: none; } .fr-part .fc { width: auto; height: auto; aspect-ratio: 1.586; } }
+@media (prefers-reduced-motion: reduce) { .fc, .fc::after, .fc.on .fc-w i, .fc.busy .fc-w i { animation: none; } .fc::after { display: none; } }

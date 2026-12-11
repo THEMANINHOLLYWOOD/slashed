@@ -98,6 +98,24 @@
 #party.staking .pt-ask .party-q { animation: pt-bet 2.4s var(--ease-io) infinite alternate; }
 @keyframes pt-bet { from { text-shadow: 0 0 0 rgba(var(--glow), 0); } to { text-shadow: 0 0 28px rgba(var(--glow), .45); } }
 @media (prefers-reduced-motion: reduce) { .pc.allin .pc-a, #party.staking .pt-ask .party-q { animation: none; } }
+/* Someone who opened the link mid-game: their card stands at the end of the row, apart from the scores, for the next
+   game. A card that is new comes up into the row (it rises, turns to face the table and lights), and the row makes
+   room for it (party.js drawStrip). */
+.pt-strip .pc:not(.deck) + .pc.deck { margin-left: clamp(2px, 1.5cqw, 8px); padding-left: clamp(6px, 2cqw, 12px); border-left: 1px solid rgba(242, 246, 255, .12); }
+.pc.deck .pc-a { box-shadow: inset 0 0 0 1px rgba(var(--glow), .55), 0 4px 12px rgba(0, 0, 0, .5); }
+.pc.deck .pc-n { color: var(--ink); }
+.pc.deck .pc-p { font: 500 9.5px/1.15 var(--sans); color: var(--gold); white-space: nowrap; }
+.pc.deck.arrive { animation: pc-arrive 1.1s var(--spring) both; }
+.pc.deck.arrive .pc-a { animation: pc-arrive-a 1.8s var(--ease) both; }
+.pc.deck.arrive .pc-a::after { animation: pc-arrive-ring 1.1s .45s var(--ease) both; }
+@keyframes pc-arrive {
+  0% { opacity: 0; transform: perspective(420px) translate3d(0, 26px, 0) rotateX(70deg) scale(.55); filter: blur(8px); }
+  55% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: perspective(420px) translate3d(0, 0, 0) rotateX(0deg) scale(1); filter: blur(0); }
+}
+@keyframes pc-arrive-a { 0%, 45% { box-shadow: inset 0 0 0 1.5px var(--gold-hi), 0 0 26px rgba(var(--glow), .85), 0 4px 12px rgba(0, 0, 0, .5); } }
+@keyframes pc-arrive-ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(2.4); } }
+@media (prefers-reduced-motion: reduce) { .pc.deck.arrive, .pc.deck.arrive .pc-a, .pc.deck.arrive .pc-a::after { animation: none; } }
 
 /* ------------------------------------------------------------------ the clock: ten slashes, one out a second */
 .pt-timer { position: relative; width: min(52cqw, 230px); height: 2px; margin: 18px auto 0; border-radius: 2px; background: rgba(242, 246, 255, .1); opacity: .35; transition: opacity .4s var(--ease); }

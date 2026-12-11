@@ -1,5 +1,5 @@
 // The hub: the overview you land on after the reel. A title, a year picker, a
-// row of months, a way back into the Highlight Reel, the chapters, the year
+// row of months, a way back into the Highlight Reel, your friends (met.js), the chapters, the year
 // month by month, and the six business types.
 //
 // The chapters, the parties played and the types are shelves: each a card
@@ -213,6 +213,7 @@ export function yearBody(Y, space, parties = [], shelves = shelfData(Y)) {
       </div>
     </section>
 
+    ${Y.own ? '' : '<div class="part fr-part" data-part="friends" data-friends hidden></div>'}
     <div class="part" data-part="chapters">
     ${sec('Chapters', String(list.length))}
     ${shelfHtml('chapters', 'Chapters', shelves.chapters)}
@@ -1078,6 +1079,8 @@ export class Hub {
     if (this.cb.ring) this.cb.ring(this.body.querySelector('.ring-art'));
     // The photos and loops made with the camera, and in a party everyone's (album.js, through main.js).
     if (this.cb.shots) this.cb.shots(this.body.querySelector('[data-shots]'));
+    // Friends: everyone you have been at a party with, a row of their cards (met.js, through main.js).
+    if (this.cb.friends) this.cb.friends(this.body.querySelector('[data-friends]'));
     for (const H of Object.values(this.homes)) {
       const m = H.month;
       H.el = this.body.querySelector(`[data-home="${H.key}"]`);

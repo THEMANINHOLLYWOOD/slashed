@@ -23,7 +23,7 @@
 //   main.js        where() and travel(world): moving between worlds is one breath of dark (its veil).
 //   On screen, outside the menu, there are only two things: what is said, rising in a corner and fading, and the one
 //   line when someone proposes a move ("Mason → the sky", a ring that runs out in three seconds, Stay). The chat bar
-//   comes up only to talk (Enter on a computer; Say something in the menu on a phone) and goes once sent.
+//   comes up only to talk (Enter on a computer; Chat in the menu on a phone) and goes once sent.
 //
 // PROTOCOL (every message is { t, … }; the host stamps `from` on what it passes on; everything received is cleaned)
 //   guest → host  hello { player: { id, name, yr, wear }, w, at }   the first message (room.js); yr: the made-up year
@@ -390,6 +390,9 @@ export class Together {
     if (!this.on || !this.s || !this.s.name) return '';
     const url = new URL(roomLink(this.s.name));
     if (this.w) url.searchParams.set('w', this.w);
+    // Who sent it, so the page that opens it can say whose party it is joining (and is waiting for).
+    const by = tidy(myName());
+    if (by) url.searchParams.set('by', by);
     return url.toString();
   }
 
@@ -440,7 +443,7 @@ export class Together {
    * Join the party called `name`. `prefixes`: the kinds of room to knock on (an old link's kind first); `w`: the world
    * the link was for, where this device goes once in.
    */
-  async join(name, { prefixes = null, w = '' } = {}) {
+  async join(name, { prefixes = null, w = '', by = '', patient = false } = {}) {
     if (!okName(name) || this.off) return false;
     if (this.on && this.s && this.s.name === name && this.room) return true;
     // Where this device is now, to come back to on leaving (from one party into another: where it was before the first).
@@ -458,14 +461,29 @@ export class Together {
       dropped: (bye) => this.dropped(bye),
       lost: () => { if (this.room === room) this.end('The party ended.'); },
     }, { knocks: 6 });
-    this.line('Joining the party…');
+    const whose = tidy(by);
+    this.joining = { name, by: whose, t: Date.now() };
+    this.line(whose ? `Joining ${whose}’s party…` : 'Joining the party…');
+    // From a link (`patient`), the door is knocked on for two minutes: the person who sent it is often still in
+    // Messages, where their page sleeps and their room is shut until they come back to it.
+    let told = false;
+    const waiting = () => {
+      if (this.room !== room || told) return;
+      told = true;
+      this.line(whose ? `Waiting for ${whose} to come back to Wrapped. You go in the moment they do.` : 'Waiting for the party to answer. You go in the moment it does.');
+      if (this.cb.waiting) this.cb.waiting(true, whose);
+    };
     try {
       // (The hello is made at each knock: a phone that slept and knocks again says where it is by then.)
-      await room.join(name, () => ({ player: this.mine(), w: this.cb.where(), at: this.at >= 0 ? { i: this.at } : null }), prefixes || [PREFIX]);
+      await room.join(name, () => ({ player: this.mine(), w: this.cb.where(), at: this.at >= 0 ? { i: this.at } : null }), prefixes || [PREFIX], patient ? { patience: 120000, waiting } : {});
+      if (this.room === room) this.joining = null;
+      if (told && this.cb.waiting) this.cb.waiting(false, whose);
       return true;
     } catch (err) {
+      if (told && this.cb.waiting) this.cb.waiting(false, whose);
       if (this.room !== room) return false;
-      this.end('That party has ended, or the link is old.');
+      this.joining = null;
+      this.end(whose ? `${whose}’s party has ended, or the link is old.` : 'That party has ended, or the link is old.');
       if (this.cb.where() === 'table') this.start('table');
       return false;
     }
@@ -1258,6 +1276,9 @@ export class Together {
 
   tell(name = false) {
     if (!this.on) return;
+    // (Said before the clock has looked where this device is, as a name typed while the page is still booting: it
+    // says where it is now, not "nowhere", or the table would take it for gone.)
+    if (!this.w) this.w = okW(this.cb.where());
     const at = this.at >= 0 ? { i: this.at } : null;
     if (this.host) {
       const me = this.person(this.id);
@@ -1722,23 +1743,25 @@ export class Together {
     const n = S.people.filter((p) => p.id !== me).length;
     // Three words under the people, no more: bring someone in, talk, and the rest (bots, groups, everyone at once,
     // leaving) on the party's own page in the panel.
+    // One line, always (menu.css, menu.js `fit`): Invite, Chat, the one thing to play here, More. Nothing wraps under
+    // it; what does not fit on the line is on the party's page (More).
     const acts = [
       { label: 'Invite', sync: true, fn: () => this.invite() },
-      { label: 'Say something', sync, fn: () => this.openBar() },
+      { label: 'Chat', sync, fn: () => this.openBar() },
     ];
     const game = this.w === 'sky' ? 'Race the rings' : this.w === 'ride' ? 'Play this stop' : '';
-    if (game && !U && !this.game) acts.push({ label: game, fn: () => this.playHere() });
-    if (!U && this.w === 'table') acts.push({ label: 'Play the tour', fn: () => this.startTour() });
     if (U && U.ph !== 'done') acts.push({ label: 'End the tour', fn: () => this.stopTour() });
+    else if (game && !U && !this.game) acts.push({ label: game, fn: () => this.playHere() });
+    else if (!U && this.w === 'table') acts.push({ label: 'Play the tour', fn: () => this.startTour() });
     acts.push({ label: 'More', stay: true, fn: () => this.panel && this.panel.page() });
     // Flying together is asked for where it can happen (the reel, with someone else here), on a line of its own
-    // under the three words; the rest is on the page.
+    // under the words (`row: 2`), also one line.
     if (n > 0 && this.w === 'reel') {
       const sp = !!(this.cb.spatialOn && this.cb.spatialOn());
-      if (sp) acts.push({ label: 'Everyone out of Spatial', fn: () => this.allSpatial(false) });
+      if (sp) acts.push({ label: 'Everyone out of Spatial', row: 2, fn: () => this.allSpatial(false) });
       else {
-        acts.push({ label: 'Fly in one plane', fn: () => this.allSpatial(true, true) });
-        acts.push({ label: 'Fly a plane each', fn: () => this.allSpatial(true, false) });
+        acts.push({ label: 'Fly in one plane', row: 2, fn: () => this.allSpatial(true, true) });
+        acts.push({ label: 'A plane each', row: 2, fn: () => this.allSpatial(true, false) });
       }
     }
     const mine = this.person(me), inks = { kicker: 'Your slash', items: INKS.map((c, k) => ({ ink: c.join(','), on: !!mine && mine.ink === k, fn: () => this.setInk(k) })) };
@@ -1787,9 +1810,25 @@ export class Together {
    */
   wrap(model) {
     if (!model || this.off) return model;        // (`off`: someone's own year is on screen, main.js; nothing of it leaves the device)
-    const people = this.peopleModel();
-    if (!this.on || !this.s) return { ...model, actions: [...(model.actions || []), { label: 'Party', hint: 'Share a link that brings people here', sync: true, fn: () => { this.start(); this.invite(); } }], people };
-    return { ...model, party: this.section(), people };
+    const people = this.peopleModel(), friends = this.friendsModel();
+    if (!this.on || !this.s) return { ...model, actions: [...(model.actions || []), { label: 'Party', hint: 'Share a link that brings people here', sync: true, fn: () => { this.start(); this.invite(); } }], friends, people };
+    return { ...model, party: this.section(), friends, people };
+  }
+
+  /**
+   * Your friends (met.js: everyone you have been at a party with), as a row of their cards: their type, their name and
+   * where they are now. A tap takes you to them. Whoever is in this party with you now is not in the row.
+   */
+  friendsModel() {
+    const M = this.met;
+    if (!M || this.off) return null;
+    const here = new Set(this.on && this.s ? this.s.people.map((p) => seedOfId(p.id)) : []);
+    const all = M.list().filter((f) => !here.has(f.s)), L = all.slice(0, 6);
+    if (!L.length) return null;
+    M.look();
+    const items = L.map((f) => ({ ...M.item(f, inkCss), fn: () => M.go(f.s) }));
+    const on = items.filter((f) => f.on).length;
+    return { kicker: 'Friends', note: on ? `${on} on now` : String(all.length), items };
   }
 
   /** Who else is on Wrapped now (presence.js), for the menu (menu.js `people`): each a tap from being brought in. */
