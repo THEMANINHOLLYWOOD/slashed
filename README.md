@@ -773,6 +773,15 @@ Out there:
   in 3D (`makeSigns`): Gold against Silver over the hoop's board or both
   goals, the best three over the pins or the cup. It pops as a point lands,
   and fades when you are left alone for a few seconds;
+- at the hoop everyone has their own basketball, ringed in their colour and
+  waiting on a rack under the board (`own`, `rack`): you pick up and shoot
+  yours, a basket counts for whoever shot it, and nobody can take it. A ball
+  goes when its player leaves (`unown`). Soccer keeps one ball for both sides;
+- the first time someone steps off the train they are walked through it with
+  no words (`tour.js`, once per phone): a fingertip taps their basketball and
+  shoots it, flicks the page forward and back (alone, not on a shared ride),
+  opens the menu and runs along the vehicles under Explore, then rings "Get
+  back on". Any touch or key ends it at once;
 - everyone in the party sees all of it (`beat` and `others` in `court.js`):
   where each of the others is, at whichever stop they have roamed to and as
   high or low as they are; while they do more than walk (a jump, a fall, a

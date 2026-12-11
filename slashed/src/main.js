@@ -172,7 +172,7 @@ const journey = new Journey($('#journey'), {
   // A stop's page going over, and something on it answering a hand.
   onPage: () => sfx.ui('riffle'), onTouch: () => sfx.ui('tap'),
   // Getting out of the train at a stop, and back in.
-  onOut: (out) => sfx.ui(out ? 'open' : 'close'),
+  onOut: (out) => { sfx.ui(out ? 'open' : 'close'); if (out) firstOut(); },
   // (With a stop's piece: that stop, drawn from the stage. Without: the year's poster.)
   onReel: () => startReel(), onParty: () => showParty(), onShare: (piece) => share(null, piece || null),
 });
@@ -196,6 +196,20 @@ const needGarage = () => garageP || (garageP = import('./vehicles.js').then(({ G
   garage = new Garage(journey, { stage: () => stage, sfx, together });
   return garage;
 }).catch((err) => { console.warn('[slashed] nothing to ride:', err); setTimeout(() => { garageP = null; }, 10000); return null; }));   // (likewise)
+// The first time anyone gets out of the train on this device: shown round, without words (src/tour.js): their own
+// ball and a shot, the page on and back, the menu's Explore with everything there is to ride, and the way back aboard.
+let touring = false;
+function firstOut() {
+  if (touring) return;
+  try { if (localStorage.getItem('slashed.tour') === '1') return; } catch { return; }
+  touring = true;
+  import('./tour.js').then(({ tour }) => {
+    const on = journey.out && tour({ J: journey, menu, court: () => court, reduced, done: () => { touring = false; } });
+    if (!on) { touring = false; return; }
+    // (Shown, so not told: the line about walking and running goes.)
+    journey.root.classList.remove('hint'); journey.hintT = 0;
+  }).catch(() => { touring = false; });
+}
 // Party and Story reach the rest of the year from the slash menu too.
 party.cb.onReel = () => startReel();
 party.cb.onStory = () => showJourney();
