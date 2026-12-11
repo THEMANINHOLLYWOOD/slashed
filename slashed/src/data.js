@@ -505,7 +505,8 @@ function build(year) {
     cashback: P.cashback, yield: P.yield, returned,
     // time signed in
     // (a session is never longer than the busiest week it sits in: a light year's 1.3-hour week has no 5-hour sitting)
-    hoursIn: P.hours, weeks, peakWeek, weekLabels: weeks.map((_, i) => weekOf(i)), longestSession: Math.min(P.longest, Math.max(0.5, Math.floor(weeks[peakWeek] * 2) / 2)),
+    hoursIn: P.hours, weeks, peakWeek, weekLabels: weeks.map((_, i) => weekOf(i)),
+    longestSession: Math.min(P.longest, weeks[peakWeek] >= 0.5 ? Math.floor(weeks[peakWeek] * 2) / 2 : Math.max(0.1, weeks[peakWeek])),
     // the business most like this one (anonymous: a place and a size, never a name); found below
     twin: null,
     contact: account.contact, first: account.first,
@@ -831,7 +832,9 @@ function deal(r, size) {
     const mcp = api === 0 || r() < 0.3 ? 0 : Math.round(api * between(0.05, 0.6));
     const overall = Math.max(1, Math.round(logb(1, 20000) * Math.pow(10, 1.5 - tier * 0.7)));
     const pctOf = (x) => Math.round(clampN(x, 0.1, 95) * 10) / 10;
-    const rk = () => { const all = pctOf(logb(0.3, 80) * Math.pow(2, 1.5 - tier)); return [all, pctOf(all * between(0.6, 1.3))]; };
+    // (The money's own ranks follow the size, so a shop moving $3K is never "Top 1%" on volume; the rest are looser.
+    // Either way two draws, so a seed deals the same company as before.)
+    const rk = (bySize = false) => { const all = pctOf(bySize ? [90, 55, 20, 6, 0.8][tier] * logb(0.5, 2) : logb(0.3, 80) * Math.pow(2, 1.5 - tier)); return [all, pctOf(all * between(0.6, 1.3))]; };
     years[y] = {
       spend: S, cards,
       firstCard: y === opened.year ? Math.max(0, opened.month - 1) : y === 2024 && r() < 0.3 ? int(1, 4) : 0,
@@ -847,7 +850,7 @@ function deal(r, size) {
       places: pl, crossBorder: pl.length ? Math.round(clampN(between(0.01, 0.1) + pl.length * between(0.004, 0.014), 0.01, 0.8) * 100) / 100 : 0,
       agents: { api, mcp }, automation: Math.round(between(0, api >= 50 ? 0.85 : 0.1) * 100) / 100,
       rank: { overall, pct: pctOf((overall / 12000) * 100), vPct: pctOf((overall / 12000) * 100 * between(0.5, 1.6)), vSize: int(30, 3000) },
-      ranks: { volume: rk(), spike: rk(), issued: rk(), map: rk(), agents: rk(), hours: rk(), streak: rk(), returned: rk() },
+      ranks: { volume: rk(true), spike: rk(true), issued: rk(), map: rk(), agents: rk(), hours: rk(), streak: rk(), returned: rk() },
       cashback: Math.round(S * between(0.002, 0.012)),
       yield: r() < 0.35 ? 0 : Math.round(S * between(0.0008, 0.006)),
       hours: Math.round(clampN(logb(1, [60, 300, 900, 2400, 6000][tier]) * Math.pow(k, 0.5), 1, 8000)),

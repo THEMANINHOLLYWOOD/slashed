@@ -127,13 +127,15 @@ const BOOKS = {
   vendors(c, Y) {
     const max = Y.merchants[0].amount;
     const five = Y.top5.reduce((a, m) => a + m.share, 0);
+    // (A small shop may name fewer than five: "Top two", and one vendor is "Biggest vendor", never "1 biggest vendors".)
+    const n = Y.merchants.length, few = ['', 'Top vendor', 'Top two', 'Top three', 'Top four'][Y.top5.length] || 'Top five';
     return {
-      pill: `All ${Y.merchants.length} vendors`, kicker: `Top vendors · ${Y.year}`, title: `${Y.merchants.length} biggest vendors`,
+      pill: n === 1 ? '1 vendor' : `All ${n} vendors`, kicker: `Top vendors · ${Y.year}`, title: n === 1 ? 'Biggest vendor' : `${n} biggest vendors`,
       sum: [
         { k: 'Vendors paid', v: num(Y.uniqueMerchants) },
         { k: 'Software', v: plural(Y.software, 'subscription', 'subscriptions') },
         { k: 'Most loyal', v: Y.loyal.short || Y.loyal.name, s: `Paid in ${Y.loyal.months} of 12 months` },
-        { k: 'Top five', v: pct(five), s: Y.own ? 'Of all spend' : 'Of all card spend' },
+        { k: few, v: pct(five), s: Y.own ? 'Of all spend' : 'Of all card spend' },
       ],
       rows: Y.merchants.map((m) => ({
         id: m.id, name: m.name, mark: m, value: usdShort(m.amount), bar: m.amount / max,
