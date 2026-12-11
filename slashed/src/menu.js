@@ -90,7 +90,7 @@ export class Menu {
     this.youEl = el.querySelector('.mn-you');
     this.subEl = el.querySelector('.mn-sub');
     this.pane = null;                                // the page open inside the panel (enter), if one is
-    addEventListener('resize', () => { if (this.open) this.fit(); }, { passive: true });
+    addEventListener('resize', () => { if (this.open) { this.fitRows(); this.fit(); } }, { passive: true });
     this.folds = new Set();                          // which folds stand open (kept while the menu is drawn again in place)
     this.you = null;
     this.boxEl = el.querySelector('.mn-box');
@@ -277,7 +277,7 @@ export class Menu {
     this.el.classList.add('still');
     this.body.innerHTML = this.render(m);
     this.drawFoot(m);
-    this.fit();
+    this.fitRows();
     this.body.scrollTop = top;
     if (fk) { const n = this.body.querySelector(`[data-k="${fk}"]`); if (n) n.focus({ preventScroll: true }); }
     if (top < 2) this.keep();
@@ -398,7 +398,7 @@ export class Menu {
     const from = P.offsetHeight;
     P.style.height = '';
     this.el.classList.remove('sub', 'wide', 'still');
-    if (m) { this.model = m; this.body.innerHTML = this.render(m); this.drawYou(); this.drawFoot(m); this.fit(); }
+    if (m) { this.model = m; this.body.innerHTML = this.render(m); this.drawYou(); this.drawFoot(m); this.fitRows(); }
     this.body.scrollTop = 0;
     this.keep();
     const to = P.offsetHeight;
@@ -447,9 +447,11 @@ export class Menu {
   /**
    * Every row of words in the panel stays on one line, at any width: a row that would run past the panel closes up
    * (menu.css) and then its words come down a little in size, never below 78% (a phone of 320 points holds every
-   * row at that). Measured each time the panel is drawn, and when the window changes size.
+   * row at that). Measured each time the panel is drawn, and when the window changes size. (Not `fit`, which is the
+   * panel gliding to the height of a page opened in it: under one name the later one stood in for both, and a page
+   * opened in the panel, as a country's books are, stayed the height of its empty box.)
    */
-  fit() {
+  fitRows() {
     for (const row of this.el.querySelectorAll('.mn-pty-acts, .mn-exits, .mn-pp-acts')) {
       const kids = [...row.children];
       for (const k of kids) k.style.fontSize = '';
@@ -496,7 +498,7 @@ export class Menu {
     this.drawn = null;
     this.drawBox();
     this.drawFoot(m);
-    this.fit();
+    this.fitRows();
     this.open = true;
     clearTimeout(this.closingT);
     this.el.classList.remove('closing');
