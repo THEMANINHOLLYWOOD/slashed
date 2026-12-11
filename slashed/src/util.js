@@ -20,7 +20,7 @@ export function usdCompact(n) {
   const a = Math.abs(n);
   if (a >= 999.5e9) return SIGN + (n / 1e12).toFixed(a >= 1e13 ? 1 : 2) + 'T';
   if (a >= 999.5e6) return SIGN + (n / 1e9).toFixed(a >= 1e10 ? 1 : 2) + 'B';
-  if (a >= 1e6) return SIGN + (n / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M';
+  if (a >= 999.5e3) return SIGN + (n / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M';   // (from $999,500: "$1.00M", never "$1000K")
   if (a >= 1e3) return SIGN + (n / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K';
   return SIGN + Math.round(n);
 }
