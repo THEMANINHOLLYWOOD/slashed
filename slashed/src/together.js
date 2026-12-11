@@ -62,7 +62,7 @@
 import { Room, roomLink } from './room.js';
 import { crowd, persona, line as crowdLine } from './crowd.js';
 import { spoof, myName } from './party.js';
-import { TYPES } from './data.js';
+import { TYPES, SEED } from './data.js';
 import { esc, num } from './util.js';
 import { Fx } from './partyfx.js';
 import { ic } from './icons.js';
@@ -126,7 +126,7 @@ export function cleanYr(o) {
   const type = TYPES[o.type] ? o.type : 'operator';
   const B = { rank: 1, hour: 1, reach: 1, agents: 1, since: 1 };
   const more = (Array.isArray(o.badges) ? o.badges : []).filter((b) => Array.isArray(b) && B[b[0]]).slice(0, 2).map(([k, v]) => [k, int(v, 0, 9999)]);
-  return { type, badges: [['type', type], ...more], spend: int(o.spend, 0, 1e10), cards: int(o.cards, 0, 1e6), miles: int(o.miles, 0, 30000), hours: int(o.hours, 0, 9000), returned: int(o.returned, 0, 1e9), vendors: int(o.vendors, 0, 1e5), software: int(o.software, 0, 1e4), streak: int(o.streak, 0, 366), countries: int(o.countries, 0, 300), agents: int(o.agents, 0, 1e7), peak: int(o.peak, 0, 1e10), late: int(o.late, 0, 100) };
+  return { type, badges: [['type', type], ...more], spend: int(o.spend, 0, 1e13), cards: int(o.cards, 0, 1e7), miles: int(o.miles, 0, 30000), hours: int(o.hours, 0, 1e5), returned: int(o.returned, 0, 1e11), vendors: int(o.vendors, 0, 1e5), software: int(o.software, 0, 1e4), streak: int(o.streak, 0, 366), countries: int(o.countries, 0, 300), agents: int(o.agents, 0, 1e9), peak: int(o.peak, 0, 1e12), late: int(o.late, 0, 100) };
 }
 const cleanAt = (o) => (o && typeof o === 'object' && Number.isFinite(Number(o.i)) ? { i: int(o.i, -1, 99) } : null);
 function cleanPerson(o) {
@@ -147,7 +147,9 @@ function cleanState(s) {
     for (const p of people) { pts[p.id] = int(s.tour.pts && s.tour.pts[p.id], 0, 1e6); if (s.tour.got && s.tour.got[p.id] != null) got[p.id] = int(s.tour.got[p.id], -1e6, 1e6); }
     tour = { id: okId(s.tour.id) || 'x', leg: int(s.tour.leg, 0, LEGS.length - 1), ph: ['move', 'play', 'done'].includes(s.tour.ph) ? s.tour.ph : 'move', pts, got, seed: okId(s.tour.seed) || 'x', in: (Array.isArray(s.tour.in) ? s.tour.in : []).map(okId).filter(Boolean).slice(0, MAX) };
   }
-  return { v: int(s.v, 0, 1e9), name: okName(s.name) ? s.name : '', host: okId(s.host) || '', lead: okId(s.lead) || '', people, trip: T, tour };
+  // `ds`: the demo company everyone in the party watches (its seed: data.js). Whoever joins with another is moved onto it.
+  const ds = typeof s.ds === 'string' && /^[a-z0-9]{1,16}$/.test(s.ds) ? s.ds : '';
+  return { v: int(s.v, 0, 1e9), name: okName(s.name) ? s.name : '', host: okId(s.host) || '', lead: okId(s.lead) || '', people, trip: T, tour, ds };
 }
 
 /** This device in a party: a seed kept on it (the same as the game show's), and this tab. */
@@ -393,7 +395,23 @@ export class Together {
     // Who sent it, so the page that opens it can say whose party it is joining (and is waiting for).
     const by = tidy(myName());
     if (by) url.searchParams.set('by', by);
+    // (and the company this party is watching, so the page that opens it deals the very same one)
+    url.searchParams.set('seed', (this.s && this.s.ds) || SEED);
     return url.toString();
+  }
+
+  /** Joined a party that watches another company: open the page again on it, and into the party, beside its owner. */
+  adopt(s) {
+    if (this.adopting) return;
+    this.adopting = true;
+    const url = new URL(roomLink(s.name));
+    const O = s.people.find((p) => p.id === s.lead) || s.people.find((p) => p.id === s.host);
+    if (O && okW(O.w)) url.searchParams.set('w', okW(O.w));
+    if (O && O.name) url.searchParams.set('by', tidy(O.name));
+    url.searchParams.set('seed', s.ds);
+    this.line(O && O.name ? `Joining ${O.name}’s party…` : 'Joining the party…');
+    try { if (this.room) this.room.close(); } catch (_) { /* going anyway */ }
+    location.replace(url.toString());
   }
 
   /** Start a party here. Already in one: nothing. */
@@ -404,7 +422,7 @@ export class Together {
     this.w = okW(w);
     this.seq = 0;
     this.log = []; this.took = false; this.gone = null;   // (a new party: nothing of the last one's history)
-    this.s = { v: 0, name: keptName(), host: this.id, lead: this.id, people: [], trip: null, tour: null };
+    this.s = { v: 0, name: keptName(), host: this.id, lead: this.id, people: [], trip: null, tour: null, ds: SEED };
     this.s.people.push({ ...this.mine(), ink: Math.max(0, myInk()), bot: false, n: this.seq++ });
     this.openHost(this.s.name, 0);
     this.botsSoon(1.4);
@@ -677,6 +695,9 @@ export class Together {
       // (Not let in yet, or turned away: a state passed to every line on the host is not a welcome. Only `hi` is.)
       if (first && m.t !== 'hi' && !s.people.some((p) => p.id === this.id)) return;
       if (!first && s.v < this.s.v && s.host === this.s.host) return;
+      // Into a party watching another company than this page's: the page opens again on theirs, straight back into the
+      // party (the reel, the ride and the sky are drawn from the company, and everyone in a party sees the same one).
+      if (first && s.ds && s.ds !== SEED && !this.host) { this.adopt(s); return; }
       this.s = s;
       if (first) {
         const H = this.person(s.host);

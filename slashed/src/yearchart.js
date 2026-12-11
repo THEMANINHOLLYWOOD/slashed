@@ -90,7 +90,7 @@ export function reach(all, n) {
 function tick(unit, v) {
   const t = (x) => String(+x.toFixed(2));
   const $ = moneySign();
-  if (unit === 'usd') return v >= 1e6 ? `${$}${t(v / 1e6)}M` : v >= 1e3 ? `${$}${t(v / 1e3)}K` : `${$}${t(v)}`;
+  if (unit === 'usd') return v >= 1e12 ? `${$}${t(v / 1e12)}T` : v >= 1e9 ? `${$}${t(v / 1e9)}B` : v >= 1e6 ? `${$}${t(v / 1e6)}M` : v >= 1e3 ? `${$}${t(v / 1e3)}K` : `${$}${t(v)}`;
   return unit === 'hours' ? `${t(v)}h` : num(v);
 }
 const sum = (a) => a.reduce((s, v) => s + v, 0);

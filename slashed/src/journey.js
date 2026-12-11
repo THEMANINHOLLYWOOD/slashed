@@ -78,7 +78,7 @@ const one = (v) => (Math.abs(v) >= 100 ? num(v) : (Math.round(v * 10) / 10).toFi
 const mi = (v) => `${num(v)} mi`;
 const hrs = (v) => `${one(v)} h`;
 const times = (v) => `${one(v)}×`;
-const big = (v) => (v >= 1e6 ? `${one(v / 1e6)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}K` : num(v));
+const big = (v) => (v >= 1e12 ? `${one(v / 1e12)}T` : v >= 1e9 ? `${one(v / 1e9)}B` : v >= 1e6 ? `${one(v / 1e6)}M` : v >= 1e4 ? `${Math.round(v / 1e3)}K` : num(v));
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 /** Where a figure falls across everyone ("Top 6%"), counting down to it. */
 const topOf = (r, line) => ({ kicker: 'Overall', value: r[0], from: 100, fmt: (v) => `Top ${v < 10 ? one(v) : Math.round(v)}%`, line });

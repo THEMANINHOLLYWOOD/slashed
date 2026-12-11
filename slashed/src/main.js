@@ -1300,7 +1300,7 @@ const deep = () => (state.view === 'hub' || state.view === 'intro' ? 0 : 1) + (s
 if (params.get('view') === 'story' && /^[a-z0-9]{6,12}$/.test(params.get('room') || '')) {
   const ride = params.get('room');
   const url = new URL(location.href);
-  url.searchParams.delete('room');
+  url.searchParams.delete('room'); url.searchParams.delete('seed');
   history.replaceState(history.state, '', url);
   showJourney();
   together.join(ride, { prefixes: [OLD_PREFIX.ride, PREFIX], w: 'ride' });
@@ -1312,7 +1312,8 @@ if (params.get('view') === 'story' && /^[a-z0-9]{6,12}$/.test(params.get('room')
   const w = WORLDS.includes(params.get('w')) ? params.get('w') : room ? '' : 'table';
   const url = new URL(location.href);
   const by = (params.get('by') || '').slice(0, 40);
-  url.searchParams.delete('room'); url.searchParams.delete('join'); url.searchParams.delete('w'); url.searchParams.delete('by');
+  // (`seed` too: the party's company is dealt for this page; a refresh after it deals a new one, as everywhere.)
+  url.searchParams.delete('room'); url.searchParams.delete('join'); url.searchParams.delete('w'); url.searchParams.delete('by'); url.searchParams.delete('seed');
   if (url.searchParams.get('view') === 'party' && w !== 'table') url.searchParams.delete('view');
   history.replaceState(history.state, '', url);
   // (`patient`: a link's party is waited for, two minutes, if its owner's page is asleep when it is opened.)

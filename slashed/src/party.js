@@ -38,7 +38,7 @@
 // a picture (`partyFacts`, drawn by share.js): the names, each player's card
 // and title, and how many you called.
 
-import { friends, TYPES } from './data.js';
+import { friends, TYPES, SEED } from './data.js';
 import { usd, usdShort, num, esc, setDigits, ease } from './util.js';
 import { crowd, persona, line } from './crowd.js';
 import { Fx } from './partyfx.js';
@@ -153,11 +153,16 @@ export function spoof(Y, seed) {
   for (let i = more.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [more[i], more[j]] = [more[j], more[i]]; }
   return {
     type, badges: [['type', type], ...more.slice(0, 2)],
-    spend: Math.round((Y.spend * k()) / 1000) * 1000, cards: Math.max(3, Math.round(Y.cards * k())), miles: Math.round(far * (0.25 + r() * 1.2)),
+    spend: roundish(Y.spend * k()), cards: Math.max(3, Math.round(Y.cards * k())), miles: Math.round(far * (0.25 + r() * 1.2)),
     hours: Math.max(4, Math.round(Y.hoursIn * k())), returned: Math.round(Y.returned * k()),
     ...more5(Y, k),
   };
 }
+
+/** A made-up dollar figure, rounded the way a person would say it: to the thousand when it runs to six figures or
+ *  more (or to `big` when given), to the ten from a thousand up, to the dollar below that (so a tiny year never
+ *  rounds to nothing). */
+const roundish = (x, big = 1000) => { const st = x >= 1e5 ? big : x >= 1e3 ? Math.min(big, 10) : 1; return Math.round(x / st) * st; };
 
 /** The other figures a game can ask about, scaled off the year like the first five (each with a floor, so no year
  *  leaves a question where everyone is at nothing). */
@@ -169,7 +174,7 @@ export function more5(Y, k) {
     streak: Math.min(365, Math.max(3, Math.round((Y.streak || 30) * k()))),
     countries: Math.max(1, Math.round(Math.max(2, (Y.countries || []).length) * k())),
     agents: Math.max(12, Math.round(Math.max(60, ag) * k())),
-    peak: Math.max(1000, Math.round((((Y.spike && Y.spike.amount) || Y.spend / 120) * k()) / 100) * 100),
+    peak: Math.max(1, roundish(((Y.spike && Y.spike.amount) || Y.spend / 120) * k(), 100)),
     late: Math.min(95, Math.max(2, Math.round((Y.lateShare || 0.12) * 100 * k()))),
   };
 }
@@ -1355,7 +1360,10 @@ export class Party {
     if (!this.net) this.link();
     if (!this.net) return null;
     try { await this.net.ready; } catch (_) { /* below */ }
-    return this.net && this.net.state === 'open' && this.net.room.name ? roomLink(this.net.room.name) : null;
+    if (!(this.net && this.net.state === 'open' && this.net.room.name)) return null;
+    const url = new URL(roomLink(this.net.room.name));
+    url.searchParams.set('seed', SEED);                 // (the company this table is drawn from: data.js)
+    return url.toString();
   }
 
   async invite() {

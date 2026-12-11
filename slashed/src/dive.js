@@ -30,7 +30,7 @@ let VW = innerWidth;
 addEventListener('resize', () => { VW = innerWidth; });
 const signed = (x) => `${x >= 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`;
 const times = (a, b) => { const r = a / Math.max(1e-9, b); return `${r >= 10 ? Math.round(r) : r.toFixed(1).replace(/\.0$/, '')}×`; };
-const big = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : num(n));
+const big = (n) => (n >= 1e12 ? `${(n / 1e12).toFixed(1)}T` : n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : num(n));
 const local = (p) => `${p.sym}${big(p.local)}`;
 const tzFmt = (h) => (h === 0 ? 'Same as HQ' : `${h > 0 ? '+' : '−'}${Math.floor(Math.abs(h))}${Math.abs(h) % 1 ? '½' : ''} h`);
 const dayLabel = (Y, i) => { let m = 11; while (m > 0 && Y.monthStart[m] > i) m--; return `${MONTHS_LONG[m]} ${i - Y.monthStart[m] + 1}`; };

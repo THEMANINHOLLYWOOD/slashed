@@ -18,14 +18,18 @@ export const usd = (n, { cents = false } = {}) =>
 
 export function usdCompact(n) {
   const a = Math.abs(n);
+  if (a >= 999.5e9) return SIGN + (n / 1e12).toFixed(a >= 1e13 ? 1 : 2) + 'T';
+  if (a >= 999.5e6) return SIGN + (n / 1e9).toFixed(a >= 1e10 ? 1 : 2) + 'B';
   if (a >= 1e6) return SIGN + (n / 1e6).toFixed(a >= 1e7 ? 1 : 2) + 'M';
   if (a >= 1e3) return SIGN + (n / 1e3).toFixed(a >= 1e5 ? 0 : 1) + 'K';
   return SIGN + Math.round(n);
 }
 
-/** The headline money format: $4.8M, $186K, $940. One decimal for millions, none for thousands. */
+/** The headline money format: $4.8M, $186K, $940 (and $3.7B, $1.2T). One decimal for millions and up, none for thousands. */
 export function usdShort(n) {
   const a = Math.abs(n);
+  if (a >= 999.95e9) return SIGN + (n / 1e12).toFixed(1) + 'T';
+  if (a >= 999.95e6) return SIGN + (n / 1e9).toFixed(1) + 'B';
   if (a >= 999500) return SIGN + (n / 1e6).toFixed(1) + 'M';
   if (a >= 1e3) return SIGN + Math.round(n / 1e3) + 'K';
   return SIGN + Math.round(n);
@@ -38,6 +42,8 @@ export function hourShort(h) {
 }
 
 export const num = (n) => Math.round(n).toLocaleString('en-US');
+/** "1 hour", "12 hours": a count and its noun, the noun plural unless the count shows as 1. */
+export const plural = (n, one, many = `${one}s`, fmt = num) => { const t = fmt(n); return `${t} ${t === '1' ? one : many}`; };
 export const pct = (x, d = 0) => (x * 100).toFixed(d) + '%';
 
 export const esc = (s) =>

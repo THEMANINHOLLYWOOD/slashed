@@ -8,26 +8,34 @@
 //
 // To wire up real data, replace `build()` and keep the returned shape. Someone's own file is read into the same
 // shape by own.js (`yearOf`), with `own: true` and nulls for what only the platform knows.
+//
+// A NEW COMPANY ON EVERY LOAD. The demo business (its name, owner, HQ, vertical) and its three years are dealt from a
+// seed picked when the page opens (`SEED`, at the foot of this file), so each refresh is someone new, anywhere from a
+// one-person shop moving a few hundred dollars to a fleet moving billions. The same seed always deals the same
+// company. `?seed=<letters and digits>` keeps one (a party link carries its host's, so everyone in a party watches the
+// same reel); `?scale=tiny|small|mid|big|huge` picks the size; `?seed=northlight` is the fixed company that came before.
 
 export const YEARS = [2026, 2025, 2024];
 export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const DAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
-export const account = {
+const NORTHLIGHT = {
   business: 'Northlight Commerce',
   owner: 'Mason Warner',
   first: 'Mason',
-  vertical: 'e-commerce',
+  vertical: 'e-commerce', people: 24,
   opened: { year: 2023, month: 5 },
-  hq: { city: 'New York', country: 'United States', lat: 40.7128, lon: -74.006, tz: 'America/New_York' },
+  hq: { city: 'New York', country: 'United States', code: 'us', lat: 40.7128, lon: -74.006, tz: 'America/New_York', utc: -5 },
   // Who says thank you at the end. The chapter is a letter in a hand, written out line by line and
   // signed with `name`. Each string is one line and is never broken, so keep a line under ~27 letters;
   // each inner list is a paragraph.
   // THE WORDS BELOW ARE A DRAFT: they were written for the layout, not by the person whose name is
   // under them. He reads and approves (or rewrites) them before a customer sees this.
   // Later, set `video` to a clip (say 'assets/thanks.mp4') and it plays instead of the letter.
-  contact: {
+  contact: null,
+};
+const CONTACT = {
     name: 'Victor',
     video: null,
     letter: [
@@ -36,8 +44,8 @@ export const account = {
       ['We kept the lights on,', 'and got to watch.'],
       ['Here’s to the next one.'],
     ],
-  },
 };
+NORTHLIGHT.contact = CONTACT;
 
 // The six business types. Each has a score built from the data; the highest
 // score wins. A score of 1 means "meets the bar for this type".
@@ -98,6 +106,31 @@ const MERCHANT = {
   flexport: { name: 'Flexport', cat: 'inventory', logo: null },
   alibaba: { name: 'Alibaba', cat: 'inventory', logo: 'alibabadotcom' },
   delta: { name: 'Delta Air Lines', short: 'Delta', cat: 'travel', logo: null },
+  // (the rest of the bench a dealt company draws from: monograms, no logos)
+  linkedin: { name: 'LinkedIn Ads', cat: 'ads', logo: null },
+  pinterest: { name: 'Pinterest Ads', cat: 'ads', logo: null },
+  snap: { name: 'Snapchat Ads', short: 'Snap Ads', cat: 'ads', logo: null },
+  openai: { name: 'OpenAI', cat: 'saas', logo: null },
+  vercel: { name: 'Vercel', cat: 'saas', logo: null },
+  slack: { name: 'Slack', cat: 'saas', logo: null },
+  notion: { name: 'Notion', cat: 'saas', logo: null },
+  hubspot: { name: 'HubSpot', cat: 'saas', logo: null },
+  salesforce: { name: 'Salesforce', cat: 'saas', logo: null },
+  gworkspace: { name: 'Google Workspace', short: 'Workspace', cat: 'saas', logo: null },
+  datadog: { name: 'Datadog', cat: 'saas', logo: null },
+  adobe: { name: 'Adobe Creative Cloud', short: 'Adobe', cat: 'saas', logo: null },
+  united: { name: 'United Airlines', short: 'United', cat: 'travel', logo: null },
+  marriott: { name: 'Marriott Bonvoy', short: 'Marriott', cat: 'travel', logo: null },
+  uber: { name: 'Uber for Business', short: 'Uber', cat: 'travel', logo: null },
+  airbnb: { name: 'Airbnb', cat: 'travel', logo: null },
+  fedex: { name: 'FedEx', cat: 'inventory', logo: null },
+  ups: { name: 'UPS', cat: 'inventory', logo: null },
+  uline: { name: 'Uline', cat: 'inventory', logo: null },
+  maersk: { name: 'Maersk', cat: 'inventory', logo: null },
+  costco: { name: 'Costco Business Center', short: 'Costco', cat: 'other', logo: null },
+  homedepot: { name: 'The Home Depot Pro', short: 'Home Depot', cat: 'other', logo: null },
+  wework: { name: 'WeWork', cat: 'other', logo: null },
+  gusto: { name: 'Gusto', cat: 'other', logo: null },
 };
 
 // Share of card spend by merchant rank; the remainder is the long tail.
@@ -107,8 +140,9 @@ const TAIL_SPLIT = { travel: 0.22, inventory: 0.22, other: 0.56 };
 const SEASON = [0.072, 0.066, 0.074, 0.076, 0.08, 0.078, 0.074, 0.082, 0.086, 0.094, 0.124, 0.094];
 const BLACK_FRIDAY = { 2024: 29, 2025: 28, 2026: 27 };
 
-// Where the business paid. Distances are worked out from the coordinates.
+// Where a business paid. Distances are worked out from the coordinates.
 const PLACES = {
+  us: { name: 'United States', city: 'New York', lat: 40.71, lon: -74.01 },
   ca: { name: 'Canada', city: 'Toronto', lat: 43.65, lon: -79.38 },
   mx: { name: 'Mexico', city: 'Mexico City', lat: 19.43, lon: -99.13 },
   gb: { name: 'United Kingdom', city: 'London', lat: 51.51, lon: -0.13 },
@@ -120,27 +154,104 @@ const PLACES = {
   sg: { name: 'Singapore', city: 'Singapore', lat: 1.35, lon: 103.82 },
   jp: { name: 'Japan', city: 'Tokyo', lat: 35.68, lon: 139.69 },
   au: { name: 'Australia', city: 'Sydney', lat: -33.87, lon: 151.21 },
+  br: { name: 'Brazil', city: 'São Paulo', lat: -23.55, lon: -46.63 },
+  ar: { name: 'Argentina', city: 'Buenos Aires', lat: -34.6, lon: -58.38 },
+  co: { name: 'Colombia', city: 'Bogotá', lat: 4.71, lon: -74.07 },
+  cl: { name: 'Chile', city: 'Santiago', lat: -33.45, lon: -70.67 },
+  pe: { name: 'Peru', city: 'Lima', lat: -12.05, lon: -77.04 },
+  fr: { name: 'France', city: 'Paris', lat: 48.86, lon: 2.35 },
+  es: { name: 'Spain', city: 'Barcelona', lat: 41.39, lon: 2.17 },
+  it: { name: 'Italy', city: 'Milan', lat: 45.46, lon: 9.19 },
+  pt: { name: 'Portugal', city: 'Lisbon', lat: 38.72, lon: -9.14 },
+  ch: { name: 'Switzerland', city: 'Zurich', lat: 47.37, lon: 8.54 },
+  se: { name: 'Sweden', city: 'Stockholm', lat: 59.33, lon: 18.07 },
+  dk: { name: 'Denmark', city: 'Copenhagen', lat: 55.68, lon: 12.57 },
+  no: { name: 'Norway', city: 'Oslo', lat: 59.91, lon: 10.75 },
+  fi: { name: 'Finland', city: 'Helsinki', lat: 60.17, lon: 24.94 },
+  pl: { name: 'Poland', city: 'Warsaw', lat: 52.23, lon: 21.01 },
+  cz: { name: 'Czechia', city: 'Prague', lat: 50.08, lon: 14.44 },
+  at: { name: 'Austria', city: 'Vienna', lat: 48.21, lon: 16.37 },
+  gr: { name: 'Greece', city: 'Athens', lat: 37.98, lon: 23.73 },
+  tr: { name: 'Türkiye', city: 'Istanbul', lat: 41.01, lon: 28.98 },
+  il: { name: 'Israel', city: 'Tel Aviv', lat: 32.09, lon: 34.78 },
+  sa: { name: 'Saudi Arabia', city: 'Riyadh', lat: 24.71, lon: 46.68 },
+  eg: { name: 'Egypt', city: 'Cairo', lat: 30.04, lon: 31.24 },
+  za: { name: 'South Africa', city: 'Cape Town', lat: -33.92, lon: 18.42 },
+  ng: { name: 'Nigeria', city: 'Lagos', lat: 6.52, lon: 3.38 },
+  ke: { name: 'Kenya', city: 'Nairobi', lat: -1.29, lon: 36.82 },
+  ma: { name: 'Morocco', city: 'Marrakesh', lat: 31.63, lon: -7.99 },
+  pk: { name: 'Pakistan', city: 'Lahore', lat: 31.55, lon: 74.34 },
+  my: { name: 'Malaysia', city: 'Kuala Lumpur', lat: 3.14, lon: 101.69 },
+  th: { name: 'Thailand', city: 'Bangkok', lat: 13.76, lon: 100.5 },
+  vn: { name: 'Vietnam', city: 'Ho Chi Minh City', lat: 10.82, lon: 106.63 },
+  id: { name: 'Indonesia', city: 'Jakarta', lat: -6.21, lon: 106.85 },
+  ph: { name: 'Philippines', city: 'Manila', lat: 14.6, lon: 120.98 },
+  cn: { name: 'China', city: 'Shenzhen', lat: 22.54, lon: 114.06 },
+  hk: { name: 'Hong Kong', city: 'Hong Kong', lat: 22.32, lon: 114.17 },
+  tw: { name: 'Taiwan', city: 'Taipei', lat: 25.03, lon: 121.57 },
+  kr: { name: 'South Korea', city: 'Seoul', lat: 37.57, lon: 126.98 },
+  nz: { name: 'New Zealand', city: 'Auckland', lat: -36.85, lon: 174.76 },
+  is: { name: 'Iceland', city: 'Reykjavík', lat: 64.15, lon: -21.94 },
 };
 
 // What each place means in the books. `cur`/`sym`: the money paid there; `rate`: units of it to the dollar (a fixed
-// demo rate); `tz`: hours ahead of HQ in New York in winter; `cat`: what the business mostly bought there; `w`: how
-// much of the money abroad goes there, before the year's own jitter.
+// demo rate); `utc`: its clock in December, against UTC (a place's `tz` is that against HQ's); `cat`: what a business
+// mostly buys there; `w`: how much of the money abroad goes there, before the year's own jitter.
 const BOOKS = {
-  ca: { cur: 'CAD', sym: 'CA$', rate: 1.37, tz: 0, cat: 'inventory', w: 1.5 },
-  mx: { cur: 'MXN', sym: 'MX$', rate: 18.6, tz: -1, cat: 'inventory', w: 1.3 },
-  gb: { cur: 'GBP', sym: '£', rate: 0.79, tz: 5, cat: 'saas', w: 2 },
-  ie: { cur: 'EUR', sym: '€', rate: 0.92, tz: 5, cat: 'ads', w: 1.7 },
-  nl: { cur: 'EUR', sym: '€', rate: 0.92, tz: 6, cat: 'inventory', w: 1 },
-  de: { cur: 'EUR', sym: '€', rate: 0.92, tz: 6, cat: 'saas', w: 0.9 },
-  ae: { cur: 'AED', sym: 'AED ', rate: 3.67, tz: 9, cat: 'travel', w: 0.45 },
-  in: { cur: 'INR', sym: '₹', rate: 84.2, tz: 10.5, cat: 'saas', w: 0.8 },
-  sg: { cur: 'SGD', sym: 'S$', rate: 1.34, tz: 13, cat: 'inventory', w: 0.6 },
-  jp: { cur: 'JPY', sym: '¥', rate: 152, tz: 14, cat: 'inventory', w: 0.7 },
-  au: { cur: 'AUD', sym: 'A$', rate: 1.52, tz: 16, cat: 'ads', w: 0.4 },
+  us: { cur: 'USD', sym: '$', rate: 1, utc: -5, cat: 'saas', w: 2.2 },
+  ca: { cur: 'CAD', sym: 'CA$', rate: 1.37, utc: -5, cat: 'inventory', w: 1.5 },
+  mx: { cur: 'MXN', sym: 'MX$', rate: 18.6, utc: -6, cat: 'inventory', w: 1.3 },
+  gb: { cur: 'GBP', sym: '£', rate: 0.79, utc: 0, cat: 'saas', w: 2 },
+  ie: { cur: 'EUR', sym: '€', rate: 0.92, utc: 0, cat: 'ads', w: 1.7 },
+  nl: { cur: 'EUR', sym: '€', rate: 0.92, utc: 1, cat: 'inventory', w: 1 },
+  de: { cur: 'EUR', sym: '€', rate: 0.92, utc: 1, cat: 'saas', w: 0.9 },
+  ae: { cur: 'AED', sym: 'AED ', rate: 3.67, utc: 4, cat: 'travel', w: 0.45 },
+  in: { cur: 'INR', sym: '₹', rate: 84.2, utc: 5.5, cat: 'saas', w: 0.8 },
+  sg: { cur: 'SGD', sym: 'S$', rate: 1.34, utc: 8, cat: 'inventory', w: 0.6 },
+  jp: { cur: 'JPY', sym: '¥', rate: 152, utc: 9, cat: 'inventory', w: 0.7 },
+  au: { cur: 'AUD', sym: 'A$', rate: 1.52, utc: 11, cat: 'ads', w: 0.4 },
+  br: { cur: 'BRL', sym: 'R$', rate: 5.4, utc: -3, cat: 'ads', w: 0.6 },
+  ar: { cur: 'ARS', sym: 'ARS$', rate: 980, utc: -3, cat: 'saas', w: 0.3 },
+  co: { cur: 'COP', sym: 'COL$', rate: 4100, utc: -5, cat: 'saas', w: 0.35 },
+  cl: { cur: 'CLP', sym: 'CLP$', rate: 940, utc: -3, cat: 'inventory', w: 0.25 },
+  pe: { cur: 'PEN', sym: 'S/', rate: 3.75, utc: -5, cat: 'inventory', w: 0.2 },
+  fr: { cur: 'EUR', sym: '€', rate: 0.92, utc: 1, cat: 'travel', w: 0.9 },
+  es: { cur: 'EUR', sym: '€', rate: 0.92, utc: 1, cat: 'travel', w: 0.6 },
+  it: { cur: 'EUR', sym: '€', rate: 0.92, utc: 1, cat: 'inventory', w: 0.6 },
+  pt: { cur: 'EUR', sym: '€', rate: 0.92, utc: 0, cat: 'saas', w: 0.5 },
+  ch: { cur: 'CHF', sym: 'CHF ', rate: 0.88, utc: 1, cat: 'saas', w: 0.5 },
+  se: { cur: 'SEK', sym: 'kr ', rate: 10.6, utc: 1, cat: 'saas', w: 0.4 },
+  dk: { cur: 'DKK', sym: 'kr ', rate: 6.9, utc: 1, cat: 'saas', w: 0.35 },
+  no: { cur: 'NOK', sym: 'kr ', rate: 10.9, utc: 1, cat: 'travel', w: 0.25 },
+  fi: { cur: 'EUR', sym: '€', rate: 0.92, utc: 2, cat: 'saas', w: 0.2 },
+  pl: { cur: 'PLN', sym: 'zł ', rate: 4, utc: 1, cat: 'saas', w: 0.45 },
+  cz: { cur: 'CZK', sym: 'Kč ', rate: 23.3, utc: 1, cat: 'saas', w: 0.25 },
+  at: { cur: 'EUR', sym: '€', rate: 0.92, utc: 1, cat: 'travel', w: 0.2 },
+  gr: { cur: 'EUR', sym: '€', rate: 0.92, utc: 2, cat: 'travel', w: 0.2 },
+  tr: { cur: 'TRY', sym: '₺', rate: 34, utc: 3, cat: 'inventory', w: 0.35 },
+  il: { cur: 'ILS', sym: '₪', rate: 3.7, utc: 2, cat: 'saas', w: 0.4 },
+  sa: { cur: 'SAR', sym: 'SAR ', rate: 3.75, utc: 3, cat: 'travel', w: 0.2 },
+  eg: { cur: 'EGP', sym: 'E£', rate: 48, utc: 2, cat: 'inventory', w: 0.15 },
+  za: { cur: 'ZAR', sym: 'R ', rate: 18.2, utc: 2, cat: 'travel', w: 0.2 },
+  ng: { cur: 'NGN', sym: '₦', rate: 1550, utc: 1, cat: 'saas', w: 0.2 },
+  ke: { cur: 'KES', sym: 'KSh ', rate: 129, utc: 3, cat: 'travel', w: 0.12 },
+  ma: { cur: 'MAD', sym: 'MAD ', rate: 9.9, utc: 1, cat: 'travel', w: 0.12 },
+  pk: { cur: 'PKR', sym: 'Rs ', rate: 278, utc: 5, cat: 'saas', w: 0.2 },
+  my: { cur: 'MYR', sym: 'RM ', rate: 4.5, utc: 8, cat: 'inventory', w: 0.25 },
+  th: { cur: 'THB', sym: '฿', rate: 34.5, utc: 7, cat: 'travel', w: 0.3 },
+  vn: { cur: 'VND', sym: '₫', rate: 25400, utc: 7, cat: 'inventory', w: 0.4 },
+  id: { cur: 'IDR', sym: 'Rp ', rate: 15800, utc: 7, cat: 'inventory', w: 0.3 },
+  ph: { cur: 'PHP', sym: '₱', rate: 58, utc: 8, cat: 'saas', w: 0.3 },
+  cn: { cur: 'CNY', sym: 'CN¥', rate: 7.25, utc: 8, cat: 'inventory', w: 1 },
+  hk: { cur: 'HKD', sym: 'HK$', rate: 7.8, utc: 8, cat: 'inventory', w: 0.4 },
+  tw: { cur: 'TWD', sym: 'NT$', rate: 32.5, utc: 8, cat: 'inventory', w: 0.35 },
+  kr: { cur: 'KRW', sym: '₩', rate: 1390, utc: 9, cat: 'inventory', w: 0.4 },
+  nz: { cur: 'NZD', sym: 'NZ$', rate: 1.68, utc: 13, cat: 'travel', w: 0.2 },
+  is: { cur: 'ISK', sym: 'kr ', rate: 138, utc: 0, cat: 'travel', w: 0.1 },
 };
 const EARTH = 24901;   // miles round the equator
 
-const PROFILE = {
+const CLASSIC = {
   2026: {
     spend: 4821930, cards: 1284, firstCard: 0, ticket: 118,
     wires: { in: 812400, out: 214750 }, charge: 47218,
@@ -207,7 +318,7 @@ function buildHours(rnd, peakHour, night) {
 }
 
 function buildMonth(Y, m) {
-  const rnd = mulberry32(Y.year * 100 + m + 1);
+  const rnd = seeded(Y.year * 100 + m + 1);
   const dim = daysIn(Y.year, m);
   const first = new Date(Y.year, m, 1).getDay();
   const wd = [0.55, 1, 1.12, 1.06, 1, 0.92, 0.6];
@@ -248,7 +359,7 @@ function buildMonth(Y, m) {
  * many payments, in which months, its biggest and its first payment, its money and its clock against HQ's.
  */
 function placesOf(year, P, prior) {
-  const rnd = mulberry32(year * 131 + 7);
+  const rnd = seeded(year * 131 + 7);
   const total = Math.round(P.spend * P.crossBorder);
   const was = prior ? new Set(prior.places) : null;
   const amounts = allocate(total, P.places.map((id) => BOOKS[id].w * (0.75 + 0.5 * rnd())));
@@ -269,14 +380,15 @@ function placesOf(year, P, prior) {
     const bd = 1 + Math.floor(rnd() * daysIn(year, bm)), fd = 1 + Math.floor(rnd() * Math.min(12, daysIn(year, fm)));
     // Their working day (9 to 5 there) against HQ's night (10 pm to 6 am): the share of it that lands while New York sleeps.
     let asleep = 0;
-    for (let h = 9; h < 17; h++) { const at0 = (((h - Math.round(B.tz)) % 24) + 24) % 24; if (at0 >= 22 || at0 < 6) asleep++; }
+    const tz = B.utc - (account.hq.utc ?? -5);
+    for (let h = 9; h < 17; h++) { const at0 = (((h - Math.round(tz)) % 24) + 24) % 24; if (at0 >= 22 || at0 < 6) asleep++; }
     return {
       id, ...at, miles: mi, amount, payments, monthly, months,
       ticket: Math.round(amount / payments),
       biggest: { amount: big, month: bm, label: `${MONTHS_LONG[bm]} ${bd}` },
       first: { month: fm, label: `${MONTHS_LONG[fm]} ${fd}` },
       cur: B.cur, sym: B.sym, rate: B.rate, local: Math.round(amount * B.rate),
-      tz: B.tz, asleep: asleep / 8,
+      tz, asleep: asleep / 8,
       flight: Math.round(mi / 500 + 0.7),
       cat: B.cat, catLabel: CAT_LABEL[B.cat],
       vendors: Math.max(1, Math.round((1 + 11 * (amount / Math.max(...amounts))) * (0.7 + 0.6 * rnd()))),
@@ -289,7 +401,7 @@ function placesOf(year, P, prior) {
 
 function build(year) {
   const P = PROFILE[year];
-  const rnd = mulberry32(year * 7919 + 13);
+  const rnd = seeded(year * 7919 + 13);
   const prior = PROFILE[year - 1] || null;          // a full prior year, or nothing
   const days = daysIn(year, 1) === 29 ? 366 : 365;
 
@@ -488,11 +600,13 @@ const CROWD = 4000;
 const MATCH_MIN = 85;                 // below this the closest business is not a twin, and the chapter drops out
 
 /** Everyone else here that year, as the matcher sees them. */
-function crowd(year) {
-  const rnd = mulberry32(year * 104729 + 77);
+function crowd(Y) {
+  const year = Y.year;
+  const rnd = seeded(year * 104729 + 77);
   const gauss = () => Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
   const between = (a, b) => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * rnd());   // spread evenly on a log scale
   const cities = CITIES.filter(([c]) => c !== account.hq.city);
+  const around = CLASSIC_ON ? null : { people: account.people || 10, reach: Math.max(1, Y.countries.length / 12) };
   const out = [];
   for (let i = 0; i < CROWD; i++) {
     let r = rnd(), v = 0;
@@ -504,15 +618,16 @@ function crowd(year) {
     const night = rnd() < 0.3;
     const peakHour = night ? (20 + Math.floor(rnd() * 7)) % 24 : Math.round(Math.min(18, Math.max(8, 13 + 2.5 * gauss())));
     const lateShare = night ? 0.2 + 0.3 * rnd() : 0.03 + 0.16 * rnd();
-    const people = Math.round(between(2, 60));
-    const countries = Math.max(0, Math.floor(between(1, vertical === 'travel' || vertical === 'logistics' ? 22 : 16)) - 1);
+    // (Around this business's own size: a one-person shop is matched among small ones, a fleet among fleets.)
+    const people = Math.round(around ? between(Math.max(1, around.people / 6), Math.max(3, around.people * 6)) : between(2, 60));
+    const countries = Math.max(0, Math.floor(between(1, (vertical === 'travel' || vertical === 'logistics' ? 22 : 16) * (around ? around.reach : 1))) - 1);
     const since = Math.min(year, 2020 + Math.floor(rnd() * (year - 2019)));
     const seasonal = vertical === 'e-commerce' || vertical === 'retail';
     const agents = Math.floor(between(1, 2400)) - 1;
     out.push({
       city: cities[Math.floor(rnd() * cities.length)][0], vertical, people, since, mix, peakHour, lateShare, countries,
       cards: Math.round(people * between(1.5, 90)),
-      spend: Math.round(between(3e5, 1.5e7)),
+      spend: Math.round(around ? between(Y.spend / 8, Y.spend * 8) : between(3e5, 1.5e7)),
       peakMonth: seasonal && rnd() < 0.75 ? 10 : Math.floor(rnd() * 12),
       type: bestType(typeScores({
         countries, crossBorder: countries * 0.022 * (0.5 + rnd()), ads: mix.ads, software: Math.round(4 + mix.saas * 60 * (0.6 + 0.8 * rnd())),
@@ -552,7 +667,7 @@ function gapsBetween(Y, p) {
  */
 function twinOf(Y) {
   let best = null;
-  for (const p of crowd(Y.year)) {
+  for (const p of crowd(Y)) {
     if (p.type !== Y.type) continue;
     const gaps = gapsBetween(Y, p);
     // (Volume is never the one forgiven: a twin moves about as much money, or it is a different kind of business.)
@@ -585,6 +700,176 @@ export function friends(Y) {
     { id: 'ottoline', name: 'Ottoline Studio', type: 'saas', spend: Math.round(Y.spend * 0.58), cards: Math.round(Y.cards * 1.6 + 9), miles: Math.round(far * 0.35 + 420), hours: Math.round(Y.hoursIn * 1.45), returned: Math.round(Y.returned * 0.52) },
   ];
 }
+
+// ---------------------------------------------------------------- the company, dealt
+//
+// Who the demo business is, and its three years, from one seed. Everything below the numbers here (months, days,
+// merchants' months, places' books, the clock, the twin's crowd) is worked out from them as before, with the seed
+// mixed into every generator, so a company and everything said about it come out the same for the same seed.
+
+const SEED_OK = /^[a-z0-9]{1,16}$/;
+export const SCALES = ['tiny', 'small', 'mid', 'big', 'huge'];
+const CLASSIC_SEED = 'northlight';
+const params = (() => { try { return new URLSearchParams(location.search); } catch (_) { return null; } })();
+
+/** The seed for this page: `?seed=`, else one handed over for this load (a party joined in the page), else new. */
+function pickSeed() {
+  const asked = params && (params.get('seed') || '').toLowerCase();
+  if (asked && SEED_OK.test(asked)) return asked;
+  try {
+    const next = sessionStorage.getItem('slashed.seed.next');
+    if (next) { sessionStorage.removeItem('slashed.seed.next'); if (SEED_OK.test(next)) return next; }
+  } catch (_) { /* storage off */ }
+  let r = '';
+  try { r = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => (b % 36).toString(36)).join(''); } catch (_) { r = Math.random().toString(36).slice(2, 10); }
+  return r || 'a';
+}
+export const SEED = pickSeed();
+export const CLASSIC_ON = SEED === CLASSIC_SEED;
+const H = CLASSIC_ON ? 0 : hashSeed(SEED);
+/** A generator for one part of the year, from the company's seed (the classic company: exactly as it always was). */
+function seeded(n) { return mulberry32((n ^ H) | 0); }
+function hashSeed(str) { let h = 2166136261; for (const c of String(str)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+const FIRSTS = ['Mason', 'Ava', 'Theo', 'Nora', 'Kai', 'Priya', 'Mateo', 'Zoe', 'Omar', 'Lena', 'Diego', 'Yuki', 'Sam', 'Ines',
+  'Malik', 'Freya', 'Arjun', 'Chloe', 'Bo', 'Esperanza', 'Jo', 'Bartholomew', 'Anastasia', 'Leo', 'Maximiliana', 'Wren', 'Kofi', 'Ali'];
+const LASTS = ['Warner', 'Okafor', 'Lindqvist', 'Nakamura', 'Reyes', 'Patel', 'Kim', 'Moreau', 'Fischer', 'Hale', 'Ng', 'Silva',
+  'Abernathy-Whitfield', 'Ito', 'Byrne', 'Castellanos', 'Li', 'Osei', 'Van der Berg', 'Romanova-Hughes', 'Fox', 'Oyelaran'];
+const NAME_A = ['Northlight', 'Kestrel', 'Juniper', 'Atlas', 'Copperline', 'Fern & Field', 'Halcyon', 'Ostrander', 'Bluebird',
+  'Monarch', 'Quarry', 'Saltbox', 'Tidewater', 'Hollingsworth-Abernathy', 'Ivy', 'Ember', 'Pioneer', 'Larkspur', 'Velvet Hammer',
+  'Second Breakfast', 'Lumen', 'Granite & Gold', 'Mosaic', 'Orbit', 'Paper Crane', 'Riverbend', 'Zed'];
+const NAME_B = {
+  'e-commerce': ['Commerce', 'Goods', 'Supply Co.', 'Shop', 'Outfitters', 'Brands', 'Direct'],
+  agency: ['Studio', 'Creative', 'Media', 'Agency', 'Partners', 'Collective'],
+  software: ['Labs', 'Software', 'Systems', 'AI', 'Cloud', 'Technologies'],
+  retail: ['Market', 'Mercantile', 'General Store', 'Trading Co.', 'Retail Group'],
+  logistics: ['Logistics', 'Freight', 'Shipping', 'Logistics International', 'Haulage'],
+  travel: ['Travel', 'Journeys', 'Expeditions', 'Getaways', 'Voyages'],
+};
+// Where a dealt company keeps its HQ: [city, country, place code (its own country, never paid "abroad"), lat, lon, utc].
+const HQS = [
+  ['New York', 'United States', 'us', 40.7128, -74.006, -5], ['San Francisco', 'United States', 'us', 37.77, -122.42, -8],
+  ['Los Angeles', 'United States', 'us', 34.05, -118.24, -8], ['Austin', 'United States', 'us', 30.27, -97.74, -6],
+  ['Chicago', 'United States', 'us', 41.88, -87.63, -6], ['Miami', 'United States', 'us', 25.76, -80.19, -5],
+  ['Denver', 'United States', 'us', 39.74, -104.99, -7], ['Seattle', 'United States', 'us', 47.61, -122.33, -8],
+  ['Boston', 'United States', 'us', 42.36, -71.06, -5], ['Nashville', 'United States', 'us', 36.16, -86.78, -6],
+  ['Toronto', 'Canada', 'ca', 43.65, -79.38, -5], ['London', 'United Kingdom', 'gb', 51.51, -0.13, 0],
+  ['Berlin', 'Germany', 'de', 52.52, 13.4, 1], ['Sydney', 'Australia', 'au', -33.87, 151.21, 11],
+  ['Singapore', 'Singapore', 'sg', 1.35, 103.82, 8], ['Mexico City', 'Mexico', 'mx', 19.43, -99.13, -6],
+];
+// Spend in the dealt year, by size (dollars, spread evenly on a log scale between the two).
+const SIZE = { tiny: [300, 40000], small: [40000, 600000], mid: [6e5, 1.5e7], big: [1.5e7, 3e8], huge: [3e8, 9e9] };
+// Which vendors a vertical leans on: a weight for each spend category.
+const LEAN = {
+  'e-commerce': { ads: 3, saas: 2, travel: 0.5, inventory: 2.2, other: 0.4 },
+  agency: { ads: 3.4, saas: 2.2, travel: 0.9, inventory: 0.2, other: 0.6 },
+  software: { ads: 1.4, saas: 3.6, travel: 0.8, inventory: 0.2, other: 0.6 },
+  retail: { ads: 1.4, saas: 1, travel: 0.4, inventory: 3.4, other: 1.2 },
+  logistics: { ads: 0.5, saas: 1.2, travel: 2.2, inventory: 3, other: 0.8 },
+  travel: { ads: 1.4, saas: 1, travel: 3.6, inventory: 0.3, other: 0.6 },
+};
+
+/** A company and its three years, from a generator `r`. `size`: one of SCALES, or chosen at random. */
+function deal(r, size) {
+  const between = (a, b) => a + (b - a) * r();
+  const logb = (a, b) => Math.exp(Math.log(a) + (Math.log(b) - Math.log(a)) * r());
+  const int = (a, b) => Math.floor(a + (b - a + 1) * r());
+  const one = (xs) => xs[Math.floor(r() * xs.length)];
+  const gauss = () => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
+  const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+  const shuffle = (xs) => { const a = xs.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  if (!SCALES.includes(size)) { const x = r(); size = x < 0.14 ? 'tiny' : x < 0.32 ? 'small' : x < 0.72 ? 'mid' : x < 0.9 ? 'big' : 'huge'; }
+  const tier = SCALES.indexOf(size);                       // 0 tiny … 4 huge
+  const vertical = one(['e-commerce', 'e-commerce', 'agency', 'software', 'software', 'retail', 'logistics', 'travel']);
+  const hq = one(HQS);
+  const first = one(FIRSTS);
+  const spend26 = Math.round(logb(...SIZE[size]));
+  const people = Math.round(clampN(spend26 / logb(50000, 350000), 1, 90000));
+  const opened = { year: int(2012, 2024), month: int(1, 12) };
+
+  // The money, back from this year: a year's growth is usually healthy, now and then a rocket, now and then a dip.
+  const growth = () => (r() < 0.12 ? between(2.2, 8) : Math.exp(0.32 + 0.38 * gauss()));
+  const spend = { 2026: spend26 };
+  spend[2025] = Math.max(60, Math.round(spend[2026] / growth()));
+  spend[2024] = Math.max(40, Math.round(spend[2025] / growth()));
+
+  // The vendors on the books, by how much this vertical leans on each kind.
+  const lean = LEAN[vertical];
+  const bench = Object.keys(MERCHANT).map((id) => ({ id, w: lean[MERCHANT[id].cat] * (0.3 + r()) }));
+  const nNamed = tier === 0 ? int(1, 5) : tier === 1 ? int(4, 9) : 12;
+  const named = bench.sort((a, b) => b.w - a.w).slice(0, Math.min(nNamed, SHARES.length)).map((x) => x.id);
+  // (Further back, the order moves a little: a vendor or two climbs or falls.)
+  const reorder = (xs) => { const a = xs.slice(); for (let k = 0; k < 2; k++) { const i = int(0, a.length - 1), j = clampN(i + int(-2, 2), 0, a.length - 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  const order = { 2026: named };
+  order[2025] = reorder(named);
+  order[2024] = reorder(order[2025]);
+
+  // Where it paid: none for most small shops, a few for most, the whole map for the biggest.
+  const abroad = shuffle(Object.keys(PLACES).filter((id) => id !== hq[2]));
+  const reach = [int(0, 2), int(0, 6), int(0, 14), int(3, 32), int(12, abroad.length)][tier];
+  const places = { 2026: abroad.slice(0, reach) };
+  places[2025] = places[2026].slice(0, Math.max(0, reach - int(0, Math.ceil(reach / 3))));
+  places[2024] = places[2025].slice(0, Math.max(0, places[2025].length - int(0, Math.ceil(places[2025].length / 2))));
+
+  const nightOwl = r() < 0.3;
+  const years = {};
+  for (const y of [2026, 2025, 2024]) {
+    const S = spend[y], k = S / spend26;                       // this year against the latest
+    const ppl = Math.max(1, Math.round(people * Math.pow(k, 0.7)));
+    const cards = tier === 0 ? int(1, 3) : Math.max(1, Math.round(ppl * logb(0.5, 6)));
+    const n = order[y].length;
+    const uniq = n + (tier === 0 ? int(0, 6) : Math.round(logb(4, [12, 60, 300, 1800, 9000][tier]) * Math.pow(k, 0.4)));
+    const saasNamed = order[y].filter((id) => MERCHANT[id].cat === 'saas').length;
+    const software = clampN(Math.round(uniq * between(0.08, 0.4)), saasNamed, uniq);
+    const pl = places[y];
+    const api = r() < 0.35 ? 0 : Math.round(logb(1, [40, 600, 5000, 60000, 900000][tier]) * Math.pow(k, 0.8));
+    const mcp = api === 0 || r() < 0.3 ? 0 : Math.round(api * between(0.05, 0.6));
+    const overall = Math.max(1, Math.round(logb(1, 20000) * Math.pow(10, 1.5 - tier * 0.7)));
+    const pctOf = (x) => Math.round(clampN(x, 0.1, 95) * 10) / 10;
+    const rk = () => { const all = pctOf(logb(0.3, 80) * Math.pow(2, 1.5 - tier)); return [all, pctOf(all * between(0.6, 1.3))]; };
+    years[y] = {
+      spend: S, cards,
+      firstCard: y === opened.year ? Math.max(0, opened.month - 1) : y === 2024 && r() < 0.3 ? int(1, 4) : 0,
+      ticket: Math.round(clampN(logb(9, 700) * (vertical === 'travel' || vertical === 'logistics' ? 1.8 : 1), 2, Math.max(2, S / 4))),
+      wires: tier === 0 || r() < 0.3 ? null : { in: Math.round(S * between(0.02, 0.4)), out: Math.round(S * between(0.01, 0.2)) },
+      charge: Math.max(1, Math.round(S * between(0.004, 0.04))),
+      order: order[y],
+      paid: order[y].map((_, i) => int(tier === 0 ? 1 : Math.max(1, 9 - i), 12)),
+      uniqueMerchants: uniq, software,
+      peakHour: nightOwl ? (22 + int(0, 4)) % 24 : int(8, 19),
+      night: nightOwl ? between(0.6, 1.6) : between(0, 0.3),
+      streak: tier === 0 ? int(1, 21) : int(4, 365),
+      places: pl, crossBorder: pl.length ? Math.round(clampN(between(0.01, 0.1) + pl.length * between(0.004, 0.014), 0.01, 0.8) * 100) / 100 : 0,
+      agents: { api, mcp }, automation: Math.round(between(0, api >= 50 ? 0.85 : 0.1) * 100) / 100,
+      rank: { overall, pct: pctOf((overall / 12000) * 100), vPct: pctOf((overall / 12000) * 100 * between(0.5, 1.6)), vSize: int(30, 3000) },
+      ranks: { volume: rk(), spike: rk(), issued: rk(), map: rk(), agents: rk(), hours: rk(), streak: rk(), returned: rk() },
+      cashback: Math.round(S * between(0.002, 0.012)),
+      yield: r() < 0.35 ? 0 : Math.round(S * between(0.0008, 0.006)),
+      hours: Math.round(clampN(logb(1, [60, 300, 900, 2400, 6000][tier]) * Math.pow(k, 0.5), 1, 8000)),
+      longest: Math.round(between(0.5, 14) * 2) / 2,
+    };
+  }
+  const business = `${one(NAME_A)} ${one(NAME_B[vertical])}`;
+  const owner = `${first} ${one(LASTS)}`;
+  return {
+    size,
+    account: {
+      business, owner, first, vertical, people, opened,
+      hq: { city: hq[0], country: hq[1], code: hq[2], lat: hq[3], lon: hq[4], utc: hq[5] },
+      contact: CONTACT,
+    },
+    years,
+  };
+}
+
+const ASKED = params && SCALES.includes((params.get('scale') || '').toLowerCase()) ? params.get('scale').toLowerCase() : null;
+const DEALT = CLASSIC_ON ? { size: 'classic', account: NORTHLIGHT, years: CLASSIC } : deal(mulberry32(hashSeed(`deal:${SEED}:${ASKED || ''}`)), ASKED);
+/** The demo business: name, owner, vertical, where it is. */
+export const account = DEALT.account;
+/** The size this company was dealt at ('classic' for the fixed one). */
+export const DEMO_SIZE = DEALT.size;
+const PROFILE = DEALT.years;
 
 const cache = new Map();
 export function getYear(year) {

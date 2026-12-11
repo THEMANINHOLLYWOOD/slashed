@@ -15,7 +15,7 @@
 //
 // Merchant names and wire amounts are private: they never reach the poster.
 
-import { usd, usdShort, num, pct, hourShort, clamp } from './util.js';
+import { usd, usdShort, num, pct, hourShort, clamp, plural } from './util.js';
 import { TYPES, MONTHS_LONG } from './data.js';
 import { CHAPTER_MARK, TYPE_MARK } from './marks.js';
 
@@ -41,12 +41,12 @@ export function typeLine(Y, id) {
     if (id === 'operator') return 'Agent calls live in the app, not in a file.';
   }
   switch (id) {
-    case 'globetrotter': return `${Y.countries.length} countries. More stamps than your passport.`;
+    case 'globetrotter': return `${plural(Y.countries.length, 'country', 'countries')}. More stamps than your passport.`;
     case 'admachine': return `${pct(adsShare(Y))} of your spend went to ads. The algorithm knows you.`;
-    case 'saas': return `${Y.software} software vendors. If there’s a tool for it, you’re paying for it.`;
+    case 'saas': return `${plural(Y.software, 'software vendor')}. If there’s a tool for it, you’re paying for it.`;
     case 'nightshift': return clockLine(Y.peakHour >= 22 || Y.peakHour < 5 ? Y.peakHour : 23);
     case 'rocket': return Y.yoy === null ? 'Zero to here in one year. Straight up.' : `Up ${pct(Y.yoy)} on last year. Straight up.`;
-    default: return `${num(Y.agents.total)} calls run by agents. You built the machine and let it work.`;
+    default: return `${plural(Y.agents.total, 'call')} run by agents. You built the machine and let it work.`;
   }
 }
 
@@ -225,12 +225,13 @@ export function fieldFeats(Y) {
     const k = rankOf(Y, key);
     if (k) rest.push({ id: key, symbol, kicker, pct: k.pct, line: `${stat} More than ${100 - k.pct}% of ${k.own ? V : 'everyone'}.` });
   };
-  add('issued', 'card', 'Cards issued', `${num(Y.cards)} cards.`);
+  // (a count of one is no feat to brag about, however the field ranks it)
+  if (Y.cards >= 2) add('issued', 'card', 'Cards issued', `${num(Y.cards)} cards.`);
   if (Y.agents && Y.agents.total >= 50) add('agents', 'bolt', 'Agent calls', `${num(Y.agents.total)} calls.`);
   if (Y.countries.length >= 3) add('map', 'pin', 'Countries', `${Y.countries.length} countries.`);
   if (Y.streak >= 14) add('streak', 'flame', 'Longest streak', `${Y.streak} days in a row.`);
   if (Y.returned) add('returned', 'coin', 'Money back', `${usd(Y.returned)} back.`);
-  if (Y.hoursIn) add('hours', 'clock', 'Time signed in', `${num(Y.hoursIn)} hours.`);
+  if (Y.hoursIn >= 2) add('hours', 'clock', 'Time signed in', `${num(Y.hoursIn)} hours.`);
   rest.sort((p, q) => p.pct - q.pct);
   return out.concat(rest).slice(0, 4);
 }
@@ -349,8 +350,9 @@ export function chapters(Y, { type = null } = {}) {
     const days = Y.hoursIn / 24;
     out.push({
       id: 'hours', kicker: 'Time signed in', big: num(Y.hoursIn), value: Y.hoursIn, fmt: num, unit: 'hrs',
-      line: days >= 2 ? `${num(Y.hoursIn)} hours signed in. That’s ${Math.round(days)} days of your year.` : `${num(Y.hoursIn)} hours signed in this year.`,
-      small: [`Busiest week: ${Y.weekLabels[Y.peakWeek]}, ${num(Y.weeks[Y.peakWeek])} hours.`],
+      line: days >= 2 ? `${num(Y.hoursIn)} hours signed in. That’s ${Math.round(days)} days of your year.` : `${plural(Y.hoursIn, 'hour')} signed in this year.`,
+      // (a light year's busiest week can be under an hour: "24 minutes", never "0 hours")
+      small: [`Busiest week: ${Y.weekLabels[Y.peakWeek]}, ${Y.weeks[Y.peakWeek] < 0.95 ? plural(Math.max(1, Y.weeks[Y.peakWeek] * 60), 'minute') : plural(Y.weeks[Y.peakWeek], 'hour', 'hours', (v) => (v < 9.95 && v % 1 ? v.toFixed(1) : num(v)))}.`],
       rank: rankOf(Y, 'hours'),
     });
   }
@@ -377,7 +379,7 @@ export function chapters(Y, { type = null } = {}) {
     const tw = Y.twin;
     out.push({
       id: 'twin', kicker: 'Your Wrapped twin', big: tw.city,
-      line: `A ${tw.people}-person ${tw.vertical} business that moves money like you.`,
+      line: `A ${tw.people === 1 ? 'one' : num(tw.people)}-person ${tw.vertical} business that moves money like you.`,
       small: [], chip: `${tw.match}% match`,
       facts: twinFacts(Y, tw, T),
     });
