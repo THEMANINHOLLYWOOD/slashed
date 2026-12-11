@@ -828,7 +828,10 @@ function deal(r, size) {
     // (a floor by size too: a fleet moving billions pays hundreds of vendors, never sixteen)
     const uniq = n + (tier === 0 ? int(0, 6) : Math.round(logb([4, 4, 20, 120, 600][tier], [12, 60, 300, 1800, 9000][tier]) * Math.pow(k, 0.4)));
     const saasNamed = order[y].filter((id) => MERCHANT[id].cat === 'saas').length;
-    const software = clampN(Math.round(uniq * between(0.08, 0.4)), saasNamed, uniq);
+    // (SaaS reaches the mix only through named SaaS vendors (the tail goes to travel, inventory and other), so a year
+    // with none of them has no subscriptions either: never "2 subscriptions" beside "SaaS $0". The draw is kept.)
+    const swDraw = Math.round(uniq * between(0.08, 0.4));
+    const software = saasNamed ? clampN(swDraw, saasNamed, uniq) : 0;
     const pl = places[y];
     const api = r() < 0.35 ? 0 : Math.round(logb(1, [40, 600, 5000, 60000, 900000][tier]) * Math.pow(k, 0.8));
     const mcp = api === 0 || r() < 0.3 ? 0 : Math.round(api * between(0.05, 0.6));
