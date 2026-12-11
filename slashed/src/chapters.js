@@ -40,15 +40,18 @@ export function typeLine(Y, id) {
     if (id === 'rocket' && Y.yoy === null) return `${usdShort(Y.spend)} in ${Y.year}. Add last year to see the climb.`;
     if (id === 'operator') return 'Agent calls live in the app, not in a file.';
   }
+  // (A dealt year can have none of a type's figure, or a falling year: held up, that type's card says so plainly
+  // rather than "0 countries. More stamps than your passport." or "Up -33%".)
   switch (id) {
-    case 'globetrotter': return `${plural(Y.countries.length, 'country', 'countries')}. More stamps than your passport.`;
-    case 'admachine': return `${pct(adsShare(Y))} of your spend went to ads. The algorithm knows you.`;
-    case 'saas': return `${plural(Y.software, 'software vendor')}. If there’s a tool for it, you’re paying for it.`;
+    case 'globetrotter': return Y.countries.length ? `${plural(Y.countries.length, 'country', 'countries')}. More stamps than your passport.` : 'No stamps yet. Every payment stayed home.';
+    case 'admachine': return Math.round(adsShare(Y) * 100) ? `${pct(adsShare(Y))} of your spend went to ads. The algorithm knows you.` : 'Not a dollar on ads. The algorithm hasn’t met you yet.';
+    case 'saas': return Y.software ? `${plural(Y.software, 'software vendor')}. If there’s a tool for it, you’re paying for it.` : 'No software on the card. Not one subscription.';
     // (A year that IS the night type with its busiest hour in the day says what made it one, not a peak hour it never
     // had. Another type's card held up keeps its old line.)
     case 'nightshift': return Y.peakHour >= 22 || Y.peakHour < 5 ? clockLine(Y.peakHour)
       : id === Y.type ? `${pct(Y.lateShare)} of your swipes landed between 10pm and 5am. The day shift doesn’t see this ledger.` : clockLine(23);
-    case 'rocket': return Y.yoy === null ? 'Zero to here in one year. Straight up.' : `Up ${pct(Y.yoy)} on last year. Straight up.`;
+    case 'rocket': return Y.yoy === null ? 'Zero to here in one year. Straight up.'
+      : Y.yoy >= 0.005 ? `Up ${pct(Y.yoy)} on last year. Straight up.` : Y.yoy <= -0.005 ? `Down ${pct(-Y.yoy)} on last year. The next one climbs.` : 'Level with last year. The climb starts here.';
     default: return `${plural(Y.agents.total, 'call')} run by agents. You built the machine and let it work.`;
   }
 }

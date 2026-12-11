@@ -506,7 +506,7 @@ function build(year) {
     // time signed in
     // (a session is never longer than the busiest week it sits in: a light year's 1.3-hour week has no 5-hour sitting)
     hoursIn: P.hours, weeks, peakWeek, weekLabels: weeks.map((_, i) => weekOf(i)),
-    longestSession: Math.min(P.longest, weeks[peakWeek] >= 0.5 ? Math.floor(weeks[peakWeek] * 2) / 2 : Math.max(0.1, weeks[peakWeek])),
+    longestSession: Math.min(P.longest, weeks[peakWeek] >= 0.5 ? Math.floor(weeks[peakWeek] * 2) / 2 : weeks[peakWeek]),
     // the business most like this one (anonymous: a place and a size, never a name); found below
     twin: null,
     contact: account.contact, first: account.first,
@@ -522,7 +522,8 @@ function build(year) {
       const growth = c.amount / was - 1;
       if (!best || growth > best.growth) best = { id: c.id, label: c.label, growth };
     }
-    Y.fastest = best;
+    // (A year where every kind of spend fell has no fastest-growing one: nothing to call "+-33%".)
+    Y.fastest = best && best.growth > 0 ? best : null;
   }
 
   const monthCache = new Map();
@@ -832,15 +833,16 @@ function deal(r, size) {
     const mcp = api === 0 || r() < 0.3 ? 0 : Math.round(api * between(0.05, 0.6));
     const overall = Math.max(1, Math.round(logb(1, 20000) * Math.pow(10, 1.5 - tier * 0.7)));
     const pctOf = (x) => Math.round(clampN(x, 0.1, 95) * 10) / 10;
-    // (The money's own ranks follow the size, so a shop moving $3K is never "Top 1%" on volume; the rest are looser.
-    // Either way two draws, so a seed deals the same company as before.)
+    // (Volume, the biggest day and the hours rank by size, so a shop moving $3K is never "Top 1%" on volume; the
+    // rest are looser. Either way two draws, so a seed deals the same company as before.)
     const rk = (bySize = false) => { const all = pctOf(bySize ? [90, 55, 20, 6, 0.8][tier] * logb(0.5, 2) : logb(0.3, 80) * Math.pow(2, 1.5 - tier)); return [all, pctOf(all * between(0.6, 1.3))]; };
     years[y] = {
       spend: S, cards,
       firstCard: y === opened.year ? Math.max(0, opened.month - 1) : y === 2024 && r() < 0.3 ? int(1, 4) : 0,
       ticket: Math.round(clampN(logb(9, 700) * (vertical === 'travel' || vertical === 'logistics' ? 1.8 : 1), 2, Math.max(2, S / 4))),
       wires: tier === 0 || r() < 0.3 ? null : { in: Math.round(S * between(0.02, 0.4)), out: Math.round(S * between(0.01, 0.2)) },
-      charge: Math.max(1, Math.round(S * between(0.004, 0.04))),
+      // (the biggest single charge stays under the biggest day, about 3% of a year: Northlight's is 1%)
+      charge: Math.max(1, Math.round(S * between(0.002, 0.012))),
       order: order[y],
       paid: order[y].map((_, i) => int(tier === 0 ? 1 : Math.max(1, 9 - i), 12)),
       uniqueMerchants: uniq, software,
@@ -850,10 +852,11 @@ function deal(r, size) {
       places: pl, crossBorder: pl.length ? Math.round(clampN(between(0.01, 0.1) + pl.length * between(0.004, 0.014), 0.01, 0.8) * 100) / 100 : 0,
       agents: { api, mcp }, automation: Math.round(between(0, api >= 50 ? 0.85 : 0.1) * 100) / 100,
       rank: { overall, pct: pctOf((overall / 12000) * 100), vPct: pctOf((overall / 12000) * 100 * between(0.5, 1.6)), vSize: int(30, 3000) },
-      ranks: { volume: rk(true), spike: rk(true), issued: rk(), map: rk(), agents: rk(), hours: rk(), streak: rk(), returned: rk() },
+      ranks: { volume: rk(true), spike: rk(true), issued: rk(), map: rk(), agents: rk(), hours: rk(true), streak: rk(), returned: rk() },
       cashback: Math.round(S * between(0.002, 0.012)),
       yield: r() < 0.35 ? 0 : Math.round(S * between(0.0008, 0.006)),
-      hours: Math.round(clampN(logb(1, [60, 300, 900, 2400, 6000][tier]) * Math.pow(k, 0.5), 1, 8000)),
+      // (a fleet signs in for longer than a one-person shop: a floor by size, so a huge year is never 7 hours)
+      hours: Math.round(clampN(logb([1, 8, 40, 150, 500][tier], [60, 300, 900, 2400, 6000][tier]) * Math.pow(k, 0.5), 1, 8000)),
       longest: Math.round(between(0.5, 14) * 2) / 2,
     };
   }

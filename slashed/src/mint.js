@@ -270,11 +270,20 @@ export class Mint {
     let left = String(spec.left || '').toUpperCase();
     g.font = `700 ${fs}px ${FONT.sans}`;
     const room = inner - rw - fs * 1.2;
-    if (widthOf(g, left, fs * 0.1) > room) {
-      while (left.length > 1 && widthOf(g, left + '…', fs * 0.1) > room) left = left.slice(0, -1).trimEnd();
+    // (A name too long for the line goes as a card would print it, the first name to its initial ("E. ABERNATHY-
+    // WHITFIELD"), then a little smaller, down to four fifths. Cut with an ellipsis only if even that is too long.)
+    let lf = fs;
+    const fits = (s) => widthOf(g, s, lf * 0.1) <= room;
+    if (!fits(left) && /\S\s+\S/.test(left)) {
+      const [first, ...rest] = left.trim().split(/\s+/);
+      left = `${first[0]}. ${rest.join(' ')}`;
+    }
+    while (!fits(left) && lf > fs * 0.8) { lf -= fs * 0.04; g.font = `700 ${lf}px ${FONT.sans}`; }
+    if (!fits(left)) {
+      while (left.length > 1 && !fits(left + '…')) left = left.slice(0, -1).trimEnd();
       left += '…';
     }
-    track(g, left, PAD_X, fy, fs * 0.1);
+    track(g, left, PAD_X, fy, lf * 0.1);
 
     // Middle right: the card's own mark, cut (marks.js: strokes on a 12-unit square), where a card with none has
     // the contactless waves in print, as on the real card's back. Then the figure, cut, set like a card number.

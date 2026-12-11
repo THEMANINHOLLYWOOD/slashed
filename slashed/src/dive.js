@@ -28,6 +28,8 @@ const styled = new Promise((r) => { link.onload = link.onerror = r; });
 // The window's width, kept as it changes: read in a frame, `innerWidth` has the page lay itself out again first.
 let VW = innerWidth;
 addEventListener('resize', () => { VW = innerWidth; });
+// (Under an hour, in minutes: a light year's busiest week is "12 min", never "0.2 h" or "0 h". From an hour, as given.)
+const hm = (h, asHours) => (h < 0.95 ? `${Math.max(1, Math.round(h * 60))} min` : asHours);
 const signed = (x) => `${x >= 0 ? '+' : '−'}${Math.round(Math.abs(x) * 100)}%`;
 const times = (a, b) => { const r = a / Math.max(1e-9, b); return `${r >= 10 ? Math.round(r) : r.toFixed(1).replace(/\.0$/, '')}×`; };
 const big = (n) => (n >= 1e12 ? `${(n / 1e12).toFixed(1)}T` : n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e7 ? 0 : 1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : num(n));
@@ -243,9 +245,9 @@ const BOOKS = {
       pill: 'Every week', kicker: `Time signed in · ${Y.year}`, title: 'Every week',
       sum: [
         { k: 'Hours signed in', v: num(Y.hoursIn) },
-        { k: 'Busiest week', v: `${Y.weeks[Y.peakWeek]} h`, s: `Week of ${Y.weekLabels[Y.peakWeek]}` },
-        { k: 'Average week', v: `${avg.toFixed(1)} h` },
-        { k: 'Longest session', v: `${Y.longestSession} h` },
+        { k: 'Busiest week', v: hm(Y.weeks[Y.peakWeek], `${Y.weeks[Y.peakWeek]} h`), s: `Week of ${Y.weekLabels[Y.peakWeek]}` },
+        { k: 'Average week', v: hm(avg, `${avg.toFixed(1)} h`) },
+        { k: 'Longest session', v: hm(Y.longestSession, `${Y.longestSession} h`) },
       ],
       rows: Y.weeks.map((v, w) => ({
         id: w, name: `Week of ${Y.weekLabels[w]}`, value: `${v} h`, bar: v / max, tag: w === Y.peakWeek ? 'Busiest' : null,
