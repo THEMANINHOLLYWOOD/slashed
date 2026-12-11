@@ -4,6 +4,7 @@
 // over and reset the score and the hole, a new match kept the old score on the others' phones, a word from the keeper
 // sent before a shot pulled the ball back, a lost point pulled a golfer's own total down, bowling pins fell
 // differently on each phone, an own goal counted for nobody, and the teams were dealt again whenever anyone came.
+// (Played at soccer, the one game left with a shared ball and a keeper; hoops gives everyone their own ball: 11.)
 //
 //   cd /tmp/pt && npm i jsdom@25 three@0.170.0 && node /path/to/repo/tools/court-test.mjs /path/to/repo/slashed/src /tmp/pt/node_modules
 //
@@ -31,6 +32,7 @@ Object.defineProperty(globalThis, 'sessionStorage', { value: new Store(), config
 w.HTMLCanvasElement.prototype.getContext = () => new Proxy({}, { get: (t, k) => (k in t ? t[k] : () => ({})), set: (t, k, v) => { t[k] = v; return true; } });
 
 const { Court } = await import(src + '/court.js');
+const THREE = await import('three');
 let fails = 0; const ok = (c, m) => { if (!c) { fails++; console.log('FAIL', m); } else console.log('ok  ', m); };
 
 // ---------------------------------------------------------------- phones
@@ -57,6 +59,7 @@ function phone(id, n, see = 'all') {
 function court(P, sport, balls = true) {
   const C = P.C;
   C.i = 0; C.sport = sport; C.live = true;
+  if (sport === 'hoops') { C.g = new THREE.Group(); C.owned = []; return; }
   if (balls && !C.balls.has('')) C.balls.set('', { p: [0, 0.05, -1.7], v: [0, 0, 0], r: 0.032, bounce: 0.6, roll: 1.2, h: '', mesh: null, by: '', x2: false, rest: 0, scored: false, sunk: false });
 }
 /** Every phone a frame on: messages delivered first (all of them, or those `keep` says), its figure to the others. */
@@ -80,7 +83,7 @@ const scoreOf = (P) => { const t = [0, 0]; for (const [id, n] of P.C.pts) t[P.C.
 
 {
   const A = phone('a', 1), B = phone('b', 2, 'none'), C = phone('c', 3);
-  for (const P of phones) court(P, 'hoops');
+  for (const P of phones) court(P, 'soccer');
   run(1.5);
   const keepers = phones.map((P) => P.C.keeper());
   ok(new Set(keepers).size === 1 && keepers[0] === 'a', `one keeper on every phone, "No one" on one of them (${keepers.join(',')})`);
@@ -88,7 +91,7 @@ const scoreOf = (P) => { const t = [0, 0]; for (const [id, n] of P.C.pts) t[P.C.
   const teams = phones.map((P) => ['a', 'b', 'c'].map((id) => P.C.team(id)).join(''));
   ok(new Set(teams).size === 1, `the same teams everywhere (${teams.join(' / ')})`);
   // B (who sees no one) scores: the keeper rules it, and every phone shows the same.
-  const b = A.C.balls.get(''); b.by = 'b'; A.C.score('b', 2, '2 in Hoops');
+  const b = A.C.balls.get(''); b.by = 'b'; A.C.score('b', 2, 'Goal');
   run(0.6);
   const s = phones.map(scoreOf);
   ok(new Set(s).size === 1 && s[0] !== '0:0', `the same score on every phone (${s.join(' / ')})`);
@@ -122,9 +125,9 @@ const scoreOf = (P) => { const t = [0, 0]; for (const [id, n] of P.C.pts) t[P.C.
 
 {
   const A = phone('a', 1), B = phone('b', 2);
-  for (const P of phones) court(P, 'hoops');
+  for (const P of phones) court(P, 'soccer');
   run(1);
-  A.C.score('a', 3, '3 in Hoops'); run(0.5);
+  A.C.score('a', 3, 'Goal'); run(0.5);
   ok(B.C.pts.get('a') === 3, 'points reach the other phone');
   B.J.out = false; B.C.send({ t: 'fg', i: -1 }); run(7.5);     // alone long enough: the match is over
   B.J.out = true; run(1.5);                                        // and a new one starts
@@ -136,7 +139,7 @@ const scoreOf = (P) => { const t = [0, 0]; for (const [id, n] of P.C.pts) t[P.C.
 
 {
   const A = phone('a', 1), B = phone('b', 2);
-  for (const P of phones) court(P, 'hoops');
+  for (const P of phones) court(P, 'soccer');
   run(1);
   // The keeper's word, sent while B still held the ball, arrives after B's shot.
   A.C.balls.get('').h = 'b'; B.C.balls.get('').h = 'b';
@@ -202,10 +205,10 @@ const scoreOf = (P) => { const t = [0, 0]; for (const [id, n] of P.C.pts) t[P.C.
 
 {
   const A = phone('a', 2), B = phone('b', 3);
-  for (const P of phones) court(P, 'hoops');
+  for (const P of phones) court(P, 'soccer');
   run(1);
   const before = ['a', 'b'].map((id) => A.C.team(id)).join('');
-  const N = phone('n', 1); court(N, 'hoops'); run(1.5);
+  const N = phone('n', 1); court(N, 'soccer'); run(1.5);
   const after = ['a', 'b'].map((id) => A.C.team(id)).join('');
   ok(before === after, `nobody changes side when someone joins (${before} → ${after})`);
   ok(new Set(phones.map((P) => P.C.team('n'))).size === 1, 'the newcomer is on the same side on every phone');
@@ -217,8 +220,8 @@ const scoreOf = (P) => { const t = [0, 0]; for (const [id, n] of P.C.pts) t[P.C.
 for (const gap of [0.3, 0.45, 0.6, 2.9, 3.1]) {
   lag = 0.25;
   const A = phone('a', 2);
-  court(A, 'hoops'); run(gap);
-  const B = phone('b', 1); court(B, 'hoops');
+  court(A, 'soccer'); run(gap);
+  const B = phone('b', 1); court(B, 'soccer');
   run(6);
   const k = phones.map((P) => P.C.keeper());
   ok(k[0] === k[1], `one keeper when the second walks on ${gap}s after the first, a quarter second apart (${k.join(',')})`);
@@ -230,13 +233,13 @@ for (const gap of [0.3, 0.45, 0.6, 2.9, 3.1]) {
 {
   lag = 0.15;
   const A = phone('a', 1), B = phone('b', 2), C = phone('c', 3);
-  for (const P of phones) court(P, 'hoops');
+  for (const P of phones) court(P, 'soccer');
   run(2);
-  A.C.score('a', 2, '2 in Hoops'); run(0.6);
+  A.C.score('a', 2, 'Goal'); run(0.6);
   A.cut = true; run(4);                                          // A hears no one and no one hears A
   const k1 = [B, C].map((P) => P.C.keeper());
   ok(k1[0] === k1[1] && k1[0] !== 'a', `the others agree on a new keeper (${k1.join(',')})`);
-  B.C.keeps() ? B.C.score('c', 3, '3 in Hoops') : C.C.score('c', 3, '3 in Hoops');
+  B.C.keeps() ? B.C.score('c', 3, 'Goal') : C.C.score('c', 3, 'Goal');
   run(0.6);
   A.cut = false; run(4);
   const k2 = phones.map((P) => P.C.keeper()), s = phones.map(scoreOf);
@@ -248,6 +251,31 @@ for (const gap of [0.3, 0.45, 0.6, 2.9, 3.1]) {
   run(0.8);
   const hs = phones.map((P) => P.C.balls.get('').h);
   ok(new Set(hs).size === 1 && hs[0], `the ball is in the same hands on every phone (${hs.join(',')})`);
+  reset();
+}
+
+// ---------------------------------------------------------------- 11. hoops: a ball each, and nobody else's to take
+
+{
+  const A = phone('a', 1), B = phone('b', 2), C = phone('c', 3);
+  for (const P of phones) court(P, 'hoops');
+  run(1);
+  ok(phones.every((P) => ['a', 'b', 'c'].every((id) => P.C.balls.has(id)) && !P.C.balls.has('')), 'three balls on every phone, one each, and no shared one');
+  const spots = A.C.balls, apart = Math.min(...[['a', 'b'], ['a', 'c'], ['b', 'c']].map(([x, y]) => Math.hypot(spots.get(x).p[0] - spots.get(y).p[0], spots.get(x).p[2] - spots.get(y).p[2])));
+  ok(apart > 0.1, `the balls wait apart on the rack (${apart.toFixed(2)})`);
+  const spot = (P, id) => P.C.balls.get(id).p.map((v) => v.toFixed(2)).join(',');
+  ok(phones.every((P) => spot(P, 'b') === spot(A, 'b')), 'each ball in the same place on every phone');
+  // B picks theirs up and shoots it in; A is holding their own all the while.
+  const fB = B.C.st.fig, bB = B.C.balls.get('b'); fB.x = bB.p[0]; fB.z = bB.p[2]; B.C.take();
+  const fA = A.C.st.fig, bA = A.C.balls.get('a'); fA.x = bA.p[0]; fA.z = bA.p[2]; A.C.take();
+  ok(bB.h === 'b' && bA.h === 'a', 'both have their own ball in hand at once');
+  B.C.shoot('b', bB, [2.62, 0.62, -1.73], [0, -0.5, 0], false, false); run(0.6);
+  ok(phones.every((P) => P.C.pts.get('b') === 2), `B's basket counts for B on every phone (${phones.map((P) => P.C.pts.get('b')).join(',')})`);
+  ok(bA.h === 'a' && !A.C.pts.get('a'), 'A still has their own ball, and no points from B\'s');
+  ok(C.C.stealable() === false && B.C.stealable() === false, 'there is nothing to steal');
+  // C goes back aboard: their ball goes with them.
+  C.J.out = false; C.C.i = -1; C.C.send({ t: 'fg', i: -1 }); run(0.5);
+  ok(!A.C.balls.has('c') && !B.C.balls.has('c'), 'a player who leaves takes their ball with them');
   reset();
 }
 
