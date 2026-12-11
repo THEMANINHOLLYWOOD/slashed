@@ -48,7 +48,8 @@ export function tour({ J, menu, court, reduced = false, done = () => {} }) {
     if (over) return;
     if (!J.out || !J.active) { end(true); return; }
     J.idle = 0;                                             // (being shown round is not standing idle)
-    const s = typeof spot === 'function' ? spot() : spot, t = typeof tip === 'function' ? tip() : tip;
+    let s = null, t = null;
+    try { s = typeof spot === 'function' ? spot() : spot; t = typeof tip === 'function' ? tip() : tip; } catch { end(true); return; }
     const k = reduced ? 1 : 0.16;
     if (s) { S.x += (s.x - S.x) * k; S.y += (s.y - S.y) * k; S.w += (s.w - S.w) * k; S.h += (s.h - S.h) * k; }
     S.o += ((s ? 1 : 0) - S.o) * (reduced ? 1 : 0.12);
