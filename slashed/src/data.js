@@ -371,12 +371,14 @@ function placesOf(year, P, prior) {
     const from = isNew ? 2 + Math.floor(rnd() * 7) : rnd() < 0.7 ? 0 : 1 + Math.floor(rnd() * 2);
     const monthly = allocate(amount, SEASON.map((s, m) => (m < from || (m > from && rnd() < 0.1) ? 0 : s * (0.4 + 1.2 * rnd()))));
     const months = monthly.filter((v) => v > 0).length;
-    const ticket = P.ticket * (1.2 + 2.6 * rnd()) * (1 + mi / 9000);
+    // (an average payment stays well under the year's biggest single charge, however far away or big the business)
+    const ticket = Math.min(P.charge ? P.charge / 2 : Infinity, P.ticket * (1.2 + 2.6 * rnd()) * (1 + mi / 9000));
     const payments = Math.max(months, Math.round(amount / ticket));
     let bm = 0;
     monthly.forEach((v, m) => { if (v > monthly[bm]) bm = m; });
     const fm = monthly.findIndex((v) => v > 0);
-    const big = Math.min(monthly[bm], Math.round((amount / payments) * (3 + 5 * rnd()) / 10) * 10);
+    // (never above the year's biggest single charge: with payments sized to the business, a country's biggest could pass it)
+    const big = Math.min(monthly[bm], P.charge || Infinity, Math.round((amount / payments) * (3 + 5 * rnd()) / 10) * 10);
     const bd = 1 + Math.floor(rnd() * daysIn(year, bm)), fd = 1 + Math.floor(rnd() * Math.min(12, daysIn(year, fm)));
     // Their working day (9 to 5 there) against HQ's night (10 pm to 6 am): the share of it that lands while New York sleeps.
     let asleep = 0;
