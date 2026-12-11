@@ -238,7 +238,8 @@ export function stopsFor(Y) {
     const shops = {}, five = sum(Y.top5.map((m) => m.share || 0));
     Y.top5.forEach((m, k) => { shops['shop' + k] = { kicker: nm(m), value: m.amount, fmt: usdCompact, line: `paid over ${m.months} ${m.months === 1 ? 'month' : 'months'}. ${pct(m.share)} of all spend.` }; });
     const mix = [...(Y.mix || [])].sort((a, b) => b.share - a.share).slice(0, 5), stalls = {};
-    mix.forEach((m, k) => { stalls['s' + k] = { kicker: m.label, value: m.amount, fmt: usdCompact, line: `${pct(m.share)} of everything spent.` }; });
+    // (a kind of spend with nothing in it says so, not a big "$0")
+    mix.forEach((m, k) => { stalls['s' + k] = m.amount > 0 ? { kicker: m.label, value: m.amount, fmt: usdCompact, line: `${pct(m.share)} of everything spent.` } : { kicker: m.label, value: 0, fmt: () => 'None', line: 'Not a dollar went here this year.' }; });
     const perMonth = { kicker: 'Every month', value: Y.uniqueMerchants / 12, fmt: one, line: 'vendors a month, on average.' };
     const soft = Y.software ? { kicker: 'Software', value: Y.software, fmt: num, line: 'of your vendors sell software.' } : perMonth;
     const topFive = { kicker: 'The top five', value: five, fmt: (v) => pct(v), line: 'of all spend went to five vendors.' };
@@ -384,14 +385,17 @@ export function stopsFor(Y) {
     const back = Y.returned || 0, cash = Y.cashback ?? back, rank = Y.ranks && Y.ranks.returned;
     const onDollar = { kicker: 'On every dollar', value: back / Math.max(1, Y.spend), fmt: (v) => pct(v, 2), line: 'came back to you.' };
     const cashMonth = { kicker: 'Every month', value: cash / 12, fmt: usd, line: 'in cashback, on average.' };
-    const perCard = { kicker: 'For every card', value: cash / Math.max(1, Y.cards), fmt: usd, line: 'in cashback per card issued.' };
+    // (a figure a day or a card that would come out under $10 is given a week at a time instead: never "$7 a day")
+    const weekly = (total, line) => ({ kicker: 'Every week', value: total / 52, fmt: usd, line });
+    const perDay = (total, line, slow) => (total / 365 >= 10 ? { kicker: 'Every day', value: total / 365, fmt: usd, line } : weekly(total, slow));
+    const perCard = cash / Math.max(1, Y.cards) >= 10 ? { kicker: 'For every card', value: cash / Math.max(1, Y.cards), fmt: usd, line: 'in cashback per card issued.' } : perDay(cash, 'in cashback, day after day.', 'in cashback, week after week.');
     const ranked = rank ? topOf(rank, 'by money returned this year.') : onDollar;
     out.push({
       id: 'terminus', kicker: 'Terminus', value: back, fmt: usd,
       line: Y.yield ? 'came back to you. Cashback and yield.' : 'came back to you. Cashback.',
       facts: {
         bank: { kicker: 'Every month', value: back / 12, fmt: usd, line: 'came back, on average.' },
-        coins: { kicker: 'Every day', value: back / 365, fmt: usd, line: 'came back, day after day.' },
+        coins: perDay(back, 'came back, day after day.', 'came back, week after week.'),
         moon: onDollar,
       },
       more: [
@@ -405,7 +409,7 @@ export function stopsFor(Y) {
             facts: {
               t0: { kicker: 'Every month', value: Y.yield / 12, fmt: usd, line: 'in yield, on average.' },
               t1: { kicker: 'Of what came back', value: Y.yield / Math.max(1, back), fmt: (v) => pct(v), line: 'was yield. The rest, cashback.' },
-              t2: { kicker: 'Every day', value: Y.yield / 365, fmt: usd, line: 'earned while you slept.' },
+              t2: perDay(Y.yield, 'earned while you slept.', 'earned while you slept.'),
               house: ranked,
             },
           }

@@ -160,7 +160,7 @@ const BOOKS = {
         ...(Y.fastest ? [{ k: 'Fastest growing', v: Y.fastest.label, s: `${signed(Y.fastest.growth)} on last year` }] : []),
       ],
       rows: Y.mix.map((x, k) => ({
-        id: x.id, name: x.label, value: usdShort(x.amount), bar: x.amount / max, sub: `${pct(x.share)} of spend`,
+        id: x.id, name: x.label, value: x.amount > 0 ? usdShort(x.amount) : 'None', bar: x.amount / max, sub: x.amount > 0 ? `${pct(x.share)} of spend` : 'Not a dollar this year',
         focus: { part: k }, cue: k,
       })),
     };
