@@ -825,7 +825,8 @@ function deal(r, size) {
     const ppl = Math.max(1, Math.round(people * Math.pow(k, 0.7)));
     const cards = tier === 0 ? int(1, 3) : Math.max(1, Math.round(ppl * logb(0.5, 6)));
     const n = order[y].length;
-    const uniq = n + (tier === 0 ? int(0, 6) : Math.round(logb(4, [12, 60, 300, 1800, 9000][tier]) * Math.pow(k, 0.4)));
+    // (a floor by size too: a fleet moving billions pays hundreds of vendors, never sixteen)
+    const uniq = n + (tier === 0 ? int(0, 6) : Math.round(logb([4, 4, 20, 120, 600][tier], [12, 60, 300, 1800, 9000][tier]) * Math.pow(k, 0.4)));
     const saasNamed = order[y].filter((id) => MERCHANT[id].cat === 'saas').length;
     const software = clampN(Math.round(uniq * between(0.08, 0.4)), saasNamed, uniq);
     const pl = places[y];
