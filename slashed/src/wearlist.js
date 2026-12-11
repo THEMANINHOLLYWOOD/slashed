@@ -32,7 +32,7 @@
 // On the face (card units from its centre, +x right, +y up): the card's own mark is at (-0.55, 0.36), the chip at
 // (-0.48, 0.06), VISA at about (0.55, -0.33). Paint may cross them; a sticker keeps to the upper right, clear of all three.
 
-export const WEAR_V = 1;                 // bump when a file in assets/wear/ changes, so nobody keeps yesterday's
+export const WEAR_V = 2;                 // bump when a file in assets/wear/ changes, so nobody keeps yesterday's
 export const WEAR_DIR = 'assets/wear/';
 export const WEAR_KEY = 'slashed.wear';
 
@@ -71,8 +71,9 @@ export const WEAR = {
 const has = (slot, id) => typeof id === 'string' && WEAR[slot].some((it) => it.id === id);
 const v = (u) => `${u}?v=${WEAR_V}`;
 
-export const hatUrl = (id) => v(`${WEAR_DIR}hat-${id}.glb`);
-export const thumbUrl = (id) => v(`${WEAR_DIR}thumb/hat-${id}.webp`);
+/** A hat's file: the v2 one (made to sit on a corner, with its give per vertex: see hatfit.js), or the first one. */
+export const hatUrl = (id, first = false) => v(`${WEAR_DIR}${first ? '' : 'v2/'}hat-${id}.glb`);
+export const thumbUrl = (id) => v(`${WEAR_DIR}v2/thumb/hat-${id}.webp`);
 /** A paint or a sticker's two pictures. `slot`: 'paint' or 'stick'. */
 export const decalUrl = (slot, id) => ({ map: v(`${WEAR_DIR}${slot}-${id}.png`), normal: v(`${WEAR_DIR}${slot}-${id}-n.png`) });
 
