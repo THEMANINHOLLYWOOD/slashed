@@ -840,6 +840,8 @@ function deal(r, size) {
     // (Volume, the biggest day and the hours rank by size, so a shop moving $3K is never "Top 1%" on volume; the
     // rest are looser. Either way two draws, so a seed deals the same company as before.)
     const rk = (bySize = false) => { const all = pctOf(bySize ? [90, 55, 20, 6, 0.8][tier] * logb(0.5, 2) : logb(0.3, 80) * Math.pow(2, 1.5 - tier)); return [all, pctOf(all * between(0.6, 1.3))]; };
+    // (…and a year with next to none of a thing ranks low on it: one country abroad is never "Top 1%" on countries.)
+    const rkAtLeast = (lo) => { const [all, mine] = rk(); return all >= lo ? [all, mine] : [pctOf(lo), pctOf((lo * mine) / all)]; };
     years[y] = {
       spend: S, cards,
       firstCard: y === opened.year ? Math.max(0, opened.month - 1) : y === 2024 && r() < 0.3 ? int(1, 4) : 0,
@@ -856,7 +858,7 @@ function deal(r, size) {
       places: pl, crossBorder: pl.length ? Math.round(clampN(between(0.01, 0.1) + pl.length * between(0.004, 0.014), 0.01, 0.8) * 100) / 100 : 0,
       agents: { api, mcp }, automation: Math.round(between(0, api >= 50 ? 0.85 : 0.1) * 100) / 100,
       rank: { overall, pct: pctOf((overall / 12000) * 100), vPct: pctOf((overall / 12000) * 100 * between(0.5, 1.6)), vSize: int(30, 3000) },
-      ranks: { volume: rk(true), spike: rk(true), issued: rk(), map: rk(), agents: rk(), hours: rk(true), streak: rk(), returned: rk() },
+      ranks: { volume: rk(true), spike: rk(true), issued: rk(), map: rkAtLeast([90, 70, 45][pl.length] || 0), agents: rkAtLeast(api === 0 ? 90 : api < 50 ? 50 : 0), hours: rk(true), streak: rk(), returned: rk(true) },
       cashback: Math.round(S * between(0.002, 0.012)),
       yield: r() < 0.35 ? 0 : Math.round(S * between(0.0008, 0.006)),
       // (a fleet signs in for longer than a one-person shop: a floor by size, so a huge year is never 7 hours)
