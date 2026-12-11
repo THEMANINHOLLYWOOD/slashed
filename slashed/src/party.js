@@ -160,9 +160,9 @@ export function spoof(Y, seed) {
 }
 
 /** A made-up dollar figure, rounded the way a person would say it: to the thousand when it runs to six figures or
- *  more (or to `big` when given), to the ten from a thousand up, to the dollar below that (so a tiny year never
- *  rounds to nothing). */
-const roundish = (x, big = 1000) => { const st = x >= 1e5 ? big : x >= 1e3 ? Math.min(big, 10) : 1; return Math.round(x / st) * st; };
+ *  more (or to `big` when given), to the hundred from a thousand up, to the dollar below that (so a tiny year never
+ *  rounds to nothing, and the fixed company's guests come out as they always did). */
+const roundish = (x, big = 1000) => { const st = x >= 1e5 ? big : x >= 1e3 ? Math.min(big, 100) : 1; return Math.round(x / st) * st; };
 
 /** The other figures a game can ask about, scaled off the year like the first five (each with a floor, so no year
  *  leaves a question where everyone is at nothing). */

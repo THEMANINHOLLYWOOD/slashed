@@ -351,8 +351,9 @@ export function chapters(Y, { type = null } = {}) {
     out.push({
       id: 'hours', kicker: 'Time signed in', big: num(Y.hoursIn), value: Y.hoursIn, fmt: num, unit: 'hrs',
       line: days >= 2 ? `${num(Y.hoursIn)} hours signed in. That’s ${Math.round(days)} days of your year.` : `${plural(Y.hoursIn, 'hour')} signed in this year.`,
-      // (a light year's busiest week can be under an hour: "24 minutes", never "0 hours")
-      small: [`Busiest week: ${Y.weekLabels[Y.peakWeek]}, ${Y.weeks[Y.peakWeek] < 0.95 ? plural(Math.max(1, Y.weeks[Y.peakWeek] * 60), 'minute') : plural(Y.weeks[Y.peakWeek], 'hour', 'hours', (v) => (v < 9.95 && v % 1 ? v.toFixed(1) : num(v)))}.`],
+      // (a light year's busiest week can be under an hour: "24 minutes", never "0 hours"; from an hour up, whole hours as
+      // they always were, so the fixed company's line reads as it did)
+      small: [`Busiest week: ${Y.weekLabels[Y.peakWeek]}, ${Y.weeks[Y.peakWeek] < 0.95 ? plural(Math.max(1, Y.weeks[Y.peakWeek] * 60), 'minute') : plural(Y.weeks[Y.peakWeek], 'hour')}.`],
       rank: rankOf(Y, 'hours'),
     });
   }
