@@ -88,6 +88,8 @@ import { terrain } from './terrain.js';  // the whole mountain as ground, to roa
 import { marbles } from './marbles.js';  // steel balls loose about the set that feet and wheels knock about
 import { gondola } from './gondola.js';   // the ropeway over the mountain: remove this line and the `ropeway` lines below
 import { GOLD } from './gold.js';
+// The amphitheater past the end of the line (amphi.js): a test, there only with `?amp=1` in the address.
+const AMP = typeof location !== 'undefined' && /[?&]amp=1(&|$)/.test(location.search || '');
 
 const GAP = 26;                 // track between two stops
 const LEVEL = 4.1;              // half of a stop's level: straight track, on a terrace of its own
@@ -3022,13 +3024,14 @@ function direct(S, st, dt) {
   // In the gondola (gondola.js) the lens is the cabin's, whatever the train is doing; the words still come at each stop.
   const rope = !!(st.gondola && st.ropeway && !st.share);
   if (rope) key = 'gondola';
+  if (st.theater && st.amphi && !st.share) key = 'amphi';         // in a seat at the amphitheater (amphi.js)
   // The descent holds the opening's key (and so no words yet) for as long as the train is rolling in to the first
   // stop; asked to go on elsewhere before it is down, it lets go, and the lens glides from wherever it is.
   if (st.arrive != null) {
     if (key === 'open' || key === 'stop0') key = 'open';
     else { st.arrive = null; st.glide = true; st.sky = null; }
   }
-  st.zone = inStop && key !== 'run' && key !== 'open' && key !== 'drive' ? near : -1;   // the Journey shows a stop's words while this says so
+  st.zone = inStop && key !== 'run' && key !== 'open' && key !== 'drive' && key !== 'amphi' ? near : -1;   // the Journey shows a stop's words while this says so
 
   if (key !== st.key) {
     const was = st.key;
@@ -3038,7 +3041,7 @@ function direct(S, st, dt) {
     } else {
       // Two moves are not cuts: the pull-back that ends the ride, and one wide shot handing over to another.
       // (…and into the gondola and out of it again the lens flies, up to the cabin and back down to the train.)
-      const gd = was === 'gondola' || key === 'gondola';
+      const gd = was === 'gondola' || key === 'gondola' || was === 'amphi' || key === 'amphi';
       const soft = !!(was && st.last) && (gd || st.glide || (isWide(was) && isWide(key)) || (key === 'finale' && was === 'stop' + (n - 1)));
       st.move = soft ? { from: gd ? { ...st.last } : st.last, t: 0, dur: gd ? 2.8 : st.glide ? 1.8 : isWide(was) ? 2.4 : 7.5, gd } : null;
       st.key = key; st.cutT = 0; st.snap = !soft; st.in = 0; st.foot = 0; st.walk = st.walkTo = null;
@@ -3053,6 +3056,9 @@ function direct(S, st, dt) {
   if (key === 'gondola') {
     st.in = 0; st.foot = 0; st.walk = st.walkTo = null;
     f = st.ropeway.shot(S, st, tall, (i) => st.site[i]);
+  } else if (key === 'amphi') {
+    st.in = 0; st.foot = 0; st.walk = st.walkTo = null;
+    f = st.amphi.shot(S, st, tall);
   } else if (key.startsWith('stop')) {
     f = master(S, st, near, tall);
     if (st.share) { st.in = 0; st.last = f = posed(S, st, near); return f; }       // lent to the share sheet: one framing, held
@@ -3142,6 +3148,7 @@ function dropKit(S, st) {
   if (st.extras) { for (const e of st.extras) if (e.drop) e.drop(); st.extras = null; st.front = 0; st.footPad = 0; }
   if (st.flats) st.flats.wake();
   if (st.marbles) { st.marbles.dispose(); st.marbles = null; }
+  if (st.amphi) { st.amphi.drop(); st.amphi = null; st.theater = false; }
   if (st.hill) { for (const m of st.hill.meshes) { K.root.remove(m); m.dispose(); } st.hill.mesh.geometry.dispose(); st.hill.ghost.dispose(); }
   S.world.remove(K.root);
   disposeTree(K.root, true);
@@ -3232,6 +3239,9 @@ export const rails = {
     // The gondola's ropeway, folded away until it is asked for (gondola.js). (Never at the cost of the ride.)
     // (its riders are each their own figure, the visitor's own among them: walker.js)
     try { st.ropeway = typeof gondola === 'function' ? gondola(K, st, path, rel, { figure: (type) => paperFigure(C, type, K.owned), posed: posedFigure, type: p.type }) : null; } catch (e) { st.ropeway = null; console.warn('gondola', e); }
+    // The amphitheater (amphi.js), only with the test's flag; made after the world, and the ride never waits on it.
+    st.amphi = null;
+    if (AMP) import('./amphi.js').then((m) => { if (st.K === K) st.amphi = m.amphitheater(K, st, path, rel, { figure: (type) => paperFigure(C, type, K.owned), posed: posedFigure, type: p.type }); }).catch((e) => console.warn('amphi', e));
     S.world.add(K.root);
     // Where each stop's cards top out once they stand (the caption above has to stay clear of them).
     // (A page at a time: only the open page's cards stand.)
@@ -3262,6 +3272,7 @@ export const rails = {
     st.out = false; st.foot = 0; st.walk = st.walkTo = null; st.tapAt = null; st.walkBy = 0;
     st.keys = null; st.jump = false; st.useNear = false; st.wantIn = false; st.drive = null; st.hits = 0;
     st.gondola = false; if (st.ropeway) st.ropeway.reset();
+    st.theater = false; if (st.amphi) st.amphi.reset();
     st.in = 0;                                // how far the lens has gone in at this stop (0 the composed shot … 1 in)
 
     st.pos = p.at ?? 0;
@@ -3493,6 +3504,7 @@ export const rails = {
     if (st.fig) st.fig.update(S, st, dt, t);
     if (st.marbles) st.marbles.update(S, st, dt);
     if (st.ropeway) { st.ropeway.want(!!st.gondola && !st.share, st.pos, !!st.share); st.ropeway.update(S, st, dt); }
+    if (st.amphi) st.amphi.update(S, st, dt);
     let f = direct(S, st, dt);
     const frame = (g) => {
       const z = TAN30 / Math.tan((g.fov * Math.PI) / 360);

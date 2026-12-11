@@ -174,7 +174,7 @@ const journey = new Journey($('#journey'), {
   // Getting out of the train at a stop, and back in.
   onOut: (out) => { sfx.ui(out ? 'open' : 'close'); if (out) firstOut(); },
   // (With a stop's piece: that stop, drawn from the stage. Without: the year's poster.)
-  onReel: () => startReel(), onParty: () => showParty(), onShare: (piece) => share(null, piece || null),
+  onReel: (o) => startReel(o), onParty: () => showParty(), onShare: (piece) => share(null, piece || null),
 });
 // Ride together: everyone in the party on the ride has a coach on a second line laid beside yours (src/duo.js),
 // fetched the first time a party is on the ride.                                                          (duo)
