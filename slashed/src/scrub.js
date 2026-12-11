@@ -139,13 +139,14 @@ export class Bar {
    * and the playing segment draining (`q`: how much of the run-out is left, 1…0); 'held' while a hand holds the reel
    * (a drain under way stands still); null, nothing. Written only when it changes.
    */
-  cue(state, q, name) {
-    if (state !== this.cueState || (state === 'next' && name !== this.cueName)) {
+  cue(state, q, name, say = null) {
+    if (state !== this.cueState || ((state === 'next' || state === 'go') && (name !== this.cueName || say !== this.cueSay))) {
       const up = !!this.cueState;
-      this.cueState = state; this.cueName = name;
+      this.cueState = state; this.cueName = name; this.cueSay = say;
       if (state) {
         const w = this.next.firstChild;
-        this.nextWord.nodeValue = state === 'next' ? `Next · ${name}` : 'Held';
+        // (`say`: the reel's own words for it: how to scroll on, or where a scroll under way goes. state 'go'.)
+        this.nextWord.nodeValue = say || (state === 'next' ? `Next · ${name}` : 'Held');
         this.cueW = w.offsetWidth;                           // (once a change of words, never a frame)
         this.cueAt = -1;
         // Words that change while the line is up come in softly, never with a pop.
@@ -267,6 +268,7 @@ export class Bar {
   }
 
   down(e) {
+    this.handed = null;
     e.stopPropagation();
     if (this.press || (e.pointerType === 'mouse' && e.button !== 0) || this.side.blocked()) return;
     // The line over the bar, tapped: on at once.
@@ -276,7 +278,7 @@ export class Bar {
     const r = this.el.getBoundingClientRect();
     this.left = r.left;
     if (r.width) this.W = r.width;
-    this.press = { id: e.pointerId, x: e.clientX, moved: false, wait: false };
+    this.press = { id: e.pointerId, x: e.clientX, y: e.clientY, moved: false, wait: false };
     this.held = true;
     this.side.off();
     this.side.begin();
@@ -291,6 +293,7 @@ export class Bar {
   }
 
   move(e) {
+    if (e.pointerId === this.handed) return;                 // (a scroll that began here: the view's now, see below)
     e.stopPropagation();
     const P = this.press;
     if (!P) {
@@ -299,6 +302,16 @@ export class Bar {
       return;
     }
     if (e.pointerId !== P.id) return;
+    // Up or down off the bar, not along it: a thumb scrolling the view that happened to start here. The press is let go
+    // as though taken away (the view stays where it was), and the view takes the finger as its own scroll (handoff).
+    const ax = Math.abs(e.clientX - P.x), ay = Math.abs(e.clientY - P.y);
+    if (this.side.handoff && ay > 12 && ay > ax * 1.5 && ax < 18) {
+      const { x, y } = P;
+      this.up({ pointerId: P.id }, true);
+      this.handed = e.pointerId;
+      this.side.handoff(e, x, y);
+      return;
+    }
     if (!P.moved && Math.abs(e.clientX - P.x) > 3) {
       P.moved = true;
       if (P.wait) { P.wait = false; this.unghost(); }        // a drag after all: the knob comes to the finger
@@ -308,6 +321,7 @@ export class Bar {
   }
 
   up(e, cancelled) {
+    if (e.pointerId === this.handed) { if (e.type !== 'lostpointercapture') this.handed = null; return; }   // (the view's: it reaches the view)
     if (e.stopPropagation) e.stopPropagation();
     const P = this.press;
     if (!P || e.pointerId !== P.id) return;
@@ -668,6 +682,7 @@ export function reelBar(st) {
     end: () => seek.end(),
     key: (k) => seek.key(k),
     skip: () => { if (!st.atIndex && !st.frozen) st.next(); },
+    handoff: (e, x, y) => st.adoptSwipe && st.adoptSwipe(e, x, y),   // a thumb scrolling the reel from the bar (story.js)
   });
 }
 

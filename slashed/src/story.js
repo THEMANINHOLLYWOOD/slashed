@@ -7,9 +7,11 @@
 // lands on the tallest bar, the labels beside each run of cards), so the words
 // are part of the picture rather than laid over it.
 //
-// Hands: tap the right to go on, the left to go back. Tap or drag anything on
-// stage to play with it. Hold to pause. A slash at the top jumps to its
-// chapter. Flick down (or Esc) to leave.
+// Hands: swipe up (or scroll, or two fingers on a trackpad) for the next chapter,
+// down for the one before; the words go with the finger until it lets go. Tap
+// the right to go on, the left to go back. Tap or drag anything on stage to play
+// with it. Hold to pause. A slash at the top, or a place on the line along the
+// bottom, jumps to its chapter. Pull down on the first chapter (or Esc) to leave.
 
 import { usd, usdShort, num, pct, hourShort, esc, icon, ease, digitize, setDigits, clamp, FONT } from './util.js';
 import { measure, pageStamp } from './boxes.js';
@@ -77,6 +79,15 @@ const FREE_AFTER = 0.3;
 // hold that only means "wait" (which pauses the reel) is let go long before anything happens. A plain tap never
 // moves the reel on.
 const SKIP = 2.0, RING = 0.35;
+// Scrolling the reel (Dec 11, from a friend who wanted to scroll rather than tap): a swipe up goes to the next chapter
+// and a swipe down to the one before, with the reel's own change of chapter (go). The words follow the finger, a
+// little and softer the further it goes, so it reads as the page moving; let go short of SW_GO of the height (and
+// not flicked) and they settle back. A drag that began on something on stage turns that thing, so there it takes
+// further (SW_THING) or a harder flick. The wheel and a trackpad's two fingers do the same: WHEEL_GO px of it moves
+// one chapter, and the next waits until the wheel has been still WHEEL_QUIET ms (a trackpad keeps sending as it
+// coasts), or a fresh push after WHEEL_AGAIN ms.
+const SW_GO = 0.12, SW_FLICK = 0.35, SW_MIN = 36, SW_THING = 0.3, SW_THING_FLICK = 0.75;
+const WHEEL_GO = 46, WHEEL_QUIET = 170, WHEEL_AGAIN = 700;
 // Words under a chapter's figure stay on one line (oneLine): set smaller to fit the column, never wrapped or cut, down
 // to these sizes (px). The class first matched names the size.
 const ONE = [['.line', 13], ['.note', 10.5], ['.hint .h-do', 10.5], ['.yr', 10.5], ['.eyebrow', 10.5], ['.chip', 10.5], ['.pk-r', 10.5]];
@@ -812,7 +823,7 @@ const VIEW = {
     dur: (c) => SEALED.first + (c.feats.length - 2) * SEALED.step + 0.72 + 2.6 - LEAD, mood: 0.12,
     html: (c) => `<div class="bc">${kicker(c)}
       <div class="fitbox r" style="--d:300"><span class="mega" data-fit data-max="27" data-final="Top 50%">Top 50%</span></div>
-      <p class="line r" style="--d:800">${esc(c.line)}</p>${hint('Tap the pouch for the next one.', 1600)}</div>`,
+      <p class="line r" style="--d:800">${esc(c.line)}</p>${hint('Tap the pouch to see another field.', 1600)}</div>`,
     enter(el, ctx, c) {
       // Back to the first one (the reel may be passing through a second time), counting down into place.
       const m = el.querySelector('.mega');
@@ -833,8 +844,8 @@ const VIEW = {
     dur: (c) => twinEnd(c), mood: 0.14,
     html: (c) => `${[['You', 0], [c.big, 1]].map(([who, i]) => `<div class="twl" data-twl="${i}"><b></b><span>${esc(who)}</span></div>`).join('')}
       <div class="bc">${kicker(c)}${figure(c, 'data-fit data-max="34"')}<p class="line r" style="--d:800">${esc(c.line)}</p>
-      <p class="note r" style="--d:1500"><span>${esc(c.facts[0].text)}</span></p>${c.chip ? `<p class="chip rank r" style="--d:2100">${esc(c.chip)}</p>` : ''}${hint('Tap a card for the next thing.', 2600)}</div>`,
-    over: 'card', probe: () => ({ label: 'You and your twin', hint: 'tap for the next thing' }),
+      <p class="note r" style="--d:1500"><span>${esc(c.facts[0].text)}</span></p>${c.chip ? `<p class="chip rank r" style="--d:2100">${esc(c.chip)}</p>` : ''}${hint('Tap a card for another fact.', 2600)}</div>`,
+    over: 'card', probe: () => ({ label: 'You and your twin', hint: 'tap for another fact' }),
     enter(el, ctx, c) {
       c.facts.forEach((f, i) => ctx.after(twinAt(c, i), () => {
         if (i) ctx.say(el, { note: `<span>${esc(f.text)}</span>` });
@@ -965,6 +976,10 @@ export class Story {
     // and one the scrub or the last screen opened, is free from the start. (The slashes, the keys, the line, the menu
     // and leaving always work.)
     this.seen = new Set(); this.free = true; this.lastBeatAt = 0;
+    // Scrolling (swipeMove): the words being moved by a hand or the wheel, and what the line over the bar says of it.
+    this.swipeEl = null; this.swiping = null; this.peeks = 0; this.peekI = -1; this.peekUntil = 0; this.peekAnim = null;
+    this.coarse = matchMedia('(pointer: coarse)').matches;
+    try { this.learned = localStorage.getItem('slashed.swiped') === '1'; } catch { this.learned = false; }
     tiltCards(this.slidesEl);
     this.bind();
     this.dive = typeof Dive === 'function' ? new Dive(this) : null;   // the deep dive (dive.js)
@@ -1009,7 +1024,8 @@ export class Story {
       if (e.target.closest('button, a')) return;
       // (One finger, or the main button: a second finger or a right click is not a hold, and its lifting may never come.)
       if (!e.isPrimary || (e.pointerType === 'mouse' && e.button !== 0)) return;
-      down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+      down = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, swipe: null, thing: false, trail: [[e.clientY, performance.now()]] };
+      if (this.peekAnim) { this.peekAnim.cancel(); this.peekAnim = null; }
       // Holding still pauses the year, but on the last screen there is no clock to pause: a slow press on a case
       // there is a press on the case, and nothing dims under the finger.
       if (!this.atIndex && this.free) holdTimer = setTimeout(() => { this.paused = true; r.classList.add('held'); }, 260);
@@ -1042,21 +1058,27 @@ export class Story {
       // A cursor resting on the words holds the reel for as long as it is there (tick): reading is not hurried.
       if (e.pointerType === 'mouse') { const m = this.mouse; m.on = true; m.x = e.clientX; m.y = e.clientY; this.reading = this.free && this.onWords(m.x, m.y); }
       // (Only the finger that went down: a second one is neither a drag nor a tap.)
-      if (!down || down.moved || e.pointerId !== down.id) return;
-      if (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) {
-        // A drag is for the things on stage: keep the chapter where it is meanwhile.
+      if (!down || e.pointerId !== down.id) return;
+      if (down.dive) { if (!down.moved && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 12) down.moved = true; return; }
+      const tr = down.trail, now = performance.now();
+      tr.push([e.clientY, now]);
+      while (tr.length > 2 && now - tr[0][1] > 100) tr.shift();   // (the last tenth of a second: how fast it is going now)
+      if (!down.moved) {
+        if (Math.hypot(e.clientX - down.x, e.clientY - down.y) <= 12) return;
+        // A drag is for the things on stage, or (up or down, mostly) the reel itself: keep the chapter where it is meanwhile.
         down.moved = true;
         clearTimeout(holdTimer);
         ringOff();
         if (this.free) this.paused = true;
       }
+      this.swipeMove(down, e);
     });
     r.addEventListener('pointerup', (e) => {
       if (!down || e.pointerId !== down.id) return;
       const held = this.paused && !down.moved;
       const dx = e.clientX - down.x, dy = e.clientY - down.y;
       const dtm = performance.now() - down.t;
-      const moved = down.moved, beside = down.dive;
+      const moved = down.moved, beside = down.dive, d0 = down;
       down = null;
       release();
       if (beside) {
@@ -1067,11 +1089,18 @@ export class Story {
         return;
       }
       if (moved) {
-        // A quick flick straight down leaves the reel.
+        // Up or down, far or fast enough: the next chapter or the one before (on the first, down leaves the reel).
         // (Not when that drag was sliding the thing on stage itself, the year's calendar under a finger: shots.js PAN.)
-        const sliding = !!(this.stage && this.stage.shot && this.stage.shot.dragging && this.stage.shot.dragging(this.stage));
-        if (dy > 90 && Math.abs(dx) < 70 && dtm < 380 && !sliding && !document.body.classList.contains('spatial')) this.cb.onClose();
-        else if (this.stage && this.stage.shot && (this.stage.shot.drag || this.stage.shot.down)) this.touched(2.6);   // they were turning something
+        if (d0.swipe && !this.sliding()) {
+          const tr = d0.trail, a = tr[0], b = tr[tr.length - 1];
+          const v = b[1] - a[1] > 8 ? (b[0] - a[0]) / (b[1] - a[1]) : 0;        // px/ms, down positive
+          const H = r.clientHeight || innerHeight;
+          const far = Math.abs(dy) > Math.max(64, H * (d0.thing ? SW_THING : SW_GO));
+          const fast = Math.abs(v) > (d0.thing ? SW_THING_FLICK : SW_FLICK) && Math.abs(dy) > SW_MIN && Math.sign(v) === Math.sign(dy);
+          if (Math.abs(dy) > Math.abs(dx) && (far || fast)) { this.swipeGo(dy < 0 ? 1 : -1, true); return; }
+        }
+        this.settle();
+        if (this.stage && this.stage.shot && (this.stage.shot.drag || this.stage.shot.down)) this.touched(2.6);   // they were turning something
         return;
       }
       // (A finger resting on something on stage is a press on that thing: let go within a second, it is still a tap,
@@ -1093,7 +1122,61 @@ export class Story {
       // each beat, then the next chapter (a hold of SKIP seconds goes straight to the next chapter: above).
       if (e.clientX < r.clientWidth * 0.28) this.prev(); else this.onward();
     });
-    r.addEventListener('pointercancel', (e) => { if (down && e.pointerId !== down.id) return; down = null; release(); });
+    r.addEventListener('pointercancel', (e) => { if (down && e.pointerId !== down.id) return; down = null; release(); this.settle(); });
+    // A thumb that went down on the line along the bottom and then up or down: the bar lets go of it, and it is a
+    // scroll of the reel from where it went down (scrub.js handoff).
+    this.adoptSwipe = (e, x, y) => {
+      if (!this.active || this.frozen || this.diving) return;
+      const t = performance.now();
+      down = { id: e.pointerId, x, y, t: t - 80, moved: true, swipe: null, thing: false, trail: [[y, t - 80], [e.clientY, t]] };
+      if (this.free) this.paused = true;
+      this.swipeMove(down, e);
+    };
+
+    // The wheel, and a trackpad's two fingers: down the page is on through the year, up is back (swipeGo). The words
+    // lean the way it is going as it gathers. (Not over anything that scrolls on its own, nor with the pinch's ctrl.)
+    const wh = { acc: 0, last: 0, at: 0, lock: false, peak: 0, settleT: 0 };
+    r.addEventListener('wheel', (e) => {
+      if (!this.active || this.frozen || this.diving || this.overlay || e.ctrlKey || document.body.classList.contains('spatial') || document.querySelector('.sheet-backdrop, .slash-menu.open, .ask.on')) return;
+      for (let n = e.target; n && n !== r; n = n.parentElement) {
+        if (n.scrollHeight > n.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(n).overflowY)) return;
+      }
+      const k = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? (r.clientHeight || innerHeight) : 1;
+      const dy = e.deltaY * k, dx = e.deltaX * k;
+      if (Math.abs(dy) < Math.abs(dx)) {
+        // Sideways on the last screen turns the arc of cases, one push at a time.
+        if (this.atIndex && Math.abs(dx) > 4) {
+          e.preventDefault();
+          const now = performance.now();
+          if (now - wh.last > WHEEL_QUIET || now - wh.at > WHEEL_AGAIN * 1.4) { wh.at = now; this.turnCases(dx > 0 ? 1 : -1); }
+          wh.last = now;
+        }
+        return;
+      }
+      e.preventDefault();
+      const now = performance.now(), quiet = now - wh.last > WHEEL_QUIET;
+      // Still coasting from the last chapter's push: nothing, unless it is a fresh push (harder than it was going).
+      if (wh.lock && !quiet && !(now - wh.at > WHEEL_AGAIN && Math.abs(dy) > wh.peak * 1.6 && Math.abs(dy) > 12)) {
+        wh.peak = Math.min(wh.peak, Math.abs(dy)) * 0.6 + Math.abs(dy) * 0.4;
+        wh.last = now;
+        return;
+      }
+      if (wh.lock || quiet || Math.sign(dy) !== Math.sign(wh.acc)) wh.acc = 0;
+      wh.lock = false;
+      wh.last = now;
+      wh.acc += dy;
+      const dir = wh.acc > 0 ? 1 : -1;
+      const can = dir > 0 ? !this.atIndex : this.i > 0;
+      if (can && Math.abs(wh.acc) >= WHEEL_GO) {
+        wh.lock = true; wh.at = now; wh.peak = Math.abs(dy); wh.acc = 0;
+        clearTimeout(wh.settleT);
+        this.swipeGo(dir, false);
+        return;
+      }
+      this.drift(-wh.acc * (can ? 1.4 : 0.5), false);
+      clearTimeout(wh.settleT);
+      wh.settleT = setTimeout(() => { wh.acc = 0; this.settle(); }, 220);
+    }, { passive: false });
     r.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { this.mouse.on = false; this.reading = false; } });
     // A finger held down on a phone is a hold, not a press for the page's own menu.
     r.addEventListener('contextmenu', (e) => { if (down && e.pointerType !== 'mouse') e.preventDefault(); });
@@ -1133,8 +1216,8 @@ export class Story {
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       // On the last screen, left and right turn the arc of cases (round and round); up goes back into the reel.
       if (this.atIndex && (k === 'ArrowRight' || k === 'd' || k === 'ArrowLeft' || k === 'a')) { e.preventDefault(); this.turnCases(k === 'ArrowRight' || k === 'd' ? 1 : -1); }
-      else if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'd' || k === 's' || (k === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
-      else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'a' || k === 'w') { e.preventDefault(); this.prev(); }
+      else if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === 'd' || k === 's' || (k === ' ' && !e.target.closest('button'))) { e.preventDefault(); this.next(); }
+      else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'a' || k === 'w') { e.preventDefault(); this.prev(); }
       else if (k === 'Escape') this.cb.onClose();
       else if (/^[0-9]$/.test(k)) {
         const now = performance.now(), d = Number(k);
@@ -2089,6 +2172,8 @@ export class Story {
   /** A chapter that has left: off, and as it was before it played. */
   gone(el, anims) {
     if (anims) for (const a of anims) a.cancel();
+    clearTimeout(el._swT);
+    for (const k of ['translate', 'opacity', 'transition']) el.style.removeProperty(k);   // (where a scroll left it: swipeGo)
     el.classList.remove('on', 'out', 'landed', 'held', 'probing', 'ranked');
     // A change of words it left in the middle of is settled, so the piece is whole the next time it plays.
     el.querySelectorAll('*').forEach((n) => {
@@ -2320,6 +2405,122 @@ export class Story {
     this.go(Math.max(0, this.i - 1));
   }
 
+  /** Whether a hand is sliding the thing on stage itself (the year's calendar under a finger: shots.js PAN). */
+  sliding() {
+    const S = this.stage;
+    return !!(S && S.shot && S.shot.dragging && S.shot.dragging(S));
+  }
+
+  /**
+   * A finger moving on the reel (bind). Up or down, the first time it moves: the reel's to scroll, and the words go
+   * with it (drift). Any other way, or with the calendar under it, it is the stage's alone. Begun on something on
+   * stage (a card, the pouch), the thing turns with it as it always has, and the words only lean.
+   */
+  swipeMove(d, e) {
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (d.swipe == null) {
+      const S = this.stage;
+      d.swipe = Math.abs(dy) > Math.abs(dx) * 1.25 && !this.diving && !this.frozen && !this.sliding() && !document.body.classList.contains('spatial');
+      d.thing = d.swipe && !!(S && !S.handsOff && !S.pending && ((S.grab && S.grab.on) || this.handOn));
+      if (d.swipe && this.peekAnim) { this.peekAnim.cancel(); this.peekAnim = null; }
+    }
+    if (!d.swipe) return;
+    if (this.sliding()) { d.swipe = false; this.settle(); return; }
+    const dir = dy < 0 ? 1 : -1;
+    const can = dir > 0 ? !this.atIndex : true;               // (down from the first chapter leaves the reel)
+    this.drift(dy * (can ? (d.thing ? 0.45 : 1) : 0.4), true);
+    const next = this.list[this.i + 1];
+    this.swiping = Math.abs(dy) < 24 || !can ? null : {
+      dir,
+      say: dir > 0 ? `Next · ${next ? next.kicker : 'All chapters'}` : this.i > 0 ? `Back · ${this.list[this.i - 1].kicker}` : 'Close',
+    };
+  }
+
+  /**
+   * The words on screen moved by `y` px of hand or wheel: they go with it, less and less the further it goes, and
+   * fade a little, as a page pulled past where it can go does.
+   */
+  drift(y, hand) {
+    const el = this.slidesEl.children[this.i];
+    if (!el || this.reduced) return;
+    if (this.swipeEl && this.swipeEl !== el) this.settle();
+    const H = this.root.clientHeight || innerHeight, M = Math.min(140, H * 0.16);
+    const v = Math.sign(y) * M * Math.tanh(Math.abs(y) / (M * 2.4));
+    el.style.transition = hand ? 'none' : 'translate .18s cubic-bezier(.16,.84,.24,1), opacity .18s';
+    el.style.translate = `0 ${v.toFixed(1)}px`;
+    el.style.opacity = (1 - 0.45 * Math.min(1, Math.abs(v) / M)).toFixed(3);
+    this.swipeEl = el;
+    clearTimeout(el._swT);
+  }
+
+  /** Let go short of a chapter: the words settle back where they were. */
+  settle() {
+    const el = this.swipeEl;
+    this.swipeEl = null; this.swiping = null;
+    if (!el) return;
+    el.style.transition = 'translate .5s cubic-bezier(.16,.84,.24,1), opacity .4s ease';
+    el.style.translate = '0 0';
+    el.style.opacity = '';
+    clearTimeout(el._swT);
+    el._swT = setTimeout(() => { el.style.removeProperty('transition'); el.style.removeProperty('translate'); }, 560);
+  }
+
+  /**
+   * Scrolled a chapter's worth: on (`dir` 1) or back (-1). The words on screen carry on the way they were sent while
+   * they let go (leave), and the next chapter's come in from the other side, so it reads as the year moving under the
+   * hand; everything else is the reel's own change of chapter. `hand`: a finger (down from the first chapter leaves).
+   */
+  swipeGo(dir, hand) {
+    if (dir > 0 && this.atIndex) { this.settle(); return; }
+    if (dir < 0 && this.i <= 0) { this.settle(); if (hand) this.cb.onClose(); return; }
+    this.learn();
+    const old = this.slidesEl.children[this.i];
+    this.swipeEl = null; this.swiping = null;
+    if (old) {
+      clearTimeout(old._swT);
+      if (!this.reduced) {
+        const from = parseFloat(String(old.style.translate || '0 0').split(' ')[1]) || 0;
+        old.style.transition = 'translate .62s cubic-bezier(.2,.7,.25,1), opacity .62s ease';
+        old.style.translate = `0 ${(from - dir * 46).toFixed(1)}px`;
+        old.style.opacity = '0.5';
+      }
+    }
+    fx('swipe', { dir });
+    this.buzz(8);
+    if (dir > 0) this.next(); else this.go(this.i - 1);
+    const el = this.slidesEl.children[this.i];
+    if (!el || el === old || this.reduced) return;
+    clearTimeout(el._swT);
+    el.style.transition = 'none';
+    el.style.opacity = '';
+    el.style.translate = `0 ${dir * 34}px`;
+    void el.offsetWidth;
+    el.style.transition = 'translate 1.1s cubic-bezier(.16,.84,.24,1)';
+    el.style.translate = '0 0';
+    el._swT = setTimeout(() => { el.style.removeProperty('transition'); el.style.removeProperty('translate'); }, 1150);
+  }
+
+  /** They have scrolled the reel once: the line over the bar says "Next" from now on, not how. */
+  learn() {
+    if (this.learned) return;
+    this.learned = true;
+    this.peekUntil = 0;
+    try { localStorage.setItem('slashed.swiped', '1'); } catch { /* private mode */ }
+  }
+
+  /**
+   * Until someone has scrolled the reel, the first chapters show them once that they can: the words lift a little and
+   * settle (as if a finger had started to push them up), and the line over the bar says how ("Swipe up · Agents").
+   */
+  peek() {
+    this.peeks++; this.peekI = this.i;
+    this.peekUntil = performance.now() + 2800;
+    const el = this.slidesEl.children[this.i];
+    if (!el || this.reduced || !el.animate || this.swipeEl) return;
+    this.peekAnim = el.animate([{ translate: '0 0' }, { translate: '0 -18px', offset: 0.36 }, { translate: '0 0' }], { duration: 1150, easing: 'cubic-bezier(.45,0,.25,1)' });
+    this.peekAnim.onfinish = () => { this.peekAnim = null; };
+  }
+
   /** The line along the bottom: the chapters behind, and this one as far as it has got (as a timeline: scrub.js). */
   line(p) {
     if (this.bar) this.bar.paint(this.i, p);
@@ -2351,7 +2552,7 @@ export class Story {
     this.advance(dt);
     // Where the words are, for the stage to compose around (scene.js banded): they move with every beat and touch,
     // with a figure that grows, and with the window.
-    if ((this.bandT = (this.bandT || 0) + dt) > 0.2) { this.bandT = 0; this.band(); }
+    if ((this.bandT = (this.bandT || 0) + dt) > 0.2 && !this.swipeEl) { this.bandT = 0; this.band(); }   // (not while a hand has the words up or down)
     const c = this.chapter;
     if (!c) { this.cue(null); return; }
     const v = VIEW[c.id];
@@ -2368,6 +2569,11 @@ export class Story {
     if (!this.free && (this.landed() || this.elapsed >= this.lead + FREE_AFTER)) this.lock(false);
     if (this.mouse.on && performance.now() - this.wordsAt > 250) this.reading = this.free && this.onWords(this.mouse.x, this.mouse.y);
     if (this.diving || this.overlay || held) { this.cue(null); return; }   // diving: the deep dive is open over it; overlay: the menu or Ask
+    // A hand taking the reel up or down: the year waits, and the line over the bar says where letting go goes.
+    if (this.swiping) { this.cue('go', 0, this.swiping.say); return; }
+    // Nobody has scrolled the reel yet: once a chapter's words are in, it shows them they can (the first two times).
+    if (!this.learned && this.peeks < 2 && this.peekI !== this.i && this.free && !this.paused && !this.swipeEl
+      && this.elapsed > this.lead + Math.max(2.2, this.landGuess(this.i) + 0.6) && this.length() - this.elapsed > CUE + 1.5) this.peek();
     // A hand holds the reel, and the line over the bar says so: a finger held down (or turning something), a cursor
     // resting on the words (bind), something on stage being held (and a while after, not for ever).
     if (this.paused || this.reading) { this.cue('held'); return; }
@@ -2387,14 +2593,19 @@ export class Story {
     this.ticksEl.children[this.i].firstChild.firstChild.style.transform = `scaleY(${p})`;
     this.line(p);
     // The last CUE seconds: the line over the bar says what is next, and the last of this chapter drains away.
-    this.cue(dur - this.elapsed < CUE ? 'next' : null, (dur - this.elapsed) / CUE);
+    const peeking = !this.learned && performance.now() < this.peekUntil;
+    this.cue(dur - this.elapsed < CUE ? 'next' : peeking ? 'go' : null, (dur - this.elapsed) / CUE);
     if (p >= 1) this.next();
   }
 
-  /** The line over the bar (scrub.js): what comes next as a chapter runs out, or that a hand holds the reel. */
-  cue(state, q = 0) {
+  /**
+   * The line over the bar (scrub.js): what comes next as a chapter runs out, that a hand holds the reel, or where a
+   * scroll would go. Until they have scrolled once, "Next" says how: "Swipe up · Agents" ("Scroll" with a mouse).
+   */
+  cue(state, q = 0, say = null) {
     if (!this.bar || !this.bar.cue) return;
-    const c = this.list[this.i + 1];
-    this.bar.cue(state, q, c ? c.kicker : 'All chapters');
+    const c = this.list[this.i + 1], name = c ? c.kicker : 'All chapters';
+    if (!say && (state === 'go' || (state === 'next' && !this.learned))) say = `${this.coarse ? 'Swipe up' : 'Scroll'} · ${name}`;
+    this.bar.cue(state, q, name, say);
   }
 }
