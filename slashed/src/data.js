@@ -135,7 +135,6 @@ const MERCHANT = {
 
 // Share of card spend by merchant rank; the remainder is the long tail.
 const SHARES = [0.284, 0.176, 0.112, 0.083, 0.061, 0.048, 0.039, 0.031, 0.026, 0.021, 0.017, 0.012];
-const TAIL = 1 - SHARES.reduce((a, b) => a + b, 0);
 const TAIL_SPLIT = { travel: 0.22, inventory: 0.22, other: 0.56 };
 const SEASON = [0.072, 0.066, 0.074, 0.076, 0.08, 0.078, 0.074, 0.082, 0.086, 0.094, 0.124, 0.094];
 const BLACK_FRIDAY = { 2024: 29, 2025: 28, 2026: 27 };
@@ -336,8 +335,9 @@ function buildMonth(Y, m) {
 
   const jitter = Y.merchants.map((x) => x.share * (0.7 + 0.6 * rnd()));
   const jsum = jitter.reduce((a, b) => a + b, 0);
+  const tail = 1 - Y.merchants.reduce((a, x) => a + x.share, 0);   // (the year's long tail: build)
   const merchants = Y.merchants
-    .map((x, i) => ({ ...x, amount: Math.round((spend * (1 - TAIL) * jitter[i]) / jsum) }))
+    .map((x, i) => ({ ...x, amount: Math.round((spend * (1 - tail) * jitter[i]) / jsum) }))
     .sort((a, b) => b.amount - a.amount)
     .map((x, i) => ({ ...x, rank: i + 1, share: x.amount / spend }));
 
@@ -431,7 +431,10 @@ function build(year) {
   // ---- mix
   const share = { ads: 0, saas: 0, travel: 0, inventory: 0, other: 0 };
   for (const m of merchants) share[m.cat] += m.share;
-  for (const k of Object.keys(TAIL_SPLIT)) share[k] += TAIL * TAIL_SPLIT[k];
+  // (The long tail is whatever the named vendors leave: a shop with two names on its books has a long tail of 54%,
+  // not the 14% left after twelve, or the mix would add up to half the year. Twelve names: the same tail as always.)
+  const tail = 1 - merchants.reduce((a, m) => a + m.share, 0);
+  for (const k of Object.keys(TAIL_SPLIT)) share[k] += tail * TAIL_SPLIT[k];
   for (const k of Object.keys(P.shift || {})) share[k] += P.shift[k];   // unnamed long-tail merchants
   const mix = CATEGORIES.map((c) => ({ id: c.id, label: c.label, share: share[c.id], amount: Math.round(P.spend * share[c.id]) }));
   const topCat = mix.reduce((a, b) => (b.share > a.share ? b : a));
@@ -501,7 +504,8 @@ function build(year) {
     // returned
     cashback: P.cashback, yield: P.yield, returned,
     // time signed in
-    hoursIn: P.hours, weeks, peakWeek, weekLabels: weeks.map((_, i) => weekOf(i)), longestSession: P.longest,
+    // (a session is never longer than the busiest week it sits in: a light year's 1.3-hour week has no 5-hour sitting)
+    hoursIn: P.hours, weeks, peakWeek, weekLabels: weeks.map((_, i) => weekOf(i)), longestSession: Math.min(P.longest, Math.max(0.5, Math.floor(weeks[peakWeek] * 2) / 2)),
     // the business most like this one (anonymous: a place and a size, never a name); found below
     twin: null,
     contact: account.contact, first: account.first,

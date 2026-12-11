@@ -44,7 +44,10 @@ export function typeLine(Y, id) {
     case 'globetrotter': return `${plural(Y.countries.length, 'country', 'countries')}. More stamps than your passport.`;
     case 'admachine': return `${pct(adsShare(Y))} of your spend went to ads. The algorithm knows you.`;
     case 'saas': return `${plural(Y.software, 'software vendor')}. If there’s a tool for it, you’re paying for it.`;
-    case 'nightshift': return clockLine(Y.peakHour >= 22 || Y.peakHour < 5 ? Y.peakHour : 23);
+    // (A year that IS the night type with its busiest hour in the day says what made it one, not a peak hour it never
+    // had. Another type's card held up keeps its old line.)
+    case 'nightshift': return Y.peakHour >= 22 || Y.peakHour < 5 ? clockLine(Y.peakHour)
+      : id === Y.type ? `${pct(Y.lateShare)} of your swipes landed between 10pm and 5am. The day shift doesn’t see this ledger.` : clockLine(23);
     case 'rocket': return Y.yoy === null ? 'Zero to here in one year. Straight up.' : `Up ${pct(Y.yoy)} on last year. Straight up.`;
     default: return `${plural(Y.agents.total, 'call')} run by agents. You built the machine and let it work.`;
   }
