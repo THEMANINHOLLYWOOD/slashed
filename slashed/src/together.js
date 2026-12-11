@@ -1505,6 +1505,8 @@ export class Together {
   tourFrom(m, from) {
     const S = this.s;
     if (!S) return;
+    // (The owner leads: only the owner starts or ends a tour, which takes everyone from world to world.)
+    if ((m.k === 'start' || m.k === 'stop') && from !== this.id) return;
     if (m.k === 'start') {
       if (S.tour && S.tour.ph !== 'done') return;
       const pts = {};
@@ -1750,9 +1752,10 @@ export class Together {
       { label: 'Chat', sync, fn: () => this.openBar() },
     ];
     const game = this.w === 'sky' ? 'Race the rings' : this.w === 'ride' ? 'Play this stop' : '';
-    if (U && U.ph !== 'done') acts.push({ label: 'End the tour', fn: () => this.stopTour() });
+    // (The owner leads: only the owner starts or ends a tour, which takes everyone from world to world.)
+    if (U && U.ph !== 'done') { if (this.host) acts.push({ label: 'End the tour', fn: () => this.stopTour() }); }
     else if (game && !U && !this.game) acts.push({ label: game, fn: () => this.playHere() });
-    else if (!U && this.w === 'table') acts.push({ label: 'Play the tour', fn: () => this.startTour() });
+    else if (!U && this.w === 'table' && (this.host || !this.on)) acts.push({ label: 'Play the tour', fn: () => this.startTour() });
     acts.push({ label: 'More', stay: true, fn: () => this.panel && this.panel.page() });
     // Flying together is asked for where it can happen (the reel, with someone else here), on a line of its own
     // under the words (`row: 2`), also one line.

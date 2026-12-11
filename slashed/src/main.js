@@ -967,6 +967,9 @@ function spotNow() {
  */
 async function followTo(id, o = {}) {
   if (!id) return;
+  // (A move already under way, a world opening or Spatial changing over: wait for it, so following the owner is never
+  // dropped by arriving mid-change and left behind for good.)
+  for (const t0 = performance.now(); (travelling || swapping) && performance.now() - t0 < 8000;) await new Promise((r) => setTimeout(r, 80));
   if (id === placeNow()) {
     if (id === 'reel' && o.ch) { const i = story.list.findIndex((c) => c.id === o.ch); if (i >= 0 && i !== story.i) story.go(i); }
     else if (id === 'ride' && o.stop >= 0 && o.stop !== journey.at) journey.go(o.stop);

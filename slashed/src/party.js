@@ -927,7 +927,20 @@ export class Party {
       return;
     }
     const at = new Set(T.here('table').map((p) => p.id));
-    for (const p of this.remote.slice()) if (!at.has(p.id)) this.departed(p.id);
+    this.known = this.known || new Set();
+    for (const p of (T.s ? T.s.people : [])) this.known.add(p.id);
+    // (Someone whose hello has only just come stays: a phone still opening the link says hello to the table before
+    // the party has heard of it, and seating them, unseating them and seating them again showed as a card in, out
+    // and in again. They go once the party says they are somewhere else, or loses them after knowing them, or has not
+    // heard of them for a long while. The table looks again when that time is up.)
+    for (const p of this.remote.slice()) {
+      if (at.has(p.id)) continue;
+      const q = T.person(p.id), age = Date.now() - (p.came || 0), wait = q ? (q.w ? 6000 : Infinity) : this.known.has(p.id) ? 0 : 60000;
+      if (age >= wait) { this.departed(p.id); continue; }
+      if (wait === Infinity) continue;
+      clearTimeout(this.recheck);
+      this.recheck = setTimeout(() => this.tgChange(), wait + 100 - age);
+    }
     // ...and whoever was taken for gone mid-game and is at the table again has their seat back. (A phone that slept,
     // a tunnel: its line comes up again by itself, and its own table, which never knew, says no second hello.)
     for (const p of this.remote) if (p.gone && at.has(p.id)) { p.gone = false; const q = this.players.find((x) => x.id === p.id); if (q) q.gone = false; this.notice(`${p.name} is back.`); }
@@ -1018,7 +1031,7 @@ export class Party {
     if (!this.active || !this.hosting()) return;
     const p = this.unpack(hello && hello.player);
     if (!p) return;
-    p.bot = false; p.remote = true; p.id = id;
+    p.bot = false; p.remote = true; p.id = id; p.came = Date.now();
     this.ended = null;
     const here = this.remote.findIndex((x) => x.id === id);
     if (here < 0 && 1 + this.remote.length + this.waiting.length >= 6) {
