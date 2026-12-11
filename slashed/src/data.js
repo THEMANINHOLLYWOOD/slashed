@@ -765,6 +765,8 @@ const HQS = [
 ];
 // Spend in the dealt year, by size (dollars, spread evenly on a log scale between the two).
 const SIZE = { tiny: [300, 40000], small: [40000, 600000], mid: [6e5, 1.5e7], big: [1.5e7, 3e8], huge: [3e8, 9e9] };
+// (a plain refresh's mid starts at $2M a year, so even the smallest dealt company fills every animation)
+const DEALT_FLOOR = { mid: [2e6, 1.5e7] };
 // Which vendors a vertical leans on: a weight for each spend category.
 const LEAN = {
   'e-commerce': { ads: 3, saas: 2, travel: 0.5, inventory: 2.2, other: 0.4 },
@@ -785,12 +787,14 @@ function deal(r, size) {
   const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
   const shuffle = (xs) => { const a = xs.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
 
-  if (!SCALES.includes(size)) { const x = r(); size = x < 0.14 ? 'tiny' : x < 0.32 ? 'small' : x < 0.72 ? 'mid' : x < 0.9 ? 'big' : 'huge'; }
+  // Most people here are power users, so a plain refresh deals a sizable business (mid, big or huge); tiny and small
+  // come only when asked for with ?scale=, to test the small end.
+  if (!SCALES.includes(size)) { const x = r(); size = x < 0.3 ? 'mid' : x < 0.75 ? 'big' : 'huge'; }
   const tier = SCALES.indexOf(size);                       // 0 tiny … 4 huge
   const vertical = one(['e-commerce', 'e-commerce', 'agency', 'software', 'software', 'retail', 'logistics', 'travel']);
   const hq = one(HQS);
   const first = one(FIRSTS);
-  const spend26 = Math.round(logb(...SIZE[size]));
+  const spend26 = Math.round(logb(...(ASKED ? SIZE[size] : DEALT_FLOOR[size] || SIZE[size])));
   const people = Math.round(clampN(spend26 / logb(50000, 350000), 1, 90000));
   const opened = { year: int(2012, 2024), month: int(1, 12) };
 
@@ -845,7 +849,7 @@ function deal(r, size) {
     years[y] = {
       spend: S, cards,
       firstCard: y === opened.year ? Math.max(0, opened.month - 1) : y === 2024 && r() < 0.3 ? int(1, 4) : 0,
-      ticket: Math.round(clampN(logb(9, 700) * (vertical === 'travel' || vertical === 'logistics' ? 1.8 : 1), 2, Math.max(2, S / 4))),
+      ticket: Math.round(clampN(logb(...[[9, 300], [30, 900], [80, 2500], [200, 8000], [500, 25000]][tier]) * (vertical === 'travel' || vertical === 'logistics' ? 1.8 : 1), 2, Math.max(2, S / 4))),
       wires: tier === 0 || r() < 0.3 ? null : { in: Math.round(S * between(0.02, 0.4)), out: Math.round(S * between(0.01, 0.2)) },
       // (the biggest single charge stays under the biggest day, about 3% of a year: Northlight's is 1%)
       charge: Math.max(1, Math.round(S * between(0.002, 0.012))),
