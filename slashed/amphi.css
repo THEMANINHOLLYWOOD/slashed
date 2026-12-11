@@ -1,0 +1,66 @@
+/* The amphitheater past the end of the line (src/amphi.js, a test: only with `?amp=1`).
+   Sat in it, the ride's own words and controls step aside: the screen is the picture, its words stand under it, and
+   a row of chips at the foot puts any stat of the year on the screen. Back to the train is at the top left (and in
+   the menu). The slash in the corner stays. */
+#journey.amphi::before { background: linear-gradient(180deg, rgba(var(--scrim), .42) 0, rgba(var(--scrim), 0) 14%, rgba(var(--scrim), 0) 52%, rgba(var(--scrim), .7) 78%, rgba(var(--scrim), .92) 100%); }
+#journey.amphi .jy-ticks, #journey.amphi .jy-cap, #journey.amphi .jy-bar, #journey.amphi .jy-line, #journey.amphi .jy-hint,
+#journey.amphi .jy-spots, #journey.amphi .jy-flip, #journey.amphi .jy-cues, #journey.amphi .jy-folio, #journey.amphi .jy-fig,
+#journey.amphi .jy-gtags, #journey.amphi .jy-own, #journey.amphi .jy-again { opacity: 0 !important; visibility: hidden !important; pointer-events: none !important; }
+
+.amp { position: absolute; inset: 0; z-index: 6; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity .5s var(--ease), visibility 0s .5s; }
+.amp.on { opacity: 1; visibility: visible; transition: opacity .6s var(--ease) .5s, visibility 0s; }
+.amp button { -webkit-tap-highlight-color: transparent; }
+.amp-ico { width: 17px; height: 17px; flex: 0 0 17px; display: block; }
+
+/* Glass, as the ride's own buttons are. */
+.amp-b, .amp-chip, .amp-link {
+  display: inline-flex; align-items: center; gap: 7px; border: 0; cursor: pointer; pointer-events: auto; touch-action: manipulation;
+  color: var(--ink); white-space: nowrap; font: 500 14.5px/1 var(--sans); letter-spacing: -.01em;
+  background: linear-gradient(180deg, rgba(242, 246, 255, .1), rgba(242, 246, 255, .02)), rgba(11, 12, 14, .42);
+  -webkit-backdrop-filter: blur(10px) saturate(1.6); backdrop-filter: blur(10px) saturate(1.6);
+  box-shadow: inset 0 0 0 .5px rgba(242, 246, 255, .28), 0 8px 22px -10px rgba(0, 0, 0, .7);
+  transition: transform .5s var(--spring), color .25s var(--ease), box-shadow .25s var(--ease), background .25s var(--ease);
+}
+.amp-b:active, .amp-chip:active, .amp-link:active { transform: scale(.95); }
+
+.amp-top { position: absolute; left: 12px; top: calc(var(--sat) + 10px); display: flex; gap: 8px; }
+.amp-b { height: 44px; padding: 0 16px 0 13px; border-radius: 22px; }
+
+.amp-foot {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 0 0 calc(var(--sab) + 14px);
+  pointer-events: auto; touch-action: pan-x; cursor: default; text-shadow: 0 1px 24px rgba(0, 0, 0, .9);
+}
+.amp-cap { padding: 0 var(--pad) 12px; max-width: 620px; }
+.amp-cap p { margin: 0; }
+.amp-k { font: 600 11.5px/1.2 var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-2); }
+.amp-fig { margin-top: 6px !important; font: 500 30px/1.05 var(--display); letter-spacing: -.02em; color: var(--gold); }
+.amp-line { margin-top: 7px !important; font: 400 15.5px/1.35 var(--sans); color: var(--ink); max-width: 34em; }
+.amp-small { margin-top: 5px !important; font: 400 13px/1.35 var(--sans); color: var(--ink-2); max-width: 36em; }
+.amp-small:empty { display: none; }
+.amp-link { height: 44px; margin-top: 10px; padding: 0 16px 0 13px; border-radius: 22px; color: var(--gold); }
+.amp-link[hidden] { display: none; }
+
+.amp-row {
+  display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding: 4px var(--pad) 6px; scroll-padding: 0 var(--pad);
+  scrollbar-width: none; -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; touch-action: pan-x;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 22px), transparent 100%);
+}
+.amp-row::-webkit-scrollbar { display: none; }
+.amp-chips { display: contents; }
+.amp-chip { flex: none; height: 44px; padding: 0 16px; border-radius: 22px; font-size: 14px; }
+.amp-chip[aria-pressed="true"] { color: #0f1115; background: linear-gradient(180deg, var(--gold-hi), var(--gold) 62%); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 6px 16px -6px rgba(var(--glow), .55); text-shadow: none; }
+.amp-play { padding-left: 13px; color: var(--gold); }
+.amp-play[aria-pressed="true"] { color: #0f1115; }
+
+@media (min-width: 900px) and (pointer: fine) {
+  .amp-cap { padding-bottom: 16px; }
+  .amp-fig { font-size: 40px; }
+  .amp-line { font-size: 17px; }
+  .amp-row { flex-wrap: wrap; overflow: visible; -webkit-mask-image: none; mask-image: none; max-width: min(1500px, calc(100% - 70px)); gap: 7px; }
+  .amp-chip { height: 38px; padding: 0 14px; font-size: 13.5px; }
+  .amp-cap { max-width: 520px; }
+}
+@media (max-height: 640px) { .amp-fig { font-size: 24px; } .amp-line { font-size: 14px; } .amp-small { display: none; } }
+@media (prefers-reduced-motion: reduce) { .amp, .amp.on, .amp-b, .amp-chip, .amp-link { transition-duration: .01s; } }
+@media (hover: hover) { .amp-b:hover, .amp-chip:not([aria-pressed="true"]):hover, .amp-link:hover { color: var(--gold-hi); } }
