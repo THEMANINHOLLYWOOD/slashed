@@ -150,7 +150,8 @@ export function shelfData(Y, games = []) {
  * this year. Your own type with its rank; any other with how far your year got toward its bar.
  */
 export function typePiece(Y, id) {
-  const own = id === Y.type, T = TYPES[id], score = Math.round(((Y.scores && Y.scores[id]) || 0) * 100);
+  // (a year that fell scores nothing toward Rocket's bar: never "-7% of the bar")
+  const own = id === Y.type, T = TYPES[id], score = Math.max(0, Math.round(((Y.scores && Y.scores[id]) || 0) * 100));
   const standing = own ? chapters(Y).find((c) => c.id === 'standing') : null;
   return {
     id, kicker: own ? 'My Wrapped type' : `Wrapped type · ${TYPE_TAG[id]}`, big: T.name, unit: null,
