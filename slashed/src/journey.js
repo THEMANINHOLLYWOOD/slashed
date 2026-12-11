@@ -21,7 +21,8 @@
 import { account, MONTHS, MONTHS_LONG } from './data.js';
 import { usd, usdCompact, usdShort, num, pct, hourShort, esc, digitize, setDigits, ease } from './util.js';
 import { loadOwn, saveOwn, rideFor, suggest, draft, draftOf, newUid, MAX_OWN, WORDS } from './ownstops.js';
-import { SKYLINE, skyRun, GAP } from './skyline.js';   // in from the sky: where the train is at each moment of it (the stage reads the same)
+import { SKYLINE, skyRun } from './skyline.js';        // in from the sky: where the train is at each moment of it (the stage reads the same)
+import { gapNow, startNow, paceNow } from './hillsize.js';   // the size of this company's mountain: how long a leg is (the stage reads the same)
 import { rideBar } from './scrub.js';   // the line along the bottom as a timeline to drag the train along: remove this line and the `rideBar` one below for the plain line
 import { ic } from './icons.js';
 import { coach, coached } from './coach.js';   // the gondola's walk-through, without words
@@ -69,7 +70,8 @@ const ACTIVITY = {
 };
 const OUT_IDLE = 60;             // seconds a visitor off the train can stand untouched before they are brought back aboard
                                  // (riding alone; on a shared ride nobody is put back aboard by the clock, duo.js)
-const START = -0.4;           // the train rolls in along the summit, while the whole mountain is in view (rails.js has the same number)
+// (Where the ride opens, `startNow()`: the train rolls in along the summit, while the whole mountain is in view. On the base that
+// is 0.4 of a stop up the line from the first; on a bigger mountain, the same stretch of track. rails.js has the same number.)
 let skyAsked = false;         // whether the page's own link has been asked if it comes in from the sky (`open`)
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const sine = (p) => 0.5 - 0.5 * Math.cos(Math.PI * p);
@@ -446,7 +448,7 @@ export class Journey {
     this.line = this.stops;         // …and the ride: the same, with the visitor's own among them when riding alone
     this.Y = null;
     this.n = 0;
-    this.pos = this.goal = START;   // where the train is / is heading, in stops
+    this.pos = this.goal = startNow();   // where the train is / is heading, in stops
     this.move = null;               // the run in progress: { from, to, t, dur }
     this.at = 0;                    // the stop it is at, or on its way to
     this.dwell = 0;
@@ -692,7 +694,7 @@ export class Journey {
     // (In from the sky the train is not on the line yet: it is out on the track it lays itself in the air, and comes
     // down onto the line's start with the rider aboard. With reduced motion it is the plain roll in.)
     const fly = sky && !(this.stage && this.stage.reduced);
-    this.pos = this.goal = fly ? skyRun(0) / GAP : START;
+    this.pos = this.goal = fly ? skyRun(0) / gapNow() : startNow();
     this.down = null;
     this.hinted = false; this.hintT = 0;
     this.letGo();
@@ -716,7 +718,7 @@ export class Journey {
     this.move = null;                             // (opened again while still coming in from the sky: that arrival is over, and `go` is not to wait for it)
     this.go(0, fly ? SKYLINE.dur : sky ? 4.4 : arrive ? 7.6 : 6.4);
     this.move.first = true; this.move.rate = 1;   // (rolling in: the figure comes down onto the train as it does)
-    if (fly) this.move.run = (t) => skyRun(t) / GAP;
+    if (fly) { const gap = gapNow(); this.move.run = (t) => skyRun(t) / gap; }
     this.arrive = arrive;
     this.root.classList.toggle('arriving', arrive);
     this.root.classList.toggle('sky', fly);
@@ -1029,7 +1031,7 @@ export class Journey {
       if (D.stopAt != null) D.v = Math.sqrt(2 * D.b * Math.max(0, D.stopAt - this.goal));
       else D.v = D.v < CRUISE ? Math.min(CRUISE, D.v + 0.05 * dt) : D.v - DRAG * dt;
     }
-    let np = this.goal + D.v * dt, end = -1;
+    let np = this.goal + (D.v * dt) / paceNow(), end = -1;     // (on a bigger mountain, hillsize.js, a stop is further: the same pace takes longer)
     if (D.stopAt != null && np >= D.stopAt - 2e-4) { np = D.stopAt; end = D.stopAt; }
     if (np >= this.n - 1) { np = this.n - 1; end = this.n - 1; }
     this.goal = np;
@@ -1406,7 +1408,8 @@ export class Journey {
     // (`rate` is how fast its clock runs: 1, more when hurried, down to nothing while a hand holds the train. With the
     // visitor out of the train it starts at nothing: the train waits while it walks back and climbs in, `tick`.)
     const fig = this.stage && this.stage.state && this.stage.state.fig;
-    this.move = { from: this.goal, to: i, t: 0, dur: dur || clamp(1.8 + Math.abs(i - this.goal) * 5.2, 1.2, 9), rate: fig && fig.afoot ? 0 : 1, fast: 1 };
+    // (On a bigger mountain a leg is longer, and takes a little longer: `paceNow`, 1 on the base.)
+    this.move = { from: this.goal, to: i, t: 0, dur: dur || clamp(1.8 + Math.abs(i - this.goal) * 5.2, 1.2, 9) * paceNow(), rate: fig && fig.afoot ? 0 : 1, fast: 1 };
     this.mark();
     if (this.cb.onGo) this.cb.onGo(i);            // (a shared ride, duo.js: the other train goes too)
   }
@@ -1516,6 +1519,17 @@ export class Journey {
       shot: ['rails', { stops: this.stops, at, page: p, share: true }],
       again: (S) => !!(S.shot && S.shot.again && S.shot.again(S)),
     };
+  }
+  /**
+   * The mountain has been given another size while the ride is on it (hillsize.js; main.js's test panel): the ride is
+   * put back where it was, this stop and this page, on a mountain built at the new one. False if there is no ride.
+   */
+  resize() {
+    if (!this.active || !this.stage || this.sharing) return false;
+    this.out = false; this.gondola(false); this.letGo(); this.drive = null;
+    if (this.move && !this.move.run) { this.pos = this.goal = this.move.to; this.move = null; }   // (between stops: it is at the one it was bound for)
+    this.stage.go('rails', { stops: this.line, at: this.pos, page: this.pg, type: this.type });
+    return true;
   }
   /**
    * The share sheet is up (`on`): the ride waits under it. If the sheet had the stage for a stop's piece (`back`), the

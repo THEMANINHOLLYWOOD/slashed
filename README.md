@@ -553,6 +553,18 @@ slack between them, knock over rail joints and lean into the cant, and the
 engine puffs soft smoke in time with its beat. `rails.audit(S)` also checks
 the sleepers clear the deck and every trestle leg reaches the ground.
 
+**Its size** (`hillsize.js`) can grow from the base, never below it: a test
+setting, off for every visitor. `rails.js` builds the base exactly as before;
+with a size set, the track between stops, the turns, the height and the summit
+scale together (`whole`), the height leads (`taller`) or the footprint does
+(`wider`), from 1× to 2×, and every size passes `rails.audit(S)`. A leg's ride
+time grows with the square root of its length, driving keeps that pace, and the
+ride opens on the same stretch of track. The size comes from the year's spend,
+rank, cards issued or a blend. It is set only on a device given the private key
+(`?lab=<key>` once, `?lab=off` to give it up; only the key's SHA-256 is in
+`main.js`), which also loads the test panel (`hilllab.js`). In a party every
+mountain is the base.
+
 **The air** (`air()` in `rails.js`) is light only, added to the picture and
 faded out close to the lens: three drifting sheets of mist round the foot and
 two thinner bands part of the way up, streaks of cloud beyond the summit, a

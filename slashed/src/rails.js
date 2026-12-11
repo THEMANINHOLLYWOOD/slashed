@@ -84,6 +84,7 @@ import { spreads } from './spreads.js';
 import { makeWalker, figure as paperFigure, posed as posedFigure } from './walker.js';
 import { flats, trimTrain } from './railfuse.js';
 import { SKYLINE, skyRun } from './skyline.js';
+import { BASE, hillNow } from './hillsize.js';   // how big this company's mountain is: the base, or more (never less)
 import { terrain } from './terrain.js';  // the whole mountain as ground, to roam and roll on (walker.js, marbles.js)
 import { marbles } from './marbles.js';  // steel balls loose about the set that feet and wheels knock about
 import { gondola } from './gondola.js';   // the ropeway over the mountain: remove this line and the `ropeway` lines below
@@ -91,15 +92,28 @@ import { GOLD } from './gold.js';
 // The amphitheater past the end of the line (amphi.js): a test, there only with `?amp=1` in the address.
 const AMP = typeof location !== 'undefined' && /[?&]amp=1(&|$)/.test(location.search || '');
 
-const GAP = 26;                 // track between two stops
+// The mountain's measures. These five are the base: the mountain every company gets at the least. A company's own may
+// be bigger (hillsize.js says by how much, and `sized` below sets these from it as a world is built), never smaller.
+let GAP = 26;                   // track between two stops
 const LEVEL = 4.1;              // half of a stop's level: straight track, on a terrace of its own
-const R0 = 19, DR = 3.5;        // how far from the mountain's axis the first leg runs, and how much further out each one after it
+let R0 = 19, DR = 3.5;          // how far from the mountain's axis the first leg runs, and how much further out each one after it
 const SLAB = CARD.thick;        // one card
-const DROP = 286 * SLAB;        // between two stops the line comes down this many cards (26 decks of eleven: four card-heights)
-const SUMMIT = 31;              // how far the peak stands above the first stop
+let DROP = 286 * SLAB;          // between two stops the line comes down this many cards (26 decks of eleven: four card-heights)
+let SUMMIT = 31;                // how far the peak stands above the first stop
 const STEP = 2.6;               // off the line the slope comes down in treads this tall, like a quarry's
 const LEAD = 13;                // level track before the first stop
-export const START = -0.4;      // (stops) where the train is when the ride opens: on the level, up the line from the first stop
+let START = -0.4;               // (stops) where the train is when the ride opens: on the level, up the line from the first stop, and as
+                                // far up it on the ground whatever the mountain's size (journey.js has the same number: hillsize.js `startNow`)
+let HILL = BASE;                // the size the world being built, or ridden, was made at
+/** Take a size (hillsize.js) as the mountain's measures. At the base every one of them is the number it always was. */
+function sized(h) {
+  HILL = h && h.key ? h : BASE;
+  GAP = 26 * HILL.gap; R0 = 19 * HILL.rad; DR = 3.5 * HILL.dr; SUMMIT = 31 * HILL.rad;
+  DROP = Math.round(286 * HILL.drop) * SLAB;                   // (a whole number of cards, as the base's is)
+  START = -0.4 / HILL.gap;
+  // The cuts to and from a stop are made where they always were on the ground, however long the leg (see ARRIVE).
+  ARRIVE = 0.14 / HILL.gap; LEAVE = 0.1 / HILL.gap;
+}
 const SEAM = 0.04;              // the gap between two stacks of cards
 const FALL = 1.2;               // how steeply the cards fall away from a terrace or from the line
 const WALL = 2.6;               // the steepest they may rise behind one
@@ -1541,17 +1555,20 @@ function mountain(K, S, path, sites) {
   for (let b = 1; b < low.length; b++) low[b] = Math.min(low[b], low[b - 1]);
   const road = (r) => { const f = clamp(r, 0, low.length - 1.001), b = Math.floor(f); return Math.min(low[b], low[b + 1]); };
   // The spire stands off the axis, away from the first stop, so that stop has the peak over its shoulder.
-  const s0 = sites[0], k0 = 4 / Math.max(1, Math.hypot(s0.x, s0.z)), px = -s0.x * k0, pz = -s0.z * k0, peak = path.top + SUMMIT;
+  const G = HILL.rad, s0 = sites[0], k0 = (4 * G) / Math.max(1, Math.hypot(s0.x, s0.z)), px = -s0.x * k0, pz = -s0.z * k0, peak = path.top + SUMMIT;
+  const crown = HILL.crown ? crownOf(HILL.seed, path, px, pz, peak) : null;
   const slope = (x, z, loose) => {
     const r = Math.hypot(x, z), th = Math.atan2(x, z);
     // Gullies: four deep ones, winding as they run down, and a finer set between them. They only take away,
     // and what is left comes down in treads: buttresses of stacked decks, not a smooth cone. (Neither can put a
     // card in a lens's way: both only lower the slope, and the line keeps its ledge whatever they do.)
-    const cut = 5.2 * Math.pow(Math.max(0, Math.sin(4 * th + r * 0.13 + 0.8)), 2) * smooth(rin - 2, rin + 8, r) + 1.1 * Math.pow(Math.max(0, Math.sin(11 * th - r * 0.31)), 2);
+    // (On a bigger mountain they wind as they do on the base, over its longer slopes: `r / G`.)
+    const cut = 5.2 * Math.pow(Math.max(0, Math.sin(4 * th + (r / G) * 0.13 + 0.8)), 2) * smooth(rin - 2, rin + 8, r) + 1.1 * Math.pow(Math.max(0, Math.sin(11 * th - (r / G) * 0.31)), 2);
     const body = r < rin ? path.top - BED + (rin - r) * 1.5 : r <= rout ? road(r) - BED : road(rout) - BED - (r - rout) * 1.05;
     // The peak: a needle on a broad shoulder.
     const d = Math.hypot(x - px, z - pz);
-    return Math.max(0, loose, STEP * Math.floor((body - cut) / STEP), peak - 3.1 * d, peak - 9 - 1.55 * d);
+    // (A company's own summit, where it has one, only ever adds to this: `crownOf`.)
+    return Math.max(0, loose, STEP * Math.floor((body - cut) / STEP), peak - 3.1 * d, peak - 9 * G - 1.55 * d, crown ? crown(x, z) : 0);
   };
   /** How high the cards may stand at (x, z). `near`: the stretch of line that can matter here (indices into tk). */
   const height = (x, z, near, loose) => {
@@ -1566,7 +1583,7 @@ function mountain(K, S, path, sites) {
     return Math.min(Math.max(lo, bh - FALL * d), hi, bh + WALL * d);
   };
 
-  const PW = CARD.w + SEAM, PD = CARD.h + SEAM, FOOT = 26, RAD = rout + FOOT;
+  const PW = CARD.w + SEAM, PD = CARD.h + SEAM, FOOT = 26 * Math.sqrt(G), RAD = rout + FOOT;
   const cells = new Map(), list = [], near = [], dist = new Float32Array(tk.length / 3);
   const jn = Math.ceil(RAD / PD), im = Math.ceil(RAD / PW) + 1;
   let tallest = 0;
@@ -1646,6 +1663,22 @@ function mountain(K, S, path, sites) {
 }
 
 /**
+ * A summit of a company's own (hillsize.js `crown`): a few more spires about the peak, dealt from the company's name,
+ * so that no two mountains have the same skyline. They stand on the summit's own ground, inside the first leg of the
+ * line, and they are only ever added to the slope: what keeps the cards clear of a page and of the line (`height`) is
+ * applied after them, exactly as it is to the rest. Returns how high they stand at (x, z).
+ */
+function crownOf(seed, path, px, pz, peak) {
+  const G = HILL.rad, id = seed % 99991, n = 2 + (seed % 3), sp = [], a0 = rnd(id, 70) * TAU;
+  for (let k = 0; k < n; k++) {
+    // Round the peak, never two together, each shorter than the peak itself and none of them a needle.
+    const a = a0 + ((k + 0.25 + 0.5 * rnd(id + k, 71)) / n) * TAU, r = path.rin * (0.3 + 0.32 * rnd(id + k, 72));
+    sp.push({ x: px * 0.4 + Math.sin(a) * r, z: pz * 0.4 + Math.cos(a) * r, h: peak - (5 + 11 * rnd(id + k, 73)) * G, f: 2.1 + 1.1 * rnd(id + k, 74) });
+  }
+  return (x, z) => { let h = 0; for (const p of sp) h = Math.max(h, p.h - p.f * Math.hypot(x - p.x, z - p.z)); return h; };
+}
+
+/**
  * One stack: a card's outline one unit tall, standing on the ground (its height is the stack's). Only its lid and its
  * walls, since nothing ever sees under a stack, and each rounded corner in three facets shaded as one curve: 46
  * triangles. The lid is printed with the card's face (the top half of its maps, as the reel's card has it).
@@ -1696,7 +1729,7 @@ function stackGeo(SEG = 3) {
  */
 const FLOOR = {
   uFloorTint: { value: new THREE.Color(0.075, 0.085, 0.11) },
-  uFloorLie: { value: new THREE.Vector4(DROP - 0.05, 0.45, 16, 64) },   // (it stops just under the terrace of the last stop but one)
+  uFloorLie: { value: new THREE.Vector4(DROP - 0.05, 0.45, 16, 64) },   // (it stops just under the terrace of the last stop but one: `ready` sets it for the mountain's size)
   uFloorBay: { value: new THREE.Vector4(0, 0, 1, 0) },
   uFloorBox: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
@@ -1854,7 +1887,7 @@ function air(K, S, path, sites, hill) {
   const lit = (sp, k) => { sp.visible = k > 0.003; if (sp.visible) sp.material.color.copy(sp.userData.base).multiplyScalar(k); };
   const clouds = [];
   for (let i = 0; i < 7; i++) {
-    const r = 14 + rnd(i, 31) * 24, w = 30 + rnd(i, 33) * 22;
+    const r = (14 + rnd(i, 31) * 24) * HILL.rad, w = (30 + rnd(i, 33) * 22) * HILL.rad;
     clouds.push({ sp: sprite(puff, 0xd5dded, 0, path.top + 1 + rnd(i, 32) * (SUMMIT - 6), 0, w, w * 0.24), r, a: (i / 7) * TAU + rnd(i, 34), w: (0.008 + rnd(i, 35) * 0.008) * (i % 2 ? 1 : -1), k: 0.14 + rnd(i, 36) * 0.12 });
   }
   // Each stop has a glow of its own, brighter once the train has been there.
@@ -2281,6 +2314,12 @@ function piers(K, path, n, hill) {
       const p = rel(o, dx, 0, lz + dz);
       h = Math.max(h, hill.topAt(p[0], p[2]));
     }
+    // A sized mountain (hillsize.js) turns its line through headings the base never takes, and a corner of a stack
+    // can then lie between those five: there the whole footprint is sounded, square to the ground.
+    if (HILL !== BASE) {
+      const c = rel(o, 0, 0, lz);
+      for (let ix = -3; ix <= 3; ix++) for (let iz = -3; iz <= 3; iz++) h = Math.max(h, hill.topAt(c[0] + ix * 0.02, c[2] + iz * 0.02));
+    }
     return h;
   };
   const member = (lz0, y0, lz1, y1, w, d = w) => parts.push({ a: rel(o, 0, y0 - o.y, lz0), b: rel(o, 0, y1 - o.y, lz1), w, d, psi: o.psi });
@@ -2598,9 +2637,9 @@ function auditAir(st) {
 // to right), so cutting between them never flips the ride round. The outer
 // side is also the downhill side: the ground falls away from the line there,
 // which is why a lens can stand low on it and far off without a card in its way.
-const ARRIVE = 0.14;            // (stops) the cut to a stop, as the train draws in and its page starts to open
+let ARRIVE = 0.14;              // (stops) the cut to a stop, as the train draws in and its page starts to open (`sized`)
 const DESCENT = 6.2;            // (s) coming in from the overview: one move down out of the dark onto the first stop (`direct`)
-const LEAVE = 0.1;              // …and the cut away from it, once the train has pulled out
+let LEAVE = 0.1;                // …and the cut away from it, once the train has pulled out
 const LEGS = ['track', 'dive', 'long', 'top', 'low', 'wide', 'crane'];   // one travelling shot per leg, in this order
 const isWide = (k) => k === 'open' || k === 'run' || k === 'finale' || k.startsWith('wide');
 
@@ -2659,7 +2698,7 @@ function master(S, st, i, tall, by = null) {
   f.el = 21.5 + Math.sin(i * 0.7 + 1) * 1.5;
   f.focus = -0.6; f.fov = 30; f.tilt = 0.85; f.band = 0.095; f.stop = i;
   // Sharp: the train on the way in, the train and the stop's subject once it stands.
-  const fo = st.focus[i], here = 1 - smooth(0.03, 0.22, Math.abs(st.pos - i));
+  const fo = st.focus[i], here = 1 - smooth(0.03 / HILL.gap, 0.22 / HILL.gap, Math.abs(st.pos - i));
   f.aim = rel(o, d, 0.35, 0);
   f.aim2 = mix3(f.aim, rel(o, fo[0], fo[1], fo[2]), here);
   f.light = lamp3(o, d);
@@ -3160,7 +3199,7 @@ export { C as PAPER, paperTex, fibre };
 // What another file needs to lay more of the line into this world (duorail.js: the second line of a shared ride). Each
 // thing it adds goes in `st.extras` ({ update(S, st, dt), drop() }), is stepped with the train and is dropped with the
 // world. Nothing here depends on it: without that file the ride is as it was.
-export const RAILKIT = { makePath, buildTrain, lean, formAt, deckAt, girderAt, parapetAt, underAt, between, rel, ballastTex, timberTex, girderTex, PAPER: C, GAP, LEVEL, GAUGE, DECK, SLEEPER, WHEEL, PIER, PARAPET, GIRDER, JOINT, CORRIDOR };
+export const RAILKIT = { makePath, buildTrain, lean, formAt, deckAt, girderAt, parapetAt, underAt, between, rel, ballastTex, timberTex, girderTex, PAPER: C, get GAP() { return GAP; }, LEVEL, GAUGE, DECK, SLEEPER, WHEEL, PIER, PARAPET, GIRDER, JOINT, CORRIDOR };
 
 export const rails = {
   // A miniature: a narrow band of the frame is sharp, the rest falls away.
@@ -3173,7 +3212,9 @@ export const rails = {
     // and as long again to send its pictures to the GPU), so the loader makes it once behind the curtain
     // (scene.js `warm`) and it is kept, never shown, for the first time Story opens with the same stops and figure.
     // A world that has been ridden has had pages turned and pieces moved: that one is thrown away on the way out.
-    const key = `${S.reduced ? 1 : 0}|${p.type || ''}|${JSON.stringify(stops)}`;
+// (…and the same size of mountain: hillsize.js. The measures are set from it before anything is laid.)
+    sized(hillNow());
+    const key = `${S.reduced ? 1 : 0}|${p.type || ''}|${HILL.key}|${JSON.stringify(stops)}`;
     if (kept && kept.key === key && !p.warm) {
       const st = (S.state = kept.st);
       kept = null;
@@ -3183,7 +3224,8 @@ export const rails = {
     }
     if (kept) { dropKit(S, kept.st); kept = null; }
     const st = S.state;
-    st.key0 = key; st.warm = !!p.warm;
+    st.key0 = key; st.warm = !!p.warm; st.size = HILL;
+    const born = performance.now();              // (how long the world takes to make: the test panel shows it)
     const K = makeKit(S.reduced);
     st.K = K;
     st.n = stops.length;
@@ -3261,6 +3303,7 @@ export const rails = {
     // it: the keys held, a jump, the thing nearest it, back aboard (from a tap on the train), and Drive.
     st.fig = makeWalker(K, st, C, GAP, p.type);
     st.marbles = marbles(K, st);              // steel balls lying about, for its feet and the train to knock about
+    st.buildMs = performance.now() - born;
     return this.ready(S, p, st);
   },
 
@@ -3310,8 +3353,10 @@ export const rails = {
     // The fog on the ground lies no deeper than the page over the last stop's terrace, which is on the ground (`FLOOR`).
     { const o = st.site[st.n - 1]; FLOOR.uFloorBay.value.set(o.x, o.z, Math.cos(o.psi), Math.sin(o.psi)); FLOOR.uFloorBox.value.set(-0.8, -3.7, 6.2, 5.6); }
     // The wide shot stands far back: the key light's shadow has to reach across the whole mountain.
-    S.key.shadow.camera.far = 320;
+    // (…of whatever size: the lamp stands off in step with it.)
+    S.key.shadow.camera.far = 320 * Math.max(HILL.rad, HILL.gap);
     S.key.shadow.camera.updateProjectionMatrix();
+    FLOOR.uFloorLie.value.x = DROP - 0.05;
     this.update(S, 0, 0);
     // Every page already lying shut is drawn as one from the first frame (made once, with the world).
     if (!st.flats) st.flats = flats(st, K, GAP);

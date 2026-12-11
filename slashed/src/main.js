@@ -14,7 +14,8 @@ import { Story } from './story.js';
 import { Hub, shelfData, typePiece } from './hub.js';
 import { Party, myName, setMyName, NAME_MAX, savedGames, partyFacts } from './party.js';
 import { chapters } from './chapters.js';
-import { Journey, rideOf } from './journey.js';
+import { Journey, rideOf, stopsFor } from './journey.js';
+import { BASE, DEFAULTS as HILL_DEFAULTS, sizeFor, setHill } from './hillsize.js';   // how big this company's mountain is (Story)
 // One party across every world (together.js): who is here and where, the one chat, going places together, the tour.
 // Story ridden together (duo.js, duorail.js, duo.css) and the sky party (skyparty.js) are fetched only when a party
 // goes there.
@@ -62,6 +63,60 @@ let met = null;                                    // friends, and where they ar
 const ownMod = () => O.mod || (O.mod = import('./own.js').catch((err) => { O.mod = null; throw err; }));
 /** The year on screen: theirs while it is showing, the demo's otherwise. */
 const cur = () => (O.showing && O.Y ? O.Y : getYear(state.year));
+
+// ---- the mountain's size (hillsize.js)
+// Story's mountain can stand bigger for a bigger company, never smaller than the base. That is not switched on for
+// anyone yet: `hill.cfg` is null, every mountain is the base, and nothing below changes a thing. It is being tried
+// from a test panel (hilllab.js) that only opens on a device that has been given the key: `?lab=<key>` once (the
+// key is not in this file, only its hash; it is kept on the device and taken out of the address), `?lab=off` to
+// give it up. The panel is fetched only then. In a party every screen has to show the same mountain, so a party's
+// is the base whatever the panel says.
+const LAB_HASH = 'dd055b2fe77973aa786a7527399859c01ea6ea83304e013af73d72b2ee43461c', LAB_KEY = 'wrapped.hilllab', LAB_CFG = 'wrapped.hilllab.cfg';
+const hill = { cfg: null, last: { dims: BASE, k: 0, size: 1 }, panel: null };
+/** Work out this year's mountain and set it for the next world Story builds. (No panel: the base, always.) */
+function sizeHill() {
+  let partying = false;
+  try { partying = !!together.on; } catch { /* (before the party is set up) */ }
+  const Y = getYear(state.year), on = !!hill.cfg && hill.cfg.on && !partying && !!Y && stopsFor(Y).length > 2;
+  hill.last = on ? sizeFor(Y, hill.cfg, account.business) : { dims: BASE, k: 0, size: 1 };
+  setHill(hill.last.dims);
+  return hill.last;
+}
+async function hillLab() {
+  let key = null;
+  try {
+    const p = new URLSearchParams(location.search), asked = p.get('lab');
+    if (asked != null) {
+      p.delete('lab');
+      history.replaceState(history.state, '', location.pathname + (p.toString() ? `?${p}` : '') + location.hash);
+      if (asked === 'off') { localStorage.removeItem(LAB_KEY); localStorage.removeItem(LAB_CFG); return; }
+    }
+    key = asked || localStorage.getItem(LAB_KEY);
+    if (!key || !window.crypto || !crypto.subtle) return;
+    const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`wrapped-hill-lab:${key}`));
+    if ([...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('') !== LAB_HASH) { if (!asked) localStorage.removeItem(LAB_KEY); return; }
+    localStorage.setItem(LAB_KEY, key);
+  } catch { return; }
+  try { hill.cfg = { ...HILL_DEFAULTS, ...JSON.parse(localStorage.getItem(LAB_CFG) || '{}') }; } catch { hill.cfg = { ...HILL_DEFAULTS }; }
+  sizeHill();
+  try {
+    const { HillLab } = await import('./hilllab.js');
+    hill.panel = new HillLab({
+      cfg: () => hill.cfg,
+      set: (c) => { hill.cfg = c; try { localStorage.setItem(LAB_CFG, JSON.stringify(c)); } catch { /* (private mode) */ } return sizeHill(); },
+      now: () => hill.last,
+      year: () => getYear(state.year),
+      name: () => account.business,
+      party: () => { try { return !!together.on; } catch { return false; } },
+      story: () => (state.view === 'journey' ? journey : null),
+      open: () => showJourney(),
+      lock: () => { try { localStorage.removeItem(LAB_KEY); localStorage.removeItem(LAB_CFG); } catch { /* */ } location.reload(); },
+    });
+    // (A link straight into Story can open the ride before the key has been checked: it is put on its own mountain now.)
+    if (state.view === 'journey' && journey.active) hill.panel.apply(false);
+  } catch (err) { console.warn('[slashed] the mountain panel did not load:', err); }
+}
+hillLab();
 // A link from the Wrapped MCP server (mcp/slashed_mcp.py): `#src=http://127.0.0.1:PORT/TOKEN` (a summary handed over
 // once from this machine) or `#mine=…` (the summary in the link itself). Taken out of the address before anything
 // else runs, so it is not left in the bar to be copied on or shared; it is read once the page is up (the foot of this file).
@@ -679,6 +734,7 @@ function showJourney() {
 function openRide(o = {}) {
   if (O.showing) ownMode(false);
   journey.root.classList.toggle('duo', together.on);
+  sizeHill();                                      // (the base, unless the test panel is on: see `hill`)
   journey.open(getYear(state.year), { arrive: true, type: state.type, ...o });
 }
 

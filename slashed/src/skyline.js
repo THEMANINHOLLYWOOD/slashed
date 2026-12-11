@@ -6,7 +6,7 @@
 // stop. The track is rails.js's to build (`skyPath`, `skyTrack`); the ride (journey.js, which never imports the 3D
 // code) only has to know where along it the train is at each moment, and for how long. Both read it from here.
 
-export const GAP = 26, LEAD = 13;         // (rails.js has the same two: a stop to the next, and the level before the first)
+const LEAD = 13;                          // the level before the first stop (rails.js has the same; a bigger mountain keeps it: hillsize.js)
 
 const smoother = (t) => { t = Math.min(1, Math.max(0, t)); return t * t * t * (t * (t * 6 - 15) + 10); };
 
